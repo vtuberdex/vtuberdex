@@ -858,11 +858,14 @@ la escena es `components/dados/` (un canvas, montado solo con la pestaña abiert
 
 La interfaz pública es trilingüe, **español por defecto**. Código en `lib/i18n/` (JS/TS puro, probado).
 
-- **Sin prefijo en la URL** (la URL es el estado de la búsqueda, regla 6) y **sin leer `Accept-Language` en el
-  servidor** (haría dinámica la home estática y su JSON-LD). El HTML del servidor es siempre español, que es lo que
-  indexan los buscadores; `I18nProvider` (en `app/layout.tsx`) arranca en `es` y, ya hidratado, aplica
-  `elegirLocale(localStorage 'vtuberdex:idioma', navigator.languages)`. Selector en la cabecera (`language-switcher.tsx`).
-  Sin proveedor `useI18n` devuelve español: los componentes se prueban sin envolver nada.
+- **Sin prefijo en la URL** (la URL es el estado de la búsqueda, regla 6). El idioma lo resuelve el **layout raíz en
+  cada petición** (`lib/i18n/servidor.ts`): cookie `vtuberdex_idioma` (la escribe el selector) → `Accept-Language`
+  → español. El primer HTML ya sale en ese idioma, con su `<html lang>`, y `I18nProvider` recibe `inicial` y el
+  diccionario resuelto (en/ja), así la hidratación no discrepa ni hay salto desde el español. Consecuencia: **todas las
+  páginas son dinámicas**. Un rastreador sin `Accept-Language` (Googlebot) recibe español. `localStorage
+  'vtuberdex:idioma'` queda como respaldo: si existe y no hay cookie, se aplica y se copia a la cookie.
+  Selector en la cabecera (`language-switcher.tsx`). Sin proveedor `useI18n` devuelve español: los componentes se
+  prueban sin envolver nada.
 - **Textos**: `lib/i18n/es.ts` es la fuente de claves; `en.ts`/`ja.ts` se tipan contra ella (falta o sobra una → `tsc`
   falla) y `i18n.test.ts` exige mismas claves y mismos marcadores `{x}`. Plurales `x_one`/`x_other` con
   `t('x', { n })`. **Al añadir texto a la UI pública, añade la clave en los tres.**

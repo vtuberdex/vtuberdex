@@ -2,15 +2,19 @@
 /**
  * Layout raíz.
  *
- * Equivale al `web/index.html` del front de Vite: los mismos metadatos y el mismo
- * `<html lang="es">`. El CSS de Tailwind se importa aquí, así que aplica a toda la
- * app sin que ninguna página tenga que acordarse.
+ * Resuelve el idioma de la petición (cookie del selector, luego `Accept-Language`) y lo usa
+ * para `<html lang>` y para el primer render de toda la interfaz: un visitante en inglés o
+ * japonés ya no ve primero español. Por eso todas las páginas se renderizan en cada petición.
+ * El CSS de Tailwind se importa aquí, así que aplica a toda la app sin que ninguna página tenga
+ * que acordarse.
  */
 import type { Metadata, Viewport } from "next";
 import { Asul, Knewave } from "next/font/google";
 
 import { ClienteStats } from "@/components/cliente-stats";
 import { I18nProvider } from "@/lib/i18n";
+import { BCP47 } from "@/lib/i18n/locales";
+import { diccionarioInicial, localeDePeticion } from "@/lib/i18n/servidor";
 import { DESCRIPCION_SITIO, NOMBRE_SITIO, siteUrl } from "@/lib/seo";
 
 import "./globals.css";
@@ -74,15 +78,17 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const locale = await localeDePeticion();
+  const mensajes = await diccionarioInicial(locale);
   return (
-    <html lang="es" className={`${knewave.variable} ${asul.variable}`}>
+    <html lang={BCP47[locale]} className={`${knewave.variable} ${asul.variable}`}>
       <body>
-        <I18nProvider>
+        <I18nProvider inicial={locale} mensajes={mensajes}>
           {children}
           <ClienteStats />
         </I18nProvider>
