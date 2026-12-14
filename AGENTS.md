@@ -1091,7 +1091,7 @@ estructurados que genera el servidor (`lib/seo.ts` puro y probado; `lib/seo-dato
   arranca el worker mientras se descargan las imágenes. **NO hay calidad adaptativa**: hubo una que medía la
   generación y bajaba el ancho 512 -> 384 -> 256 (y otra, `card-quality.ts`, que elegía nivel por
   `hardwareConcurrency`/`deviceMemory`/táctil/`saveData`/`prefers-reduced-motion`); se retiraron. El ancho es FIJO
-  (`TEXTURAS.ancho` = 512 en el libro, `CARD_TEXTURE_FULL_WIDTH` en el detalle) y el canvas usa `dpr={[1, RENDER.dprMax]}` (2; el único mando de resolución). Medido con
+  (`TEXTURAS.ancho` = 512 en el libro, `CARD_TEXTURE_FULL_WIDTH` en el detalle) y el canvas usa `dpr={[1, RENDER.dprMax]}` (2 en el detalle, `RENDER.dprMaxBinder` = 1.5 en el libro; el único mando de resolución). Atributos WebGL desde `glAttributes()`: sin `powerPreference` y sin MSAA con DPR ≥ 2. Medido con
   canvas por CPU (`--disable-accelerated-2d-canvas`; con SwiftShader el canvas 2D también
   va por software y las cifras no valen): ~14 ms la etapa rápida y ~13 ms de CPU la
   completa por carta a 512, máximo 40 ms de pared, y 24 aciertos de caché al volver a una
@@ -1112,7 +1112,7 @@ estructurados que genera el servidor (`lib/seo.ts` puro y probado; `lib/seo-dato
   recargar (`setLost(true)` sin vuelta). Hoy (`components/render-governor.tsx`, lógica pura en
   `render-pacing.ts`, perillas en `RENDER` de `card3d-config.ts`): `frameloop="demand"` y un
   gobernador que (1) PAUSA del todo fuera de pantalla (IntersectionObserver) o con la pestaña
-  oculta, (2) baja a `idleFps` en reposo y con interacción topa a `RENDER.activeFps` = **60** (se probó 24: en 60 Hz alterna 33/50 ms y se ve menos suave; agenda FIJA `nextSchedule`, porque comparar con el último frame real rinde menos fps que los pedidos), y NO hay DPR adaptativo (hubo uno que medía la cadencia y realocaba el framebuffer; se retiró: la resolución es fija).
+  oculta, (2) baja a `idleFps` en reposo y con interacción topa a `RENDER.activeFps` = **60** (se probó 24: en 60 Hz alterna 33/50 ms y se ve menos suave; agenda FIJA `nextSchedule`, porque comparar con el último frame real rinde menos fps que los pedidos), y NO hay DPR adaptativo (hubo uno que medía la cadencia y realocaba el framebuffer; se retiró: la resolución es fija). (3) DUERME a 0 fps tras `RENDER.sleepAfterMs` sin actividad (o `activeMs` con `prefers-reduced-motion`); las texturas que llegan tarde piden su frame con `invalidate()` en `useCardMaterials`. Con `prefers-reduced-motion` tampoco hay vaivén en la carta del detalle y el giro de página es instantáneo (`useMenosMovimiento`, `lib/menos-movimiento.ts`).
   `advanceFlip` recorta el delta a `RENDER.maxDeltaMs` (70: debe superar el paso de 50 ms del reposo): el primer frame del giro llega tras uno de
   reposo (50 ms) y adelantaba la hoja de golpe. `webgl-recovery.ts` desmonta el canvas,
   espera `cooldownMs` y REMONTA un canvas nuevo (`key`); no sigue en sitio tras

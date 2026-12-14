@@ -57,3 +57,34 @@ export function nextSchedule(
   const siguiente = scheduledAt + paso;
   return now - siguiente > paso ? now : siguiente;
 }
+
+/**
+ * ¿Toca dormir el canvas (0 fps)? Solo sin animación en curso y tras `sleepAfterMs` sin actividad.
+ * Con `menosMovimiento` el umbral baja a `activeMs`: se dibuja lo justo para asentar la amortiguación.
+ */
+export function shouldSleep(
+  now: number,
+  lastActivity: number,
+  busy: boolean,
+  menosMovimiento: boolean,
+  cfg: { activeMs: number; sleepAfterMs: number } = RENDER,
+): boolean {
+  if (busy) {
+    return false;
+  }
+  const umbral = menosMovimiento ? cfg.activeMs : cfg.sleepAfterMs;
+  return now - lastActivity >= umbral;
+}
+
+/**
+ * Atributos WebGL del canvas. Sin `powerPreference: "high-performance"` (en portátiles con dos GPU
+ * despertaba la dedicada) y sin MSAA cuando el DPR ya es ≥ 2: con tanta densidad los bordes no se
+ * notan y el antialias multiplica el coste del framebuffer.
+ */
+export function glAttributes(
+  devicePixelRatio: number = typeof window === "undefined"
+    ? 1
+    : window.devicePixelRatio,
+): WebGLContextAttributes {
+  return { antialias: devicePixelRatio < 2, alpha: true };
+}
