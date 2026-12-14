@@ -11,7 +11,7 @@
  * tiene que ser lo mismo que allá, o el paso pasaría y el envío final rebotaría.
  */
 import { CAMPOS_PERFIL, type ClavePerfil } from '@/components/solicitudes/campos-ficha';
-import { esCorreoBienFormado } from '@/lib/correo-formato.mjs';
+import { problemaDelCorreo } from '@/lib/correo-formato.mjs';
 
 export interface Falta {
   /** Valor de `data-campo` del control (o del grupo) donde está el problema. */
@@ -20,6 +20,8 @@ export interface Falta {
   etiqueta: string;
   /** `vacio`: no hay nada; `invalido`: hay algo pero no sirve (enlace, correo). */
   motivo: 'vacio' | 'invalido';
+  /** Clave de texto que dice QUÉ está mal (correo, código): sin ella se muestra el «no es válido» genérico. */
+  detalle?: string;
 }
 
 export interface EstadoInscripcion {
@@ -35,13 +37,6 @@ export interface EstadoInscripcion {
   perfil: Record<ClavePerfil, string>;
   acepta: boolean;
 }
-
-/**
- * Lo mismo que pedía la expresión `^[^\s@]+@[^\s@]+\.[^\s@]+$` (dominio con un punto que no sea ni el
- * primer ni el último carácter): es la variante `tldMinimo: 1` de la regla común, escrita sin regex en
- * `lib/correo-formato.mjs` porque la expresión retrocedía en tiempo cuadrático (Sonar S8786).
- */
-const pareceCorreo = (valor: string): boolean => esCorreoBienFormado(valor, { tldMinimo: 1 });
 
 export const esEnlaceHttp = (valor: string): boolean => {
   try {
@@ -66,20 +61,40 @@ export type PasoInscripcion = 1 | 2 | 3 | 4 | 5;
 
 type Motivo = Falta['motivo'];
 
-/** Vacío, mal escrito o bien (`null`). */
-const motivoDelCorreo = (email: string): Motivo | null => {
-  if (!lleno(email)) {
-    return 'vacio';
+/**
+ * El correo: la MISMA regla que aplica el servidor al pedir el código (`problemaDelCorreo`), con el motivo
+ * concreto para decirle a la persona qué corregir (antes solo «no es válido» y, si pasaba aquí, un «correo no
+ * válido» del servidor sin explicación).
+ */
+const faltaDelCorreo = (email: string): Falta[] => {
+  const problema = problemaDelCorreo(email);
+  if (!problema) {
+    return [];
   }
-  return pareceCorreo(email.trim()) ? null : 'invalido';
+  return [
+    problema === 'vacio'
+      ? { campo: 'email', etiqueta: 'ficha.correo', motivo: 'vacio' }
+      : { campo: 'email', etiqueta: 'ficha.correo', motivo: 'invalido', detalle: `ins.correo.${problema}` },
+  ];
 };
 
-/** El código del correo tiene al menos 20 caracteres: uno más corto está vacío o mal copiado. */
-const motivoDelCodigo = (codigo: string): Motivo | null => {
-  if (codigo.trim().length >= 20) {
-    return null;
+/**
+ * El código del correo: 12 letras y números (`K7QM-3XRD-9PWT`; no importan mayúsculas, espacios ni guiones, ver
+ * `server/src/verificacion.mjs`). Uno largo (20+) es el de un correo anterior al cambio, que sigue valiendo.
+ */
+export const LARGO_CODIGO = 12;
+export const pareceCodigo = (codigo: string): boolean =>
+  codigo.toUpperCase().replace(/[^A-Z0-9]/g, '').length === LARGO_CODIGO || codigo.trim().length >= 20;
+
+const faltaDelCodigo = (codigo: string): Falta[] => {
+  if (pareceCodigo(codigo)) {
+    return [];
   }
-  return lleno(codigo) ? 'invalido' : 'vacio';
+  return [
+    lleno(codigo)
+      ? { campo: 'codigo', etiqueta: 'ficha.codigoEtiqueta', motivo: 'invalido', detalle: 'ins.falta.codigo' }
+      : { campo: 'codigo', etiqueta: 'ficha.codigoEtiqueta', motivo: 'vacio' },
+  ];
 };
 
 /**
@@ -107,9 +122,9 @@ const siMotivo = (motivo: Motivo | null, campo: string, etiqueta: string): Falta
 const FALTAS_POR_PASO: Record<PasoInscripcion, (e: EstadoInscripcion) => Falta[]> = {
   1: (e) => [
     ...siVacio(e.name, 'name', 'ins.nombreArtistico'),
-    ...siMotivo(motivoDelCorreo(e.email), 'email', 'ficha.correo'),
+    ...faltaDelCorreo(e.email),
   ],
-  2: (e) => siMotivo(motivoDelCodigo(e.codigo), 'codigo', 'ficha.codigoEtiqueta'),
+  2: (e) => faltaDelCodigo(e.codigo),
   3: (e) => [
     ...(e.languages.length === 0
       ? [{ campo: 'languages', etiqueta: 'ficha.leyendaIdiomas', motivo: 'vacio' as const }]

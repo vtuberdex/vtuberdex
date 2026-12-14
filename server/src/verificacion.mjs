@@ -85,6 +85,60 @@ const conTablas = preparadorDeTablas(DDL);
 const hashDe = (token) =>
   crypto.createHash("sha256").update(String(token)).digest("hex");
 
+/**
+ * CÓDIGOS QUE UNA PERSONA ESCRIBE: los de los formularios (inscripción, cambios, baja) se pegan o se TECLEAN,
+ * muchas veces leyendo el correo en el teléfono y escribiendo en el ordenador.
+ *
+ * POR QUÉ (2026-12-14): antes eran los mismos 43 caracteres base64url que un enlace (`C4fgAP-4XVzl…_bI`):
+ * mayúsculas y minúsculas distintas, `-` y `_`, y en el correo partidos en dos líneas. El teclado del móvil
+ * pone la primera en mayúscula, un carácter mal copiado lo invalida y la persona solo veía «código no válido»
+ * sin saber qué hacer: muchas no pasaban del paso 2 de la inscripción. Ahora son 12 caracteres en grupos de
+ * cuatro (`K7QM-3XRD-9PWT`) de un alfabeto sin los que se confunden (0/O, 1/I/L, U/V) y se comparan sin
+ * importar mayúsculas, espacios ni guiones. 30^12 ≈ 5·10^17 (59 bits): con el límite de peticiones de nginx
+ * no se adivina, aunque se compare contra todos los códigos vigentes a la vez.
+ */
+export const PROPOSITOS_CON_CODIGO = ["inscripcion", "modificacion", "solicitud"];
+const ALFABETO_CODIGO = "ABCDEFGHJKMNPQRSTWXYZ23456789";
+export const LARGO_CODIGO = 12;
+
+/** Un código nuevo, ya con guiones (`K7QM-3XRD-9PWT`). Sin sesgo: `randomInt` rechaza lo que sobra. */
+function codigoLegible() {
+  let codigo = "";
+  for (let i = 0; i < LARGO_CODIGO; i += 1) {
+    if (i > 0 && i % 4 === 0) {
+      codigo += "-";
+    }
+    codigo += ALFABETO_CODIGO[crypto.randomInt(ALFABETO_CODIGO.length)];
+  }
+  return codigo;
+}
+
+/** El código como se guarda: en mayúsculas y sin nada que no sea letra o número (espacios, guiones, puntos). */
+export function normalizarCodigo(texto) {
+  return String(texto ?? "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "");
+}
+
+/**
+ * Lo que se busca por hash. Un código corto de un propósito que los usa se normaliza; cualquier otra cosa (los
+ * enlaces de acceso, y los códigos largos emitidos antes del cambio, que siguen valiendo hasta caducar) va tal
+ * cual. `null` si no tiene forma de nada válido.
+ */
+function claveDelToken(token, proposito) {
+  if (typeof token !== "string") {
+    return null;
+  }
+  if (PROPOSITOS_CON_CODIGO.includes(proposito)) {
+    const normalizado = normalizarCodigo(token);
+    if (normalizado.length === LARGO_CODIGO) {
+      return normalizado;
+    }
+  }
+  const limpio = token.trim();
+  return limpio.length >= 20 && limpio.length <= 100 ? limpio : null;
+}
+
 /** ¿Se le puede enviar otro correo a esta dirección ahora? Devuelve `{ ok }` o `{ ok:false, motivo }`. */
 export async function envioPermitido(
   ejecutor,
@@ -135,11 +189,13 @@ export async function crearToken(
       [email],
     );
   }
-  const token = crypto.randomBytes(32).toString("base64url");
+  const token = PROPOSITOS_CON_CODIGO.includes(proposito)
+    ? codigoLegible()
+    : crypto.randomBytes(32).toString("base64url");
   await e.execute(
     "INSERT INTO token_correo (hash, proposito, email, solicitud_id, creado, expira) VALUES (?, ?, ?, ?, ?, ?)",
     [
-      hashDe(token),
+      hashDe(claveDelToken(token, proposito)),
       proposito,
       email,
       solicitudId,
@@ -161,13 +217,14 @@ export async function correoDelToken(
   proposito,
   ahora = Date.now(),
 ) {
-  if (typeof token !== "string" || token.length < 20 || token.length > 100) {
+  const clave = claveDelToken(token, proposito);
+  if (!clave) {
     return null;
   }
   const e = await conTablas(ejecutor);
   const { rows } = await e.execute(
     "SELECT email FROM token_correo WHERE hash = ? AND proposito = ? AND usado = 0 AND expira > ?",
-    [hashDe(token), proposito, ahora],
+    [hashDe(clave), proposito, ahora],
   );
   return rows[0] ? { email: rows[0].email } : null;
 }
@@ -182,11 +239,12 @@ export async function consumirToken(
   proposito,
   ahora = Date.now(),
 ) {
-  if (typeof token !== "string" || token.length < 20 || token.length > 100) {
+  const clave = claveDelToken(token, proposito);
+  if (!clave) {
     return null;
   }
   const e = await conTablas(ejecutor);
-  const hash = hashDe(token);
+  const hash = hashDe(clave);
   const cambio = await e.execute(
     "UPDATE token_correo SET usado = 1 WHERE hash = ? AND proposito = ? AND usado = 0 AND expira > ?",
     [hash, proposito, ahora],

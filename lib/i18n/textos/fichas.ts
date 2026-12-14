@@ -5,6 +5,13 @@
  * español: aquí solo está lo que se MUESTRA.
  */
 export const fichasEs = {
+  "ins.falta.codigo": "{campo}: son 12 letras y números, como K7QM-3XRD-9PWT (revisa que esté completo)",
+  "ins.correo.espacios": "{campo}: no puede tener espacios",
+  "ins.correo.arroba": "{campo}: le falta la @ o tiene más de una (ej.: nombre@gmail.com)",
+  "ins.correo.caracteres": "{campo}: no puede llevar tildes, ñ ni otros caracteres especiales; escríbelo como lo usas para entrar a tu buzón",
+  "ins.correo.puntos": "{campo}: tiene un punto de más o mal puesto (revisa si hay «..» o un punto al final)",
+  "ins.correo.dominio": "{campo}: revisa lo que va después de la @ (ej.: gmail.com o hotmail.com)",
+  "ficha.codigoAyuda": "Son 12 letras y números (ej.: K7QM-3XRD-9PWT). No importan las mayúsculas, los espacios ni los guiones.",
   "ins.falta.titulo": "Antes de seguir te falta:",
   "ins.falta.vacio": "{campo}: está vacío",
   "ins.falta.invalido": "{campo}: no es válido (revisa que sea un enlace completo con https:// o un correo con @)",

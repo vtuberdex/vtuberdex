@@ -2,6 +2,13 @@
 import type { fichasEs } from "./fichas";
 
 export const fichasJa: { [K in keyof typeof fichasEs]: string } = {
+  "ins.falta.codigo": "{campo}：英数字12文字です（例：K7QM-3XRD-9PWT）。すべて入力されているか確認してください",
+  "ins.correo.espacios": "{campo}：スペースは使えません",
+  "ins.correo.arroba": "{campo}：@ がないか、2つ以上あります（例：name@gmail.com）",
+  "ins.correo.caracteres": "{campo}：アクセント記号や ñ などの特殊文字は使えません。メールにログインするときと同じように入力してください",
+  "ins.correo.puntos": "{campo}：ドットの位置が正しくありません（「..」や末尾のドットを確認してください）",
+  "ins.correo.dominio": "{campo}：@ の後ろを確認してください（例：gmail.com）",
+  "ficha.codigoAyuda": "英数字12文字です（例：K7QM-3XRD-9PWT）。大文字・小文字、スペース、ハイフンは区別しません。",
   "ins.falta.titulo": "次へ進む前に、足りない項目があります：",
   "ins.falta.vacio": "{campo}：未入力です",
   "ins.falta.invalido": "{campo}：正しくありません（https:// から始まるリンク、または @ を含むメールか確認してください）",

@@ -47,7 +47,7 @@ describe("correos de solicitud", () => {
   test("la inscripción y los cambios llevan el código en claro para pegarlo en el formulario; la baja también", () => {
     for (const tipo of ["inscripcion", "modificacion", "baja"] as const) {
       expect(correoDeSolicitud({ tipo, token }, env).texto).toMatch(
-        new RegExp(`O pega este código en [^\\n]+:\\n${token}`),
+        new RegExp(`O escribe este código en [^\\n]+:\\n${token}`),
       );
     }
   });

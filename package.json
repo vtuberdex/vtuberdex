@@ -34,6 +34,7 @@
     "informe:experiencia": "node scripts/informe-experiencia.mjs"
   },
   "dependencies": {
+    "@jsquash/webp": "^1.5.0",
     "@libsql/client": "^0.18.0",
     "@monaco-editor/react": "^4.7.0",
     "@react-three/drei": "^10.7.9",

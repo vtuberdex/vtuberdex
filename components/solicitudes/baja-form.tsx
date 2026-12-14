@@ -110,9 +110,12 @@ export function BajaForm() {
             <input
               className={`${claseInput} font-mono`}
               required
-              minLength={20}
+              minLength={12}
               maxLength={100}
+              placeholder="XXXX-XXXX-XXXX"
               autoComplete="one-time-code"
+              autoCapitalize="characters"
+              autoCorrect="off"
               spellCheck={false}
               value={codigo}
               onChange={(e) => setCodigo(e.target.value)}

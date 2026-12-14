@@ -245,6 +245,9 @@ export function InscripcionForm() {
     if (f.campo === "socials") {
       return `${t("ins.redes")}: ${t("ins.falta.redes")}`;
     }
+    if (f.detalle) {
+      return t(f.detalle as Clave, { campo: t(f.etiqueta as Clave) });
+    }
     return t(f.motivo === "vacio" ? "ins.falta.vacio" : "ins.falta.invalido", { campo: t(f.etiqueta as Clave) });
   }, [t]);
 

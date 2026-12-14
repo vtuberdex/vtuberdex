@@ -209,8 +209,13 @@ export function PasoCorreo({
           aria-invalid={marcado?.("email")}
           maxLength={200}
           autoComplete="email"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
           value={email}
           onChange={(e) => setEmail(e.target.value)}
+          // Al salir del campo se ve el correo tal como se usará: sin espacios a los lados y en minúsculas.
+          onBlur={(e) => setEmail(e.target.value.trim().toLowerCase())}
         />
       </Campo>
       <CampoTrampa valor={website} alCambiar={setWebsite} />
@@ -255,14 +260,23 @@ export function PasoCodigo({
           {t("ficha.codigoMandadoB")}
         </p>
       )}
-      <Campo etiqueta={t("ficha.codigoEtiqueta")} obligatorio>
+      <Campo
+        etiqueta={t("ficha.codigoEtiqueta")}
+        obligatorio
+        ayuda={t("ficha.codigoAyuda")}
+      >
+        {/* Se escribe a mano (a veces leyendo el correo en el teléfono): sin autocorrector ni mayúscula
+            automática; da igual cómo se escriba, el servidor lo normaliza (`normalizarCodigo`). */}
         <input
-          className={`${claseInput} font-mono`}
+          className={`${claseInput} font-mono uppercase tracking-widest`}
           required
           data-campo="codigo"
           aria-invalid={marcado?.("codigo")}
           maxLength={100}
+          placeholder="XXXX-XXXX-XXXX"
           autoComplete="one-time-code"
+          autoCapitalize="characters"
+          autoCorrect="off"
           spellCheck={false}
           value={codigo}
           onChange={(e) => setCodigo(e.target.value)}

@@ -188,13 +188,54 @@ export async function normalizarImagenDeSolicitud(
   bitmap.close?.();
 
   for (const calidad of [CALIDAD_WEBP, 0.75, 0.65, 0.5]) {
-    const webp = await canvasABlob(canvas, "image/webp", calidad);
-    if (webp?.type !== "image/webp") {
-      throw new ErrorDeImagen("navegador");
-    }
+    const webp = await canvasAWebp(canvas, ctx, calidad);
     if (webp.size <= IMAGEN_SOLICITUD.salidaMaxBytes) {
       return webp;
     }
   }
   throw new ErrorDeImagen("grande");
+}
+
+/** El codificador WebP en WebAssembly: solo se descarga si el navegador no sabe codificar WebP. */
+type CodificadorWebp = (
+  datos: ImageData,
+  opciones: { quality: number },
+) => Promise<ArrayBuffer>;
+
+let codificadorWasm: Promise<CodificadorWebp> | null = null;
+
+/** Para los tests: sustituye (o con `null` olvida) el codificador WebAssembly. */
+export function __usarCodificadorWebp(codificador: CodificadorWebp | null) {
+  codificadorWasm = codificador ? Promise.resolve(codificador) : null;
+}
+
+/**
+ * El lienzo como WebP. Primero el codificador del navegador; si no lo tiene, uno en WebAssembly.
+ *
+ * POR QUÉ (2026-12-14): Safari, y con él TODOS los navegadores de iPhone y iPad (usan WebKit), no sabe
+ * codificar WebP: `toBlob(…, "image/webp")` devuelve un PNG sin avisar (WebKit bug 226950). Como la
+ * inscripción exige avatar y logo, nadie con un iPhone ni con Safari podía pasar del paso de las imágenes
+ * («tu navegador no puede preparar la imagen»). El servidor sigue recibiendo SOLO WebP: el respaldo
+ * codifica en el navegador los mismos píxeles, con la misma calidad.
+ */
+async function canvasAWebp(
+  canvas: HTMLCanvasElement,
+  ctx: CanvasRenderingContext2D,
+  calidad: number,
+): Promise<Blob> {
+  const nativo = await canvasABlob(canvas, "image/webp", calidad);
+  if (nativo?.type === "image/webp") {
+    return nativo;
+  }
+  try {
+    codificadorWasm ??= import("@jsquash/webp/encode").then((m) => m.default);
+    const codificar = await codificadorWasm;
+    const datos = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const bytes = await codificar(datos, { quality: Math.round(calidad * 100) });
+    return new Blob([bytes], { type: "image/webp" });
+  } catch {
+    // Sin WebAssembly o sin red para bajar el codificador: se puede volver a intentar.
+    codificadorWasm = null;
+    throw new ErrorDeImagen("navegador");
+  }
 }
