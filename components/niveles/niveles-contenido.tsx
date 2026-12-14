@@ -3,7 +3,7 @@
 
 /**
  * Página «Cómo funcionan los niveles» (`/niveles`): explica experiencia, niveles, EXP total y puntos de habilidad.
- * Las cifras (EXP por like, curva, puntos por nivel, rango máximo) salen de `server/src/experiencia.mjs`, la misma
+ * Las cifras (EXP por like, curva, puntos por nivel, rango máximo) salen de `shared/experiencia.mjs`, la misma
  * regla que usa el servidor, y la tabla de niveles se CALCULA con `umbralDeNivel`: la explicación no puede
  * quedarse desfasada si algún día cambia la curva.
  */
@@ -27,8 +27,8 @@ import {
   RANGO_MAXIMO,
   XP_POR_LIKE,
   umbralDeNivel,
-} from "@/server/src/experiencia.mjs";
-import { STATS_AUTOMATICOS } from "@/server/src/mi-ficha.mjs";
+} from "@/shared/experiencia.mjs";
+import { STATS_AUTOMATICOS } from "@/shared/stats-automaticos.mjs";
 
 /** Hasta qué nivel llega la tabla de ejemplo. */
 const NIVELES_EN_TABLA = 10;

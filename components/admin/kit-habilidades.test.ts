@@ -12,7 +12,7 @@ import {
   type KitForm,
 } from "@/components/admin/kit-habilidades";
 import { emptySkill } from "@/components/admin/form-model";
-import { htmlDeHabilidadSeguro } from "@/server/src/habilidades.mjs";
+import { htmlDeHabilidadSeguro } from "@/shared/habilidades.mjs";
 
 /** Un kit completo y correcto; cada prueba lo cambia en un punto. */
 function kitCompleto(): KitForm {

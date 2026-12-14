@@ -3,7 +3,7 @@
 /**
  * Tarifas de las cartas premium: cuánto hay que donar para llegar a cada grado.
  *
- * Es SOLO LECTURA a propósito: los montos viven en `DONACION_POR_GRADO` (`server/src/premium.mjs`),
+ * Es SOLO LECTURA a propósito: los montos viven en `DONACION_POR_GRADO` (`shared/premium.mjs`),
  * junto a la escala, para que no haya dos tablas que discrepen. Un grado sin monto sale como
  * «Por definir» (no se inventa uno) y la Black Label como «Reservada»: no se obtiene donando.
  */

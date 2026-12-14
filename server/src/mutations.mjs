@@ -27,7 +27,7 @@ import {
   ORIGENES,
   ORIGEN_POR_DEFECTO,
   esOrigenValido,
-} from "./premium.mjs";
+} from "../../shared/premium.mjs";
 import { normalizeText, slugify } from "./text.mjs";
 import { valorEquilibrado } from "./equilibrio.mjs";
 

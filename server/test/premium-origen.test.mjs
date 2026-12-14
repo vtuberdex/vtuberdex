@@ -10,7 +10,7 @@ import { seedDatabase } from "../src/seed.mjs";
 import { aplicarParche } from "../src/mutations.mjs";
 import { getVtuberBySlug } from "../src/search.mjs";
 import { vtuberUpdateSchema } from "../src/validation.mjs";
-import { ORIGENES, ORIGEN_POR_DEFECTO } from "../src/premium.mjs";
+import { ORIGENES, ORIGEN_POR_DEFECTO } from "../../shared/premium.mjs";
 
 const vtuber = (n, slug) => ({
   dexNumber: n, slug, name: slug,

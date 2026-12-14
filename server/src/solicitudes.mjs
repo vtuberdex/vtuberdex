@@ -34,7 +34,7 @@ import crypto from "node:crypto";
 
 import { z } from "zod";
 
-import { TERMINOS_VERSION } from "./terminos-version.mjs";
+import { TERMINOS_VERSION } from "../../shared/terminos-version.mjs";
 import { consumirToken, correoDelToken } from "./verificacion.mjs";
 import {
   adjuntarImagenes,

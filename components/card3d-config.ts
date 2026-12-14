@@ -1666,7 +1666,7 @@ export function marcoDe(origen: string | null | undefined) {
 }
 
 /**
- * DETERIORO de las cartas degradadas (grados 5…1 de `server/src/premium.mjs`).
+ * DETERIORO de las cartas degradadas (grados 5…1 de `shared/premium.mjs`).
  *
  * La carta de un VTuber dado de baja no se elimina: se rompe. `severidad` va de 3/7 (grado 5) a 1
  * (grado 1) y cada efecto crece con ella; todos los números salen de aquí para que ajustar «cuánto

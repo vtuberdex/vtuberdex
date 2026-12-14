@@ -152,6 +152,8 @@ export default defineConfig([
       "*.config.mts",
       "server/**/*.mjs",
       "scraper/**/*.mjs",
+      // Lógica pura compartida entre Next y el servidor (ver la regla de capas más abajo).
+      "shared/**/*.mjs",
       // `lib/**/*.mjs` es el huérfano que dejaba pasar el fallo más caro del mantenedor.
       //
       // Son la capa de datos que importan las rutas de Next (`ediciones.mjs`, `db.mjs`,
@@ -248,6 +250,51 @@ export default defineConfig([
     files: ["**/*.{js,mjs,jsx,ts,tsx}"],
     rules: {
       curly: ["error", "all"],
+    },
+  },
+
+  // --- Barrera cliente/servidor ----------------------------------------------
+  /**
+   * `components/` y los `.ts` de `lib/` acaban en el bundle del navegador: no pueden importar
+   * `server/`, que arrastra la base de datos (`db/tablas.mjs`) y la lógica con secretos. Lo que
+   * necesitan del servidor y es PURO vive en `shared/` (curvas de XP, rangos, premium, habilidades,
+   * atributos). Las páginas de `app/` son componentes de servidor y sí pueden.
+   */
+  {
+    files: ["components/**/*.{ts,tsx}", "lib/**/*.{ts,tsx}"],
+    ignores: ["**/*.test.{ts,tsx}", "lib/test-imagenes.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["@/server/*", "**/server/src/*"],
+              message:
+                "El cliente no importa server/: mueve lo puro a shared/ e impórtalo de @/shared/.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  /** `shared/` es puro e isomorfo: solo se importa a sí mismo (nada de Node, base ni Next). */
+  {
+    files: ["shared/**/*.mjs"],
+    languageOptions: { globals: {} },
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["node:*", "@/*", "../*", "next", "next/*", "react"],
+              message:
+                "shared/ es puro: solo importa otros módulos de shared/.",
+            },
+          ],
+        },
+      ],
     },
   },
 ]);

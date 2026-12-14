@@ -20,7 +20,7 @@ import {
   RANGO_MAXIMO,
   experienciaConLikes,
   umbralDeNivel,
-} from "@/server/src/experiencia.mjs";
+} from "@/shared/experiencia.mjs";
 
 /** Marco común: título, explicación y el dibujo. */
 export function Figura({

@@ -8,7 +8,7 @@
  * las reglas mecánicas (estado base en la Ultimate, «obtienes» con un negativo, colores aproximados;
  * ver `npm run informe:habilidades`). Aquí la persona decide lo CREATIVO —nombres, qué estados,
  * qué fórmula, qué dicen las pasivas y la Habilidad Única— y lo MECÁNICO sale del catálogo
- * (`server/src/habilidades.mjs`): el `<span>` y su color, el verbo según la polaridad, la evolución en
+ * (`shared/habilidades.mjs`): el `<span>` y su color, el verbo según la polaridad, la evolución en
  * la Ultimate con sus efectos oficiales y los `<br>`. Lo que no se puede elegir de un menú se escribe
  * como texto con tokens `[[Estado]]`, que se convierten en el `<span>` oficial.
  *
@@ -25,7 +25,7 @@ import {
   textoPlanoDe,
   tieneFaccion,
   validarKit,
-} from "@/server/src/habilidades.mjs";
+} from "@/shared/habilidades.mjs";
 
 export type Ataque = "base" | "magico" | "ninguno";
 export type Verbo = "obtienes" | "aplicas";

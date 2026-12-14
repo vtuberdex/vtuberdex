@@ -11,7 +11,7 @@ import {
   PUNTOS_STATS_POR_NIVEL,
   RANGO_MAXIMO,
   XP_POR_LIKE,
-} from "@/server/src/experiencia.mjs";
+} from "@/shared/experiencia.mjs";
 
 describe("página de niveles", () => {
   test("las cifras que explica son las de la regla, no números escritos a mano", () => {

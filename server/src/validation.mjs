@@ -5,8 +5,8 @@
  */
 import { z } from "zod";
 
-import { htmlDeHabilidadSeguro } from "./habilidades.mjs";
-import { ORIGENES, TODOS_LOS_GRADOS } from "./premium.mjs";
+import { htmlDeHabilidadSeguro } from "../../shared/habilidades.mjs";
+import { ORIGENES, TODOS_LOS_GRADOS } from "../../shared/premium.mjs";
 
 export const listQuerySchema = z.object({
   q: z.string().max(120).optional().default(""),
