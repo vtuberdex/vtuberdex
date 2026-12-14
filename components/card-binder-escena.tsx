@@ -26,6 +26,8 @@ import {
 } from "@/components/card3d-config";
 import { CardMeshes, Rig, usePointerTilt } from "@/components/holo-card";
 import { RenderGovernor } from "@/components/render-governor";
+import { glAttributes } from "@/components/render-pacing";
+import { useMenosMovimiento } from "@/lib/menos-movimiento";
 import { usarTimer } from "@/components/reloj-timer";
 import { CANVAS_FUERA_DE_FLUJO } from "@/components/canvas-fuera-de-flujo";
 import {
@@ -65,6 +67,8 @@ interface BinderFrame {
   dir: FlipDir;
   token: number;
   ready: boolean;
+  /** `prefers-reduced-motion`: la hoja pasa sin recorrido. */
+  instantaneo: boolean;
   done: boolean;
   sheet: Matrix4;
   book: { x: number; y: number };
@@ -254,6 +258,7 @@ function BinderScene({
   const cameraGoal = useRef(target);
   cameraGoal.current = target;
 
+  const menosMovimiento = useMenosMovimiento();
   const frame = useRef<BinderFrame | null>(null);
   if (!frame.current) {
     const nuevo: BinderFrame = {
@@ -264,6 +269,7 @@ function BinderScene({
       dir: 1,
       token: -1,
       ready: true,
+      instantaneo: false,
       done: true,
       sheet: new Matrix4(),
       book: { x: 0, y: 0 },
@@ -277,7 +283,12 @@ function BinderScene({
         nuevo.time = t;
         nuevo.pointer = pointer.current;
         if (nuevo.token >= 0 && !nuevo.done) {
-          nuevo.progress = advanceFlip(nuevo.progress, delta, nuevo.ready);
+          nuevo.progress = advanceFlip(
+            nuevo.progress,
+            delta,
+            nuevo.ready,
+            nuevo.instantaneo,
+          );
         }
         nuevo.theta =
           nuevo.token >= 0 ? sheetAngle(nuevo.dir, nuevo.progress) : 0;
@@ -291,6 +302,7 @@ function BinderScene({
   }
   const f = frame.current;
   f.ready = ready;
+  f.instantaneo = menosMovimiento;
 
   const token = flip?.token ?? -1;
   const dir = flip?.dir ?? 1;
@@ -365,12 +377,8 @@ export default function BinderLienzo({
     <Canvas
       style={CANVAS_FUERA_DE_FLUJO}
       frameloop="demand"
-      dpr={[1, RENDER.dprMax]}
-      gl={{
-        antialias: true,
-        alpha: true,
-        powerPreference: "high-performance",
-      }}
+      dpr={[1, RENDER.dprMaxBinder]}
+      gl={glAttributes()}
       camera={{
         fov: GEOMETRY.cameraFov,
         position: [0, 0, fitCameraZ(aspecto)],

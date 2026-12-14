@@ -150,3 +150,38 @@ describe("sin DPR adaptativo", () => {
     expect(RENDER).not.toHaveProperty("dpr");
   });
 });
+
+describe("shouldSleep", () => {
+  const cfg = { activeMs: 1500, sleepAfterMs: 8000 };
+
+  it("duerme tras `sleepAfterMs` sin actividad", () => {
+    expect(pacing.shouldSleep(7999, 0, false, false, cfg)).toBe(false);
+    expect(pacing.shouldSleep(8000, 0, false, false, cfg)).toBe(true);
+  });
+
+  it("con una animación en curso no duerme nunca", () => {
+    expect(pacing.shouldSleep(60_000, 0, true, false, cfg)).toBe(false);
+  });
+
+  it("con prefers-reduced-motion duerme en cuanto acaba el tramo activo", () => {
+    expect(pacing.shouldSleep(1499, 0, false, true, cfg)).toBe(false);
+    expect(pacing.shouldSleep(1500, 0, false, true, cfg)).toBe(true);
+  });
+
+  it("la configuración real duerme después de asentarse", () => {
+    expect(RENDER.sleepAfterMs).toBeGreaterThan(RENDER.activeMs);
+  });
+});
+
+describe("glAttributes", () => {
+  it("no pide la GPU de alto rendimiento", () => {
+    expect(pacing.glAttributes(1)).not.toHaveProperty("powerPreference");
+  });
+
+  it("quita el MSAA con DPR ≥ 2 y lo deja por debajo", () => {
+    expect(pacing.glAttributes(1).antialias).toBe(true);
+    expect(pacing.glAttributes(1.5).antialias).toBe(true);
+    expect(pacing.glAttributes(2).antialias).toBe(false);
+    expect(pacing.glAttributes(3).antialias).toBe(false);
+  });
+});
