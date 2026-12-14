@@ -727,7 +727,9 @@ instalar/extraer zip y tar, comprimir, permisos, descargar carpetas como .tar.gz
 `plugins/` muestran su estado (`/api/minecraft-admin/plugins`) y se activan/desactivan desde el árbol.
 - **Lo hace el agente `vtuberdex-mc-agente`** (`minecraft-agente/`, usuario `minecraft`, socket UNIX + token),
   no la web: ver `minecraft-agente/LEEME.md`. Rutas: `/api/minecraft-admin/fs` y `/api/minecraft-admin/terminal[/id]`
-  (`lib/minecraft-agente.mjs`). Lo que cambia algo exige la cabecera `X-Panel: 1` (CSRF) y va a la auditoría;
+  (`lib/minecraft-agente.mjs`). Lo que cambia algo exige la cabecera `X-Panel: 1` (CSRF) y va a la auditoría.
+  La exige `conMantenedor` en TODO método que no sea GET/HEAD/OPTIONS de `/api/minecraft-admin/*` (403
+  `falta_cabecera_del_panel`); una ruta nueva del panel la hereda sin hacer nada;
   lo tecleado en la terminal va al journal del agente.
 - **Alcance**: admin y mantenedor IGUAL, sin carpetas ocultas (decidido por el dueño el 2026-11-20). La terminal
   corre en bubblewrap: solo ve `/srv/minecraft`, `/usr` y lo mínimo de `/etc`; PID propio (no ve ni mata Paper).

@@ -20,7 +20,6 @@ import {
 import {
   errorDeConexion,
   pedirAlAgente,
-  rechazoSinCabeceraDelPanel,
   respuestaDelAgente,
 } from "../../../../../lib/minecraft-agente.mjs";
 import { anotarAuditoria } from "../../../../../lib/minecraft-consola.mjs";
@@ -109,8 +108,6 @@ export async function GET(request, contexto) {
 
 export async function POST(request, contexto) {
   return conMantenedor(request, async (acceso) => {
-    const sinCabecera = rechazoSinCabeceraDelPanel(request);
-    if (sinCabecera) {return sinCabecera;}
     const id = await idDe(contexto);
     if (!id) {return respuestaJson({ error: "terminal_no_existe" }, 404);}
     const op = new URL(request.url).searchParams.get("op");
@@ -144,8 +141,6 @@ export async function POST(request, contexto) {
 
 export async function DELETE(request, contexto) {
   return conMantenedor(request, async (acceso) => {
-    const sinCabecera = rechazoSinCabeceraDelPanel(request);
-    if (sinCabecera) {return sinCabecera;}
     const id = await idDe(contexto);
     if (!id) {return respuestaJson({ error: "terminal_no_existe" }, 404);}
     const r = await respuestaDelAgente({
