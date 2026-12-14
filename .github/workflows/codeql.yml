@@ -1,0 +1,35 @@
+# Análisis de seguridad con CodeQL (consultas security-extended). Los resultados se
+# publican en la pestaña Security del repositorio. El job se llama `codeql`, el
+# nombre del check que exige la protección de main.
+name: codeql
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  codeql:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v3
+        with:
+          languages: javascript-typescript
+          queries: security-extended
+          # Los tests quedan fuera: sus datos hostiles son a propósito.
+          config: |
+            paths-ignore:
+              - '**/*.test.*'
+      - uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v3
