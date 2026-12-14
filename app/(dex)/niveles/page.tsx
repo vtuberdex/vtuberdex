@@ -7,10 +7,9 @@
 import type { Metadata } from "next";
 
 import { NivelesContenido } from "@/components/niveles/niveles-contenido";
-import { NOMBRE_SITIO } from "@/lib/seo";
 
 export const metadata: Metadata = {
-  title: `Cómo funcionan los niveles · ${NOMBRE_SITIO}`,
+  title: "Cómo funcionan los niveles",
   description:
     "Cómo suben de nivel las fichas con los likes, qué es la EXP total y cómo se reparten los puntos de habilidad.",
   alternates: { canonical: "/niveles" },

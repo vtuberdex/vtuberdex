@@ -214,7 +214,8 @@ describe("experiencia manual", () => {
     });
     render(<MinecraftAdminPage />);
     fireEvent.click(await screen.findByRole("tab", { name: "Experiencia" }));
-    fireEvent.change(screen.getByLabelText("Buscar ficha"), {
+    // La pestaña llega en su propio chunk (`next/dynamic`): se espera a que resuelva.
+    fireEvent.change(await screen.findByLabelText("Buscar ficha"), {
       target: { value: "an" },
     });
     fireEvent.click(await screen.findByRole("button", { name: /Ana/ }));
@@ -262,7 +263,8 @@ describe("experiencia manual", () => {
     });
     render(<MinecraftAdminPage />);
     fireEvent.click(await screen.findByRole("tab", { name: "Experiencia" }));
-    fireEvent.change(screen.getByLabelText("Buscar ficha"), {
+    // La pestaña llega en su propio chunk (`next/dynamic`): se espera a que resuelva.
+    fireEvent.change(await screen.findByLabelText("Buscar ficha"), {
       target: { value: "an" },
     });
     fireEvent.click(await screen.findByRole("button", { name: /Ana/ }));
