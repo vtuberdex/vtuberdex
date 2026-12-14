@@ -23,7 +23,7 @@ import {
   buscarPagina,
   completarPagina,
 } from "../../../lib/fichas-publicas.mjs";
-import { exigirSesion } from "../../../lib/sesion-visitante.mjs";
+import { CACHE_CON_SESION, exigirSesion } from "../../../lib/sesion-visitante.mjs";
 import {
   formatIssues,
   listQuerySchema,
@@ -31,15 +31,6 @@ import {
 
 export const dynamic = "force-dynamic";
 
-/**
- * Caché de BORDE de la respuesta pública: 30 s frescos y 60 s más sirviendo la copia mientras se
- * renueva. Cada visita pagaba la ida a Turso (clave del diario + reemplazos de imagen) aunque
- * nada hubiera cambiado; con esto la mayoría la resuelve el CDN. El precio es que una edición
- * del mantenedor tarda hasta ~30-90 s en verse en el sitio público. Solo las respuestas 200: un
- * 400 no se cachea. Sin `max-age`: el navegador siempre pregunta al borde.
- */
-const CACHE_PUBLICA =
-  "public, max-age=0, s-maxage=30, stale-while-revalidate=60";
 /** TTL de la clave del diario en lecturas públicas (ver `dbConDiario`). */
 const TTL_DIARIO_MS = 2000;
 
@@ -70,6 +61,6 @@ export async function GET(request) {
     return respuestaAgotada(cupo);
   }
   return Response.json(await completarPagina(db, pagina), {
-    headers: { "cache-control": CACHE_PUBLICA },
+    headers: { "cache-control": CACHE_CON_SESION },
   });
 }
