@@ -1,10 +1,7 @@
-# Revisión de lo que `validar` no mira: dependencias nuevas de un PR, scripts de shell y los
-# propios workflows. Va aparte de `ci.yml` para no tocar el etiquetado (y el despliegue), que
-# depende solo de `validar`.
+# Revisión de lo que `validar` no mira: scripts de shell y los propios workflows. Va aparte de
+# `ci.yml` para no tocar el etiquetado (y el despliegue), que depende solo de `validar`. Las
+# dependencias nuevas las revisa `dependencias.yml`.
 #
-# - `dependencias`: en cada PR, `dependency-review` compara los lockfiles con `main` y falla si el
-#   PR AÑADE una dependencia con una vulnerabilidad alta o crítica. Lo que ya está en `main` no lo
-#   bloquea (de eso se encarga Dependabot).
 # - `scripts`: `shellcheck` (viene en la imagen de ubuntu-latest) sobre todos los `.sh` versionados,
 #   y `actionlint` sobre `.github/workflows/`. Un error en `auto-deploy.sh` o en un workflow solo se
 #   vería en la VPS o al fallar el job.
@@ -24,18 +21,6 @@ permissions:
   contents: read
 
 jobs:
-  dependencias:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/dependency-review-action@v4
-        with:
-          fail-on-severity: high
-
   scripts:
     runs-on: ubuntu-latest
     timeout-minutes: 10
