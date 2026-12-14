@@ -135,7 +135,7 @@ desplegar_web() {
   local sha="$1" d="$ESTADO/web"
   log "web: publicando ${sha:0:7}"
   llevar_a web "$sha" || return 1
-  ( cd "$d" && npm ci --no-audit --no-fund && (cd server && npm ci --no-audit --no-fund) && npm test ) || { log "web: tests/instalación fallaron"; return 1; }
+  ( cd "$d" && npm ci --no-audit --no-fund && npm test ) || { log "web: tests/instalación fallaron"; return 1; }
   local previo; previo="$(readlink /var/www/vtuberdex.com || true)"
   ( cd "$d" && nice ./scripts/release.sh ) || { log "web: release.sh falló"; return 1; }
   esperar_salud "$SALUD_WEB" && { log "web: ${sha:0:7} publicado y respondiendo"; return 0; }
