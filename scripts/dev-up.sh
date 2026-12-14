@@ -25,7 +25,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ ! -f "$ROOT/data/vtuberdex.db" ]]; then
-  echo "✖ falta la base de datos. Corre primero: cd server && npm run seed"
+  echo "✖ falta la base de datos. Corre primero: npm run seed -w server"
   exit 1
 fi
 
@@ -36,8 +36,9 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 if [[ "$MODE" != "web" ]]; then
-  if [[ ! -d "$ROOT/server/node_modules" ]]; then
-    echo "✖ falta server/node_modules. Corre: cd server && npm install"
+  # npm workspaces: las dependencias de server/ se instalan (elevadas) en la raíz.
+  if [[ ! -d "$ROOT/node_modules/express" ]]; then
+    echo "✖ faltan las dependencias de server. Corre en la raíz: npm install"
     exit 1
   fi
   # El Express SOLO en local: Next le reenvía /api/admin/* por 127.0.0.1, así que no hace falta abrirlo a la

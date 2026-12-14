@@ -42,9 +42,9 @@ scraper/ ──▶ scraper/out/dataset.json + data/images/ ──▶ server/seed
 #   export PATH=/home/madkoding/.nvm/versions/node/v22.23.3/bin:$PATH
 
 # Tests (desde la raíz)
-npm test                   # 1437 tests (vitest): utilidades, componentes, páginas, carta 3D, libro
-cd scraper && npm test     # 25 tests (node --test): parsers y normalización
-cd server  && npm test     # 247 tests: búsqueda, facetas, API HTTP, mantenedor, migraciones, habilidades
+npm test                          # vitest (web) + los tests de server, en ese orden
+npm test --workspace scraper      # 25 tests (node --test): parsers y normalización
+npm test --workspace server       # solo server: búsqueda, facetas, API HTTP, mantenedor, migraciones
 
 # Linter (raíz; cubre también server/ y scraper/)
 npm run lint               # eslint . — falla con cualquier error
@@ -60,9 +60,10 @@ npm run sweep:dead-code    # exports sin consumidores (informa, no borra)
 npm run informe:habilidades  # reglas del kit de habilidades rotas, por ficha (--slug, --codigo, --json)
 
 # Puesta en marcha
-cd scraper && npm install && npm run scrape      # reanudable: cachea el HTML
-cd ../server && npm install && npm run seed && npm run admin -- admin <pass>
-cd .. && npm install && npm run dev               # http://localhost:3000
+npm install                                       # UNA vez, en la raíz: instala los tres paquetes (npm workspaces)
+npm run scrape -w scraper                         # reanudable: cachea el HTML
+npm run seed -w server && npm run admin -w server -- admin <pass>
+npm run dev                                       # http://localhost:3000
 
 # Atajos (desde la raíz)
 ./scripts/dev-up.sh          # Next dev + servidor del mantenedor (Express, local)
@@ -79,6 +80,18 @@ npm run verify               # 32 comprobaciones sobre un escenario de producci�
 `docs/README.md` es el documento humano y cita cifras **viejas** (100 tests, Blob):
 las reales son **25/94/451** (medidas; el CI corre las tres) y las imágenes viven en
 Turso. Si añades tests, actualiza **los dos** archivos.
+
+## Variables de entorno (`lib/entorno.mjs`)
+
+- Todas las variables que lee la web están en el esquema zod de `lib/entorno.mjs`. Una nueva se
+  añade ahí: `lib/entorno.test.ts` falla si el código lee un `env.X` que no está en el esquema.
+- `instrumentation.ts` valida el entorno al arrancar: en producción un valor mal escrito (URL sin
+  esquema, puerto no numérico, lista de correos con un nombre suelto) PARA el arranque con el
+  nombre de la variable. Los avisos (sal de likes ausente, tokens cortos) solo se registran.
+- Código nuevo: `variable("NOMBRE")` en vez de `process.env.NOMBRE`. Devuelve el valor validado y
+  recortado, o `undefined`.
+- Antes de desplegar un cambio del esquema en la VPS:
+  `set -a; . /etc/vtuberdex.env; set +a; npm run entorno:revisar`.
 
 ## Etiquetas, autodeploy y carga del token (información de la sesión)
 
@@ -1097,7 +1110,7 @@ estructurados que genera el servidor (`lib/seo.ts` puro y probado; `lib/seo-dato
   arranca el worker mientras se descargan las imágenes. **NO hay calidad adaptativa**: hubo una que medía la
   generación y bajaba el ancho 512 -> 384 -> 256 (y otra, `card-quality.ts`, que elegía nivel por
   `hardwareConcurrency`/`deviceMemory`/táctil/`saveData`/`prefers-reduced-motion`); se retiraron. El ancho es FIJO
-  (`TEXTURAS.ancho` = 512 en el libro, `CARD_TEXTURE_FULL_WIDTH` en el detalle) y el canvas usa `dpr={[1, RENDER.dprMax]}` (2; el único mando de resolución). Medido con
+  (`TEXTURAS.ancho` = 512 en el libro, `CARD_TEXTURE_FULL_WIDTH` en el detalle) y el canvas usa `dpr={[1, RENDER.dprMax]}` (2 en el detalle, `RENDER.dprMaxBinder` = 1.5 en el libro; el único mando de resolución). Atributos WebGL desde `glAttributes()`: sin `powerPreference` y sin MSAA con DPR ≥ 2. Medido con
   canvas por CPU (`--disable-accelerated-2d-canvas`; con SwiftShader el canvas 2D también
   va por software y las cifras no valen): ~14 ms la etapa rápida y ~13 ms de CPU la
   completa por carta a 512, máximo 40 ms de pared, y 24 aciertos de caché al volver a una
@@ -1118,7 +1131,7 @@ estructurados que genera el servidor (`lib/seo.ts` puro y probado; `lib/seo-dato
   recargar (`setLost(true)` sin vuelta). Hoy (`components/render-governor.tsx`, lógica pura en
   `render-pacing.ts`, perillas en `RENDER` de `card3d-config.ts`): `frameloop="demand"` y un
   gobernador que (1) PAUSA del todo fuera de pantalla (IntersectionObserver) o con la pestaña
-  oculta, (2) baja a `idleFps` en reposo y con interacción topa a `RENDER.activeFps` = **60** (se probó 24: en 60 Hz alterna 33/50 ms y se ve menos suave; agenda FIJA `nextSchedule`, porque comparar con el último frame real rinde menos fps que los pedidos), y NO hay DPR adaptativo (hubo uno que medía la cadencia y realocaba el framebuffer; se retiró: la resolución es fija).
+  oculta, (2) baja a `idleFps` en reposo y con interacción topa a `RENDER.activeFps` = **60** (se probó 24: en 60 Hz alterna 33/50 ms y se ve menos suave; agenda FIJA `nextSchedule`, porque comparar con el último frame real rinde menos fps que los pedidos), y NO hay DPR adaptativo (hubo uno que medía la cadencia y realocaba el framebuffer; se retiró: la resolución es fija). (3) DUERME a 0 fps tras `RENDER.sleepAfterMs` sin actividad (o `activeMs` con `prefers-reduced-motion`); las texturas que llegan tarde piden su frame con `invalidate()` en `useCardMaterials`. Con `prefers-reduced-motion` tampoco hay vaivén en la carta del detalle y el giro de página es instantáneo (`useMenosMovimiento`, `lib/menos-movimiento.ts`).
   `advanceFlip` recorta el delta a `RENDER.maxDeltaMs` (70: debe superar el paso de 50 ms del reposo): el primer frame del giro llega tras uno de
   reposo (50 ms) y adelantaba la hoja de golpe. `webgl-recovery.ts` desmonta el canvas,
   espera `cooldownMs` y REMONTA un canvas nuevo (`key`); no sigue en sitio tras
@@ -1451,9 +1464,10 @@ npm run verify    # 32 comprobaciones sobre next start real
 
 Tres cosas del CI que no son obvias:
 
-1. **Los tres paquetes se instalan** (`npm ci` en la raíz, en `server/` y en
-   `scraper/`): los tests de server y scraper no corren sin su `node_modules`.
-   El `lint` de la raíz sí los cubre a los tres en una sola pasada.
+1. **Un solo `npm ci` instala los tres paquetes**: la raíz declara `server` y
+   `scraper` como npm workspaces y hay UN lockfile (`package-lock.json`). Node
+   va fijado en `.nvmrc` (22) y `engines` (`>=22.5 <23`). El `lint` de la raíz
+   los cubre a los tres en una sola pasada.
 2. **`verify` funciona sin `data/`**, que no se versiona. `build-db.mjs` recibe
    `--if-missing` cuando no hay base de desarrollo y reutiliza el artefacto de
    `deploy/` —exactamente lo que hace el build de Vercel—, así que las 32
@@ -1728,7 +1742,7 @@ Copias versionadas en `infra/` (la fuente viva está en `/etc/nginx` y `/etc/fai
 - **Trampa**: enlace invisible en el pie (`/v/archivo-completo`, `<a>` y no `<Link>` para que no se precargue); nginx 403 y el jail
   `vtuberdex-trampa` banea 24 h al primer toque. robots.txt la prohíbe, así que los buscadores no caen.
 - `robots.txt` pide a los bots de IA/SEO que no pasen (cortesía; la barrera es nginx).
-- **Host FIJO en nginx** (`proxy_set_header Host vtuberdex.com` en los tres `proxy_pass` de `vtuberdex-locations.conf`): Semgrep marca como vulnerabilidad (`request-host-used`) reenviar la cabecera Host que manda quien llama, y esas 3 alertas hacían fallar el quality gate de Sonar (`security_rating` de código nuevo en C; se exige A). Sonar importa los SARIF de Semgrep y CodeQL, así que **todo `.conf` que se copie a `infra/` también se analiza**. Para ver qué rompe el gate: `GET /api/qualitygates/project_status?projectKey=vtuberdex` y `/api/issues/search?...&inNewCodePeriod=true` en `http://127.0.0.1:9000` (token en `~/.sonar-token`).
+- **Host FIJO en nginx** (`proxy_set_header Host vtuberdex.com` en los tres `proxy_pass` de `vtuberdex-locations.conf`): Semgrep marca como vulnerabilidad (`request-host-used`) reenviar la cabecera Host que manda quien llama. CodeQL corre en cada PR (`codeql.yml`).
 - Un cliente legítimo nuevo que no sea navegador (monitor, integración) recibirá 403: añade su UA a `$vtd_ua_bueno` o usa loopback.
 
 ## Verificación antes de decir "listo"

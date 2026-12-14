@@ -7,10 +7,9 @@ import type { Metadata } from "next";
 
 import { Encabezado } from "@/components/solicitudes/campos";
 import { BajaForm } from "@/components/solicitudes/baja-form";
-import { NOMBRE_SITIO } from "@/lib/seo";
 
 export const metadata: Metadata = {
-  title: `Darme de baja · ${NOMBRE_SITIO}`,
+  title: "Darme de baja",
   description: "Formulario para solicitar la baja de una ficha del catálogo.",
   alternates: { canonical: "/baja" },
 };

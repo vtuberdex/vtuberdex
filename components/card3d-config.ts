@@ -1774,11 +1774,20 @@ export const RENDER = {
   /** Cuánto tiempo, tras la última señal de actividad, se sigue a `activeFps` (la amortiguación necesita asentarse). */
   activeMs: 1500,
   /**
+   * Tras este tiempo (ms) sin ninguna señal de actividad el canvas DUERME: 0 fps hasta el próximo
+   * puntero, tecla, rueda o cambio de datos. El brillo del holograma y el vaivén se congelan en el
+   * último frame; a cambio, una pestaña abierta sin tocar no gasta GPU ni batería. Con
+   * `prefers-reduced-motion` se duerme en cuanto acaba `activeMs`.
+   */
+  sleepAfterMs: 8000,
+  /**
    * Techo de la resolución del canvas, FIJO: `dpr={[1, dprMax]}` usa el DPR del dispositivo acotado a 1..dprMax.
    * No hay DPR adaptativo (se retiró: medía cada frame y realocaba el framebuffer). Bájalo a 1.5 o 1 si una GPU
    * modesta sufre en pantallas de alta densidad: es el único mando de resolución que queda.
    */
   dprMax: 2,
+  /** Techo de DPR del libro: hasta 8 cartas a la vez, con ~14 lecturas de textura cada una. A 2 se dibujaban 4× píxeles. */
+  dprMaxBinder: 1.5,
   /** Margen (ms) al comparar con el intervalo: el rAF tiene jitter y sin él se saltaría un frame de cada dos a 60 Hz. */
   toleranceMs: 2,
   /**

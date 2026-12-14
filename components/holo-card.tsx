@@ -27,6 +27,8 @@ import type { VtuberCard } from "@/lib/types";
 import { cardPalette } from "@/lib/color";
 import * as CFG from "@/components/card3d-config";
 import { RenderGovernor } from "@/components/render-governor";
+import { glAttributes } from "@/components/render-pacing";
+import { useMenosMovimiento } from "@/lib/menos-movimiento";
 import { useWebGLRecovery } from "@/components/webgl-recovery";
 import { WebGLBoundary } from "@/components/webgl-boundary";
 import { usarTimer } from "@/components/reloj-timer";
@@ -199,6 +201,7 @@ function CardMesh({
   const group = useRef<Group>(null);
   const pointer = usePointerTilt(group);
   const { camera } = useThree();
+  const menosMovimiento = useMenosMovimiento();
   const mats = useCardMaterials(card, {
     holo,
     gloss,
@@ -214,10 +217,14 @@ function CardMesh({
       group3d ? { x: group3d.rotation.x, y: group3d.rotation.y } : ZERO_TILT,
     );
     if (group3d) {
+      // Con `prefers-reduced-motion` la carta no flota: queda quieta y solo responde al puntero.
+      const vaiven = menosMovimiento ? 0 : 1;
       group3d.position.y =
-        Math.sin(t * CFG.MOTION.floatSpeed) * CFG.MOTION.floatAmplitude;
+        vaiven *
+        Math.sin(t * CFG.MOTION.floatSpeed) *
+        CFG.MOTION.floatAmplitude;
       group3d.rotation.z =
-        Math.sin(t * CFG.MOTION.rollSpeed) * CFG.MOTION.rollAmplitude;
+        vaiven * Math.sin(t * CFG.MOTION.rollSpeed) * CFG.MOTION.rollAmplitude;
     }
   });
 
@@ -359,11 +366,7 @@ export function HoloCard({
             key={recovery.canvasKey}
             frameloop="demand"
             dpr={plan.dpr}
-            gl={{
-              antialias: true,
-              alpha: true,
-              powerPreference: "high-performance",
-            }}
+            gl={glAttributes()}
             camera={{
               fov: CFG.GEOMETRY.cameraFov,
               position: [0, 0, cameraZFor(card)],

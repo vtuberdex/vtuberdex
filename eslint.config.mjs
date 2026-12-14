@@ -165,6 +165,10 @@ export default defineConfig([
       // `typecheck`, `test` y `build` en verde y solo apareció como un 500 en la ruta del
       // mantenedor de producción. Con `no-undef` activo, el linter lo señala en el acto.
       "lib/**/*.mjs",
+      // Las rutas de la API (`app/api/**/route.js` y sus ayudantes `.js`) tampoco pasaban por ningún
+      // bloque: el de TypeScript de arriba solo cubre `.ts`/`.tsx`, y `tsc` no mira `.js`. Son
+      // código de servidor de Node, igual que `lib/**/*.mjs`, así que llevan las mismas reglas.
+      "app/**/*.js",
     ],
     extends: [js.configs.recommended],
     languageOptions: {
@@ -238,9 +242,9 @@ export default defineConfig([
   },
 
   /**
-   * Llaves SIEMPRE en `if`/`else`/bucles, también con una sola sentencia. Lo exige el perfil de
-   * Sonar del proyecto (S121) y eran ~1.500 alertas; con la regla aquí, `npm run lint:fix` las
-   * corrige solas y el lint impide que vuelvan. Va al final para aplicarse a todos los bloques.
+   * Llaves SIEMPRE en `if`/`else`/bucles, también con una sola sentencia. Evita ambigüedades al añadir
+   * líneas a un bloque; `npm run lint:fix` las corrige solas y el lint impide que vuelvan.
+   * Va al final para aplicarse a todos los bloques.
    */
   {
     files: ["**/*.{js,mjs,jsx,ts,tsx}"],
