@@ -306,17 +306,9 @@ describe("rolDeCorreo", () => {
     expect(rolDeCorreo("otro@example.com", env)).toBeNull();
     expect(rolDeCorreo("", env)).toBeNull();
   });
-  it("por defecto: los dos admin y dos mantenedores", () => {
-    expect(rolDeCorreo("madkoding@gmail.com", {} as never)).toBe("admin");
-    expect(rolDeCorreo("ritcher.recomienda@gmail.com", {} as never)).toBe(
-      "admin",
-    );
-    expect(rolDeCorreo("neroschiffer@gmail.com", {} as never)).toBe(
-      "mantenedor",
-    );
-    expect(rolDeCorreo("incubuswoods@gmail.com", {} as never)).toBe(
-      "mantenedor",
-    );
+  it("sin variables de entorno no hay admins ni mantenedores", () => {
+    expect(rolDeCorreo("madkoding@gmail.com", {} as never)).toBeNull();
+    expect(rolDeCorreo("mantenedor@example.com", {} as never)).toBeNull();
   });
   it("sin secreto en producción no hay sesión: no se firma con uno público", () => {
     vi.stubEnv("NODE_ENV", "production");
