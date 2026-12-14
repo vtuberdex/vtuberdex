@@ -1,19 +1,20 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
 /**
- * Servidor VTuberDex: API JSON + estáticos de imágenes y (opcional) build web.
+ * Servidor de ESCRITURA del mantenedor para desarrollo (Express): API JSON + estáticos de imágenes.
+ * En producción no corre; Next le habla por `VTUBERDEX_ADMIN_URL`. Ya no sirve la SPA de Vite
+ * (`web/dist`) ni responde CORS: Next lo llama desde el servidor, no desde el navegador.
  */
 import path from "node:path";
-import fs from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 
 import express from "express";
-import { rateLimit } from "express-rate-limit";
 
 import { openDatabase } from "./db/index.mjs";
 import { createSessionStore } from "./auth.mjs";
 import { createApiRouter } from "./routes.mjs";
-import { ejecutorSqlite } from "./solicitudes.mjs";
+import { ejecutorSqlite } from "./db/ejecutor.mjs";
+import { responderErrorInterno } from "./http-errores.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..", "..");
@@ -21,7 +22,6 @@ const ROOT = path.resolve(HERE, "..", "..");
 export function createApp({
   dbPath,
   imageRoot = path.join(ROOT, "data", "images"),
-  webRoot = path.join(ROOT, "web", "dist"),
 } = {}) {
   const db = openDatabase(dbPath);
   const sessions = createSessionStore();
@@ -29,28 +29,6 @@ export function createApp({
   app.disable("x-powered-by"); // no anunciar el framework
 
   app.use(express.json({ limit: "1mb" }));
-
-  // CORS explícito para el dev-server de Vite (5173) y previews.
-  app.use((req, res, next) => {
-    const origin = req.get("origin");
-    if (origin) {
-      res.setHeader("Access-Control-Allow-Origin", origin);
-      res.setHeader("Vary", "Origin");
-      res.setHeader(
-        "Access-Control-Allow-Headers",
-        "Content-Type, Authorization",
-      );
-      res.setHeader(
-        "Access-Control-Allow-Methods",
-        "GET, POST, PATCH, OPTIONS",
-      );
-    }
-    if (req.method === "OPTIONS") {
-      res.sendStatus(204);
-      return;
-    }
-    next();
-  });
 
   app.use(
     "/images",
@@ -67,20 +45,6 @@ export function createApp({
   );
   app.use("/api", createApiRouter({ db, sessions, imageRoot, solicitudes }));
 
-  if (fs.existsSync(webRoot)) {
-    app.use(express.static(webRoot, { maxAge: "1h" }));
-    // El respaldo de la SPA lee del disco: con un tope por IP no sirve para martillar el servidor.
-    const limiteSpa = rateLimit({
-      windowMs: 60 * 1000,
-      limit: 300,
-      standardHeaders: "draft-8",
-      legacyHeaders: false,
-    });
-    app.get(/^(?!\/api|\/images).*/, limiteSpa, (_req, res) => {
-      res.sendFile(path.join(webRoot, "index.html"));
-    });
-  }
-
   /**
    * Manejador de errores de Express: la firma de CUATRO argumentos es
    * obligatoria para que Express lo reconozca como tal (`next` no se usa, pero
@@ -88,8 +52,7 @@ export function createApp({
    * una directiva de eslint para no depender de la posición del comentario.
    */
   app.use((error, _req, res, _next) => {
-    console.error("[api] error no controlado", error);
-    res.status(500).json({ error: "error_interno", detail: error.message });
+    responderErrorInterno(res, error, "error_interno");
   });
 
   return { app, db, sessions };
