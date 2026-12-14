@@ -435,7 +435,7 @@ describe("la baja por correo", () => {
     await sol.recibirSolicitud(peticion(baseBaja()), "baja");
     const token = tokenDe(enviados[0].text, "t");
     expect(enviados[0].text).toContain(
-      `O pega este código en la página de baja:\n${token}`,
+      `O escribe este código en la página de baja (no importan las mayúsculas):\n${token}`,
     );
   });
 
@@ -652,7 +652,7 @@ describe("inscripción: código, sesión y borrador", () => {
     expect(enviados).toHaveLength(1);
     expect(enviados[0].text).toContain("https://vtuberdex.test/inscripcion#t=");
     expect(enviados[0].text).toMatch(
-      /O pega este código en el formulario de inscripción/,
+      /O escribe este código en el formulario de inscripción/,
     );
     expect(solicitudes()).toHaveLength(0);
   });
@@ -923,7 +923,7 @@ describe("cambios de ficha: código y permiso", () => {
       "https://vtuberdex.test/modificacion#t=",
     );
     expect(enviados[0].text).toMatch(
-      /O pega este código en el formulario de actualización/,
+      /O escribe este código en el formulario de actualización/,
     );
   });
 

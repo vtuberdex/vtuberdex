@@ -2,6 +2,13 @@
 import type { fichasEs } from "./fichas";
 
 export const fichasEn: { [K in keyof typeof fichasEs]: string } = {
+  "ins.falta.codigo": "{campo}: it is 12 letters and numbers, like K7QM-3XRD-9PWT (check it is complete)",
+  "ins.correo.espacios": "{campo}: cannot contain spaces",
+  "ins.correo.arroba": "{campo}: it is missing the @ or has more than one (e.g. name@gmail.com)",
+  "ins.correo.caracteres": "{campo}: cannot contain accents, ñ or other special characters; type it as you use it to sign in to your inbox",
+  "ins.correo.puntos": "{campo}: has an extra or misplaced dot (look for “..” or a dot at the end)",
+  "ins.correo.dominio": "{campo}: check what comes after the @ (e.g. gmail.com or hotmail.com)",
+  "ficha.codigoAyuda": "It is 12 letters and numbers (e.g. K7QM-3XRD-9PWT). Upper or lower case, spaces and dashes don’t matter.",
   "ins.falta.titulo": "Before you continue, you are missing:",
   "ins.falta.vacio": "{campo}: is empty",
   "ins.falta.invalido": "{campo}: is not valid (check it is a full link with https:// or an email with @)",

@@ -352,6 +352,13 @@ WHERE usado = 0 AND expira > ahora` es el cerrojo), 24 h para solicitudes y 15 m
   la solicitud nace `pendiente` sin segundo correo. La credencial se MIRA (`correoDelToken`) y se gasta (`consumirToken`) al final, con todo lo
   demás validado: un error de validación no quema un formulario largo. Sin credencial, `recibirSolicitud` responde 400 `falta_verificacion`.
   Tope de 1 código/min y 4/día por correo (`envioPermitido`); un código no sirve para otro formulario (propósitos distintos).
+  · **Los códigos que se TECLEAN son cortos** (`inscripcion`, `modificacion`, `solicitud`: `XXXX-XXXX-XXXX`, 12 caracteres sin 0/1/O/I/L)
+  y se comparan normalizados (`normalizarCodigo`: mayúsculas, sin espacios ni guiones), así que da igual cómo los escriba la persona. El
+  resto (`admin`, `sesion`, `permiso`, `ficha`) sigue largo y exacto; `claveDelToken` acepta también los largos antiguos. Antes eran 43
+  caracteres base64url con mayúsculas: nadie podía teclearlos y veía «código no válido».
+  · **El correo se valida igual en cliente y servidor** (`problemaDelCorreo` en `lib/correo-formato.mjs`): devuelve el motivo
+  (`espacios`, `arroba`, `caracteres` —tildes/ñ—, `puntos`, `dominio`) y cada uno tiene su mensaje (`ins.correo.*`, `PROBLEMAS_DEL_CORREO`).
+  Las mayúsculas no son error: el campo se pasa a minúsculas al salir.
   · **Baja: se envía primero y se confirma después** (la solicitud entra `sin_verificar` y el mantenedor NO la ve; su cola lista `pendiente`).
   Pasa a `pendiente` al confirmar (`POST /api/verificar`). Reenviar reemplaza la anterior sin confirmar del mismo correo. Tope por correo
   comprobado **antes** de guardar: crear reemplaza, y un doble clic no puede borrar la solicitud cuyo correo ya va en camino. Si el correo no se

@@ -29,16 +29,28 @@ describe('faltasDelPaso', () => {
     }
   });
 
-  it('acepta los correos que aceptaba la expresión anterior', () => {
-    for (const email of ['a@b.c', 'ana@example.com', 'a@b..c', 'a@.b.c', 'x.y+z@sub.dominio.cl', '  ana@ejemplo.cl  ']) {
+  it('acepta los correos reales, con mayúsculas o espacios a los lados', () => {
+    for (const email of ['ana@example.com', 'Ana.Perez@Gmail.com', 'x.y+z@sub.dominio.cl', '  ana@ejemplo.cl  ', 'a@b.co.uk']) {
       expect(motivoDelCorreo(email)).toBeNull();
     }
   });
 
-  it('rechaza los que rechazaba', () => {
+  it('dice QUÉ está mal en el correo (y lo mismo que dirá el servidor)', () => {
+    const detalle = (email: string) =>
+      faltasDelPaso(1, { ...base, email }).find((f) => f.campo === 'email')?.detalle;
     expect(motivoDelCorreo('')).toBe('vacio');
-    for (const email of ['ana', '@b.c', 'a@bc', 'a@b.', 'a@.b', 'a@@b.c', 'a@b@c.d', 'a b@c.d', 'a@b\t.c']) {
-      expect(motivoDelCorreo(email)).toBe('invalido');
+    expect(detalle('ana pe@gmail.com')).toBe('ins.correo.espacios');
+    for (const email of ['ana', '@b.cl', 'a@@b.cl', 'a@b@c.cl']) {
+      expect(detalle(email)).toBe('ins.correo.arroba');
+    }
+    for (const email of ['josé@gmail.com', 'nuñez@hotmail.es', 'ana@gmáil.com']) {
+      expect(detalle(email)).toBe('ins.correo.caracteres');
+    }
+    for (const email of ['ana@gmail..com', 'ana@gmail.com.', '.ana@gmail.com', 'a@.b.cl']) {
+      expect(detalle(email)).toBe('ins.correo.puntos');
+    }
+    for (const email of ['a@bc', 'ana@gmail.c', 'ana@gmail,com', 'ana@-gmail.com']) {
+      expect(detalle(email)).toBe('ins.correo.dominio');
     }
   });
 
@@ -51,6 +63,14 @@ describe('faltasDelPaso', () => {
   it('el código corto distingue vacío de mal copiado', () => {
     expect(faltasDelPaso(2, { ...base, codigo: '' })[0]?.motivo).toBe('vacio');
     expect(faltasDelPaso(2, { ...base, codigo: 'abc' })[0]?.motivo).toBe('invalido');
+    expect(faltasDelPaso(2, { ...base, codigo: 'abc' })[0]?.detalle).toBe('ins.falta.codigo');
+  });
+
+  it('el código de 12 caracteres vale escrito de cualquier forma', () => {
+    for (const codigo of ['K7QM-3XRD-9PWT', 'k7qm3xrd9pwt', ' k7qm 3xrd 9pwt ']) {
+      expect(faltasDelPaso(2, { ...base, codigo })).toEqual([]);
+    }
+    expect(faltasDelPaso(2, { ...base, codigo: 'K7QM-3XRD-9PW' })[0]?.motivo).toBe('invalido');
   });
 
   it('las redes: sin nada es vacío; a medias o sin enlace válido, inválido', () => {
