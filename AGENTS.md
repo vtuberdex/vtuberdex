@@ -80,6 +80,18 @@ npm run verify               # 32 comprobaciones sobre un escenario de producci�
 las reales son **25/94/451** (medidas; el CI corre las tres) y las imágenes viven en
 Turso. Si añades tests, actualiza **los dos** archivos.
 
+## Variables de entorno (`lib/entorno.mjs`)
+
+- Todas las variables que lee la web están en el esquema zod de `lib/entorno.mjs`. Una nueva se
+  añade ahí: `lib/entorno.test.ts` falla si el código lee un `env.X` que no está en el esquema.
+- `instrumentation.ts` valida el entorno al arrancar: en producción un valor mal escrito (URL sin
+  esquema, puerto no numérico, lista de correos con un nombre suelto) PARA el arranque con el
+  nombre de la variable. Los avisos (sal de likes ausente, tokens cortos) solo se registran.
+- Código nuevo: `variable("NOMBRE")` en vez de `process.env.NOMBRE`. Devuelve el valor validado y
+  recortado, o `undefined`.
+- Antes de desplegar un cambio del esquema en la VPS:
+  `set -a; . /etc/vtuberdex.env; set +a; npm run entorno:revisar`.
+
 ## Etiquetas, autodeploy y carga del token (información de la sesión)
 
 - **Etiquetas = despliegue, y las crea el CI.** El job `etiquetar` de `.github/workflows/ci.yml` etiqueta cada commit de `main` que pasa `validar` con el siguiente parche (`v1.2.5` → `v1.2.6`); el autodeploy de la VPS lo publica en minutos. `[skip deploy]` en el mensaje del commit de `main` lo salta. Menor o mayor: etiqueta a mano (el job respeta la más alta). No crear etiquetas de parche a mano: chocarían con la del CI. Para listar: `git ls-remote --tags origin 'refs/tags/v*'` (requiere cargar el token, ver abajo).
