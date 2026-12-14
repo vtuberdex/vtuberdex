@@ -49,6 +49,7 @@ public/
 .DS_Store
 .vercel
 .env*
+!.env.example
 
 # ---------------------------------------------------------------------------
 # `deploy/` SÍ se versiona, a diferencia del resto de datos generados.
