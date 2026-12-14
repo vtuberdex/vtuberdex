@@ -17,6 +17,7 @@
  * en piezas con nombre (`pestana-servidor.tsx` y las de abajo): el panel era una sola función con
  * decenas de ramas anidadas.
  */
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
@@ -27,12 +28,43 @@ import {
   type LineaDeConsola,
   type Panorama,
 } from "./pestana-servidor";
-import { EspacioArchivos } from "./ide/espacio-archivos";
-import { SeccionConsola } from "./seccion-consola";
-import { SeccionEventos } from "./seccion-eventos";
-import { SeccionMisiones } from "./seccion-misiones";
-import { SeccionExperiencia } from "./seccion-experiencia";
 import { CLASE_BOTON, CLASE_CAMPO, CLASE_TARJETA, Pildora } from "./ui";
+
+/**
+ * Solo «Servidor» se ve al entrar; el resto de pestañas (consola, archivos, experiencia,
+ * eventos y misiones) llega en chunks propios cuando se abren.
+ */
+const cargando = () => <p className="text-sm opacity-70">Cargando…</p>;
+const EspacioArchivos = dynamic(
+  () => import("./ide/espacio-archivos").then((m) => m.EspacioArchivos),
+  {
+    loading: cargando,
+  },
+);
+const SeccionConsola = dynamic(
+  () => import("./seccion-consola").then((m) => m.SeccionConsola),
+  {
+    loading: cargando,
+  },
+);
+const SeccionEventos = dynamic(
+  () => import("./seccion-eventos").then((m) => m.SeccionEventos),
+  {
+    loading: cargando,
+  },
+);
+const SeccionMisiones = dynamic(
+  () => import("./seccion-misiones").then((m) => m.SeccionMisiones),
+  {
+    loading: cargando,
+  },
+);
+const SeccionExperiencia = dynamic(
+  () => import("./seccion-experiencia").then((m) => m.SeccionExperiencia),
+  {
+    loading: cargando,
+  },
+);
 
 type Estado = {
   plugins: string[];
