@@ -1,9 +1,7 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
 /**
- * Todo archivo fuente que analiza Sonar empieza con la línea de copyright (tras el shebang, si lo
- * hay). La exige el perfil de Sonar (S1451, regex `^(#!.*\n)?// Copyright \(c\) \d{4} .+`) y sin
- * esta prueba un archivo nuevo la olvidaría sin que ningún gate lo viera hasta el análisis.
- * Las carpetas son las de `sonar.sources`; los tests quedan fuera, como en `sonar.exclusions`.
+ * Todo archivo fuente empieza con la línea de copyright (tras el shebang, si lo hay). Sin esta prueba
+ * un archivo nuevo la olvidaría sin que ningún gate lo viera. Los tests quedan fuera.
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
