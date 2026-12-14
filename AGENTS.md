@@ -335,7 +335,7 @@ La VPS envía correo con su propio **Exim4**, configurado como servidor SOLO DE 
 con DKIM (`/etc/exim4/dkim/vtuberdex.com.key`, selector `mail`; macros en `conf.d/main/00_local_macros`). La app le habla por
 SMTP local con nodemailer (`lib/correo.mjs`). Sin `VTUBERDEX_MAIL=smtp` el correo NO sale: el enlace se imprime en la consola del
 servidor (así local y CI funcionan sin servidor de correo). Variables: `VTUBERDEX_MAIL`, `VTUBERDEX_MAIL_FROM`,
-`VTUBERDEX_MAIL_REPLY_TO`, `VTUBERDEX_ADMIN_EMAILS` (por defecto los dos mantenedores). DNS necesario (Cloudflare): SPF, DKIM
+`VTUBERDEX_MAIL_REPLY_TO`, `VTUBERDEX_ADMIN_EMAILS` (obligatoria: sin ella no hay admins). DNS necesario (Cloudflare): SPF, DKIM
 (`mail._domainkey`) y DMARC; sin ellos Gmail marca el correo como spam o lo rechaza.
 
 - **Tokens** (`server/src/verificacion.mjs`, tabla `token_correo` en el MISMO ejecutor que `solicitud`): un solo uso (`UPDATE …
