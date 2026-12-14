@@ -31,7 +31,7 @@ export function SeccionConsola({ esAdmin }: Readonly<{ esAdmin: boolean }>) {
     try {
       const r = await fetch("/api/minecraft-admin/consola", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", "x-panel": "1" },
         body: JSON.stringify({ comando: texto }),
       });
       const c = (await r.json().catch(() => null)) as {

@@ -173,7 +173,7 @@ async function pedirAccion(
   try {
     const r = await fetch("/api/minecraft-admin/rcon", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-panel": "1" },
       body: JSON.stringify({ accion, ...datos }),
     });
     if (r.status === 401) {

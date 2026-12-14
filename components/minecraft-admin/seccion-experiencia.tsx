@@ -119,7 +119,7 @@ export function SeccionExperiencia() {
     try {
       const r = await fetch("/api/minecraft-admin/experiencia", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", "x-panel": "1" },
         body: JSON.stringify({ ficha: ficha.id, cantidad: n, motivo }),
       });
       if (!r.ok) {
