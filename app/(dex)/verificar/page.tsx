@@ -7,10 +7,9 @@ import type { Metadata } from "next";
 
 import { Encabezado } from "@/components/solicitudes/campos";
 import { VerificarCorreo } from "@/components/solicitudes/verificar-correo";
-import { NOMBRE_SITIO } from "@/lib/seo";
 
 export const metadata: Metadata = {
-  title: `Confirmar correo · ${NOMBRE_SITIO}`,
+  title: "Confirmar correo",
   robots: { index: false, follow: false },
 };
 
