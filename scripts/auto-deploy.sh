@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
-# Publica solo lo que llega a `master` de los CUATRO repos de la organización.
+# Publica lo nuevo de los CUATRO repos de la organización.
+#
+#   La WEB sigue la etiqueta `v*` más alta (`sort -V`), que crea el job `etiquetar` de CI solo cuando
+#   `validar` pasó en `main` (ver .github/workflows/ci.yml). Se comprueba además que el commit
+#   etiquetado esté en `main`: una etiqueta empujada a mano desde otra rama no se publica.
+#   Los PLUGINS siguen la punta de su rama (`RAMA`, `master` por defecto): no tienen etiquetas.
 #
 #   web      : clon propio -> npm ci -> scripts/release.sh -> comprueba que responde -> si no, vuelve al release anterior
 #   java     : plugin principal (vtuberdex-minecraft)  -> gradlew build ┐
@@ -28,6 +33,7 @@ ESTADO="${VTD_ESTADO:-$HOME/.local/share/vtuberdex-auto}"
 REPO_WEB="${REPO_WEB:-git@github.com:vtuberdex/vtuberdex.git}"
 REPO_JAVA="${REPO_JAVA:-git@github.com:vtuberdex/vtuberdex-minecraft.git}"
 RAMA="${RAMA:-master}"
+RAMA_WEB="${RAMA_WEB:-main}"
 BUILD="$HOME/.local/share/vtuberdex-build"
 REPO_MOCHILAS="${REPO_MOCHILAS:-git@github.com:vtuberdex/vtuberdex-mochilas.git}"
 REPO_ENTREGAS="${REPO_ENTREGAS:-git@github.com:vtuberdex/vtuberdex-entregas.git}"
@@ -69,6 +75,22 @@ sincronizar() { # $1 nombre, $2 url
   [ -d "$d/.git" ] || { mkdir -p "$(dirname "$d")" && git clone --quiet "$2" "$d"; } || return 1
   git -C "$d" fetch --quiet origin "$RAMA" || return 1
   git -C "$d" rev-parse "origin/$RAMA"
+}
+# La web: el commit de la etiqueta `vX.Y.Z` más alta, si ese commit está en `RAMA_WEB`. Imprime el SHA.
+sincronizar_web() { # $1 url
+  local d; d="$(dir_de web)"
+  [ -d "$d/.git" ] || git clone --quiet "$1" "$d" || return 1
+  # `--prune` con el refspec de etiquetas: una etiqueta borrada en GitHub también desaparece aquí.
+  git -C "$d" fetch --quiet --prune origin \
+    "+refs/heads/$RAMA_WEB:refs/remotes/origin/$RAMA_WEB" "+refs/tags/*:refs/tags/*" || return 1
+  local etiqueta; etiqueta="$(git -C "$d" tag --list 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)"
+  [ -n "$etiqueta" ] || { log "web: no hay etiquetas v*" >&2; return 1; }
+  local sha; sha="$(git -C "$d" rev-parse "$etiqueta^{commit}")" || return 1
+  git -C "$d" merge-base --is-ancestor "$sha" "origin/$RAMA_WEB" || {
+    log "web: $etiqueta (${sha:0:7}) no está en $RAMA_WEB; no se publica" >&2
+    return 1
+  }
+  echo "$sha"
 }
 llevar_a() { local d; d="$(dir_de "$1")"; git -C "$d" checkout --quiet -f --detach "$2" && git -C "$d" clean -fdq; }
 
@@ -132,7 +154,8 @@ construir_plugin() { # $1 nombre, $2 sha
     mkdir -p "$ESTADO/arbol" && ln -sfn "$ESTADO/java" "$ESTADO/arbol/vtuberdex-minecraft" || return 1
   fi
   ( cd "$d" && GRADLE_USER_HOME="$BUILD/gradle-home" JAVA_HOME="$BUILD/jdk25" nice ./gradlew build --no-daemon -q ) || return 1
-  local jar; jar="$(ls -t "$d"/build/libs/*.jar 2>/dev/null | grep -v -- '-plain' | head -1)"
+  # El jar más reciente que no sea el `-plain` (sin `ls | grep`: SC2010).
+  local jar; jar="$(find "$d/build/libs" -maxdepth 1 -name '*.jar' ! -name '*-plain*' -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -1 | cut -d' ' -f2-)"
   [ -n "$jar" ] || return 1
   cp "$jar" "$(jar_espera "$n")" && anotar "$n.pendiente" "$sha"
 }
@@ -181,7 +204,7 @@ instalar_plugins() {
 
 # ---------- vuelta ----------
 vuelta_web() {
-  local sha; sha="$(sincronizar web "$REPO_WEB")" || { log "web: no pude consultar GitHub"; return; }
+  local sha; sha="$(sincronizar_web "$REPO_WEB")" || { log "web: sin etiqueta publicable (o sin GitHub)"; return; }
   local hecho; hecho="$(leer web.desplegado)"
   if [ -z "$hecho" ]; then anotar web.desplegado "$sha"; log "web: punto de partida ${sha:0:7} (no se publica)"; return; fi
   [ "$sha" = "$hecho" ] || [ "$sha" = "$(leer web.fallido)" ] && return

@@ -13,6 +13,7 @@
  */
 import { open } from "node:fs/promises";
 import path from "node:path";
+import { variable } from "@/lib/entorno.mjs";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +21,7 @@ const SLUG_VALIDO = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 function carpeta() {
   return (
-    process.env.VTUBERDEX_VOCES_DIR || path.join(process.cwd(), "data", "voces")
+    variable("VTUBERDEX_VOCES_DIR") || path.join(process.cwd(), "data", "voces")
   );
 }
 

@@ -31,7 +31,8 @@
     "ficha:prod": "node scripts/aplicar-ficha-prod.mjs",
     "correos:vista": "node scripts/vista-correos.mjs",
     "informe:habilidades": "node scripts/informe-habilidades.mjs",
-    "informe:experiencia": "node scripts/informe-experiencia.mjs"
+    "informe:experiencia": "node scripts/informe-experiencia.mjs",
+    "entorno:revisar": "node scripts/revisar-entorno.mjs"
   },
   "dependencies": {
     "@jsquash/webp": "^1.5.0",

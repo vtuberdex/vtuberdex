@@ -9,10 +9,9 @@
 import type { Metadata } from "next";
 
 import { TerminosContenido } from "@/components/terminos-contenido";
-import { NOMBRE_SITIO } from "@/lib/seo";
 
 export const metadata: Metadata = {
-  title: `Términos y Condiciones · ${NOMBRE_SITIO}`,
+  title: "Términos y Condiciones",
   description:
     "Términos y condiciones de la inscripción, el uso y la baja de fichas en VTuberDex.",
   alternates: { canonical: "/terminos" },

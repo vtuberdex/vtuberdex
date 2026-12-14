@@ -9,10 +9,9 @@
 import type { Metadata } from "next";
 
 import { PanelMinecraftAdmin } from "@/components/minecraft-admin/panel-minecraft";
-import { NOMBRE_SITIO } from "@/lib/seo";
 
 export const metadata: Metadata = {
-  title: `Mantenedor de Minecraft · ${NOMBRE_SITIO}`,
+  title: "Mantenedor de Minecraft",
   robots: { index: false, follow: false },
 };
 

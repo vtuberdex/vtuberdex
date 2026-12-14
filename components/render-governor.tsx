@@ -8,6 +8,8 @@
  *      oculta: cero frames. Es el equivalente 3D de no renderizar lo que no está en el DOM visible.
  *   2. RITMO: tope `RENDER.activeFps` con interacción y `RENDER.idleFps` en reposo, en vez de 60
  *      continuos con el libro quieto. La agenda es fija (`nextSchedule`), no «desde el último frame».
+ *   3. SUEÑO: tras `RENDER.sleepAfterMs` sin actividad (o `activeMs` con `prefers-reduced-motion`)
+ *      se para el bucle: 0 fps hasta la próxima señal. Este sí congela el brillo en el último frame.
  *
  * (Hubo un tercero, el DPR ADAPTATIVO, que medía la cadencia y bajaba la resolución. Se retiró: la
  * resolución del canvas es FIJA y no hay medición por frame.)
@@ -22,7 +24,12 @@
 import { useEffect, useRef } from "react";
 import { useThree } from "@react-three/fiber";
 import { RENDER } from "@/components/card3d-config";
-import { nextSchedule, shouldRender } from "@/components/render-pacing";
+import {
+  nextSchedule,
+  shouldRender,
+  shouldSleep,
+} from "@/components/render-pacing";
+import { useMenosMovimiento } from "@/lib/menos-movimiento";
 
 export interface RenderGovernorProps {
   /** ¿Hay una animación en curso que no pasa por el puntero (giro de página, carga)? */
@@ -49,6 +56,7 @@ export function RenderGovernor({
   const gl = useThree((s) => s.gl);
   const invalidate = useThree((s) => s.invalidate);
   const clock = useThree((s) => s.clock);
+  const menosMovimiento = useMenosMovimiento();
 
   const busyRef = useRef(busy);
   busyRef.current = busy;
@@ -60,11 +68,17 @@ export function RenderGovernor({
     let raf = 0;
     let programado = -Infinity;
     let activoHasta = 0;
+    let ultimaActividad = 0;
     let enPantalla = true;
 
     const tick = (ahora: number) => {
+      const ocupado = busyRef.current?.() === true;
+      if (shouldSleep(ahora, ultimaActividad, ocupado, menosMovimiento)) {
+        raf = 0;
+        return;
+      }
       raf = requestAnimationFrame(tick);
-      const activo = busyRef.current?.() === true || ahora < activoHasta;
+      const activo = ocupado || ahora < activoHasta;
       if (!shouldRender(ahora, programado, activo, ritmo)) {
         return;
       }
@@ -90,7 +104,8 @@ export function RenderGovernor({
       raf = requestAnimationFrame(tick);
     };
     const alActividad = () => {
-      activoHasta = performance.now() + RENDER.activeMs;
+      ultimaActividad = performance.now();
+      activoHasta = ultimaActividad + RENDER.activeMs;
       sincronizar();
     };
     despertar.current = alActividad;
@@ -101,7 +116,8 @@ export function RenderGovernor({
         : new IntersectionObserver((entradas) => {
             enPantalla = entradas.some((e) => e.isIntersecting);
             if (enPantalla) {
-              activoHasta = performance.now() + RENDER.activeMs;
+              ultimaActividad = performance.now();
+              activoHasta = ultimaActividad + RENDER.activeMs;
             }
             sincronizar();
           });
@@ -120,7 +136,7 @@ export function RenderGovernor({
         window.removeEventListener(tipo, alActividad);
       }
     };
-  }, [gl, invalidate, clock, idleFps]);
+  }, [gl, invalidate, clock, idleFps, menosMovimiento]);
 
   useEffect(() => {
     despertar.current();
