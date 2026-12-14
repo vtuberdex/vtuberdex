@@ -27,8 +27,15 @@ export function responderError(error) {
     );
   }
   console.error("[admin] error al guardar", error);
-  return NextResponse.json(
-    { error: "error_al_guardar", detail: error.message },
-    { status: 500 },
-  );
+  return respuestaInterna("error_al_guardar", 500);
+}
+
+/**
+ * Error inesperado (Turso caído, un bug): solo el CÓDIGO viaja al cliente. El `error.message`
+ * puede llevar rutas, SQL o hosts internos, y `lib/api.ts` lo mostraba tal cual en el panel
+ * (auditoría 2026-12-14). El detalle completo queda en el log del servidor: quien llama a esto
+ * registra el error con `console.error` antes.
+ */
+export function respuestaInterna(codigo, status) {
+  return NextResponse.json({ error: codigo }, { status });
 }
