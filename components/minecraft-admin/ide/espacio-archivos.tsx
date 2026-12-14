@@ -1027,7 +1027,6 @@ export function EspacioArchivos() {
         ref={entradaCarpeta}
         type="file"
         hidden
-        // @ts-expect-error: atributo no estándar pero soportado por todos los navegadores actuales
         webkitdirectory=""
         onChange={(ev) => {
           const lista = [...(ev.target.files ?? [])].map((archivo) => ({
