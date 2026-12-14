@@ -132,7 +132,8 @@ construir_plugin() { # $1 nombre, $2 sha
     mkdir -p "$ESTADO/arbol" && ln -sfn "$ESTADO/java" "$ESTADO/arbol/vtuberdex-minecraft" || return 1
   fi
   ( cd "$d" && GRADLE_USER_HOME="$BUILD/gradle-home" JAVA_HOME="$BUILD/jdk25" nice ./gradlew build --no-daemon -q ) || return 1
-  local jar; jar="$(ls -t "$d"/build/libs/*.jar 2>/dev/null | grep -v -- '-plain' | head -1)"
+  # El jar más reciente que no sea el `-plain` (sin `ls | grep`: SC2010).
+  local jar; jar="$(find "$d/build/libs" -maxdepth 1 -name '*.jar' ! -name '*-plain*' -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -1 | cut -d' ' -f2-)"
   [ -n "$jar" ] || return 1
   cp "$jar" "$(jar_espera "$n")" && anotar "$n.pendiente" "$sha"
 }
