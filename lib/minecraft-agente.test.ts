@@ -312,7 +312,7 @@ describe("plugins/estado por el agente", () => {
       pluginEstado(
         pedir("/api/minecraft-admin/plugins/estado", {
           method: "POST",
-          headers: { "content-type": "application/json" },
+          headers: { ...conPanel, "content-type": "application/json" },
           body: JSON.stringify({ archivo, habilitado }),
         }),
       );
