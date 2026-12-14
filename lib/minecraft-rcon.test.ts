@@ -231,13 +231,25 @@ describe("POST /api/minecraft-admin/rcon", () => {
     rconPOST(
       new Request("http://x/api/minecraft-admin/rcon", {
         method: "POST",
-        headers: c ? { cookie: c } : {},
+        headers: c ? { cookie: c, "x-panel": "1" } : { "x-panel": "1" },
         body: JSON.stringify(cuerpo),
       }),
     );
 
   it("sin sesión responde 401", async () => {
     expect((await llamar({ accion: "jugadores" })).status).toBe(401);
+  });
+
+  it("sin X-Panel responde 403 aunque la sesión sea válida (CSRF)", async () => {
+    const r = await rconPOST(
+      new Request("http://x/api/minecraft-admin/rcon", {
+        method: "POST",
+        headers: { cookie: cookie("admin@example.com") },
+        body: JSON.stringify({ accion: "jugadores" }),
+      }),
+    );
+    expect(r.status).toBe(403);
+    expect((await r.json()).error).toBe("falta_cabecera_del_panel");
   });
 
   it("un correo fuera de la lista responde 401 aunque la cookie esté firmada", async () => {
@@ -275,7 +287,7 @@ describe("POST /api/minecraft-admin/rcon", () => {
     const r = await rconPOST(
       new Request("http://x/api/minecraft-admin/rcon", {
         method: "POST",
-        headers: { cookie: cookie("admin@example.com") },
+        headers: { cookie: cookie("admin@example.com"), "x-panel": "1" },
         body: "no json",
       }),
     );

@@ -24,6 +24,7 @@ describe("plugins: tamaño anunciado", () => {
         method: "POST",
         headers: {
           cookie: `${COOKIE_MANTENEDOR}=${encodeURIComponent(token)}`,
+          "x-panel": "1",
           "content-length": String(LIMITE_JAR_BYTES + 1),
         },
         body: new Uint8Array([1, 2, 3]),
