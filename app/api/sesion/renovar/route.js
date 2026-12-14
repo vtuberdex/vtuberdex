@@ -6,7 +6,11 @@
  * la cookie vigente (atada a red y User-Agent) y un tope total de `VIDA_MAXIMA_S` desde el reto.
  * Caducada o pasada de tope → 401 `sesion_requerida` y el cliente vuelve a resolver el reto.
  */
-import { redDeLaPeticion, redExenta } from "../../../../lib/anti-scraping.mjs";
+import {
+  ipRealObligatoria,
+  redDeLaPeticion,
+  redExenta,
+} from "../../../../lib/anti-scraping.mjs";
 import {
   COOKIE,
   VIDA_SESION_S,
@@ -18,6 +22,13 @@ export const dynamic = "force-dynamic";
 export function POST(request) {
   const sinCache = { "cache-control": "no-store" };
   const ip = redDeLaPeticion(request.headers);
+  if (!ip && ipRealObligatoria()) {
+    // En producción toda petición llega por nginx con `X-Real-IP`: sin ella no se emite sesión.
+    return Response.json(
+      { error: "red_desconocida" },
+      { status: 400, headers: sinCache },
+    );
+  }
   if (!ip || redExenta(ip)) {
     return new Response(null, { status: 204, headers: sinCache });
   }
