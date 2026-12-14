@@ -15,6 +15,7 @@ import { DatabaseSync } from "node:sqlite";
 import {
   afterAll,
   beforeAll,
+  afterEach,
   beforeEach,
   describe,
   expect,
@@ -520,6 +521,14 @@ describe("la baja por correo", () => {
 });
 
 describe("enlace mágico del mantenedor", () => {
+  // Sin `VTUBERDEX_ADMIN_EMAILS` no hay admins: la lista sale solo del entorno.
+  beforeEach(() => {
+    vi.stubEnv("VTUBERDEX_ADMIN_EMAILS", "madkoding@gmail.com,ritcher.recomienda@gmail.com");
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   test("un admin recibe el enlace y entra una sola vez; la sesión lleva su correo", async () => {
     const acuse = await enlace.pedirEnlaceDeAcceso(
       { email: "MadKoding@gmail.com", ip: "1.1.1.1" },

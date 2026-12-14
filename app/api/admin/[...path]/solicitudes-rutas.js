@@ -37,7 +37,12 @@ import {
 import { prepararModificacion } from "../../../../server/src/modificacion.mjs";
 import { vistaPrevia } from "../../../../server/src/solicitud-vista.mjs";
 import { getVtuberBySlug } from "../../../../server/src/search.mjs";
-import { MIME_WEBP, OP_EDITAR, responderError } from "./respuestas.js";
+import {
+  MIME_WEBP,
+  OP_EDITAR,
+  respuestaInterna,
+  responderError,
+} from "./respuestas.js";
 
 /**
  * `GET /api/admin/solicitudes?estado=&tipo=` — la cola de inscripciones y bajas que llegaron
@@ -64,10 +69,7 @@ export async function listarSolicitudesRuta(request) {
     );
   } catch (error) {
     console.error("[admin] no se pudo leer la cola de solicitudes", error);
-    return NextResponse.json(
-      { error: "solicitudes_no_disponibles", detail: error.message },
-      { status: 503 },
-    );
+    return respuestaInterna("solicitudes_no_disponibles", 503);
   }
 }
 
@@ -86,10 +88,7 @@ export async function rechazosRuta(request) {
     );
   } catch (error) {
     console.error("[admin] no se pudo leer el resumen de rechazos", error);
-    return NextResponse.json(
-      { error: "solicitudes_no_disponibles", detail: error.message },
-      { status: 503 },
-    );
+    return respuestaInterna("solicitudes_no_disponibles", 503);
   }
 }
 
@@ -135,10 +134,7 @@ export async function reclamosDeMisionesRuta() {
       "[admin] no se pudieron leer los reclamos de misiones",
       error,
     );
-    return NextResponse.json(
-      { error: "misiones_no_disponibles", detail: error.message },
-      { status: 503 },
-    );
+    return respuestaInterna("misiones_no_disponibles", 503);
   }
 }
 
@@ -241,10 +237,8 @@ export async function imagenesDeSolicitudRuta(id) {
       imagenes: await imagenesDeSolicitud(await ejecutorDeSolicitudes(), id),
     });
   } catch (error) {
-    return NextResponse.json(
-      { error: "solicitudes_no_disponibles", detail: error.message },
-      { status: 503 },
-    );
+    console.error("[admin] no se pudieron leer las imágenes de la solicitud", error);
+    return respuestaInterna("solicitudes_no_disponibles", 503);
   }
 }
 
@@ -264,10 +258,8 @@ export async function imagenDeSolicitudRuta(id, tipo) {
       },
     });
   } catch (error) {
-    return NextResponse.json(
-      { error: "solicitudes_no_disponibles", detail: error.message },
-      { status: 503 },
-    );
+    console.error("[admin] no se pudo leer la imagen de la solicitud", error);
+    return respuestaInterna("solicitudes_no_disponibles", 503);
   }
 }
 

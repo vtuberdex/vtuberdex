@@ -341,7 +341,7 @@ La VPS envía correo con su propio **Exim4**, configurado como servidor SOLO DE 
 con DKIM (`/etc/exim4/dkim/vtuberdex.com.key`, selector `mail`; macros en `conf.d/main/00_local_macros`). La app le habla por
 SMTP local con nodemailer (`lib/correo.mjs`). Sin `VTUBERDEX_MAIL=smtp` el correo NO sale: el enlace se imprime en la consola del
 servidor (así local y CI funcionan sin servidor de correo). Variables: `VTUBERDEX_MAIL`, `VTUBERDEX_MAIL_FROM`,
-`VTUBERDEX_MAIL_REPLY_TO`, `VTUBERDEX_ADMIN_EMAILS` (por defecto los dos mantenedores). DNS necesario (Cloudflare): SPF, DKIM
+`VTUBERDEX_MAIL_REPLY_TO`, `VTUBERDEX_ADMIN_EMAILS` (obligatoria: sin ella no hay admins). DNS necesario (Cloudflare): SPF, DKIM
 (`mail._domainkey`) y DMARC; sin ellos Gmail marca el correo como spam o lo rechaza.
 
 - **Tokens** (`server/src/verificacion.mjs`, tabla `token_correo` en el MISMO ejecutor que `solicitud`): un solo uso (`UPDATE …
@@ -733,7 +733,9 @@ instalar/extraer zip y tar, comprimir, permisos, descargar carpetas como .tar.gz
 `plugins/` muestran su estado (`/api/minecraft-admin/plugins`) y se activan/desactivan desde el árbol.
 - **Lo hace el agente `vtuberdex-mc-agente`** (`minecraft-agente/`, usuario `minecraft`, socket UNIX + token),
   no la web: ver `minecraft-agente/LEEME.md`. Rutas: `/api/minecraft-admin/fs` y `/api/minecraft-admin/terminal[/id]`
-  (`lib/minecraft-agente.mjs`). Lo que cambia algo exige la cabecera `X-Panel: 1` (CSRF) y va a la auditoría;
+  (`lib/minecraft-agente.mjs`). Lo que cambia algo exige la cabecera `X-Panel: 1` (CSRF) y va a la auditoría.
+  La exige `conMantenedor` en TODO método que no sea GET/HEAD/OPTIONS de `/api/minecraft-admin/*` (403
+  `falta_cabecera_del_panel`); una ruta nueva del panel la hereda sin hacer nada;
   lo tecleado en la terminal va al journal del agente.
 - **Alcance**: admin y mantenedor IGUAL, sin carpetas ocultas (decidido por el dueño el 2026-11-20). La terminal
   corre en bubblewrap: solo ve `/srv/minecraft`, `/usr` y lo mínimo de `/etc`; PID propio (no ve ni mata Paper).
@@ -1708,7 +1710,7 @@ Copias versionadas en `infra/` (la fuente viva está en `/etc/nginx` y `/etc/fai
   nuevas por red y hora. `ClienteStats` la abre SOLO al entrar al catálogo o a una ficha (las únicas que llaman a `/api/vtubers*`; antes
   se resolvía en todas las cargas) y la prueba corre en un Web Worker (`lib/reto.worker.ts`; costaba ~370 ms de hilo principal).
   `request()` de `lib/api.ts` la abre y repite UNA vez ante la primera 401.
-  Secreto por proceso (un reinicio invalida las sesiones; el cliente re-resuelve). Loopback/VPN y desarrollo sin `X-Real-IP` no la exigen.
+  Secreto por proceso (un reinicio invalida las sesiones; el cliente re-resuelve). Loopback/VPN y desarrollo sin `X-Real-IP` no la exigen; con `VTUBERDEX_EXIGIR_IP_REAL=1` (VPS) una petición sin `X-Real-IP` falla cerrado.
   Un navegador real la pasa: lo que frena a ese es el presupuesto de fichas. Probado con `next start` + `X-Real-IP` simulada.
 - **Términos**: la cláusula 18 (`/terminos#seguridad`) prohíbe el scraping, los usos derivados (incluido entrenar IA), la elusión de
   estas medidas y lo declara con consecuencias; `TERMINOS_VERSION` pasó a `2026-10-20` (los formularios abiertos se rechazan).

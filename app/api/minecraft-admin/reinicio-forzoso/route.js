@@ -18,7 +18,6 @@ import {
   respuestaJson,
 } from "../../../../lib/minecraft-admin.mjs";
 import {
-  rechazoSinCabeceraDelPanel,
   respuestaDelAgente,
 } from "../../../../lib/minecraft-agente.mjs";
 import { anotarAuditoria } from "../../../../lib/minecraft-consola.mjs";
@@ -27,8 +26,6 @@ export const dynamic = "force-dynamic";
 
 export async function POST(request) {
   return conMantenedor(request, async (acceso) => {
-    const sinCabecera = rechazoSinCabeceraDelPanel(request);
-    if (sinCabecera) {return sinCabecera;}
     const r = await respuestaDelAgente({
       metodo: "POST",
       ruta: "/servidor/matar",
