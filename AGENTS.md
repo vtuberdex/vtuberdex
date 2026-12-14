@@ -42,9 +42,9 @@ scraper/ ──▶ scraper/out/dataset.json + data/images/ ──▶ server/seed
 #   export PATH=/home/madkoding/.nvm/versions/node/v22.23.3/bin:$PATH
 
 # Tests (desde la raíz)
-npm test                   # 1437 tests (vitest): utilidades, componentes, páginas, carta 3D, libro
-cd scraper && npm test     # 25 tests (node --test): parsers y normalización
-cd server  && npm test     # 247 tests: búsqueda, facetas, API HTTP, mantenedor, migraciones, habilidades
+npm test                          # vitest (web) + los tests de server, en ese orden
+npm test --workspace scraper      # 25 tests (node --test): parsers y normalización
+npm test --workspace server       # solo server: búsqueda, facetas, API HTTP, mantenedor, migraciones
 
 # Linter (raíz; cubre también server/ y scraper/)
 npm run lint               # eslint . — falla con cualquier error
@@ -60,9 +60,10 @@ npm run sweep:dead-code    # exports sin consumidores (informa, no borra)
 npm run informe:habilidades  # reglas del kit de habilidades rotas, por ficha (--slug, --codigo, --json)
 
 # Puesta en marcha
-cd scraper && npm install && npm run scrape      # reanudable: cachea el HTML
-cd ../server && npm install && npm run seed && npm run admin -- admin <pass>
-cd .. && npm install && npm run dev               # http://localhost:3000
+npm install                                       # UNA vez, en la raíz: instala los tres paquetes (npm workspaces)
+npm run scrape -w scraper                         # reanudable: cachea el HTML
+npm run seed -w server && npm run admin -w server -- admin <pass>
+npm run dev                                       # http://localhost:3000
 
 # Atajos (desde la raíz)
 ./scripts/dev-up.sh          # Next dev + servidor del mantenedor (Express, local)
@@ -1443,9 +1444,10 @@ npm run verify    # 32 comprobaciones sobre next start real
 
 Tres cosas del CI que no son obvias:
 
-1. **Los tres paquetes se instalan** (`npm ci` en la raíz, en `server/` y en
-   `scraper/`): los tests de server y scraper no corren sin su `node_modules`.
-   El `lint` de la raíz sí los cubre a los tres en una sola pasada.
+1. **Un solo `npm ci` instala los tres paquetes**: la raíz declara `server` y
+   `scraper` como npm workspaces y hay UN lockfile (`package-lock.json`). Node
+   va fijado en `.nvmrc` (22) y `engines` (`>=22.5 <23`). El `lint` de la raíz
+   los cubre a los tres en una sola pasada.
 2. **`verify` funciona sin `data/`**, que no se versiona. `build-db.mjs` recibe
    `--if-missing` cuando no hay base de desarrollo y reutiliza el artefacto de
    `deploy/` —exactamente lo que hace el build de Vercel—, así que las 32

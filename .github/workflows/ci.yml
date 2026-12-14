@@ -87,27 +87,17 @@ jobs:
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          # Node 22: el mismo que corre en la VPS de producción (v22.x). El `node:sqlite` que
-          # usa `server/src/db/index.mjs` exige >= 22; se prueba en la versión que se despliega.
-          node-version: "22"
+          # Node 22 (`.nvmrc`): el mismo que corre en la VPS de producción (v22.x). El `node:sqlite`
+          # que usa `server/src/db/index.mjs` exige >= 22.5; se prueba en la versión que se despliega.
+          node-version-file: .nvmrc
           cache: npm
-          # Tres paquetes, tres lockfiles: sin declararlos la caché solo cubriría
-          # el de la raíz.
-          cache-dependency-path: |
-            package-lock.json
-            server/package-lock.json
-            scraper/package-lock.json
 
       # `npm ci` y no `npm install`: respeta el lockfile al pie de la letra, que
       # es lo que hace reproducible el resultado. Falla si el lock y el
       # package.json se desincronizan, que es justo lo que hay que detectar.
-      - name: Instalar dependencias (raíz)
+      # Un solo `npm ci` instala los tres paquetes (npm workspaces, un lockfile).
+      - name: Instalar dependencias
         run: npm ci
-
-      - name: Instalar dependencias (server y scraper)
-        run: |
-          npm ci --prefix server
-          npm ci --prefix scraper
 
       - name: lint
         run: npm run lint
@@ -118,14 +108,12 @@ jobs:
       - name: check:shaders
         run: npm run check:shaders
 
-      - name: tests (web)
+      # `npm test` corre vitest y los tests de server (antes server corría dos veces).
+      - name: tests (web y server)
         run: npm test
 
-      - name: tests (server)
-        run: npm test --prefix server
-
       - name: tests (scraper)
-        run: npm test --prefix scraper
+        run: npm test --workspace scraper
 
       - name: build
         run: npm run build
