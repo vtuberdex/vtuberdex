@@ -92,7 +92,6 @@ before(async () => {
   const app = createApp({
     dbPath,
     imageRoot: path.join(dir, "images"),
-    webRoot: path.join(dir, "dist"),
   });
   await new Promise((resolve) => {
     server = app.app.listen(0, "127.0.0.1", resolve);

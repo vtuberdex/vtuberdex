@@ -112,29 +112,8 @@ export class SolicitudError extends Error {
 
 /* ----------------------------------------------------------------- ejecutores */
 
-/** Un ejecutor sobre un `DatabaseSync` de `node:sqlite`, con la misma forma que el cliente de Turso. */
-export function ejecutorSqlite(db) {
-  return {
-    async execute(sql, args = []) {
-      const sentencia = db.prepare(sql);
-      if (/^\s*select/i.test(sql)) {
-        return {
-          rows: sentencia.all(...args).map((fila) => ({ ...fila })),
-          rowsAffected: 0,
-        };
-      }
-      const info = sentencia.run(...args);
-      return {
-        rows: [],
-        rowsAffected: Number(info.changes),
-        lastInsertRowid: info.lastInsertRowid,
-      };
-    },
-    async exec(sql) {
-      db.exec(sql);
-    },
-  };
-}
+/** Ejecutor sobre `node:sqlite`: vive en `server/src/db/ejecutor.mjs` (una sola copia). */
+export { ejecutorSqlite } from "./db/ejecutor.mjs";
 
 /** Crea las tablas de este módulo la primera vez que se tocan (ver `db/tablas.mjs`). */
 export const conTablas = preparadorDeTablas(DDL);

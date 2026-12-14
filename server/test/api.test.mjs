@@ -80,7 +80,6 @@ before(async () => {
   const app = createApp({
     dbPath,
     imageRoot: path.join(dir, "images"),
-    webRoot: path.join(dir, "dist"),
   });
   await new Promise((resolve) => {
     server = app.app.listen(0, "127.0.0.1", resolve);
@@ -611,21 +610,11 @@ test("el emblema de una facción se sube como PNG y la facción pasa a usarlo", 
   assert.equal(basura.status, 400);
 });
 
-test("CORS habilita el dev-server de Vite", async () => {
+test("la API no abre CORS: el panel la llama desde el mismo origen", async () => {
   const response = await fetch(`${baseUrl}/api/health`, {
     headers: { origin: "http://localhost:5173" },
   });
-  assert.equal(
-    response.headers.get("access-control-allow-origin"),
-    "http://localhost:5173",
-  );
-});
-
-test("OPTIONS responde 204 para preflight", async () => {
-  const response = await fetch(`${baseUrl}/api/admin/vtubers/1`, {
-    method: "OPTIONS",
-  });
-  assert.equal(response.status, 204);
+  assert.equal(response.headers.get("access-control-allow-origin"), null);
 });
 
 test("una solicitud de modificación aprobada se aplica a la ficha existente", async () => {
