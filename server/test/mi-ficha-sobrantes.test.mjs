@@ -7,7 +7,7 @@ import {
   PUNTOS_POR_NIVEL,
   PUNTOS_STATS_POR_NIVEL,
   RANGO_MAXIMO,
-} from "../src/experiencia.mjs";
+} from "../../shared/experiencia.mjs";
 import {
   PuntosError,
   claveDeHabilidad,

@@ -19,7 +19,7 @@ import type {
 import { useI18n } from "@/lib/i18n";
 import type { Clave } from "@/lib/i18n/mensajes";
 import { miFichaEs } from "@/lib/i18n/textos/mificha";
-import { XP_JUEGO_MAX_DIA } from "@/server/src/experiencia.mjs";
+import { XP_JUEGO_MAX_DIA } from "@/shared/experiencia.mjs";
 
 const claseSubir =
   "rounded-lg border border-dex-accent px-3 py-1.5 text-xs font-bold text-dex-accent hover:bg-dex-accent/15 disabled:cursor-not-allowed disabled:border-dex-line disabled:text-dex-muted disabled:hover:bg-transparent";

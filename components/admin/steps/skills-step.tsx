@@ -30,7 +30,7 @@ import {
   labelClass,
   primaryButton,
 } from "@/components/admin/ui";
-import { htmlDeEfecto, validarKit } from "@/server/src/habilidades.mjs";
+import { htmlDeEfecto, validarKit } from "@/shared/habilidades.mjs";
 
 const compact = `${inputClass} !mt-1`;
 

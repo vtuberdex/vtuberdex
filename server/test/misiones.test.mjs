@@ -20,7 +20,7 @@ import {
   registrarAvances,
   soltarReclamo,
 } from '../src/misiones.mjs';
-import { GRADOS } from '../src/premium.mjs';
+import { GRADOS } from '../../shared/premium.mjs';
 import { ejecutorSqlite } from '../src/solicitudes.mjs';
 
 const nuevo = () => ejecutorSqlite(new DatabaseSync(':memory:'));

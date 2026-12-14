@@ -8,10 +8,9 @@ import type { Metadata } from "next";
 
 import { MiFicha } from "@/components/mi-ficha/mi-ficha";
 import { Encabezado } from "@/components/solicitudes/campos";
-import { NOMBRE_SITIO } from "@/lib/seo";
 
 export const metadata: Metadata = {
-  title: `Mi ficha · ${NOMBRE_SITIO}`,
+  title: "Mi ficha",
   robots: { index: false, follow: false },
 };
 

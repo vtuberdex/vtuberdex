@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 
-import { PUNTOS_POR_NIVEL, RANGO_MAXIMO } from "../src/experiencia.mjs";
+import { PUNTOS_POR_NIVEL, RANGO_MAXIMO } from "../../shared/experiencia.mjs";
 import {
   PuntosError,
   claveDeHabilidad,

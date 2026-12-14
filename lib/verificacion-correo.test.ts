@@ -23,7 +23,7 @@ import {
   vi,
 } from "vitest";
 
-import { TERMINOS_VERSION } from "@/server/src/terminos-version.mjs";
+import { TERMINOS_VERSION } from "@/shared/terminos-version.mjs";
 
 const turso = new DatabaseSync(":memory:");
 const clienteFalso = {

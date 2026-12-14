@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { LOCALES, elegirLocale, localeDeEtiqueta } from "./locales";
+import {
+  LOCALES,
+  elegirLocale,
+  idiomasAceptados,
+  localeDeEtiqueta,
+} from "./locales";
 import { en } from "./en";
 import { es } from "./es";
 import { ja } from "./ja";
@@ -34,6 +39,25 @@ describe("elegirLocale", () => {
   it("localeDeEtiqueta tolera guion bajo y mayúsculas", () => {
     expect(localeDeEtiqueta("JA_jp")).toBe("ja");
     expect(localeDeEtiqueta("pt-BR")).toBeNull();
+  });
+});
+
+describe("idiomasAceptados", () => {
+  it("ordena Accept-Language por q y descarta q=0 y el comodín", () => {
+    expect(idiomasAceptados("es;q=0.5, ja, en-US;q=0.8, fr;q=0, *")).toEqual([
+      "ja",
+      "en-US",
+      "es",
+    ]);
+  });
+  it("sin cabecera o basura, nada", () => {
+    expect(idiomasAceptados(null)).toEqual([]);
+    expect(idiomasAceptados("")).toEqual([]);
+    expect(idiomasAceptados(";q=1, ,")).toEqual([]);
+  });
+  it("con elegirLocale: la cookie manda, si no la cabecera", () => {
+    expect(elegirLocale("es", idiomasAceptados("ja"))).toBe("es");
+    expect(elegirLocale(undefined, idiomasAceptados("fr, en-GB;q=0.9"))).toBe("en");
   });
 });
 
