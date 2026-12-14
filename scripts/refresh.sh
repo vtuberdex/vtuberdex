@@ -39,7 +39,8 @@ echo "▶ 5/6 seed SQLite"
 
 if [[ "$BUILD" == "1" ]]; then
   echo "▶ 6/6 build del front"
-  (cd "$ROOT/web" && npm run build)
+  # El front es la app Next de la raíz (la carpeta `web/` de Vite ya no existe).
+  (cd "$ROOT" && npm run build)
 else
   echo "▶ 6/6 build omitido"
 fi

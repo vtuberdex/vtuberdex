@@ -70,10 +70,9 @@ public/
 !deploy/data/vtuberdex.db
 !deploy/data/images.json
 
-# Salidas del análisis de Sonar
+# Cobertura y salidas de análisis
 coverage/
 sarif/
-.scannerwork/
 
 # Plugin de Paper: vive en su propio repo (vtuberdex/vtuberdex-minecraft)
 /minecraft/
