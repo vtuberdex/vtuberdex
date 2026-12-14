@@ -152,6 +152,8 @@ export default defineConfig([
       "*.config.mts",
       "server/**/*.mjs",
       "scraper/**/*.mjs",
+      // Lógica pura compartida entre Next y el servidor (ver la regla de capas más abajo).
+      "shared/**/*.mjs",
       // `lib/**/*.mjs` es el huérfano que dejaba pasar el fallo más caro del mantenedor.
       //
       // Son la capa de datos que importan las rutas de Next (`ediciones.mjs`, `db.mjs`,
@@ -163,7 +165,6 @@ export default defineConfig([
       // `typecheck`, `test` y `build` en verde y solo apareció como un 500 en la ruta del
       // mantenedor de producción. Con `no-undef` activo, el linter lo señala en el acto.
       "lib/**/*.mjs",
-      "shared/**/*.mjs",
     ],
     extends: [js.configs.recommended],
     languageOptions: {
