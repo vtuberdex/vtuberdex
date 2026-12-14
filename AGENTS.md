@@ -292,6 +292,11 @@ pestaña «Solicitudes» en el mantenedor. **Nada se publica solo**: cada envío
   alfa) y el servidor recorre el contenedor RIFF (`validarWebp`): tamaño declarado = real (nada pegado al final), solo trozos
   `VP8 `/`VP8L`/`VP8X`/`ALPH`/`ICCP`, una sola imagen, sin animación, EXIF ni XMP. Medidas EXACTAS (personaje) o 64-900 px (logo), ≤ 900 KB
   (nginx corta en 1 MB). Validado también contra un WebP real de `sharp` (`server/test/api.test.mjs`).
+  · **Safari y TODO iOS no codifican WebP** (`toBlob(…, 'image/webp')` devuelve un PNG sin avisar; WebKit bug 226950): hasta
+  2026-12-14 nadie con iPhone/iPad/Safari podía pasar del paso de las imágenes («tu navegador no puede preparar la imagen») y, como son
+  obligatorias, no podía inscribirse. `canvasAWebp` usa el WebP nativo y, si no lo hay, codifica los píxeles del lienzo con
+  `@jsquash/webp` (WebAssembly, `import()` diferido: Chrome/Firefox no lo bajan). El servidor sigue recibiendo SOLO WebP. Para
+  reproducirlo en Chromium: `addInitScript` que cambie `image/webp` por `image/png` en `HTMLCanvasElement.prototype.toBlob`.
   · **Se exige la credencial del formulario** (`x-credencial`: la `sesion` o el `permiso`, MIRADA sin gastarla): sin correo verificado no se
   sube. El correo sale de la credencial y en la tabla solo queda una huella (`huellaDeCorreo`). Una imagen por tipo y correo (subir otra
   reemplaza), 12 subidas por correo y 30 por red al día. La vista previa solo la ve quien la subió (404 igual si es de otra persona).
