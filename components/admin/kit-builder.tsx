@@ -45,7 +45,7 @@ import {
   buscarEstado,
   htmlDeEfecto,
   type validarKit,
-} from "@/server/src/habilidades.mjs";
+} from "@/shared/habilidades.mjs";
 
 const compact = `${inputClass} !mt-1`;
 const AYUDA_TOKENS =

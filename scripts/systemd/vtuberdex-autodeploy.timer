@@ -1,5 +1,5 @@
 [Unit]
-Description=VTuberDex: revisar master cada pocos minutos
+Description=VTuberDex: revisar etiquetas y plugins cada pocos minutos
 
 [Timer]
 OnBootSec=3min

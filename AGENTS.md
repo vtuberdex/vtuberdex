@@ -42,9 +42,9 @@ scraper/ ──▶ scraper/out/dataset.json + data/images/ ──▶ server/seed
 #   export PATH=/home/madkoding/.nvm/versions/node/v22.23.3/bin:$PATH
 
 # Tests (desde la raíz)
-npm test                   # 1437 tests (vitest): utilidades, componentes, páginas, carta 3D, libro
-cd scraper && npm test     # 25 tests (node --test): parsers y normalización
-cd server  && npm test     # 247 tests: búsqueda, facetas, API HTTP, mantenedor, migraciones, habilidades
+npm test                          # vitest (web) + los tests de server, en ese orden
+npm test --workspace scraper      # 25 tests (node --test): parsers y normalización
+npm test --workspace server       # solo server: búsqueda, facetas, API HTTP, mantenedor, migraciones
 
 # Linter (raíz; cubre también server/ y scraper/)
 npm run lint               # eslint . — falla con cualquier error
@@ -60,9 +60,10 @@ npm run sweep:dead-code    # exports sin consumidores (informa, no borra)
 npm run informe:habilidades  # reglas del kit de habilidades rotas, por ficha (--slug, --codigo, --json)
 
 # Puesta en marcha
-cd scraper && npm install && npm run scrape      # reanudable: cachea el HTML
-cd ../server && npm install && npm run seed && npm run admin -- admin <pass>
-cd .. && npm install && npm run dev               # http://localhost:3000
+npm install                                       # UNA vez, en la raíz: instala los tres paquetes (npm workspaces)
+npm run scrape -w scraper                         # reanudable: cachea el HTML
+npm run seed -w server && npm run admin -w server -- admin <pass>
+npm run dev                                       # http://localhost:3000
 
 # Atajos (desde la raíz)
 ./scripts/dev-up.sh          # Next dev + servidor del mantenedor (Express, local)
@@ -79,6 +80,18 @@ npm run verify               # 32 comprobaciones sobre un escenario de producci�
 `docs/README.md` es el documento humano y cita cifras **viejas** (100 tests, Blob):
 las reales son **25/94/451** (medidas; el CI corre las tres) y las imágenes viven en
 Turso. Si añades tests, actualiza **los dos** archivos.
+
+## Variables de entorno (`lib/entorno.mjs`)
+
+- Todas las variables que lee la web están en el esquema zod de `lib/entorno.mjs`. Una nueva se
+  añade ahí: `lib/entorno.test.ts` falla si el código lee un `env.X` que no está en el esquema.
+- `instrumentation.ts` valida el entorno al arrancar: en producción un valor mal escrito (URL sin
+  esquema, puerto no numérico, lista de correos con un nombre suelto) PARA el arranque con el
+  nombre de la variable. Los avisos (sal de likes ausente, tokens cortos) solo se registran.
+- Código nuevo: `variable("NOMBRE")` en vez de `process.env.NOMBRE`. Devuelve el valor validado y
+  recortado, o `undefined`.
+- Antes de desplegar un cambio del esquema en la VPS:
+  `set -a; . /etc/vtuberdex.env; set +a; npm run entorno:revisar`.
 
 ## Etiquetas, autodeploy y carga del token (información de la sesión)
 
@@ -104,6 +117,12 @@ remoto de la rama en la que se trabaja. En Vercel el push dispara el despliegue.
 - Tras el push se verifica con `git status` y `git log -1` que quedó publicado.
 
 ## Arquitectura: las reglas que no se negocian
+
+0. **El cliente no importa `server/`.** Lo puro que comparten servidor y navegador (curvas de
+   XP, rangos, escala premium, habilidades, atributos, stats automáticos, versión de términos)
+   vive en `shared/` y se importa como `@/shared/x.mjs`. ESLint lo exige: `components/**` y los
+   `.ts` de `lib/` no pueden importar `@/server/*`, y `shared/` solo importa `shared/` (nada de
+   `node:`, base de datos ni Next). Las páginas de `app/` (componentes de servidor) sí pueden.
 
 1. **El PERSONAJE es la única imagen fuente del VTuber.**
    `asset.kind = 'character'` → `data/images/character/<slug>.webp`, normalizado
@@ -239,7 +258,7 @@ pestaña «Solicitudes» en el mantenedor. **Nada se publica solo**: cada envío
   cambios: son una cola de entrada, no ediciones del catálogo.
 - **Términos obligatorios, comprobados en el servidor** (`aceptaTerminos: z.literal(true)`), no solo con `required` de
   HTML. Cada solicitud guarda `terminos_version` y la fecha de aceptación. Si cambias el texto de `lib/terminos.ts`,
-  **sube `TERMINOS_VERSION`** (`server/src/terminos-version.mjs`, sin imports para que el cliente no arrastre
+  **sube `TERMINOS_VERSION`** (`shared/terminos-version.mjs`, sin imports para que el cliente no arrastre
   `node:crypto`): los formularios abiertos con la versión vieja se rechazan con `terminos_desactualizados`.
 - **Confidencialidad por estructura**: el correo y el nombre civil van en la columna `contacto`; la ficha que nace de una
   inscripción aprobada (`fichaDesdeInscripcion`) solo lee `datos`, así que no puede copiarlos. El contacto se borra al
@@ -395,7 +414,7 @@ WHERE usado = 0 AND expira > ahora` es el cerrojo), 24 h para solicitudes y 15 m
 Un VTuber que dona recibe su carta **gradeada** (como las de CGC): entra en el 8 y sube 0,5 por
 cada mes que sigue donando, hasta el 10 y luego la **Black Label**. Escala: `8 → 8.5 → 9 → 9.5 → 10 → BL`.
 
-- **La escala vive UNA vez**, en `server/src/premium.mjs` (JS puro, sin Node ni DOM). Validación
+- **La escala vive UNA vez**, en `shared/premium.mjs` (JS puro, sin Node ni DOM). Validación
   (`validation.mjs`), regla (`mutations.mjs`), búsqueda (`search.mjs`) y cliente (`lib/premium.ts`
   la reexporta) la importan; no la copies. El grado es **texto** (`'BL'` no es un número).
 - **Datos**: tabla `premium (vtuber_id PK, grade, since, graded_at, origin)` (`origin` = método de obtención, ver «Marcos por origen»), sin CHECK de la escala (SQLite
@@ -436,7 +455,7 @@ cada mes que sigue donando, hasta el 10 y luego la **Black Label**. Escala: `8 �
 
 ## Escala premium 6…BL, donación y desgaste leve
 
-La escala premium es `6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10, BL` (`GRADOS` en `server/src/premium.mjs`; el grado inicial es el 6).
+La escala premium es `6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10, BL` (`GRADOS` en `shared/premium.mjs`; el grado inicial es el 6).
 `DONACION_POR_GRADO` (misma archivo) es la tabla de referencia en USD ACUMULADOS (1 USD = 1 mes de racha): 6=1, 6.5=2, 7=3,
 7.5=4, 8=5, 8.5=7, 9=10, 9.5=20, 10=50; la BL no se vende. La muestra la pestaña «Tarifas» del mantenedor (`premium-rates.tsx`),
 solo lectura: el grado lo sigue fijando el mantenedor a mano (no hay aún «cubierto hasta» ni ascenso automático).
@@ -454,7 +473,7 @@ La contraparte de la premium. Una ficha dada de baja no se elimina (cláusula de
 Los asigna a mano el mantenedor (pestaña «Premium»: «Degradar», «Fijar grado», «Llevar al grado 1 (baja)»); **nada los
 calcula ni «procesar» una baja los aplica solo**.
 
-- **Misma tabla, misma regla**: `premium.grade` acepta también `'7'…'1'` (`TODOS_LOS_GRADOS` en `server/src/premium.mjs`, que
+- **Misma tabla, misma regla**: `premium.grade` acepta también `'7'…'1'` (`TODOS_LOS_GRADOS` en `shared/premium.mjs`, que
   también define `GRADOS_DEGRADADOS`, `esGradoDegradado` y `severidadDeGrado`: 1/7 en el 7, 1 en el 1). `GRADOS` sigue siendo la
   escala PREMIUM y `gradoSiguiente` no sube una degradada: las donaciones no arreglan una carta rota.
 - **El filtro público `?premium=1` NO lista las degradadas** (`search.mjs`: `premium: true` filtra por `GRADOS`); el mantenedor
@@ -473,7 +492,7 @@ calcula ni «procesar» una baja los aplica solo**.
   dibuja él (no se daña dos veces).
 - La etiqueta de la placa (`premium-label.ts`) corrompe nombre y país con la misma semilla y dice «DETERIORADA»; el foil se apaga
   (`premium-boost.ts`, nunca por debajo de 0,35 para que siga reaccionando al puntero).
-- **Grado 1 = SIN FICHA** (`server/src/ficha-deteriorada.mjs` + `search.mjs`). Una ficha de baja no tiene página pública: `getVtuberBySlug`
+- **Grado 1 = SIN FICHA** (`shared/ficha-deteriorada.mjs` + `search.mjs`). Una ficha de baja no tiene página pública: `getVtuberBySlug`
   sin `includeHidden` devuelve `null` (404 en `/v/:slug`, en la API, por alias antiguo y en el metadata), `getNeighbors` y
   `fichasPublicadas` (sitemap y JSON-LD) la saltan, el libro no la enlaza ni responde al toque y buscar su nombre no la encuentra. En el
   LISTADO sigue saliendo como carta rota, con el nombre ilegible, `slug: deteriorada-<dex>` (la URL real delataría el nombre), sin textos,
@@ -500,7 +519,7 @@ calcula ni «procesar» una baja los aplica solo**.
   `xp_juego`: **no gasta el tope de Minecraft**; la suma `xpDeJuego`/`xpDeJuegoVarias` incluye las dos, así que nivel y puntos salen solos.
   Una ficha con varios canales cobra una vez por tramo, y **un canal paga a una sola ficha** (la de id más bajo que lo declara: `sinCanalesRepetidos`). **YouTube NO paga**: revisar ~800 fichas gastaría las 10.000 unidades diarias en horas.
   Falta instalar el servicio en la VPS (como `vtuberdex-voces`) y definir las credenciales en `/etc/vtuberdex.env`. Perillas: `XP_DIRECTO_*` en
-  `server/src/experiencia.mjs`.
+  `shared/experiencia.mjs`.
 
 ## Panel: eventos de XP, misiones editables y marcos por origen
 
@@ -539,7 +558,7 @@ Tres añadidos del panel `/minecraft-admin` (solo admin) y de la carta. Todo que
 
 ## Rangos y misiones de Minecraft (XP y grado de carta)
 
-- **Rangos por nivel** (`server/src/rangos.mjs`, UNA tabla: Novato 1 · Aprendiz 5 · Veterano 10 · Élite 20 · Maestro 35 · Leyenda 50;
+- **Rangos por nivel** (`shared/rangos.mjs`, UNA tabla: Novato 1 · Aprendiz 5 · Veterano 10 · Élite 20 · Maestro 35 · Leyenda 50;
   `lib/rangos.ts` la reexporta). Se calculan del nivel en el cliente (insignia en `StatBars`; títulos en `rango.<id>`, es/en/ja) y salen en
   `GET /api/minecraft/reglas` (`rangos`) para el plugin. Los umbrales salen de la curva real (`umbralDeNivel`); ajustarlos = tocar `RANGOS`.
 - **Misiones** (`server/src/misiones.mjs`, catálogo `MISIONES`): el plugin solo REPORTA contadores (`mobs`, `jefes`, `mineria`, `pesca`,
@@ -576,7 +595,7 @@ Tres añadidos del panel `/minecraft-admin` (solo admin) y de la carta. Todo que
 
 ## Experiencia, niveles y puntos de habilidad («Mi ficha»)
 
-- **La experiencia es función de los likes** (`server/src/experiencia.mjs`, `experienciaConLikes`): la barra (`current/max`) se
+- **La experiencia es función de los likes** (`shared/experiencia.mjs`, `experienciaConLikes`): la barra (`current/max`) se
   vacía al subir de nivel y cada nivel pide más que el anterior (`BASE_NIVEL + PASO_NIVEL × (n-1)`, nunca menos). **El contador
   TOTAL no se reinicia** (`total`: lo que valían los niveles que la ficha ya traía + su barra + los likes; como en Ragnarok): sale
   en `experience.total` y se ve como «EXP total» en `StatBars`.
@@ -600,7 +619,7 @@ Tres añadidos del panel `/minecraft-admin` (solo admin) y de la carta. Todo que
   Rutas: `POST /api/mi-ficha`, `/enlace`, `/puntos`. Textos en `lib/i18n/textos/mificha.ts` (es/en/ja); el correo va en español.
 
 - **Página explicativa `/niveles`** (enlazada en el pie, trilingüe en `lib/i18n/textos/niveles.ts`, `components/niveles/niveles-contenido.tsx`): las cifras
-  y la tabla de niveles salen de `server/src/experiencia.mjs` (`umbralDeNivel`, `XP_POR_LIKE`…), no de números escritos en el texto: si cambias la
+  y la tabla de niveles salen de `shared/experiencia.mjs` (`umbralDeNivel`, `XP_POR_LIKE`…), no de números escritos en el texto: si cambias la
   regla, la página se corrige sola (y `niveles-contenido.test.tsx` lo comprueba). Sus «capturas» NO son PNG: `components/niveles/graficos.tsx` dibuja
   los gráficos en SVG desde `experienciaConLikes`/`umbralDeNivel` y las maquetas son los componentes REALES (`StatBars`, `SkillList`, `MiFichaVista`
   — la pantalla de «Mi ficha» sin lógica) con datos de ejemplo, `inert` y marcadas «Ejemplo»: no se desfasan al cambiar el diseño y se traducen solas.
@@ -796,7 +815,7 @@ mochilas y principal → entregas. Todo es del mundo principal; los de la sala d
 
 ## Habilidades del RPG: catálogo de estados y validador
 
-Las reglas MECÁNICAS del «prompt maestro» de habilidades viven en `server/src/habilidades.mjs` (JS puro, probado en
+Las reglas MECÁNICAS del «prompt maestro» de habilidades viven en `shared/habilidades.mjs` (JS puro, probado en
 `server/test/habilidades.test.mjs`): los 42 estados con su color oficial, polaridad (`positivo` se obtiene, `negativo` se
 aplica, `ambos` para Hackeo/Hemofagia/Drenaje Arcano/Usurpación/Soul Trader, que las fichas usan de las dos formas), su
 evolución con los efectos OFICIALES y la facción exclusiva (Juramento, Requiem, Soul Trader, Epopeya, Fortificación).
@@ -1094,7 +1113,7 @@ estructurados que genera el servidor (`lib/seo.ts` puro y probado; `lib/seo-dato
   arranca el worker mientras se descargan las imágenes. **NO hay calidad adaptativa**: hubo una que medía la
   generación y bajaba el ancho 512 -> 384 -> 256 (y otra, `card-quality.ts`, que elegía nivel por
   `hardwareConcurrency`/`deviceMemory`/táctil/`saveData`/`prefers-reduced-motion`); se retiraron. El ancho es FIJO
-  (`TEXTURAS.ancho` = 512 en el libro, `CARD_TEXTURE_FULL_WIDTH` en el detalle) y el canvas usa `dpr={[1, RENDER.dprMax]}` (2; el único mando de resolución). Medido con
+  (`TEXTURAS.ancho` = 512 en el libro, `CARD_TEXTURE_FULL_WIDTH` en el detalle) y el canvas usa `dpr={[1, RENDER.dprMax]}` (2 en el detalle, `RENDER.dprMaxBinder` = 1.5 en el libro; el único mando de resolución). Atributos WebGL desde `glAttributes()`: sin `powerPreference` y sin MSAA con DPR ≥ 2. Medido con
   canvas por CPU (`--disable-accelerated-2d-canvas`; con SwiftShader el canvas 2D también
   va por software y las cifras no valen): ~14 ms la etapa rápida y ~13 ms de CPU la
   completa por carta a 512, máximo 40 ms de pared, y 24 aciertos de caché al volver a una
@@ -1115,7 +1134,7 @@ estructurados que genera el servidor (`lib/seo.ts` puro y probado; `lib/seo-dato
   recargar (`setLost(true)` sin vuelta). Hoy (`components/render-governor.tsx`, lógica pura en
   `render-pacing.ts`, perillas en `RENDER` de `card3d-config.ts`): `frameloop="demand"` y un
   gobernador que (1) PAUSA del todo fuera de pantalla (IntersectionObserver) o con la pestaña
-  oculta, (2) baja a `idleFps` en reposo y con interacción topa a `RENDER.activeFps` = **60** (se probó 24: en 60 Hz alterna 33/50 ms y se ve menos suave; agenda FIJA `nextSchedule`, porque comparar con el último frame real rinde menos fps que los pedidos), y NO hay DPR adaptativo (hubo uno que medía la cadencia y realocaba el framebuffer; se retiró: la resolución es fija).
+  oculta, (2) baja a `idleFps` en reposo y con interacción topa a `RENDER.activeFps` = **60** (se probó 24: en 60 Hz alterna 33/50 ms y se ve menos suave; agenda FIJA `nextSchedule`, porque comparar con el último frame real rinde menos fps que los pedidos), y NO hay DPR adaptativo (hubo uno que medía la cadencia y realocaba el framebuffer; se retiró: la resolución es fija). (3) DUERME a 0 fps tras `RENDER.sleepAfterMs` sin actividad (o `activeMs` con `prefers-reduced-motion`); las texturas que llegan tarde piden su frame con `invalidate()` en `useCardMaterials`. Con `prefers-reduced-motion` tampoco hay vaivén en la carta del detalle y el giro de página es instantáneo (`useMenosMovimiento`, `lib/menos-movimiento.ts`).
   `advanceFlip` recorta el delta a `RENDER.maxDeltaMs` (70: debe superar el paso de 50 ms del reposo): el primer frame del giro llega tras uno de
   reposo (50 ms) y adelantaba la hoja de golpe. `webgl-recovery.ts` desmonta el canvas,
   espera `cooldownMs` y REMONTA un canvas nuevo (`key`); no sigue en sitio tras
@@ -1448,9 +1467,10 @@ npm run verify    # 32 comprobaciones sobre next start real
 
 Tres cosas del CI que no son obvias:
 
-1. **Los tres paquetes se instalan** (`npm ci` en la raíz, en `server/` y en
-   `scraper/`): los tests de server y scraper no corren sin su `node_modules`.
-   El `lint` de la raíz sí los cubre a los tres en una sola pasada.
+1. **Un solo `npm ci` instala los tres paquetes**: la raíz declara `server` y
+   `scraper` como npm workspaces y hay UN lockfile (`package-lock.json`). Node
+   va fijado en `.nvmrc` (22) y `engines` (`>=22.5 <23`). El `lint` de la raíz
+   los cubre a los tres en una sola pasada.
 2. **`verify` funciona sin `data/`**, que no se versiona. `build-db.mjs` recibe
    `--if-missing` cuando no hay base de desarrollo y reutiliza el artefacto de
    `deploy/` —exactamente lo que hace el build de Vercel—, así que las 32
@@ -1725,7 +1745,7 @@ Copias versionadas en `infra/` (la fuente viva está en `/etc/nginx` y `/etc/fai
 - **Trampa**: enlace invisible en el pie (`/v/archivo-completo`, `<a>` y no `<Link>` para que no se precargue); nginx 403 y el jail
   `vtuberdex-trampa` banea 24 h al primer toque. robots.txt la prohíbe, así que los buscadores no caen.
 - `robots.txt` pide a los bots de IA/SEO que no pasen (cortesía; la barrera es nginx).
-- **Host FIJO en nginx** (`proxy_set_header Host vtuberdex.com` en los tres `proxy_pass` de `vtuberdex-locations.conf`): Semgrep marca como vulnerabilidad (`request-host-used`) reenviar la cabecera Host que manda quien llama, y esas 3 alertas hacían fallar el quality gate de Sonar (`security_rating` de código nuevo en C; se exige A). Sonar importa los SARIF de Semgrep y CodeQL, así que **todo `.conf` que se copie a `infra/` también se analiza**. Para ver qué rompe el gate: `GET /api/qualitygates/project_status?projectKey=vtuberdex` y `/api/issues/search?...&inNewCodePeriod=true` en `http://127.0.0.1:9000` (token en `~/.sonar-token`).
+- **Host FIJO en nginx** (`proxy_set_header Host vtuberdex.com` en los tres `proxy_pass` de `vtuberdex-locations.conf`): Semgrep marca como vulnerabilidad (`request-host-used`) reenviar la cabecera Host que manda quien llama. CodeQL corre en cada PR (`codeql.yml`).
 - Un cliente legítimo nuevo que no sea navegador (monitor, integración) recibirá 403: añade su UA a `$vtd_ua_bueno` o usa loopback.
 
 ## Verificación antes de decir "listo"

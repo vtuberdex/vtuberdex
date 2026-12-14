@@ -5,7 +5,7 @@
  * extremo de los chips quedarían desfasadas. El nombre del rango va en español y en mayúsculas como el resto de chips (los
  * textos del canvas no se traducen). Solo hay chip si la carta trae nivel (el detalle sí; el listado no aplica likes ni XP).
  */
-import { RANGOS, rangoDeNivel } from "@/server/src/rangos.mjs";
+import { RANGOS, rangoDeNivel } from "@/shared/rangos.mjs";
 
 export function chipDeNivel(level: number | null): string | null {
   if (level === null) {

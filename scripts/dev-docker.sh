@@ -62,9 +62,9 @@ while [[ $# -gt 0 ]]; do
 done
 
 # --- requisitos ---------------------------------------------------------------
-[[ -f "$ROOT/data/vtuberdex.db" ]] || { echo "✖ falta data/vtuberdex.db (cd server && npm run seed)"; exit 1; }
+[[ -f "$ROOT/data/vtuberdex.db" ]] || { echo "✖ falta data/vtuberdex.db (npm run seed -w server)"; exit 1; }
 [[ -d "$ROOT/node_modules" ]] || { echo "✖ falta node_modules en la raíz (npm install)"; exit 1; }
-[[ -d "$ROOT/server/node_modules" ]] || { echo "✖ falta server/node_modules (cd server && npm install)"; exit 1; }
+[[ -d "$ROOT/node_modules/express" ]] || { echo "✖ faltan las dependencias de server (npm install en la raíz)"; exit 1; }
 
 down
 

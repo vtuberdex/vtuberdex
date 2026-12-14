@@ -65,6 +65,7 @@ import {
   saveFactionEmblem,
   removeUploadedImage,
 } from "./uploads.mjs";
+import { responderErrorInterno } from "./http-errores.mjs";
 
 /**
  * Deja la fila `asset` de un VTuber al día tras guardar su imagen en disco. La ruta es canónica
@@ -123,7 +124,7 @@ function responderError(res, error) {
     res.status(error.status).json({ error: error.code, detail: error.detail });
     return;
   }
-  res.status(500).json({ error: "error_al_guardar", detail: error.message });
+  responderErrorInterno(res, error, "error_al_guardar");
 }
 
 /** Ejecuta `fn` en una transacción; si lanza, deshace todo y relanza. */
@@ -389,9 +390,7 @@ function rutasDeFichasAdmin({ router, db, solicitudes, requireAdmin }) {
         }),
       );
     } catch (error) {
-      res
-        .status(503)
-        .json({ error: "solicitudes_no_disponibles", detail: error.message });
+      responderErrorInterno(res, error, "solicitudes_no_disponibles", 503);
     }
   });
 
@@ -450,9 +449,7 @@ function rutasDeFichasAdmin({ router, db, solicitudes, requireAdmin }) {
           .status(error.status)
           .json({ error: error.code, detail: error.detail });
       } else {
-        res
-          .status(503)
-          .json({ error: "solicitudes_no_disponibles", detail: error.message });
+        responderErrorInterno(res, error, "solicitudes_no_disponibles", 503);
       }
     }
   });
@@ -485,9 +482,7 @@ function rutasDeSolicitudes({ router, db, imageRoot, solicitudes, requireAdmin }
       await purgarCaducadas(solicitudes).catch(() => {});
       res.json(await listarSolicitudes(solicitudes, { estado, tipo }));
     } catch (error) {
-      res
-        .status(503)
-        .json({ error: "solicitudes_no_disponibles", detail: error.message });
+      responderErrorInterno(res, error, "solicitudes_no_disponibles", 503);
     }
   });
 
@@ -496,9 +491,7 @@ function rutasDeSolicitudes({ router, db, imageRoot, solicitudes, requireAdmin }
     try {
       res.json(await resumenDeRechazos(solicitudes, { dias }));
     } catch (error) {
-      res
-        .status(503)
-        .json({ error: "solicitudes_no_disponibles", detail: error.message });
+      responderErrorInterno(res, error, "solicitudes_no_disponibles", 503);
     }
   });
 
@@ -513,9 +506,7 @@ function rutasDeSolicitudes({ router, db, imageRoot, solicitudes, requireAdmin }
           imagenes: await imagenesDeSolicitud(solicitudes, req.params.id),
         });
       } catch (error) {
-        res
-          .status(503)
-          .json({ error: "solicitudes_no_disponibles", detail: error.message });
+        responderErrorInterno(res, error, "solicitudes_no_disponibles", 503);
       }
     },
   );
@@ -540,9 +531,7 @@ function rutasDeSolicitudes({ router, db, imageRoot, solicitudes, requireAdmin }
           })
           .send(imagen.bytes);
       } catch (error) {
-        res
-          .status(503)
-          .json({ error: "solicitudes_no_disponibles", detail: error.message });
+        responderErrorInterno(res, error, "solicitudes_no_disponibles", 503);
       }
     },
   );
@@ -830,12 +819,15 @@ function rutasDeImagenes({ router, db, imageRoot, requireAdmin }) {
           "slug_invalido",
           "archivo_demasiado_grande",
         ];
-        const status =
-          known.includes(error.message) ||
-          error.message.startsWith("formato_no_soportado")
-            ? 400
-            : 500;
-        res.status(status).json({ error: error.message ?? "error_al_subir" });
+        const mensaje = String(error?.message ?? "");
+        if (
+          known.includes(mensaje) ||
+          mensaje.startsWith("formato_no_soportado")
+        ) {
+          res.status(400).json({ error: mensaje });
+          return;
+        }
+        responderErrorInterno(res, error, "error_al_subir");
       }
     },
   );
@@ -889,8 +881,12 @@ function rutasDeImagenes({ router, db, imageRoot, requireAdmin }) {
           "slug_invalido",
           "archivo_demasiado_grande",
         ];
-        const status = known.includes(error.message) ? 400 : 500;
-        res.status(status).json({ error: error.message ?? "error_al_subir" });
+        const mensaje = String(error?.message ?? "");
+        if (known.includes(mensaje)) {
+          res.status(400).json({ error: mensaje });
+          return;
+        }
+        responderErrorInterno(res, error, "error_al_subir");
       }
     },
   );
@@ -961,9 +957,7 @@ function rutasDeAuditoria({ router, db, solicitudes, requireAdmin }) {
       db.exec("COMMIT");
     } catch (error) {
       db.exec("ROLLBACK");
-      res
-        .status(500)
-        .json({ error: "error_al_guardar", detail: error.message });
+      responderErrorInterno(res, error, "error_al_guardar");
       return;
     }
     res.json({ updated: ids.length, status });

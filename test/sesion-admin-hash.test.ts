@@ -37,3 +37,28 @@ describe("sesiones del mantenedor: en la base solo va la huella (auditoría 2026
     expect(await leerSesion(token)).toBeNull();
   });
 });
+
+describe("sesiones del mantenedor: el esquema se prepara una vez por proceso", () => {
+  it("leer la sesión no repite el DDL ni la limpieza en cada petición", async () => {
+    const { emitirSesion, leerSesion } = await import("@/lib/admin-auth.mjs");
+    const { turso } = await import("@/lib/ediciones.mjs");
+    const token = (await emitirSesion({
+      username: "admin@example.com",
+      role: "admin",
+    })) as string;
+    const cliente = turso();
+    const ddl = vi.spyOn(cliente, "executeMultiple");
+    const consultas = vi.spyOn(cliente, "execute");
+    for (let i = 0; i < 3; i += 1) {
+      expect(await leerSesion(token)).toEqual({
+        username: "admin@example.com",
+        role: "admin",
+      });
+    }
+    expect(ddl).not.toHaveBeenCalled();
+    // Una consulta por lectura: el SELECT de la sesión, sin DELETE de limpieza.
+    expect(consultas).toHaveBeenCalledTimes(3);
+    ddl.mockRestore();
+    consultas.mockRestore();
+  });
+});

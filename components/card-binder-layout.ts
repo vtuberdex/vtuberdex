@@ -162,11 +162,16 @@ export function advanceFlip(
   progress: number,
   deltaSeconds: number,
   ready: boolean,
+  /** `prefers-reduced-motion`: la hoja llega de una vez a su tope, sin recorrido. */
+  instantaneo = false,
 ): number {
+  const ceiling = ready ? 1 : BINDER.holdProgress;
+  if (instantaneo) {
+    return ceiling;
+  }
   // El delta se recorta: tras un frame de reposo (50 ms) o un hipo del hilo la hoja no debe saltar.
   const next =
     progress + Math.min(deltaSeconds * 1000, RENDER.maxDeltaMs) / BINDER.flipMs;
-  const ceiling = ready ? 1 : BINDER.holdProgress;
   return Math.min(ceiling, next);
 }
 

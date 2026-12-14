@@ -1,7 +1,7 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
 /**
  * Simulacro del recálculo de experiencia: pasa TODAS las fichas por la fórmula única
- * (`experienciaDeFicha`, `server/src/experiencia.mjs`) y compara con el nivel que traían. Solo lee.
+ * (`experienciaDeFicha`, `shared/experiencia.mjs`) y compara con el nivel que traían. Solo lee.
  *
  *   npm run informe:experiencia                  resumen + top 15 + fichas que más bajan
  *   npm run informe:experiencia -- --slug x      el desglose de una ficha

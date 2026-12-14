@@ -11,11 +11,12 @@ import crypto from "node:crypto";
 import { historial } from "../../../../lib/clientes-historial.mjs";
 import { nombresDeFichas } from "../../../../lib/ficha-id.mjs";
 import { resumen } from "../../../../lib/clientes-stats.mjs";
+import { variable } from "@/lib/entorno.mjs";
 
 export const dynamic = "force-dynamic";
 
 function tokenValido(recibido) {
-  const esperado = process.env.VTUBERDEX_STATS_TOKEN;
+  const esperado = variable("VTUBERDEX_STATS_TOKEN");
   if (!esperado || esperado.length < 16 || typeof recibido !== "string") {
     return false;
   }

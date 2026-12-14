@@ -23,7 +23,7 @@
  * Reclamar nunca baja un grado, no toca una carta deteriorada y no sustituye el grado que dio una donación.
  */
 import { prepararTablasMinecraft, uuidValido } from './minecraft.mjs';
-import { GRADOS, esGradoDegradado } from './premium.mjs';
+import { GRADOS, esGradoDegradado } from '../../shared/premium.mjs';
 import { preparadorDeTablas } from './db/tablas.mjs';
 
 /** El grado más alto que se gana jugando. Subirlo es una decisión de negocio, no un detalle técnico. */

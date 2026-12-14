@@ -22,7 +22,7 @@ import {
   searchParamsToQuery,
   searchParamsToUrl,
 } from "@/lib/query";
-import * as servidor from "@/server/src/premium.mjs";
+import * as servidor from "@/shared/premium.mjs";
 
 describe("la escala", () => {
   test("el cliente usa la MISMA escala que el servidor (una sola definición)", () => {

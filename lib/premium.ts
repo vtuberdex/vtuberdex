@@ -3,7 +3,7 @@
  * Premium en la interfaz: la escala (reexportada del servidor, que es su única definición) y lo
  * que la carta 3D, la etiqueta y el mantenedor necesitan para mostrarla.
  *
- * La escala NO se repite aquí: `server/src/premium.mjs` es JavaScript puro (sin Node ni DOM), así
+ * La escala NO se repite aquí: `shared/premium.mjs` es JavaScript puro (sin Node ni DOM), así
  * que el cliente lo importa tal cual y no puede discrepar de lo que valida el servidor.
  */
 import {
@@ -22,9 +22,9 @@ import {
   esBlackLabel as esBlackLabelServidor,
   gradoSiguiente as gradoSiguienteServidor,
   hoy,
-} from "@/server/src/premium.mjs";
+} from "@/shared/premium.mjs";
 
-import { esFichaDeteriorada as esFichaDeterioradaServidor } from "@/server/src/ficha-deteriorada.mjs";
+import { esFichaDeteriorada as esFichaDeterioradaServidor } from "@/shared/ficha-deteriorada.mjs";
 import type { PremiumGrade, PremiumInfo, PremiumOrigin } from "@/lib/types";
 
 export { hoy };
@@ -36,7 +36,7 @@ export const NOMBRE_DE_ORIGEN: Record<PremiumOrigin, string> = {
   misiones: "Misiones de Minecraft",
   donacion: "Donación",
 };
-export { numeroDeCertificado, rangoDeGrado } from "@/server/src/premium.mjs";
+export { numeroDeCertificado, rangoDeGrado } from "@/shared/premium.mjs";
 
 /** La escala completa, de menor a mayor. */
 export const GRADOS = GRADOS_SERVIDOR as readonly PremiumGrade[];

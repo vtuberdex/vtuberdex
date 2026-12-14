@@ -4,13 +4,13 @@
  *
  * Es DATO, no JSX: la página los pinta y las pruebas fijan que las cláusulas que los formularios
  * prometen (confidencialidad, salida, donaciones sin lucro) existan con su ancla. Si cambias el
- * texto, sube `TERMINOS_VERSION` (`server/src/terminos-version.mjs`): las solicitudes guardan la
+ * texto, sube `TERMINOS_VERSION` (`shared/terminos-version.mjs`): las solicitudes guardan la
  * versión que aceptó cada persona.
  *
  * Es un modelo estándar redactado para el proyecto; antes de depender de él ante una disputa real
  * conviene que lo revise una persona abogada de tu jurisdicción.
  */
-export { TERMINOS_VERSION } from "@/server/src/terminos-version.mjs";
+export { TERMINOS_VERSION } from "@/shared/terminos-version.mjs";
 
 export interface Clausula {
   /** Ancla (`/terminos#salida`): los formularios enlazan a las cláusulas que importan. */

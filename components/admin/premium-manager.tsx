@@ -16,7 +16,7 @@
  *   · filtros por tramo CON contadores, búsqueda dentro de la lista, orden y paginación;
  *   · el alta es un panel que se abre con «+ Nueva premium», no media pantalla fija.
  *
- * La escala y sus reglas viven en `server/src/premium.mjs`; esto solo las presenta. La lógica de filtros,
+ * La escala y sus reglas viven en `shared/premium.mjs`; esto solo las presenta. La lógica de filtros,
  * orden y paginación está en `premium-lista.ts` (pura y probada).
  */
 import { useCallback, useEffect, useMemo, useState } from "react";

@@ -2,7 +2,7 @@
 /**
  * Texto de la página «Cómo funcionan los niveles» (`/niveles`): experiencia, niveles, EXP total y puntos
  * de habilidad. es / en / ja con las mismas claves. Las CIFRAS no se escriben aquí: llegan como `{xp}`,
- * `{pts}`… desde `server/src/experiencia.mjs`, para que la explicación no pueda contradecir a la regla.
+ * `{pts}`… desde `shared/experiencia.mjs`, para que la explicación no pueda contradecir a la regla.
  */
 export const nivelesEs = {
   "pie.niveles": "Cómo funcionan los niveles",

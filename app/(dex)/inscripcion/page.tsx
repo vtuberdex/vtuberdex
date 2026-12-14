@@ -9,10 +9,9 @@ import type { Metadata } from "next";
 
 import { EncabezadoInscripcion } from "@/components/solicitudes/encabezado-ficha";
 import { InscripcionForm } from "@/components/solicitudes/inscripcion-form";
-import { NOMBRE_SITIO } from "@/lib/seo";
 
 export const metadata: Metadata = {
-  title: `Inscribir mi ficha · ${NOMBRE_SITIO}`,
+  title: "Inscribir mi ficha",
   description:
     "Formulario para inscribir la ficha de un VTuber en el catálogo. Las inscripciones quedan en espera de revisión.",
   alternates: { canonical: "/inscripcion" },

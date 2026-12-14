@@ -12,12 +12,12 @@
 
 /** De menor a mayor. `desde` es el primer nivel que lleva ese rango. `nombre` (español) es para el plugin; la web traduce `rango.<id>`. */
 export const RANGOS = Object.freeze([
-  Object.freeze({ id: 'novato', nombre: 'Novato', desde: 1 }),
-  Object.freeze({ id: 'aprendiz', nombre: 'Aprendiz', desde: 5 }),
-  Object.freeze({ id: 'veterano', nombre: 'Veterano', desde: 10 }),
-  Object.freeze({ id: 'elite', nombre: 'Élite', desde: 20 }),
-  Object.freeze({ id: 'maestro', nombre: 'Maestro', desde: 35 }),
-  Object.freeze({ id: 'leyenda', nombre: 'Leyenda', desde: 50 }),
+  Object.freeze({ id: "novato", nombre: "Novato", desde: 1 }),
+  Object.freeze({ id: "aprendiz", nombre: "Aprendiz", desde: 5 }),
+  Object.freeze({ id: "veterano", nombre: "Veterano", desde: 10 }),
+  Object.freeze({ id: "elite", nombre: "Élite", desde: 20 }),
+  Object.freeze({ id: "maestro", nombre: "Maestro", desde: 35 }),
+  Object.freeze({ id: "leyenda", nombre: "Leyenda", desde: 50 }),
 ]);
 
 /**
@@ -26,7 +26,9 @@ export const RANGOS = Object.freeze([
  * @returns {{ id: string, indice: number, desde: number, siguiente: { id: string, desde: number, faltan: number } | null }}
  */
 export function rangoDeNivel(nivel) {
-  const n = Number.isFinite(Number(nivel)) ? Math.max(1, Math.trunc(Number(nivel))) : 1;
+  const n = Number.isFinite(Number(nivel))
+    ? Math.max(1, Math.trunc(Number(nivel)))
+    : 1;
   let indice = 0;
   for (const [i, rango] of RANGOS.entries()) {
     if (n >= rango.desde) {
@@ -38,6 +40,12 @@ export function rangoDeNivel(nivel) {
     id: RANGOS[indice].id,
     indice,
     desde: RANGOS[indice].desde,
-    siguiente: siguiente ? { id: siguiente.id, desde: siguiente.desde, faltan: siguiente.desde - n } : null,
+    siguiente: siguiente
+      ? {
+          id: siguiente.id,
+          desde: siguiente.desde,
+          faltan: siguiente.desde - n,
+        }
+      : null,
   };
 }

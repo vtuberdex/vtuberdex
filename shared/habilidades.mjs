@@ -775,7 +775,7 @@ function sinBlancosFinales(linea) {
 export function textoPlanoDe(html) {
   let sinEtiquetas = String(html ?? "").replace(/<br\s*\/?>\r?\n?/gi, "\n");
   // Hasta que no quede ninguna: quitar `<b>` de `<<b>script>` no debe dejar otra etiqueta armada.
-  for (let previo = ""; previo !== sinEtiquetas;) {
+  for (let previo = ""; previo !== sinEtiquetas; ) {
     previo = sinEtiquetas;
     sinEtiquetas = reemplazarEtiquetas(sinEtiquetas, "", { vacias: true });
   }

@@ -15,7 +15,7 @@ import {
   topeXpJuegoDia,
   XP_POR_LIKE,
   experienciaConLikes,
-} from "../src/experiencia.mjs";
+} from "../../shared/experiencia.mjs";
 import {
   CODIGO_TTL_MS,
   ENVIOS,
