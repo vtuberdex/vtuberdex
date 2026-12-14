@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   __reiniciar,
   gastarFichas,
+  ipRealObligatoria,
   redDeLaPeticion,
   redExenta,
 } from "./anti-scraping.mjs";
@@ -65,5 +66,31 @@ describe("red de la petición", () => {
     });
     expect(redDeLaPeticion(h)).toBe("9.9.9.9");
     expect(redExenta(redDeLaPeticion(new Headers()))).toBe(true);
+  });
+});
+
+describe("sin X-Real-IP", () => {
+  beforeEach(() => __reiniciar());
+
+  it("por defecto la petición sin IP queda exenta (desarrollo, verify, scripts)", () => {
+    expect(redExenta(null, {} as never)).toBe(true);
+    expect(ipRealObligatoria({} as never)).toBe(false);
+  });
+
+  it("con VTUBERDEX_EXIGIR_IP_REAL=1 falla cerrado: ya no está exenta", () => {
+    const env = { VTUBERDEX_EXIGIR_IP_REAL: "1" } as never;
+    expect(ipRealObligatoria(env)).toBe(true);
+    expect(redExenta(null, env)).toBe(false);
+    expect(redExenta("127.0.0.1", env)).toBe(true);
+  });
+
+  it("con IP obligatoria, las peticiones sin IP comparten un solo cupo", () => {
+    process.env.VTUBERDEX_EXIGIR_IP_REAL = "1";
+    try {
+      expect(gastarFichas(null, ids(1, 300), 1000).permitido).toBe(true);
+      expect(gastarFichas(null, [301], 2000).permitido).toBe(false);
+    } finally {
+      delete process.env.VTUBERDEX_EXIGIR_IP_REAL;
+    }
   });
 });

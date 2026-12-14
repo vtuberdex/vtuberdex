@@ -25,14 +25,11 @@ import {
 } from "../../../../lib/anti-scraping.mjs";
 import { dbConDiario } from "../../../../lib/diario.mjs";
 import { completarFicha } from "../../../../lib/fichas-publicas.mjs";
-import { exigirSesion } from "../../../../lib/sesion-visitante.mjs";
+import { CACHE_CON_SESION, exigirSesion } from "../../../../lib/sesion-visitante.mjs";
 import { getVtuberBySlug } from "../../../../server/src/search.mjs";
 
 export const dynamic = "force-dynamic";
 
-/** Caché de borde de la ficha pública; el porqué está en `app/api/vtubers/route.js`. */
-const CACHE_PUBLICA =
-  "public, max-age=0, s-maxage=30, stale-while-revalidate=60";
 const TTL_DIARIO_MS = 2000;
 
 export async function GET(request, { params }) {
@@ -53,6 +50,6 @@ export async function GET(request, { params }) {
   }
 
   return Response.json(await completarFicha(db, card), {
-    headers: { "cache-control": CACHE_PUBLICA },
+    headers: { "cache-control": CACHE_CON_SESION },
   });
 }

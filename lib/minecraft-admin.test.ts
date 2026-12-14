@@ -20,6 +20,8 @@ let enviados: Array<Record<string, unknown>> = [];
 let dir: string;
 
 beforeEach(async () => {
+  // Sin `VTUBERDEX_ADMIN_EMAILS` no hay admins: la lista sale solo del entorno.
+  vi.stubEnv("VTUBERDEX_ADMIN_EMAILS", "madkoding@gmail.com,ritcher.recomienda@gmail.com");
   admin.__reiniciarEnlaces();
   enviados = [];
   correo.__usarTransporte({
@@ -32,6 +34,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   correo.__usarTransporte(null);
   await fs.rm(dir, { recursive: true, force: true });
 });
