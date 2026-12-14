@@ -163,6 +163,7 @@ export default defineConfig([
       // `typecheck`, `test` y `build` en verde y solo apareció como un 500 en la ruta del
       // mantenedor de producción. Con `no-undef` activo, el linter lo señala en el acto.
       "lib/**/*.mjs",
+      "shared/**/*.mjs",
     ],
     extends: [js.configs.recommended],
     languageOptions: {
@@ -244,6 +245,51 @@ export default defineConfig([
     files: ["**/*.{js,mjs,jsx,ts,tsx}"],
     rules: {
       curly: ["error", "all"],
+    },
+  },
+
+  // --- Barrera cliente/servidor ----------------------------------------------
+  /**
+   * `components/` y los `.ts` de `lib/` acaban en el bundle del navegador: no pueden importar
+   * `server/`, que arrastra la base de datos (`db/tablas.mjs`) y la lógica con secretos. Lo que
+   * necesitan del servidor y es PURO vive en `shared/` (curvas de XP, rangos, premium, habilidades,
+   * atributos). Las páginas de `app/` son componentes de servidor y sí pueden.
+   */
+  {
+    files: ["components/**/*.{ts,tsx}", "lib/**/*.{ts,tsx}"],
+    ignores: ["**/*.test.{ts,tsx}", "lib/test-imagenes.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["@/server/*", "**/server/src/*"],
+              message:
+                "El cliente no importa server/: mueve lo puro a shared/ e impórtalo de @/shared/.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  /** `shared/` es puro e isomorfo: solo se importa a sí mismo (nada de Node, base ni Next). */
+  {
+    files: ["shared/**/*.mjs"],
+    languageOptions: { globals: {} },
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["node:*", "@/*", "../*", "next", "next/*", "react"],
+              message:
+                "shared/ es puro: solo importa otros módulos de shared/.",
+            },
+          ],
+        },
+      ],
     },
   },
 ]);

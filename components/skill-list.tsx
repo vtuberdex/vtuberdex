@@ -7,8 +7,8 @@ import { useI18n } from "@/lib/i18n";
 import type { Clave } from "@/lib/i18n/mensajes";
 import { tipoDeHabilidad } from "@/lib/i18n/nombres";
 import type { SkillRow } from "@/lib/types";
-import { RANGO_MAXIMO } from "@/server/src/experiencia.mjs";
-import { htmlDeEfecto } from "@/server/src/habilidades.mjs";
+import { RANGO_MAXIMO } from "@/shared/experiencia.mjs";
+import { htmlDeEfecto } from "@/shared/habilidades.mjs";
 
 const CATEGORY_LABEL: Record<SkillRow["category"], Clave> = {
   active: "habilidades.activas",

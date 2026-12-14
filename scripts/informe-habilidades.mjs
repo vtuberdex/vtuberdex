@@ -1,6 +1,6 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
 /**
- * Pasa el validador de habilidades (`server/src/habilidades.mjs`) por TODAS las fichas con kit e
+ * Pasa el validador de habilidades (`shared/habilidades.mjs`) por TODAS las fichas con kit e
  * informa qué reglas se rompen. Solo lee: no corrige nada.
  *
  *   npm run informe:habilidades                     resumen por regla + fichas con más errores
@@ -13,7 +13,7 @@
  * empaquetada, sin las ediciones del mantenedor.
  */
 import { dbConDiario } from "../lib/diario.mjs";
-import { CODIGOS, validarKit } from "../server/src/habilidades.mjs";
+import { CODIGOS, validarKit } from "../shared/habilidades.mjs";
 
 const args = process.argv.slice(2);
 const valor = (flag) => {

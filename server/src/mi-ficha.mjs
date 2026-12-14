@@ -25,9 +25,13 @@ import {
   PUNTOS_POR_NIVEL,
   PUNTOS_STATS_POR_NIVEL,
   RANGO_MAXIMO,
-} from "./experiencia.mjs";
+} from "../../shared/experiencia.mjs";
 import { normalizeText } from "./text.mjs";
 import { preparadorDeTablas } from "./db/tablas.mjs";
+import {
+  STATS_AUTOMATICOS,
+  bonoAutomatico,
+} from "../../shared/stats-automaticos.mjs";
 
 const DDL = `
   CREATE TABLE IF NOT EXISTS punto_habilidad (
@@ -288,33 +292,7 @@ export const STATS_MEJORABLES = Object.freeze({
   magicDefense: { paso: 5 },
 });
 
-/**
- * Los stats que suben SOLOS con los niveles ganados con likes, sin gastar nada: `suma` cada `cada` niveles.
- * Son derivados como la experiencia (no se guardan: función de `nivelesGanados`), así que no pueden desincronizarse.
- * `tope` es el valor máximo absoluto: la Evasión no pasa de 100 y la Suerte, de 20.
- */
-export const STATS_AUTOMATICOS = Object.freeze({
-  speed: { cada: 10, suma: 1 },
-  evasion: { cada: 10, suma: 1, tope: 100 },
-  accuracy: { cada: 10, suma: 1 },
-  critic: { cada: 10, suma: 1 },
-  luck: { cada: 20, suma: 1, tope: 20 },
-});
-
-/** Cuánto suma un stat automático por `nivelesGanados` (0 si no lo es). Sin pasar del tope. */
-export function bonoAutomatico(slug, base, nivelesGanados) {
-  const regla = STATS_AUTOMATICOS[slug];
-  if (!regla || !Number.isFinite(base)) {
-    return 0;
-  }
-  const bono =
-    Math.floor(
-      Math.max(0, Math.trunc(Number(nivelesGanados) || 0)) / regla.cada,
-    ) * regla.suma;
-  return regla.tope === undefined
-    ? bono
-    : Math.max(0, Math.min(bono, regla.tope - base));
-}
+export { STATS_AUTOMATICOS, bonoAutomatico };
 
 /** Puntos repartidos por slug de stat (solo los de stats mejorables, mayores que 0). */
 export async function leerPuntosDeStats(ejecutor, vtuberId) {

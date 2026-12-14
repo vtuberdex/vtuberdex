@@ -22,7 +22,7 @@ import {
   PUNTOS_DE_ATRIBUTOS,
   atributosFinales,
   statsDerivados,
-} from "@/server/src/atributos.mjs";
+} from "@/shared/atributos.mjs";
 
 export function AtributosPanel({
   estado,

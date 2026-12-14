@@ -9,7 +9,7 @@ import {
   XP_POR_LIKE,
   experienciaConLikes,
   umbralDeNivel,
-} from "../src/experiencia.mjs";
+} from "../../shared/experiencia.mjs";
 
 test("una ficha sin experiencia parte del nivel 1 con la barra vacía", () => {
   assert.deepEqual(experienciaConLikes({}, 0), {
@@ -131,8 +131,8 @@ import {
   diasEntre,
   experienciaDeFicha,
   multiplicadorPremium,
-} from "../src/experiencia.mjs";
-import { GRADOS } from "../src/premium.mjs";
+} from "../../shared/experiencia.mjs";
+import { GRADOS } from "../../shared/premium.mjs";
 
 test("sin datos una ficha es nivel 1 con la barra vacía, sin importar su base manual", () => {
   const r = experienciaDeFicha({});

@@ -10,8 +10,8 @@
  *   · conteos de facetas calculados en la base, no recorriendo 785 divs.
  */
 import { valorEquilibrado } from "./equilibrio.mjs";
-import { GRADOS, GRADO_DE_BAJA, numeroDeCertificado } from "./premium.mjs";
-import { ocultarFichaDeteriorada } from "./ficha-deteriorada.mjs";
+import { GRADOS, GRADO_DE_BAJA, numeroDeCertificado } from "../../shared/premium.mjs";
+import { ocultarFichaDeteriorada } from "../../shared/ficha-deteriorada.mjs";
 import { normalizeText } from "./text.mjs";
 
 const SORT_SQL = {

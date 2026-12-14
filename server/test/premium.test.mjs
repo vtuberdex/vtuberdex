@@ -40,7 +40,7 @@ import {
   numeroDeCertificado,
   rangoDeGrado,
   severidadDeGrado,
-} from "../src/premium.mjs";
+} from "../../shared/premium.mjs";
 
 const vtuber = (dexNumber, slug, name) => ({
   dexNumber,
@@ -641,7 +641,7 @@ test("HTTP: un grado inválido da 400 y no toca la ficha", async () => {
 });
 
 test("rachaDe: cuenta meses seguidos, se apaga si se rompe y no caduca en lo alto", async () => {
-  const { rachaDe } = await import("../src/premium.mjs");
+  const { rachaDe } = await import("../../shared/premium.mjs");
   assert.equal(
     rachaDe(
       { grade: "9", since: "2026-07-10", gradedAt: "2026-09-12" },
@@ -685,7 +685,7 @@ test("rachaDe: cuenta meses seguidos, se apaga si se rompe y no caduca en lo alt
 
 test("desgasteLeveDeGrado: la carta suelta lleva el máximo y baja hasta 0 en el 8; las degradadas no usan este camino", async () => {
   const { desgasteLeveDeGrado, DONACION_POR_GRADO } =
-    await import("../src/premium.mjs");
+    await import("../../shared/premium.mjs");
   assert.equal(desgasteLeveDeGrado(null), 1);
   const leves = ["6", "6.5", "7", "7.5"].map(desgasteLeveDeGrado);
   leves.slice(1).forEach((v, i) => assert.ok(v < leves[i]));
