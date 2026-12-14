@@ -1,0 +1,36 @@
+# Revisión de lo que `validar` no mira: scripts de shell y los propios workflows. Va aparte de
+# `ci.yml` para no tocar el etiquetado (y el despliegue), que depende solo de `validar`. Las
+# dependencias nuevas las revisa `dependencias.yml`.
+#
+# - `scripts`: `shellcheck` (viene en la imagen de ubuntu-latest) sobre todos los `.sh` versionados,
+#   y `actionlint` sobre `.github/workflows/`. Un error en `auto-deploy.sh` o en un workflow solo se
+#   vería en la VPS o al fallar el job.
+name: revision
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: revision-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  scripts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: shellcheck
+        run: git ls-files -z '*.sh' | xargs -0 shellcheck -S warning
+      - name: actionlint
+        # Versión fija desde PyPI (el wheel trae el binario oficial de rhysd/actionlint). Con `pipx`
+        # porque el Python de ubuntu-latest no deja `pip install` global (PEP 668).
+        run: pipx run --spec actionlint-py==1.7.12.25 actionlint -color

@@ -7,10 +7,9 @@ import type { Metadata } from "next";
 
 import { EncabezadoModificacion } from "@/components/solicitudes/encabezado-ficha";
 import { ModificacionForm } from "@/components/solicitudes/modificacion-form";
-import { NOMBRE_SITIO } from "@/lib/seo";
 
 export const metadata: Metadata = {
-  title: `Actualizar mi ficha · ${NOMBRE_SITIO}`,
+  title: "Actualizar mi ficha",
   description:
     "Formulario para pedir cambios en una ficha ya registrada del catálogo.",
   alternates: { canonical: "/modificacion" },
