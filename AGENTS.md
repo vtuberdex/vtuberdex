@@ -1704,7 +1704,7 @@ Copias versionadas en `infra/` (la fuente viva está en `/etc/nginx` y `/etc/fai
   nuevas por red y hora. `ClienteStats` la abre SOLO al entrar al catálogo o a una ficha (las únicas que llaman a `/api/vtubers*`; antes
   se resolvía en todas las cargas) y la prueba corre en un Web Worker (`lib/reto.worker.ts`; costaba ~370 ms de hilo principal).
   `request()` de `lib/api.ts` la abre y repite UNA vez ante la primera 401.
-  Secreto por proceso (un reinicio invalida las sesiones; el cliente re-resuelve). Loopback/VPN y desarrollo sin `X-Real-IP` no la exigen.
+  Secreto por proceso (un reinicio invalida las sesiones; el cliente re-resuelve). Loopback/VPN y desarrollo sin `X-Real-IP` no la exigen; con `VTUBERDEX_EXIGIR_IP_REAL=1` (VPS) una petición sin `X-Real-IP` falla cerrado.
   Un navegador real la pasa: lo que frena a ese es el presupuesto de fichas. Probado con `next start` + `X-Real-IP` simulada.
 - **Términos**: la cláusula 18 (`/terminos#seguridad`) prohíbe el scraping, los usos derivados (incluido entrenar IA), la elusión de
   estas medidas y lo declara con consecuencias; `TERMINOS_VERSION` pasó a `2026-10-20` (los formularios abiertos se rechazan).

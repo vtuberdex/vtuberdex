@@ -5,7 +5,11 @@
  *  · GET  → `{ reto, bits }`: el reto que hay que resolver.
  *  · POST `{ reto, solucion }` → 204 y `Set-Cookie: vtd_s` si la prueba es correcta.
  */
-import { redDeLaPeticion, redExenta } from "../../../lib/anti-scraping.mjs";
+import {
+  ipRealObligatoria,
+  redDeLaPeticion,
+  redExenta,
+} from "../../../lib/anti-scraping.mjs";
 import {
   COOKIE,
   VIDA_SESION_S,
@@ -27,6 +31,13 @@ export function GET() {
 export async function POST(request) {
   const cuerpo = await request.json().catch(() => null);
   const ip = redDeLaPeticion(request.headers);
+  if (!ip && ipRealObligatoria()) {
+    // En producción toda petición llega por nginx con `X-Real-IP`: sin ella no se emite sesión.
+    return Response.json(
+      { error: "red_desconocida" },
+      { status: 400, headers: SIN_CACHE },
+    );
+  }
   if (!ip || redExenta(ip)) {
     // Sin red identificable (desarrollo local, loopback) la API no exige sesión: nada que emitir.
     return new Response(null, { status: 204, headers: SIN_CACHE });
