@@ -23,7 +23,6 @@ import {
 import {
   errorDeConexion,
   pedirAlAgente,
-  rechazoSinCabeceraDelPanel,
   respuestaDelAgente,
   rutaConParametros,
 } from "../../../../lib/minecraft-agente.mjs";
@@ -86,8 +85,6 @@ export async function GET(request) {
 
 export async function PUT(request) {
   return conMantenedor(request, async (acceso) => {
-    const sinCabecera = rechazoSinCabeceraDelPanel(request);
-    if (sinCabecera) {return sinCabecera;}
     const params = new URL(request.url).searchParams;
     const r = await respuestaDelAgente({
       metodo: "PUT",
@@ -106,8 +103,6 @@ export async function PUT(request) {
 
 export async function POST(request) {
   return conMantenedor(request, async (acceso) => {
-    const sinCabecera = rechazoSinCabeceraDelPanel(request);
-    if (sinCabecera) {return sinCabecera;}
     const params = new URL(request.url).searchParams;
 
     if (params.get("op") === "subir") {

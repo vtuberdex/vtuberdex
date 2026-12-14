@@ -13,6 +13,7 @@
 import {
   LIMITE_JAR_BYTES,
   accesoDeMantenedor,
+  rechazoSinCabeceraDelPanel,
   conMantenedor,
   guardarJar,
   respuestaJson,
@@ -43,6 +44,10 @@ export async function POST(request) {
   const acceso = accesoDeMantenedor(request, {});
   if (acceso.rechazo) {
     return acceso.rechazo;
+  }
+  const sinCabecera = rechazoSinCabeceraDelPanel(request);
+  if (sinCabecera) {
+    return sinCabecera;
   }
 
   const url = new URL(request.url);

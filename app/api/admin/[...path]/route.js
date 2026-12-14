@@ -73,7 +73,12 @@ import { estadisticasDelMantenedor } from "../../../../server/src/estadisticas-a
 import { getVtuberBySlug } from "../../../../server/src/search.mjs";
 import { readWebpSize } from "../../../../server/src/seed.mjs";
 
-import { MIME_WEBP, OP_EDITAR, responderError } from "./respuestas.js";
+import {
+  MIME_WEBP,
+  OP_EDITAR,
+  respuestaInterna,
+  responderError,
+} from "./respuestas.js";
 import {
   imagenDeSolicitudRuta,
   imagenesDeSolicitudRuta,
@@ -175,9 +180,9 @@ async function reenviar(request, context, method) {
     // El mantenedor está configurado pero no responde (ECONNREFUSED: se levantó
     // solo Next, o el contenedor del admin se cayó). Sin este `catch`, el
     // `fetch` lanzaba y la ruta devolvía **500** en vez del 404 documentado.
-    return noDisponible(
-      `el mantenedor no responde en ${ADMIN_UPSTREAM}: ${error.message}`,
-    );
+    // El host y el error de red quedan en el log, no en la respuesta.
+    console.error(`[admin] el mantenedor no responde en ${ADMIN_UPSTREAM}`, error);
+    return noDisponible("el mantenedor no responde");
   }
   return new NextResponse(response.body, {
     status: response.status,
@@ -485,10 +490,7 @@ async function fijarCorreo(request, id) {
       );
     }
     console.error("[admin] no se pudo guardar el correo", error);
-    return NextResponse.json(
-      { error: "solicitudes_no_disponibles", detail: error.message },
-      { status: 503 },
-    );
+    return respuestaInterna("solicitudes_no_disponibles", 503);
   }
 }
 

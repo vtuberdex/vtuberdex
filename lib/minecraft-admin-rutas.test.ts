@@ -68,6 +68,8 @@ const pedir = (url: string, init: RequestInit & { cookie?: string } = {}) => {
   return new Request(url, {
     ...resto,
     headers: {
+      // El panel manda `X-Panel: 1` en todo lo que cambia algo (CSRF); los GET lo ignoran.
+      "x-panel": "1",
       ...(resto.headers as Record<string, string> | undefined),
       ...(cookie ? { cookie } : {}),
     },
@@ -280,6 +282,48 @@ describe("subida de plugins", () => {
     await expect(
       fs.access(path.join(base, "plugins", "intruso.jar")),
     ).rejects.toThrow();
+  });
+});
+
+describe("CSRF: cabecera del panel", () => {
+  // Sin `X-Panel: 1` un formulario de otro sitio podría usar la cookie (SameSite=Lax).
+  const sinPanel = (url: string, init: RequestInit) =>
+    new Request(url, {
+      ...init,
+      headers: {
+        ...(init.headers as Record<string, string> | undefined),
+        cookie: cookieDe("admin"),
+      },
+    });
+
+  it("guardar la configuración sin X-Panel responde 403", async () => {
+    const r = await configPUT(
+      sinPanel("http://x/api/minecraft-admin/configuracion", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ archivo: "server.properties", valores: {} }),
+      }),
+    );
+    expect(r.status).toBe(403);
+    expect((await r.json()).error).toBe("falta_cabecera_del_panel");
+  });
+
+  it("subir un plugin sin X-Panel responde 403", async () => {
+    const r = await pluginsPOST(
+      sinPanel("http://x/api/minecraft-admin/plugins?nombre=Foo.jar", {
+        method: "POST",
+        body: new Uint8Array([1, 2, 3]),
+      }),
+    );
+    expect(r.status).toBe(403);
+    expect((await r.json()).error).toBe("falta_cabecera_del_panel");
+  });
+
+  it("una lectura no necesita la cabecera", async () => {
+    const r = await estadoGET(
+      sinPanel("http://x/api/minecraft-admin/estado", { method: "GET" }),
+    );
+    expect(r.status).not.toBe(403);
   });
 });
 
