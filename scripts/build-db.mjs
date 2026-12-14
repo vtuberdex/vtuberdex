@@ -144,7 +144,7 @@ function assetPaths(db) {
 function buildDatabase() {
   if (!fs.existsSync(SRC_DB)) {
     console.error(
-      `✖ falta la base de origen: ${SRC_DB} (corre: cd server && npm run seed)`,
+      `✖ falta la base de origen: ${SRC_DB} (corre: npm run seed -w server)`,
     );
     process.exit(1);
   }

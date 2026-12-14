@@ -13,7 +13,7 @@
  *
  * Una ficha que vuelve a un grado normal recupera sus rutas de siempre y la neutra deja de existir.
  */
-import { PREFIJO_NEUTRO } from "./ficha-deteriorada.mjs";
+import { PREFIJO_NEUTRO } from "../../shared/ficha-deteriorada.mjs";
 import { tienePremium } from "./search.mjs";
 
 const memoria = new WeakMap();

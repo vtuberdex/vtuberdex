@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { RANGOS, rangoDeNivel } from '../src/rangos.mjs';
+import { RANGOS, rangoDeNivel } from '../../shared/rangos.mjs';
 
 test('la escalera está ordenada, empieza en el nivel 1 y no repite ids', () => {
   assert.equal(RANGOS[0].desde, 1);

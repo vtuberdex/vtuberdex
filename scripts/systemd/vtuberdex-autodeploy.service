@@ -1,5 +1,5 @@
 [Unit]
-Description=VTuberDex: publica lo nuevo de master (web y plugin de Minecraft)
+Description=VTuberDex: publica la última etiqueta de la web y lo nuevo de los plugins
 After=network-online.target
 Wants=network-online.target
 

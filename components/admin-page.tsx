@@ -7,6 +7,7 @@
  * (sesión, catálogo de facciones, qué ficha está abierta) y los avisos.
  */
 import { useCallback, useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 
 import { api } from "@/lib/api";
@@ -18,19 +19,57 @@ import {
 } from "@/lib/types";
 import { DEFAULT_SEARCH } from "@/lib/query";
 import { CardWizard } from "@/components/admin/card-wizard";
-import { DadosPanel } from "@/components/admin/dados-panel";
 import { QuizasCorreo } from "@/components/admin/dato-oculto";
-import { FactionManager } from "@/components/admin/faction-manager";
 import { GettingStarted } from "@/components/admin/getting-started";
-import { PanelEstadisticas } from "@/components/admin/panel-estadisticas";
-import { PremiumRates } from "@/components/admin/premium-rates";
-import { PremiumManager } from "@/components/admin/premium-manager";
-import { ReclamosMisiones } from "@/components/admin/reclamos-misiones";
-import { SolicitudesManager } from "@/components/admin/solicitudes-manager";
 import { VtuberList } from "@/components/admin/vtuber-list";
 import type { ChipOption } from "@/components/admin/chip-picker";
 import { primaryButton } from "@/components/admin/ui";
 import { ToastContainer, useToasts } from "@/components/toast";
+
+/**
+ * Las pestañas que no se ven al entrar van en chunks propios: el mantenedor baja Emblemas,
+ * Premium, Tarifas, Solicitudes, Estadísticas o Dados solo cuando abre esa pestaña.
+ */
+const cargando = () => <p className="text-sm opacity-70">Cargando…</p>;
+const DadosPanel = dynamic(
+  () => import("@/components/admin/dados-panel").then((m) => m.DadosPanel),
+  { loading: cargando },
+);
+const FactionManager = dynamic(
+  () =>
+    import("@/components/admin/faction-manager").then((m) => m.FactionManager),
+  { loading: cargando },
+);
+const PanelEstadisticas = dynamic(
+  () =>
+    import("@/components/admin/panel-estadisticas").then(
+      (m) => m.PanelEstadisticas,
+    ),
+  { loading: cargando },
+);
+const PremiumRates = dynamic(
+  () => import("@/components/admin/premium-rates").then((m) => m.PremiumRates),
+  { loading: cargando },
+);
+const PremiumManager = dynamic(
+  () =>
+    import("@/components/admin/premium-manager").then((m) => m.PremiumManager),
+  { loading: cargando },
+);
+const ReclamosMisiones = dynamic(
+  () =>
+    import("@/components/admin/reclamos-misiones").then(
+      (m) => m.ReclamosMisiones,
+    ),
+  { loading: cargando },
+);
+const SolicitudesManager = dynamic(
+  () =>
+    import("@/components/admin/solicitudes-manager").then(
+      (m) => m.SolicitudesManager,
+    ),
+  { loading: cargando },
+);
 
 const TOKEN_KEY = "vtuberdex.admin.token";
 
@@ -165,19 +204,22 @@ export function AdminPage() {
       .catch(() => undefined);
   }, [user, token, loadFactions]);
 
-  const pedirEnlace = useCallback(async (event: React.SubmitEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setError(null);
-    setEnviandoEnlace(true);
-    try {
-      await api.pedirEnlaceDeAcceso(correo.trim());
-      setEnlaceEnviado(true);
-    } catch (cause) {
-      setError(mensajeDeError(cause, "no se pudo enviar el enlace"));
-    } finally {
-      setEnviandoEnlace(false);
-    }
-  }, [correo]);
+  const pedirEnlace = useCallback(
+    async (event: React.SubmitEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      setError(null);
+      setEnviandoEnlace(true);
+      try {
+        await api.pedirEnlaceDeAcceso(correo.trim());
+        setEnlaceEnviado(true);
+      } catch (cause) {
+        setError(mensajeDeError(cause, "no se pudo enviar el enlace"));
+      } finally {
+        setEnviandoEnlace(false);
+      }
+    },
+    [correo],
+  );
 
   const entrarConEnlace = useCallback(async () => {
     if (!tokenDeEnlace) {

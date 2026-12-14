@@ -8,7 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 import { describe, expect, test } from "vitest";
 
 import { expDelMantenedor } from "../server/src/estadisticas-admin.mjs";
-import { experienciaDeFicha } from "../server/src/experiencia.mjs";
+import { experienciaDeFicha } from "../shared/experiencia.mjs";
 import { expDePerfil, otorgarExp } from "../server/src/exp-diario.mjs";
 
 function nuevo() {

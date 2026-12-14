@@ -6,7 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import {
   PUNTOS_POR_NIVEL,
   PUNTOS_STATS_POR_NIVEL,
-} from "../src/experiencia.mjs";
+} from "../../shared/experiencia.mjs";
 import {
   PuntosError,
   aplicarPuntosAStats,

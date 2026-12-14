@@ -18,7 +18,7 @@ import {
   textoPlanoDe,
   spanDeEstado,
   validarKit,
-} from "../src/habilidades.mjs";
+} from "../../shared/habilidades.mjs";
 
 const s = (nombre) => spanDeEstado(nombre);
 

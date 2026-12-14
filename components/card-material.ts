@@ -663,6 +663,15 @@ export function useCardMaterials(
     [uniforms, boost],
   );
 
+  /**
+   * Las texturas llegan tarde (promesas). Con el canvas dormido (`RenderGovernor`) nadie dibujaría
+   * su llegada hasta el próximo puntero: se pide un frame en cuanto cambian.
+   */
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => {
+    invalidate();
+  }, [textures, factionTextures, invalidate]);
+
   return useMemo(
     () => ({
       ready: textures !== null,

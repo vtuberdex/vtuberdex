@@ -60,7 +60,7 @@ import {
   xpDirectoDelTramo,
   XP_ENTREGA_MAX_DIA,
   topeXpJuegoDia,
-} from "./experiencia.mjs";
+} from "../../shared/experiencia.mjs";
 import { preparadorDeTablas } from "./db/tablas.mjs";
 
 /** Vida del código de vínculo. */
