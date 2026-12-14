@@ -16,13 +16,11 @@ import {
 } from "../../../../../lib/anti-scraping.mjs";
 import { estadoDeRedes } from "../../../../../lib/directos.mjs";
 import { dbConDiario } from "../../../../../lib/diario.mjs";
-import { exigirSesion } from "../../../../../lib/sesion-visitante.mjs";
+import { CACHE_CON_SESION, exigirSesion } from "../../../../../lib/sesion-visitante.mjs";
 import { getVtuberBySlug } from "../../../../../server/src/search.mjs";
 
 export const dynamic = "force-dynamic";
 
-/** La caché real es la de memoria de `directos.mjs`; el borde solo absorbe ráfagas. */
-const CACHE_PUBLICA = "public, max-age=0, s-maxage=30, stale-while-revalidate=30";
 
 export async function GET(request, { params }) {
   const sinSesion = exigirSesion(request);
@@ -44,6 +42,6 @@ export async function GET(request, { params }) {
   return Response.json(
     // Solo lo que la ficha puede pintar: una plataforma sin credenciales o caída no ocupa sitio.
     { canales: canales.filter((c) => c.estado === "ok") },
-    { headers: { "cache-control": CACHE_PUBLICA } },
+    { headers: { "cache-control": CACHE_CON_SESION } },
   );
 }
