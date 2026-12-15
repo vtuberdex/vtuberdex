@@ -1,0 +1,105 @@
+// Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
+/**
+ * Fichas del catálogo para el TCG (solo servidor: lee la base y gasta el cupo anti-scraping).
+ *
+ * Lo comparten la página `/game`, la API del constructor de mazos y las salas online: UNA forma de
+ * pasar de fila del catálogo a `FichaTcg`, así que una VTuber es la misma carta en todas partes.
+ * Cada consulta gasta el MISMO cupo de fichas por red que el libro (`gastarFichas`): el juego no
+ * abre una puerta al scraping. Las fichas de baja (grado 1, `deteriorada-*`) no entran al juego.
+ */
+import { gastarFichas } from "@/lib/anti-scraping.mjs";
+import { dbConDiario } from "@/lib/diario.mjs";
+import { aplicarReemplazosALista } from "@/lib/ediciones.mjs";
+import type { FichaTcg } from "@/lib/tcg/cartas";
+import { urlDelLibro } from "@/lib/variante-libro.mjs";
+import { searchVtubers } from "@/server/src/search.mjs";
+
+type Item = {
+  id: number;
+  dexNumber: number;
+  slug: string;
+  name: string;
+  themeColor: string | null;
+  powerScore: number | null;
+  premium: { grade: string } | null;
+  factionIcons: { label: string; slug: string; icon: string | null }[];
+  images: { character: string | null };
+};
+
+export type PedidoFichas =
+  | { tipo: "azar"; cantidad: number }
+  | { tipo: "pagina"; q: string; page: number; perPage: number }
+  | { tipo: "slugs"; slugs: string[] };
+
+export type RespuestaFichas = { fichas: FichaTcg[]; total: number; esperaS: number | null };
+
+const valida = (c: Item) => Boolean(c.images.character) && !c.slug.startsWith("deteriorada-") && c.premium?.grade !== "1";
+
+export async function cargarFichasTcg(red: string, pedido: PedidoFichas): Promise<RespuestaFichas> {
+  const db = await dbConDiario({ ttlMs: 2000 });
+  let items: Item[];
+  let total: number;
+  if (pedido.tipo === "azar") {
+    const conteo = searchVtubers(db, { perPage: 1 });
+    const paginas = Math.max(1, Math.ceil(Number(conteo.total) / pedido.cantidad));
+    const page = 1 + Math.floor(Math.random() * paginas);
+    const r = searchVtubers(db, { perPage: pedido.cantidad, page, sort: "dex" });
+    items = r.items as Item[];
+    total = Number(r.total);
+  } else if (pedido.tipo === "pagina") {
+    const r = searchVtubers(db, { q: pedido.q, perPage: pedido.perPage, page: pedido.page, sort: "dex" });
+    items = r.items as Item[];
+    total = Number(r.total);
+  } else {
+    const unicos = [...new Set(pedido.slugs)].slice(0, 50);
+    const r = searchVtubers(db, { slugs: unicos, perPage: 100 });
+    items = r.items as Item[];
+    total = Number(r.total);
+  }
+  const validas = items.filter(valida);
+  const cupo = gastarFichas(
+    red,
+    validas.map((c) => c.id),
+  );
+  if (!cupo.permitido) {
+    return { fichas: [], total, esperaS: cupo.reintentarEnS ?? 60 };
+  }
+  const conImagenes = (await aplicarReemplazosALista(validas)) as Item[];
+  const ids = conImagenes.map((c) => c.id);
+  const marcas = ids.map(() => "?").join(",");
+  const stats = new Map<number, Record<string, number>>();
+  const habilidades = new Map<number, string[]>();
+  if (ids.length) {
+    for (const fila of db
+      .prepare(
+        `SELECT vtuber_id AS id, slug, value FROM stat
+          WHERE vtuber_id IN (${marcas}) AND slug IN ('hp','attack','defense') AND value IS NOT NULL`,
+      )
+      .all(...ids)) {
+      const id = Number(fila.id);
+      stats.set(id, { ...stats.get(id), [String(fila.slug)]: Number(fila.value) });
+    }
+    for (const fila of db
+      .prepare(`SELECT vtuber_id AS id, name FROM skill WHERE vtuber_id IN (${marcas}) ORDER BY position`)
+      .all(...ids)) {
+      const id = Number(fila.id);
+      habilidades.set(id, [...(habilidades.get(id) ?? []), String(fila.name)]);
+    }
+  }
+  const fichas: FichaTcg[] = conImagenes.map((c) => {
+    const s = stats.get(c.id);
+    return {
+      slug: c.slug,
+      nombre: c.name,
+      dex: c.dexNumber,
+      color: c.themeColor,
+      imagen: urlDelLibro(c.images.character),
+      facciones: (c.factionIcons ?? []).map((f) => ({ slug: f.slug, label: f.label, icono: f.icon })),
+      stats: s?.hp && s.attack && s.defense ? { hp: s.hp, attack: s.attack, defense: s.defense } : null,
+      powerScore: c.powerScore,
+      premium: c.premium?.grade ?? null,
+      habilidades: habilidades.get(c.id) ?? [],
+    };
+  });
+  return { fichas, total, esperaS: null };
+}

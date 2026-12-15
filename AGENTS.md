@@ -249,6 +249,22 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   (sin `continue` antes de muestrear: derivadas indefinidas = ruido en el borde). El engarce mide
   100 px del lienzo (`FACTION_SOCKET`) para que el detalle se alcance a ver.
 
+## Juego de cartas `/game` (TCG, beta)
+
+- **Sin enlaces todavía** (decisión de mad, 2026-12-15): ni menú ni sitemap, y `noindex`; se prueba a mano en `/game`.
+- **Motor puro** en `lib/tcg/` (`motor.ts`, determinista por semilla; reglas configurables en `reglas.ts`: PV 30, mesa 5, mazo 40-50,
+  3 copias). La vista (`components/game/`, three.js en chunk diferido) solo anima estados y eventos. Las cartas salen de las fichas
+  (`cartas.ts`, mismo slug = misma carta); `app/game/_servidor/fichas.ts` es la ÚNICA carga de fichas del juego y gasta el cupo anti-scraping.
+- **Textos del registro con marcas** `{J0}`/`{J1}`/`{PV0}`/`{PV1}`: la UI los traduce con `textoPara` (`vista.ts`). No escribas «Tú»/«Rival» en el motor.
+- **Online** (`lib/tcg/salas.ts`, `/api/game/salas*`): el servidor guarda la partida real en MEMORIA del proceso (vale con un solo
+  `node server.js`; con varias instancias pasaría a una tabla), aplica cada acción y manda a cada uno `vistaDe` (rotada para el
+  jugador 1, sin la mano rival ni el orden de los mazos). El cliente sondea cada 1 s, sin WebSockets. Sala inactiva 2 h = se borra.
+- **Mazos** (`/game/mazo`): se guardan en `localStorage` por slug/código (`mazo-guardado.ts`) y el servidor los revalida al crear o
+  unirse a una sala. Sonidos sintetizados con Web Audio (`sonidos.ts`), sin archivos.
+- **Palabras clave** (lista de Ritcher Code, 2026-12-15): nombre y explicación viven UNA vez en `lib/tcg/palabras-clave.ts`.
+  En la carta va solo el nombre en negrita sobre la habilidad (`lineaDeClaves`); la explicación, en la ayuda y junto a la
+  carta ampliada. Clipped = jugar al defender, antes de decidir el bloqueo (la única ventana de respuesta del motor).
+
 ## Inscripción, baja y términos: formularios públicos con cola de revisión
 
 Cuatro páginas públicas (`/inscripcion`, `/modificacion`, `/baja`, `/terminos`, con enlaces en el menú lateral, `components/side-menu.tsx`) y una

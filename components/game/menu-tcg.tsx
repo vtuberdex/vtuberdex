@@ -1,0 +1,291 @@
+// Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
+"use client";
+/**
+ * Entrada de `/game`: menú (contra la IA, sala online, constructor de mazos) y la partida elegida.
+ *
+ * El mazo guardado vive en el navegador (`CLAVE_MAZO`); para jugarlo se piden sus fichas a
+ * `/api/game/cartas?slugs=…` y se recalculan las cartas aquí (contra la IA) o en el servidor (online:
+ * la sala vuelve a validarlo todo). `?sala=CÓDIGO` en la URL abre el menú con el código puesto.
+ */
+import Link from "next/link";
+import { useEffect, useState } from "react";
+
+import type { FichaTcg } from "@/lib/tcg/cartas";
+import { CLAVE_MAZO, leerMazo, mazoDesdeGuardado, problemasDelMazo, totalDe, type MazoGuardado } from "@/lib/tcg/mazo-guardado";
+import { asegurarSesion } from "@/lib/sesion-cliente";
+
+import { Partida, type MazoPropio, type Online } from "./juego-tcg";
+
+type Modo = { tipo: "menu" } | { tipo: "ia"; mazo: MazoPropio | null; clave: number } | { tipo: "online"; online: Online };
+
+const CLAVE_SALA = "vtd-tcg-sala";
+
+async function cargarMazoPropio(m: MazoGuardado): Promise<MazoPropio> {
+  await asegurarSesion();
+  const r = await fetch(`/api/game/cartas?slugs=${encodeURIComponent(Object.keys(m.vtubers).join(","))}`, { cache: "no-store" });
+  const datos = (await r.json().catch(() => ({}))) as { fichas?: FichaTcg[]; detail?: string };
+  if (!r.ok || !datos.fichas) {
+    throw new Error(r.status === 429 ? "Tu red vio muchas fichas en poco tiempo. Prueba en unos minutos." : "No se pudo cargar tu mazo.");
+  }
+  const { defs, codigos } = mazoDesdeGuardado(m, datos.fichas);
+  return { defs, codigos };
+}
+
+async function postJson(url: string, cuerpo: unknown): Promise<{ codigo: string; token: string }> {
+  await asegurarSesion();
+  const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(cuerpo) });
+  const datos = (await r.json().catch(() => ({}))) as { codigo?: string; token?: string; detail?: string };
+  if (!r.ok || !datos.codigo || !datos.token) {
+    throw new Error(datos.detail ?? "No se pudo conectar con la sala.");
+  }
+  return { codigo: datos.codigo, token: datos.token };
+}
+
+export function JuegoTcg({ fichas, esperaS }: { fichas: FichaTcg[]; esperaS: number | null }) {
+  const [modo, setModo] = useState<Modo>({ tipo: "menu" });
+  const [mazo, setMazo] = useState<MazoGuardado | null>(null);
+  const [usarMio, setUsarMio] = useState(true);
+  const [codigo, setCodigo] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      setMazo(leerMazo(localStorage.getItem(CLAVE_MAZO)));
+    } catch {
+      setMazo(null);
+    }
+    const sala = new URLSearchParams(window.location.search).get("sala");
+    if (sala) {
+      setCodigo(sala.toUpperCase());
+    }
+    // Volver a una sala tras recargar la página.
+    try {
+      const guardada = JSON.parse(sessionStorage.getItem(CLAVE_SALA) ?? "null") as Online | null;
+      if (guardada?.codigo && guardada.token) {
+        setModo({ tipo: "online", online: guardada });
+      }
+    } catch {
+      // nada guardado
+    }
+  }, []);
+
+  const mazoListo = mazo && problemasDelMazo(mazo).length === 0 ? mazo : null;
+  const conMio = Boolean(usarMio && mazoListo);
+
+  const salir = () => {
+    sessionStorage.removeItem(CLAVE_SALA);
+    setModo({ tipo: "menu" });
+  };
+
+  const entrarOnline = (online: Online) => {
+    sessionStorage.setItem(CLAVE_SALA, JSON.stringify(online));
+    setModo({ tipo: "online", online });
+  };
+
+  const accion = async (fn: () => Promise<void>) => {
+    setOcupado(true);
+    setError(null);
+    try {
+      await fn();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  if (modo.tipo === "ia") {
+    return <Partida key={modo.clave} fichas={fichas} mazoPropio={modo.mazo} online={null} alSalir={salir} />;
+  }
+  if (modo.tipo === "online") {
+    return <Partida key={modo.online.codigo} fichas={[]} mazoPropio={null} online={modo.online} alSalir={salir} />;
+  }
+
+  return (
+    <main className="fixed inset-0 overflow-y-auto bg-[#120b24] text-[#f3efff]">
+      <style>{ESTILOS_MENU}</style>
+      <Escenario />
+      <div className="relative mx-auto grid min-h-full max-w-5xl items-center gap-8 p-6 md:grid-cols-[1.1fr_1fr] md:gap-12">
+        <header className="flex flex-col items-center gap-6 text-center md:items-start md:text-left">
+          <Abanico />
+          <div>
+            <h1 className="font-[family-name:var(--font-knewave)] text-5xl leading-[0.95] text-[#f3efff] [text-shadow:0_0_40px_rgba(255,92,138,.35)] sm:text-6xl">
+              VTuberDex
+              <span className="block text-[#4ff0c8] [text-shadow:0_0_40px_rgba(79,240,200,.4)]">TCG</span>
+            </h1>
+            <p className="mt-3 max-w-xs text-[15px] text-[#c9bdf5]">Arma tu mesa, gasta tus Viewers y gana el directo.</p>
+          </div>
+        </header>
+
+        <div className="flex flex-col gap-4">
+          {esperaS ? (
+            <p className="rounded-xl border border-[#ffd27a]/30 bg-[#ffd27a]/10 p-3 text-sm text-[#ffe2a6]">
+              Tu red ya vio muchas fichas en poco tiempo. Vuelve en unos {Math.ceil(esperaS / 60)} minutos para jugar contra la IA.
+            </p>
+          ) : null}
+
+          <button
+            type="button"
+            disabled={ocupado || (!conMio && fichas.length < 4)}
+            onClick={() =>
+              void accion(async () => {
+                const propio = conMio && mazoListo ? await cargarMazoPropio(mazoListo) : null;
+                setModo({ tipo: "ia", mazo: propio, clave: Date.now() });
+              })
+            }
+            className="group relative min-h-16 overflow-hidden rounded-2xl bg-[radial-gradient(circle_at_30%_20%,#b8ffeb,#4ff0c8_45%,#1a9e82)] text-xl font-bold text-[#120b24] shadow-[0_0_40px_rgba(79,240,200,0.35)] transition hover:-translate-y-0.5 hover:shadow-[0_0_56px_rgba(79,240,200,0.55)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white disabled:opacity-50"
+          >
+            {ocupado ? "Preparando la mesa…" : "Jugar contra la IA"}
+          </button>
+
+          <section className="rounded-2xl bg-[#24163f]/80 p-4 shadow-[inset_0_0_0_1px_rgba(201,189,245,0.14)] backdrop-blur">
+            <div className="flex items-center justify-between gap-3">
+              <div className="text-sm">
+                <p className="font-semibold">{mazo ? mazo.nombre : "Sin mazo propio"}</p>
+                <p className="text-[#c9bdf5]/80">
+                  {mazoListo
+                    ? `${totalDe(mazoListo)} cartas, listo para jugar`
+                    : mazo
+                      ? `Incompleto: ${problemasDelMazo(mazo)[0]}`
+                      : "Juegas con VTubers al azar."}
+                </p>
+              </div>
+              <Link href="/game/mazo" className="shrink-0 rounded-full px-4 py-2 text-sm font-semibold shadow-[inset_0_0_0_1px_rgba(201,189,245,0.3)] hover:bg-white/10">
+                {mazo ? "Editar mazo" : "Armar mazo"}
+              </Link>
+            </div>
+            {mazoListo ? (
+              <label className="mt-3 flex items-center gap-2 text-sm text-[#c9bdf5]">
+                <input type="checkbox" checked={usarMio} onChange={(e) => setUsarMio(e.target.checked)} className="h-4 w-4 accent-[#4ff0c8]" />
+                Jugar con mi mazo
+              </label>
+            ) : null}
+          </section>
+
+          <section className="flex flex-col gap-3 rounded-2xl bg-[#24163f]/80 p-4 shadow-[inset_0_0_0_1px_rgba(201,189,245,0.14)] backdrop-blur">
+            <h2 className="flex items-center gap-2 font-semibold">
+              <span className="tcg-vivo h-2 w-2 rounded-full bg-[#ff5c8a]" aria-hidden="true" />
+              Partida online
+            </h2>
+            <button
+              type="button"
+              disabled={ocupado}
+              onClick={() => void accion(async () => entrarOnline(await postJson("/api/game/salas", { mazo: conMio ? mazoListo : null })))}
+              className="min-h-11 rounded-full font-semibold text-[#ff8fb0] shadow-[inset_0_0_0_1.5px_rgba(255,92,138,0.6)] hover:bg-[#ff5c8a]/10 disabled:opacity-50"
+            >
+              Crear sala
+            </button>
+            <form
+              className="flex gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void accion(async () =>
+                  entrarOnline(await postJson(`/api/game/salas/${encodeURIComponent(codigo.trim())}`, { mazo: conMio ? mazoListo : null })),
+                );
+              }}
+            >
+              <label className="sr-only" htmlFor="codigo-sala">
+                Código de la sala
+              </label>
+              <input
+                id="codigo-sala"
+                value={codigo}
+                onChange={(e) => setCodigo(e.target.value.toUpperCase())}
+                placeholder="Código de sala"
+                maxLength={12}
+                autoComplete="off"
+                className="min-h-11 min-w-0 flex-1 rounded-full bg-[#120b24] px-4 font-[family-name:var(--font-saira)] text-lg font-semibold tracking-widest uppercase shadow-[inset_0_0_0_1px_rgba(201,189,245,0.2)] placeholder:text-sm placeholder:font-normal placeholder:tracking-normal placeholder:normal-case placeholder:text-[#c9bdf5]/50 focus:outline-none focus:shadow-[inset_0_0_0_1.5px_#4ff0c8]"
+              />
+              <button type="submit" disabled={ocupado || codigo.trim().length < 4} className="min-h-11 rounded-full bg-[#f3efff] px-5 font-semibold text-[#120b24] hover:bg-white disabled:opacity-40">
+                Unirme
+              </button>
+            </form>
+          </section>
+
+          {error ? (
+            <p role="alert" className="rounded-xl bg-[#ff5c8a]/15 p-3 text-sm text-[#ffc2d3]">
+              {error}
+            </p>
+          ) : null}
+
+          <Link href="/" className="text-center text-sm text-[#c9bdf5]/70 hover:text-[#f3efff]">
+            Volver al VTuberDex
+          </Link>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+const ESTILOS_MENU = `
+@keyframes eq{0%,100%{transform:scaleY(.25)}50%{transform:scaleY(1)}}
+@keyframes flotar{0%,100%{transform:translateY(0) rotate(var(--r))}50%{transform:translateY(-10px) rotate(var(--r))}}
+@keyframes vivoMenu{0%,100%{opacity:1}50%{opacity:.3}}
+.tcg-eq{animation:eq var(--d) ease-in-out infinite;animation-delay:var(--a);transform-origin:bottom}
+.tcg-flota{animation:flotar 5s ease-in-out infinite;animation-delay:var(--a)}
+.tcg-vivo{animation:vivoMenu 1.6s ease-in-out infinite}
+@media (prefers-reduced-motion: reduce){.tcg-eq,.tcg-flota,.tcg-vivo{animation:none}}
+`;
+
+/** Fondo de plató: foco cenital y un ecualizador LED al pie (el mismo de la mesa 3D). */
+function Escenario() {
+  const barras = Array.from({ length: 48 }, (_, i) => i);
+  return (
+    <div className="pointer-events-none fixed inset-0" aria-hidden="true">
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_70%_55%_at_50%_0%,rgba(185,165,255,0.22),transparent_70%)]" />
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_60%_40%_at_20%_100%,rgba(79,240,200,0.12),transparent_70%),radial-gradient(ellipse_60%_40%_at_80%_100%,rgba(255,92,138,0.14),transparent_70%)]" />
+      <div className="absolute inset-x-0 bottom-0 flex h-40 items-end gap-[3px] px-2 opacity-60 [mask-image:linear-gradient(to_top,black,transparent)]">
+        {barras.map((i) => {
+          const h = 30 + ((i * 37) % 70);
+          return (
+            <span
+              key={i}
+              className="tcg-eq flex-1 rounded-t-sm"
+              style={
+                {
+                  height: `${h}%`,
+                  background: `linear-gradient(to top, ${i < 24 ? "#4ff0c8" : "#ff5c8a"}, transparent)`,
+                  "--d": `${1.1 + ((i * 13) % 9) / 10}s`,
+                  "--a": `${-((i * 7) % 10) / 10}s`,
+                } as React.CSSProperties
+              }
+            />
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** Tres dorsos en abanico: lo primero que ves es una mano de cartas, no un formulario. */
+function Abanico() {
+  const cartas = [
+    { r: "-14deg", x: "-58px", c: "#4ff0c8", a: "0s" },
+    { r: "0deg", x: "0px", c: "#ffd27a", a: "-1.6s" },
+    { r: "14deg", x: "58px", c: "#ff5c8a", a: "-3.2s" },
+  ];
+  return (
+    <div className="relative h-44 w-56" aria-hidden="true">
+      {cartas.map((k) => (
+        <div key={k.r} className="absolute left-1/2 top-2 -ml-[52px]" style={{ transform: `translateX(${k.x})` }}>
+          <div
+            className="tcg-flota flex h-[146px] w-[104px] items-center justify-center rounded-xl"
+            style={
+              {
+                "--r": k.r,
+                "--a": k.a,
+                background: `radial-gradient(circle at 50% 38%, ${k.c}55, transparent 60%), linear-gradient(160deg, #3a2a5e, #1b1030)`,
+                boxShadow: `inset 0 0 0 2px ${k.c}aa, inset 0 0 0 6px #120b24, inset 0 0 0 7px ${k.c}44, 0 18px 40px rgba(0,0,0,.55)`,
+              } as React.CSSProperties
+            }
+          >
+            <span className="font-[family-name:var(--font-knewave)] text-3xl" style={{ color: k.c, textShadow: `0 0 18px ${k.c}` }}>
+              V
+            </span>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
