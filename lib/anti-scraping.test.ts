@@ -15,7 +15,7 @@ const ids = (desde: number, n: number) =>
 const POR_HORA = VENTANAS.find((v) => v.nombre === "hora")!.maximo;
 const POR_DIA = VENTANAS.find((v) => v.nombre === "dia")!.maximo;
 /** Fichas del catálogo público (AGENTS.md): el tope diario tiene que quedar por debajo. */
-const FICHAS_DEL_CATALOGO = 785;
+const FICHAS_DEL_CATALOGO = 888;
 /** Cartas por página del libro en su forma más ancha (4 columnas × 2 filas × 2 hojas). */
 const CARTAS_POR_PAGINA_MAX = 16;
 

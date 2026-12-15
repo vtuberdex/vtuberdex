@@ -1714,7 +1714,7 @@ Copias versionadas en `infra/` (la fuente viva está en `/etc/nginx` y `/etc/fai
 - fail2ban `vtuberdex-scraping`: 40 respuestas 403/429 sobre esas rutas en 10 min → ban 1 h (creciente). El filtro NO lleva fecha
   ni `\[`: fail2ban la recorta antes de aplicar la regex.
 - **Presupuesto de fichas distintas por red** (`lib/anti-scraping.mjs`, llamado desde `/api/vtubers` y `/api/vtubers/[slug]`): 600 fichas
-  distintas por hora y 750 por día (el catálogo son 785: una red sola no lo completa en 24 h; el diario nunca debe llegar al tamaño del
+  distintas por hora y 750 por día (el catálogo son 888 fichas: una red sola no lo completa en 24 h; el diario nunca debe llegar al tamaño del
   catálogo) → 429 `demasiadas_fichas` con `Retry-After`. Se subieron desde 300/600 cuando el libro pasó a 12 o 16 cartas por página.
   Repetir una ficha no gasta cupo. La red sale de `X-Real-IP` (nginx lo sobrescribe; el primer valor de `X-Forwarded-For` lo escribe el
   cliente). `perPage` público topado a 24. Memoria de la instancia: un reinicio lo borra. Si subes el tamaño de página del libro, súbelo.
