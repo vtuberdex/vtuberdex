@@ -21,6 +21,8 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Juego de cartas",
   description: "Duelo de cartas con las VTubers del VTuberDex: arma tu mesa, gasta tus Viewers y gana el directo.",
+  // Beta sin enlaces: accesible a mano en /game, fuera de buscadores hasta que se publique.
+  robots: { index: false, follow: false },
   alternates: { canonical: "/game" },
 };
 

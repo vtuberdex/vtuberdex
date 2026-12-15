@@ -14,7 +14,6 @@ export const ja: Mensajes = {
   "pie.actualizar": "カードを更新する",
   "pie.baja": "登録を取り消す",
   "pie.terminos": "利用規約",
-  "pie.juego": "カードゲーム（ベータ）",
   "pie.derechos": "© VTuberDex · スクレイピングとAI学習への利用を禁止 ·",
   "pie.derechosVer": "第18条",
   "vrton.aria": "VRTon 2026へのご招待",

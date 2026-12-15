@@ -251,6 +251,7 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
 
 ## Juego de cartas `/game` (TCG, beta)
 
+- **Sin enlaces todavía** (decisión de mad, 2026-12-15): ni menú ni sitemap, y `noindex`; se prueba a mano en `/game`.
 - **Motor puro** en `lib/tcg/` (`motor.ts`, determinista por semilla; reglas configurables en `reglas.ts`: PV 30, mesa 5, mazo 40-50,
   3 copias). La vista (`components/game/`, three.js en chunk diferido) solo anima estados y eventos. Las cartas salen de las fichas
   (`cartas.ts`, mismo slug = misma carta); `app/game/_servidor/fichas.ts` es la ÚNICA carga de fichas del juego y gasta el cupo anti-scraping.

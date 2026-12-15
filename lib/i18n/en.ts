@@ -14,7 +14,6 @@ export const en: Mensajes = {
   "pie.actualizar": "Update my card",
   "pie.baja": "Remove me",
   "pie.terminos": "Terms and Conditions",
-  "pie.juego": "Card game (beta)",
   "pie.derechos":
     "© VTuberDex · Scraping and AI training on this content are prohibited ·",
   "pie.derechosVer": "Clause 18",
