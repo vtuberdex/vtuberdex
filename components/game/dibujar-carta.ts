@@ -681,12 +681,6 @@ function capaDeMesa(
   ctx.strokeText(String(v.salud), corX, corY - 4);
   ctx.fillStyle = colorCifra("salud");
   ctx.fillText(String(v.salud), corX, corY - 4);
-  ctx.font = "900 40px system-ui, sans-serif";
-  ctx.textAlign = "left";
-  ctx.lineWidth = 5;
-  ctx.strokeText("VIDA", inicioBarra + 16, barra.y + barra.h / 2 + 1);
-  ctx.fillStyle = "#ffffff";
-  ctx.fillText("VIDA", inicioBarra + 16, barra.y + barra.h / 2 + 1);
 
   // Ataque y Defensa: dos fichas sobre la barra.
   const yFichas = barra.y - 82;
@@ -784,28 +778,11 @@ function capaDeMesa(
     fichaSuperior(ctx, "No bloquea", "rgba(10,6,22,0.9)", "#c9bdf5", "rgba(201,189,245,0.6)", ay);
   } else if (vivo?.bloqueo === "elegible") {
     fichaSuperior(ctx, "Bloquear", "#ffd27a", "#120b24", "#120b24", ay, escudo);
-  } else if (vivo?.bloqueo === "listo" || vivo?.bloqueo === "sin") {
-    // Insignia pequeña arriba a la izquierda: escudo azul (bloqueará) o tachado (no podrá).
-    const cx = ax + 46;
-    const cy = ay + 46;
-    ctx.fillStyle = "rgba(10,6,22,0.9)";
-    ctx.beginPath();
-    ctx.arc(cx, cy, 38, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = vivo.bloqueo === "listo" ? "#38bdf8" : "#6b6385";
-    ctx.lineWidth = 4;
-    ctx.stroke();
-    iconoDeStat(ctx, cx, cy, 24, vivo.bloqueo === "listo" ? "#38bdf8" : "#6b6385", escudo);
-    if (vivo.bloqueo === "sin") {
-      ctx.strokeStyle = "#ff5c8a";
-      ctx.lineWidth = 7;
-      ctx.lineCap = "round";
-      ctx.beginPath();
-      ctx.moveTo(cx - 24, cy + 24);
-      ctx.lineTo(cx + 24, cy - 24);
-      ctx.stroke();
-      ctx.lineCap = "butt";
-    }
+  }
+  // Quien puede bloquear lleva un marco de metal remachado (mad: «como si fuera una carta
+  // reforzada; así se entiende que esa carta protege al dueño»).
+  if (vivo?.bloqueo === "listo" || vivo?.bloqueo === "elegible") {
+    marcoReforzado(ctx, vivo.bloqueo === "elegible");
   }
 
   // Habilidad activable: estrella lila arriba a la derecha.
@@ -820,6 +797,71 @@ function capaDeMesa(
     ctx.font = "900 30px system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.fillText("✦", cx, cy + 2);
+  }
+}
+
+/**
+ * Marco de acero con bisel y remaches sobre el borde de la carta: luz arriba a la izquierda, sombra
+ * abajo a la derecha, para que se lea como una pieza en relieve. `activo` (te atacan y puede
+ * bloquear) lo dora un poco para enlazar con la ficha «Bloquear».
+ */
+function marcoReforzado(ctx: CanvasRenderingContext2D, activo: boolean) {
+  const g = 34;
+  const x = g / 2 + 1;
+  const y = g / 2 + 1;
+  const w = ANCHO - g - 2;
+  const h = ALTO - g - 2;
+  ctx.save();
+  // Sombra exterior para despegarlo del arte.
+  ctx.shadowColor = "rgba(0,0,0,0.75)";
+  ctx.shadowBlur = 10;
+  const acero = ctx.createLinearGradient(0, 0, ANCHO, ALTO);
+  if (activo) {
+    acero.addColorStop(0, "#fff4cf");
+    acero.addColorStop(0.25, "#d9b25a");
+    acero.addColorStop(0.5, "#8c6a28");
+    acero.addColorStop(0.75, "#e8c877");
+    acero.addColorStop(1, "#5d4515");
+  } else {
+    acero.addColorStop(0, "#f4f7fb");
+    acero.addColorStop(0.25, "#a9b4c4");
+    acero.addColorStop(0.5, "#5b6678");
+    acero.addColorStop(0.75, "#c7d0dc");
+    acero.addColorStop(1, "#3a4252");
+  }
+  ctx.strokeStyle = acero;
+  ctx.lineWidth = g;
+  rectRedondo(ctx, x, y, w, h, 20);
+  ctx.stroke();
+  ctx.restore();
+  // Bisel: filo claro por fuera arriba-izquierda, filo oscuro por dentro abajo-derecha.
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = "rgba(255,255,255,0.85)";
+  rectRedondo(ctx, x - g / 2 + 1.5, y - g / 2 + 1.5, w + g - 3, h + g - 3, 26);
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(8,10,18,0.85)";
+  rectRedondo(ctx, x + g / 2 - 1.5, y + g / 2 - 1.5, w - g + 3, h - g + 3, 14);
+  ctx.stroke();
+  // Remaches en esquinas y a media altura.
+  const puntos = [
+    [x + 4, y + 4],
+    [x + w - 4, y + 4],
+    [x + 4, y + h - 4],
+    [x + w - 4, y + h - 4],
+    [x, y + h / 2],
+    [x + w, y + h / 2],
+    [x + w / 2, y],
+    [x + w / 2, y + h],
+  ];
+  for (const [px, py] of puntos) {
+    const r = ctx.createRadialGradient(px - 3, py - 3, 1, px, py, 10);
+    r.addColorStop(0, "#ffffff");
+    r.addColorStop(0.5, activo ? "#c9a24a" : "#9aa5b5");
+    r.addColorStop(1, activo ? "#4d3a10" : "#2c3340");
+    ctx.fillStyle = r;
+    ctx.beginPath();
+    ctx.arc(px, py, 10, 0, Math.PI * 2);
+    ctx.fill();
   }
 }
 

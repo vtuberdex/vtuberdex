@@ -840,7 +840,7 @@ function Ayuda({ estado, cerrar, repetirTutorial }: { estado: Estado; cerrar: ()
             Stats del VTuber: <strong className="text-[#f43f5e]">♥ Vida</strong>, <strong className="text-[#f59e0b]">Ataque</strong> (espada) y <strong className="text-[#38bdf8]">Defensa</strong> (escudo). En la mesa, la Vida es la barra roja de abajo: si llega a 0, el VTuber va al Hiatus. La Defensa se gasta antes que la Vida.
           </li>
           <li>Un VTuber recién jugado no ataca ese turno (salvo con Debut). Arrástralo hacia el lado del rival: <strong>los ataques siempre van a los PV del rival</strong>, nunca a una carta que elijas tú.</li>
-          <li>Quien recibe el ataque puede bloquear con un VTuber suyo que diga «Bloquear» (fuera de ese momento, lleva un escudo azul). Entonces el golpe va a esa carta y las dos se golpean a la vez. Un VTuber que atacó en su turno no puede bloquear hasta su próximo turno.</li>
+          <li>Quien recibe el ataque puede bloquear con un VTuber suyo que diga «Bloquear» (las que pueden llevan un marco de metal: son cartas reforzadas que protegen a su dueño). Entonces el golpe va a esa carta y las dos se golpean a la vez. Un VTuber que atacó en su turno no puede bloquear hasta su próximo turno.</li>
           <li>Armas se unen a un VTuber propio; Escenarios dan efectos continuos (uno por jugador); Hechizos se resuelven y van al Hiatus.</li>
           <li>Habilidades «Facción N+» solo funcionan con N VTubers de esa facción en tu mesa. Las «1 vez por turno» se activan tocando al VTuber (brillo lila).</li>
           <li>Mesa: hasta {r.mesaMaxima} VTubers. Mano: al final del turno se descarta hasta {r.manoMaxima}.</li>

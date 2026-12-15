@@ -93,7 +93,7 @@ export const PASOS_TUTORIAL: PasoTutorial[] = [
   {
     id: "atacar",
     titulo: "Ataca",
-    texto: "Arrastra tu VTuber hacia el lado del rival: los ataques van a sus PV. El rival puede poner delante un VTuber con escudo azul para bloquear; entonces pelean las dos cartas.",
+    texto: "Arrastra tu VTuber hacia el lado del rival: los ataques van a sus PV. El rival puede poner delante un VTuber con marco de metal (carta reforzada) para bloquear; entonces pelean las dos cartas.",
     foco: "mesa",
     cuando: (e) => miTurnoLibre(e) && e.jugadores[0].mesa.some((v) => puedeAtacar(e, v.uid)),
     hecho: (e) => e.jugadores[0].mesa.some((v) => v.agotado),

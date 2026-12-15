@@ -317,13 +317,13 @@ export class MesaTres {
     return grupo;
   }
 
-  /** Donde «está» un jugador en la mesa: el borde de su lado, delante de su mano. */
+  /**
+   * Adónde llega un ataque directo: el fondo de la fila de cartas de ese jugador, cruzando su mesa
+   * (mad: «que la flecha llegue hasta el otro lado de la mesa donde están las cartas del rival»).
+   */
   private puntoDeJugador(j: 0 | 1): THREE.Vector3 {
-    return new THREE.Vector3(
-      0,
-      0,
-      j === 0 ? this.zonas.mesa[0] + this.zonas.consola.alto + 0.15 : this.zonas.mesa[1] - this.zonas.consola.alto - 0.15,
-    );
+    const fondo = ALTO_CARTA * 0.62;
+    return new THREE.Vector3(0, 0, j === 0 ? this.zonas.mesa[0] + fondo : this.zonas.mesa[1] - fondo);
   }
 
   /**
@@ -365,7 +365,7 @@ export class MesaTres {
     const vertical = this.zonas === ZONAS_VERTICALES;
     const k = vertical ? 0.72 : 0.8;
     this.rotulo.scale.set(5.6 * k, 0.875 * k, 1);
-    this.rotulo.position.set(THREE.MathUtils.clamp(pos.x, -2, 2), 1.2, pos.z);
+    this.rotulo.position.set(0, 1.2, pos.z);
     this.rotulo.visible = true;
   }
 
@@ -570,7 +570,7 @@ export class MesaTres {
 
   /**
    * Qué dice la carta sobre bloquear. Mientras te atacan: «Puede bloquear» o «No puede bloquear».
-   * El resto del tiempo, en el lado que NO juega, una insignia de escudo dice si podrá bloquear el
+   * El resto del tiempo, en el lado que NO juega, un marco de metal marca a quien podrá bloquear el
    * próximo ataque (un VTuber que atacó o ya bloqueó no puede).
    */
   private estadoDeBloqueo(dueno: 0 | 1, uid: string): "elegible" | "no" | "listo" | "sin" | null {
