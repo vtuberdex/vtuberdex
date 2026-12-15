@@ -21,7 +21,7 @@ import { textoPara } from "@/lib/tcg/vista";
 
 import { ALTO, ANCHO, dibujarCarta } from "./dibujar-carta";
 import { siguientePaso, ultimaJugadaRival } from "@/lib/tcg/guia";
-import { avanzarTutorial, CLAVE_TUTORIAL, pasoTutorial } from "@/lib/tcg/tutorial";
+import { asegurarManoJugable, avanzarTutorial, CLAVE_TUTORIAL, pasoTutorial } from "@/lib/tcg/tutorial";
 
 import { AlertaAtaque, Aviso, BannerTurno, BotonIcono, BotonTurno, ESTILOS_HUD, GuiaJugada, ICONOS, IndicadorTurno, PanelJugador, Confeti, TarjetaTutorial, VinetaAlarma, VinetaDano } from "./hud-tcg";
 import { imagenesDeCarta } from "./imagenes";
@@ -272,6 +272,16 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
       setTutorial((h) => (h ? avanzarTutorial(estado, h, tutorialMostrado.current) : h));
     }
   }, [estado]);
+  // En el tutorial, la mano inicial (y la que sale al cambiarla) trae un VTuber de 1 Viewer.
+  useEffect(() => {
+    if (tutorial && estado && !online) {
+      const arreglado = asegurarManoJugable(estado);
+      if (arreglado !== estado) {
+        estadoRef.current = arreglado;
+        setEstado(arreglado);
+      }
+    }
+  }, [tutorial, estado, online]);
   const cerrarTutorial = useCallback(() => {
     localStorage.setItem(CLAVE_TUTORIAL, "1");
     setTutorial(null);
