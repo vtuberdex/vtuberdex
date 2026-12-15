@@ -19,6 +19,7 @@ export const es = {
   "pie.actualizar": "Actualizar mi ficha",
   "pie.baja": "Darme de baja",
   "pie.terminos": "Términos y Condiciones",
+  "pie.juego": "Juego de cartas (beta)",
   "pie.derechos":
     "© VTuberDex · Prohibido el scraping y entrenar IA con este contenido ·",
   "pie.derechosVer": "Cláusula 18",

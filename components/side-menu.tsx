@@ -41,6 +41,7 @@ const GRUPOS = [
     enlaces: [
       { href: "/niveles", clave: "pie.niveles" },
       { href: "/minecraft", clave: "pie.minecraft" },
+      { href: "/game", clave: "pie.juego" },
     ],
   },
   {

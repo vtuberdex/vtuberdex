@@ -32,6 +32,7 @@ describe("menú lateral", () => {
       "/baja",
       "/niveles",
       "/minecraft",
+      "/game",
       "/terminos",
     ]);
     expect(
@@ -66,7 +67,7 @@ describe("menú lateral", () => {
         titulo: "Mi ficha",
         hrefs: ["/inscripcion", "/modificacion", "/mi-ficha", "/baja"],
       },
-      { titulo: "Juego y comunidad", hrefs: ["/niveles", "/minecraft"] },
+      { titulo: "Juego y comunidad", hrefs: ["/niveles", "/minecraft", "/game"] },
       { titulo: "Legal", hrefs: ["/terminos"] },
     ]);
   });
