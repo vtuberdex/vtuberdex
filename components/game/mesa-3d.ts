@@ -1,0 +1,804 @@
+// Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
+/**
+ * Escena three.js de la mesa del TCG: UN canvas (regla 7 del repo), cartas como planos con la cara
+ * pintada en un lienzo 2D (`dibujar-carta.ts`), y la interacción por raycasting:
+ *
+ *  - Arrastrar una carta de la mano a la mesa la juega; si pide objetivo, se suelta sobre él.
+ *  - Arrastrar un VTuber propio hacia el lado rival declara el ataque (flecha roja).
+ *  - Tocar un VTuber propio con una habilidad «1 vez por turno» la activa.
+ *  - Con un bloqueo pendiente, tocar un VTuber propio marcado bloquea con él.
+ *
+ * La escena NO decide reglas: pregunta al motor (`disposicion.ts` marca qué se puede hacer) y
+ * avisa a React con callbacks; React aplica la acción y vuelve a llamar a `actualizar`.
+ * Se importa en diferido desde `juego-tcg.tsx` para que three.js no entre en el JS de la ruta.
+ */
+import * as THREE from "three";
+
+import { defDe } from "@/lib/tcg/motor";
+import type { Estado, Evento } from "@/lib/tcg/tipos";
+
+import { ALTO, ANCHO, dibujarCarta, dibujarDorso } from "./dibujar-carta";
+import { COLORES, disponer, ZONAS, type EstadoUi, type Puesto } from "./disposicion";
+import { cargarImagen, imagenLista } from "./imagenes";
+
+export type Callbacks = {
+  jugar(uid: string, objetivo?: string): void;
+  atacar(uid: string): void;
+  bloquear(uid: string): void;
+  habilidad(uid: string): void;
+  encima(uid: string | null): void;
+};
+
+const ESCALA_TEXTURA = 1.25;
+const ANCHO_CARTA = 1;
+const ALTO_CARTA = 1.4;
+
+const VERTEX = /* glsl */ `
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}
+`;
+
+/** Brillo holográfico de las Legendarias (y leve en las Épicas): banda iridiscente que recorre la carta. */
+const FRAGMENT = /* glsl */ `
+uniform sampler2D map;
+uniform float uHolo;
+uniform float uTiempo;
+uniform float uFase;
+uniform float uRealce;
+varying vec2 vUv;
+void main() {
+  vec4 base = texture2D(map, vUv);
+  if (base.a < 0.5) discard;
+  float banda = sin((vUv.x * 1.3 + vUv.y * 0.9) * 5.0 - uTiempo * 1.2 + uFase) * 0.5 + 0.5;
+  banda = pow(banda, 8.0);
+  vec3 iri = 0.5 + 0.5 * cos(6.2831 * (vec3(0.0, 0.33, 0.67) + vUv.x * 0.8 + vUv.y * 0.6 + uTiempo * 0.12));
+  vec3 color = base.rgb + iri * banda * uHolo + vec3(uRealce);
+  gl_FragColor = vec4(color, 1.0);
+  #include <colorspace_fragment>
+}
+`;
+
+type ObjCarta = {
+  uid: string;
+  def: string;
+  grupo: THREE.Group;
+  frente: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+  dorso: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  halo: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  lienzo: HTMLCanvasElement;
+  textura: THREE.CanvasTexture;
+  clave: string;
+  puesto: Puesto;
+  saliendo: number | null;
+  embestida: { t0: number; dir: THREE.Vector3 } | null;
+  temblor: number | null;
+  destello: number | null;
+};
+
+type Flotante = { sprite: THREE.Sprite; t0: number; base: THREE.Vector3 };
+
+export class MesaTres {
+  private renderer: THREE.WebGLRenderer;
+  private escena = new THREE.Scene();
+  private camara = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
+  private reloj = new THREE.Timer();
+  private cartas = new Map<string, ObjCarta>();
+  private geoCarta = new THREE.PlaneGeometry(ANCHO_CARTA, ALTO_CARTA);
+  private geoHalo = new THREE.PlaneGeometry(ANCHO_CARTA + 0.2, ALTO_CARTA + 0.2);
+  private texDorso: THREE.CanvasTexture;
+  private mazos: THREE.Mesh[] = [];
+  private flecha: THREE.Group;
+  private flotantes: Flotante[] = [];
+  private raycaster = new THREE.Raycaster();
+  private puntero = new THREE.Vector2();
+  private estado: Estado | null = null;
+  private ui: EstadoUi = { arrastrando: null, encima: null };
+  private arrastre:
+    | { tipo: "mano" | "ataque" | "toque"; uid: string; inicio: THREE.Vector2; punto: THREE.Vector3; movio: boolean }
+    | null = null;
+  private observador: ResizeObserver;
+  private cuadro = 0;
+  private vivo = true;
+
+  constructor(
+    private contenedor: HTMLElement,
+    private cb: Callbacks,
+  ) {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.domElement.style.touchAction = "none";
+    this.renderer.domElement.style.display = "block";
+    contenedor.appendChild(this.renderer.domElement);
+
+    this.escena.background = new THREE.Color("#05060c");
+    this.escena.add(this.crearMesa());
+
+    const lienzoDorso = document.createElement("canvas");
+    lienzoDorso.width = ANCHO * ESCALA_TEXTURA;
+    lienzoDorso.height = ALTO * ESCALA_TEXTURA;
+    dibujarDorso(lienzoDorso.getContext("2d") as CanvasRenderingContext2D, ESCALA_TEXTURA);
+    this.texDorso = new THREE.CanvasTexture(lienzoDorso);
+    this.texDorso.colorSpace = THREE.SRGBColorSpace;
+    this.texDorso.anisotropy = 4;
+
+    for (const z of ZONAS.mazo.z) {
+      const mazo = new THREE.Mesh(
+        new THREE.BoxGeometry(ANCHO_CARTA * 0.8, 1, ALTO_CARTA * 0.8),
+        [
+          new THREE.MeshBasicMaterial({ color: "#1b2033" }),
+          new THREE.MeshBasicMaterial({ color: "#1b2033" }),
+          new THREE.MeshBasicMaterial({ map: this.texDorso, transparent: true, alphaTest: 0.5 }),
+          new THREE.MeshBasicMaterial({ color: "#0b0d16" }),
+          new THREE.MeshBasicMaterial({ color: "#262c44" }),
+          new THREE.MeshBasicMaterial({ color: "#262c44" }),
+        ],
+      );
+      mazo.position.set(ZONAS.mazo.x, 0, z);
+      this.mazos.push(mazo);
+      this.escena.add(mazo);
+    }
+
+    this.flecha = this.crearFlecha();
+    this.escena.add(this.flecha);
+
+    const el = this.renderer.domElement;
+    el.addEventListener("pointerdown", this.alPulsar);
+    el.addEventListener("pointermove", this.alMover);
+    el.addEventListener("pointerup", this.alSoltar);
+    el.addEventListener("pointercancel", this.alCancelar);
+    el.addEventListener("pointerleave", this.alSalir);
+
+    this.observador = new ResizeObserver(() => this.redimensionar());
+    this.observador.observe(contenedor);
+    this.redimensionar();
+    this.reloj.connect(document);
+    this.cuadro = requestAnimationFrame(this.animar);
+  }
+
+  // --- escena fija ------------------------------------------------------------------------
+
+  private crearMesa(): THREE.Mesh {
+    const w = 2048;
+    const h = 1400;
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext("2d") as CanvasRenderingContext2D;
+    const g = ctx.createRadialGradient(w / 2, h / 2, 50, w / 2, h / 2, w * 0.7);
+    g.addColorStop(0, "#1a2140");
+    g.addColorStop(0.6, "#0d1124");
+    g.addColorStop(1, "#05060c");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    // rejilla tenue de «escenario de directo»
+    ctx.strokeStyle = "rgba(94,234,212,0.05)";
+    ctx.lineWidth = 2;
+    for (let x = 0; x < w; x += 64) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, h);
+      ctx.stroke();
+    }
+    for (let y = 0; y < h; y += 64) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+      ctx.stroke();
+    }
+    // línea central y zonas de mesa (5 casillas por lado)
+    const aPx = (x: number) => w / 2 + (x / 18) * w;
+    const aPz = (z: number) => h / 2 + (z / 12.3) * h;
+    const linea = ctx.createLinearGradient(0, 0, w, 0);
+    linea.addColorStop(0, "rgba(167,139,250,0)");
+    linea.addColorStop(0.5, "rgba(167,139,250,0.55)");
+    linea.addColorStop(1, "rgba(167,139,250,0)");
+    ctx.fillStyle = linea;
+    ctx.fillRect(0, h / 2 - 2, w, 4);
+    for (const [z, color] of [[ZONAS.mesa[0], "rgba(94,234,212,0.16)"], [ZONAS.mesa[1], "rgba(240,171,252,0.16)"]] as const) {
+      for (let i = 0; i < 5; i++) {
+        const x = (i - 2) * 1.32;
+        const x0 = aPx(x - 0.55);
+        const y0 = aPz(z - 0.75);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 4;
+        ctx.setLineDash([18, 12]);
+        ctx.strokeRect(x0, y0, aPx(x + 0.55) - x0, aPz(z + 0.75) - y0);
+      }
+    }
+    ctx.setLineDash([]);
+    ctx.font = "700 34px system-ui, sans-serif";
+    ctx.fillStyle = "rgba(234,242,255,0.22)";
+    ctx.textAlign = "center";
+    for (const [x, z, t] of [
+      [ZONAS.escenario.x, ZONAS.escenario.z[0], "ESCENARIO"],
+      [ZONAS.escenario.x, ZONAS.escenario.z[1], "ESCENARIO"],
+      [ZONAS.hiatus.x, ZONAS.hiatus.z[0], "HIATUS"],
+      [ZONAS.hiatus.x, ZONAS.hiatus.z[1], "HIATUS"],
+    ] as const) {
+      ctx.strokeStyle = "rgba(234,242,255,0.12)";
+      ctx.lineWidth = 3;
+      const x0 = aPx(x - 0.5);
+      const y0 = aPz(z - 0.7);
+      ctx.strokeRect(x0, y0, aPx(x + 0.5) - x0, aPz(z + 0.7) - y0);
+      ctx.fillText(t, aPx(x), aPz(z) + 12);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    const mesa = new THREE.Mesh(new THREE.PlaneGeometry(18, 12.3), new THREE.MeshBasicMaterial({ map: tex }));
+    mesa.rotation.x = -Math.PI / 2;
+    return mesa;
+  }
+
+  private crearFlecha(): THREE.Group {
+    const grupo = new THREE.Group();
+    const mat = new THREE.MeshBasicMaterial({ color: COLORES.atacante, transparent: true, opacity: 0.9, depthTest: false });
+    const tallo = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
+    tallo.rotation.x = -Math.PI / 2;
+    tallo.name = "tallo";
+    const forma = new THREE.Shape();
+    forma.moveTo(0, 0.35);
+    forma.lineTo(-0.28, -0.1);
+    forma.lineTo(0.28, -0.1);
+    forma.closePath();
+    const punta = new THREE.Mesh(new THREE.ShapeGeometry(forma), mat);
+    punta.rotation.x = -Math.PI / 2;
+    punta.name = "punta";
+    grupo.add(tallo, punta);
+    grupo.visible = false;
+    grupo.renderOrder = 10;
+    return grupo;
+  }
+
+  private redimensionar() {
+    const w = this.contenedor.clientWidth || 1;
+    const h = this.contenedor.clientHeight || 1;
+    this.renderer.setSize(w, h, false);
+    this.renderer.domElement.style.width = "100%";
+    this.renderer.domElement.style.height = "100%";
+    const aspecto = w / h;
+    this.camara.aspect = aspecto;
+    // Encuadre: la mesa mide ~13.4 de ancho; se aleja la cámara lo justo para que quepa.
+    // En vertical la cámara se inclina más (casi cenital) para aprovechar la altura.
+    const vertical = aspecto < 1;
+    this.camara.fov = vertical ? 46 : 42;
+    const tanH = Math.tan(THREE.MathUtils.degToRad(this.camara.fov / 2)) * aspecto;
+    const distancia = Math.max(11.56, 13.4 / (2 * tanH));
+    const angulo = vertical ? THREE.MathUtils.degToRad(72) : Math.atan2(10.2, 6.4);
+    this.camara.position.set(0, distancia * Math.sin(angulo), 0.95 + distancia * Math.cos(angulo));
+    this.camara.lookAt(0, 0, 0.95);
+    this.camara.updateProjectionMatrix();
+  }
+
+  // --- cartas -----------------------------------------------------------------------------
+
+  private crearCarta(p: Puesto, desde: THREE.Vector3): ObjCarta {
+    const lienzo = document.createElement("canvas");
+    lienzo.width = Math.round(ANCHO * ESCALA_TEXTURA);
+    lienzo.height = Math.round(ALTO * ESCALA_TEXTURA);
+    const textura = new THREE.CanvasTexture(lienzo);
+    textura.colorSpace = THREE.SRGBColorSpace;
+    textura.anisotropy = 4;
+    const def = this.estado ? defDe(this.estado, p.def) : null;
+    const holo = def?.rareza === "legendaria" ? 0.32 : def?.rareza === "epica" ? 0.1 : 0;
+    const frente = new THREE.Mesh(
+      this.geoCarta,
+      new THREE.ShaderMaterial({
+        vertexShader: VERTEX,
+        fragmentShader: FRAGMENT,
+        uniforms: {
+          map: { value: textura },
+          uHolo: { value: holo },
+          uTiempo: { value: 0 },
+          uFase: { value: Math.random() * 6 },
+          uRealce: { value: 0 },
+        },
+      }),
+    );
+    const dorso = new THREE.Mesh(
+      this.geoCarta,
+      new THREE.MeshBasicMaterial({ map: this.texDorso, transparent: true, alphaTest: 0.5 }),
+    );
+    dorso.rotation.y = Math.PI;
+    const halo = new THREE.Mesh(
+      this.geoHalo,
+      new THREE.MeshBasicMaterial({
+        color: "#ffffff",
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    halo.position.z = -0.004;
+    const interior = new THREE.Group();
+    interior.add(halo, frente, dorso);
+    interior.rotation.x = -Math.PI / 2;
+    const grupo = new THREE.Group();
+    grupo.add(interior);
+    grupo.position.copy(desde);
+    frente.userData.uid = p.uid;
+    dorso.userData.uid = p.uid;
+    this.escena.add(grupo);
+    return {
+      uid: p.uid,
+      def: p.def,
+      grupo,
+      frente,
+      dorso,
+      halo,
+      lienzo,
+      textura,
+      clave: "",
+      puesto: p,
+      saliendo: null,
+      embestida: null,
+      temblor: null,
+      destello: null,
+    };
+  }
+
+  private repintar(o: ObjCarta) {
+    const e = this.estado;
+    if (!e || o.puesto.dorso) {
+      return;
+    }
+    const def = defDe(e, o.def);
+    let vivo: Parameters<typeof dibujarCarta>[3];
+    if (o.puesto.zona === "mesa") {
+      const v = e.jugadores[o.puesto.dueno].mesa.find((x) => x.uid === o.uid);
+      if (v) {
+        vivo = {
+          salud: v.salud,
+          ataque: v.ataque + v.ataqueTemporal,
+          defensa: v.defensa,
+          base: { salud: def.salud, ataque: def.ataque, defensa: def.defensa },
+        };
+      }
+    }
+    const arte = imagenLista(def.imagen);
+    const emblemas = (def.emblemas ?? []).map((em) => imagenLista(em.icono));
+    const clave = `${def.codigo}|${vivo ? `${vivo.salud}/${vivo.ataque}/${vivo.defensa}` : "-"}|${arte ? 1 : 0}|${emblemas.map((x) => (x ? 1 : 0)).join("")}`;
+    if (clave === o.clave) {
+      return;
+    }
+    o.clave = clave;
+    const ctx = o.lienzo.getContext("2d") as CanvasRenderingContext2D;
+    dibujarCarta(ctx, def, { arte, emblemas }, vivo, ESCALA_TEXTURA);
+    o.textura.needsUpdate = true;
+    if (!arte && def.imagen) {
+      void cargarImagen(def.imagen).then((img) => img && this.repintarTodo());
+    }
+    for (const em of def.emblemas ?? []) {
+      if (!imagenLista(em.icono)) {
+        void cargarImagen(em.icono).then((img) => img && this.repintarTodo());
+      }
+    }
+  }
+
+  private repintarTodo() {
+    if (!this.vivo) {
+      return;
+    }
+    for (const o of this.cartas.values()) {
+      this.repintar(o);
+    }
+  }
+
+  private posicionDeHiatus(dueno: 0 | 1) {
+    return new THREE.Vector3(ZONAS.hiatus.x, 0.05, ZONAS.hiatus.z[dueno]);
+  }
+
+  /** Recibe el estado nuevo y los eventos que lo produjeron. */
+  actualizar(e: Estado, eventos: Evento[] = []) {
+    this.estado = e;
+    this.sincronizar();
+    for (const ev of eventos) {
+      this.animarEvento(ev);
+    }
+    for (const [j, mazo] of this.mazos.entries()) {
+      const n = e.jugadores[j].mazo.length;
+      mazo.visible = n > 0;
+      mazo.scale.y = Math.max(0.001, n * 0.012);
+      mazo.position.y = mazo.scale.y / 2;
+    }
+  }
+
+  private sincronizar() {
+    const e = this.estado;
+    if (!e) {
+      return;
+    }
+    const puestos = disponer(e, this.ui);
+    const vistos = new Set<string>();
+    for (const p of puestos) {
+      vistos.add(p.uid);
+      let o = this.cartas.get(p.uid);
+      if (!o) {
+        const desde =
+          p.zona === "mano"
+            ? new THREE.Vector3(ZONAS.mazo.x, 0.3, ZONAS.mazo.z[p.dueno])
+            : p.dueno === 0
+              ? new THREE.Vector3(p.x, 1.4, ZONAS.mano[0])
+              : new THREE.Vector3(p.x, 1.2, ZONAS.mano[1]);
+        o = this.crearCarta(p, desde);
+        this.cartas.set(p.uid, o);
+      }
+      o.puesto = p;
+      o.saliendo = null;
+      o.grupo.visible = true;
+      this.repintar(o);
+    }
+    for (const o of this.cartas.values()) {
+      if (!vistos.has(o.uid) && o.saliendo === null) {
+        o.saliendo = performance.now();
+      }
+    }
+  }
+
+  private animarEvento(ev: Evento) {
+    const ahora = performance.now();
+    switch (ev.tipo) {
+      case "ataque": {
+        const o = this.cartas.get(ev.atacante);
+        if (o) {
+          const dir = new THREE.Vector3(0, 0, ev.jugador === 0 ? -1 : 1);
+          o.embestida = { t0: ahora, dir };
+        }
+        break;
+      }
+      case "bloqueo": {
+        const o = this.cartas.get(ev.atacante);
+        const b = ev.bloqueador ? this.cartas.get(ev.bloqueador) : null;
+        if (o) {
+          const destino = b ? b.grupo.position.clone() : new THREE.Vector3(0, 0, ev.jugador === 0 ? 4 : -4);
+          o.embestida = { t0: ahora, dir: destino.sub(o.grupo.position).multiplyScalar(0.6) };
+        }
+        break;
+      }
+      case "dano_vtuber": {
+        const o = this.cartas.get(ev.uid);
+        if (o) {
+          o.temblor = ahora;
+          const total = ev.aDefensa + ev.aSalud;
+          if (total > 0) {
+            this.flotar(o.grupo.position, `−${total}`, ev.aSalud ? "#fb7185" : "#7dd3fc");
+          }
+        }
+        break;
+      }
+      case "mejora": {
+        const o = this.cartas.get(ev.uid);
+        if (o) {
+          const nombre = ev.stat === "ataque" ? "ATQ" : ev.stat === "defensa" ? "DEF" : "SAL";
+          this.flotar(o.grupo.position, `+${ev.n} ${nombre}`, "#86efac");
+        }
+        break;
+      }
+      case "habilidad": {
+        const o = this.cartas.get(ev.uid);
+        if (o) {
+          o.destello = ahora;
+          this.flotar(o.grupo.position, ev.nombre, "#c4b5fd", 0.55);
+        }
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  private flotar(pos: THREE.Vector3, texto: string, color: string, escala = 0.8) {
+    const c = document.createElement("canvas");
+    c.width = 512;
+    c.height = 128;
+    const ctx = c.getContext("2d") as CanvasRenderingContext2D;
+    ctx.font = "900 64px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.lineWidth = 10;
+    ctx.strokeStyle = "rgba(0,0,0,0.85)";
+    const t = texto.length > 22 ? `${texto.slice(0, 21)}…` : texto;
+    ctx.strokeText(t, 256, 64);
+    ctx.fillStyle = color;
+    ctx.fillText(t, 256, 64);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+    sprite.scale.set(2 * escala * 2, 0.5 * escala * 2, 1);
+    sprite.renderOrder = 20;
+    const base = pos.clone().add(new THREE.Vector3(0, 1.2, 0));
+    sprite.position.copy(base);
+    this.escena.add(sprite);
+    this.flotantes.push({ sprite, t0: performance.now(), base });
+  }
+
+  // --- bucle ------------------------------------------------------------------------------
+
+  private animar = (marca: number) => {
+    if (!this.vivo) {
+      return;
+    }
+    this.cuadro = requestAnimationFrame(this.animar);
+    this.reloj.update(marca);
+    const dt = Math.min(0.05, this.reloj.getDelta());
+    const t = this.reloj.getElapsed();
+    const ahora = performance.now();
+    const k = 1 - Math.exp(-dt * 12);
+    for (const o of [...this.cartas.values()]) {
+      const p = o.puesto;
+      const destino = new THREE.Vector3(p.x, p.y, p.z);
+      let escala = p.escala;
+      if (o.saliendo !== null) {
+        destino.copy(this.posicionDeHiatus(p.dueno));
+        escala = 0.6;
+        const edad = ahora - o.saliendo;
+        if (edad > 700) {
+          this.quitar(o);
+          continue;
+        }
+      }
+      if (this.arrastre?.tipo === "mano" && this.arrastre.uid === o.uid && this.arrastre.movio) {
+        destino.copy(this.arrastre.punto).add(new THREE.Vector3(0, 0.9, 0));
+        escala = 0.95;
+      }
+      o.grupo.position.lerp(destino, k);
+      if (o.embestida) {
+        const f = (ahora - o.embestida.t0) / 420;
+        if (f >= 1) {
+          o.embestida = null;
+        } else {
+          o.grupo.position.addScaledVector(o.embestida.dir, Math.sin(Math.PI * f) * 0.5);
+          o.grupo.position.y += Math.sin(Math.PI * f) * 0.6;
+        }
+      }
+      if (o.temblor !== null) {
+        const f = (ahora - o.temblor) / 320;
+        if (f >= 1) {
+          o.temblor = null;
+        } else {
+          o.grupo.position.x += Math.sin(f * 40) * 0.06 * (1 - f);
+        }
+      }
+      const s = THREE.MathUtils.lerp(o.grupo.scale.x, escala, k);
+      o.grupo.scale.setScalar(s);
+      const interior = o.grupo.children[0];
+      interior.rotation.x = THREE.MathUtils.lerp(interior.rotation.x, -Math.PI / 2 + p.inclinacion, k);
+      interior.rotation.y = THREE.MathUtils.lerp(interior.rotation.y, p.dorso ? Math.PI : 0, k);
+      o.grupo.rotation.y = THREE.MathUtils.lerp(o.grupo.rotation.y, p.giro, k);
+      // halo
+      let color = p.halo;
+      let opacidad = p.halo ? 0.55 + Math.sin(t * 4) * 0.2 : 0;
+      if (o.destello !== null) {
+        const f = (ahora - o.destello) / 700;
+        if (f >= 1) {
+          o.destello = null;
+        } else {
+          color = COLORES.habilidad;
+          opacidad = Math.max(opacidad, 1 - f);
+        }
+      }
+      if (color) {
+        o.halo.material.color.set(color);
+      }
+      o.halo.material.opacity = THREE.MathUtils.lerp(o.halo.material.opacity, opacidad, k * 2);
+      o.frente.material.uniforms.uTiempo.value = t;
+      o.frente.material.uniforms.uRealce.value = this.ui.encima === o.uid ? 0.06 : 0;
+    }
+    for (let i = this.flotantes.length - 1; i >= 0; i--) {
+      const f = this.flotantes[i];
+      const edad = (ahora - f.t0) / 1100;
+      if (edad >= 1) {
+        this.escena.remove(f.sprite);
+        f.sprite.material.map?.dispose();
+        f.sprite.material.dispose();
+        this.flotantes.splice(i, 1);
+        continue;
+      }
+      f.sprite.position.copy(f.base).add(new THREE.Vector3(0, edad * 0.9, 0));
+      f.sprite.material.opacity = 1 - Math.pow(edad, 2);
+    }
+    this.actualizarFlecha();
+    this.renderer.render(this.escena, this.camara);
+  };
+
+  private quitar(o: ObjCarta) {
+    this.escena.remove(o.grupo);
+    o.textura.dispose();
+    o.frente.material.dispose();
+    o.dorso.material.dispose();
+    o.halo.material.dispose();
+    this.cartas.delete(o.uid);
+  }
+
+  private actualizarFlecha() {
+    const a = this.arrastre;
+    if (!a || a.tipo !== "ataque" || !a.movio) {
+      this.flecha.visible = false;
+      return;
+    }
+    const o = this.cartas.get(a.uid);
+    if (!o) {
+      this.flecha.visible = false;
+      return;
+    }
+    const desde = o.grupo.position.clone().setY(0.4);
+    const hasta = a.punto.clone().setY(0.4);
+    const dir = hasta.clone().sub(desde);
+    const largo = dir.length();
+    if (largo < 0.2) {
+      this.flecha.visible = false;
+      return;
+    }
+    this.flecha.visible = true;
+    const angulo = Math.atan2(dir.x, dir.z);
+    const tallo = this.flecha.getObjectByName("tallo") as THREE.Mesh;
+    const punta = this.flecha.getObjectByName("punta") as THREE.Mesh;
+    tallo.scale.set(0.16, Math.max(0.01, largo - 0.3), 1);
+    tallo.position.copy(desde.clone().addScaledVector(dir, (largo - 0.3) / (2 * largo)));
+    tallo.rotation.set(-Math.PI / 2, 0, angulo + Math.PI);
+    punta.position.copy(hasta.clone().addScaledVector(dir.normalize(), -0.25));
+    punta.rotation.set(-Math.PI / 2, 0, angulo + Math.PI);
+  }
+
+  // --- entrada ----------------------------------------------------------------------------
+
+  private leerPuntero(ev: PointerEvent) {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    this.puntero.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+    this.raycaster.setFromCamera(this.puntero, this.camara);
+  }
+
+  private cartaBajoPuntero(excluir?: string): ObjCarta | null {
+    const mallas: THREE.Object3D[] = [];
+    for (const o of this.cartas.values()) {
+      if (o.saliendo === null && o.puesto.interactivo && o.uid !== excluir) {
+        mallas.push(o.frente, o.dorso);
+      }
+    }
+    const hit = this.raycaster.intersectObjects(mallas, false)[0];
+    return hit ? (this.cartas.get(hit.object.userData.uid as string) ?? null) : null;
+  }
+
+  private puntoEnMesa(altura = 0): THREE.Vector3 {
+    const plano = new THREE.Plane(new THREE.Vector3(0, 1, 0), -altura);
+    const punto = new THREE.Vector3();
+    return this.raycaster.ray.intersectPlane(plano, punto) ?? punto;
+  }
+
+  private alPulsar = (ev: PointerEvent) => {
+    const e = this.estado;
+    if (!e) {
+      return;
+    }
+    this.leerPuntero(ev);
+    const o = this.cartaBajoPuntero();
+    if (!o) {
+      return;
+    }
+    const inicio = new THREE.Vector2(ev.clientX, ev.clientY);
+    const punto = this.puntoEnMesa(0.6);
+    const p = o.puesto;
+    if (p.dueno === 0 && p.zona === "mano" && e.fase === "juego") {
+      this.arrastre = { tipo: "mano", uid: o.uid, inicio, punto, movio: false };
+    } else if (p.dueno === 0 && p.zona === "mesa") {
+      this.arrastre = { tipo: e.pendiente ? "toque" : "ataque", uid: o.uid, inicio, punto, movio: false };
+    } else {
+      this.arrastre = { tipo: "toque", uid: o.uid, inicio, punto, movio: false };
+    }
+    this.renderer.domElement.setPointerCapture(ev.pointerId);
+  };
+
+  private alMover = (ev: PointerEvent) => {
+    this.leerPuntero(ev);
+    const a = this.arrastre;
+    if (a) {
+      a.punto = this.puntoEnMesa(a.tipo === "mano" ? 0.6 : 0);
+      if (!a.movio && a.inicio.distanceTo(new THREE.Vector2(ev.clientX, ev.clientY)) > 8) {
+        a.movio = true;
+        if (a.tipo === "mano") {
+          this.ui.arrastrando = a.uid;
+          this.sincronizar();
+        }
+      }
+    }
+    const o = this.cartaBajoPuntero(a?.tipo === "mano" ? a.uid : undefined);
+    const uid = o?.uid ?? null;
+    if (uid !== this.ui.encima) {
+      this.ui.encima = uid;
+      this.cb.encima(uid);
+      this.sincronizar();
+    }
+    this.renderer.domElement.style.cursor = o?.puesto.interactivo ? "pointer" : "default";
+  };
+
+  private alSoltar = (ev: PointerEvent) => {
+    const a = this.arrastre;
+    this.arrastre = null;
+    this.ui.arrastrando = null;
+    if (!a || !this.estado) {
+      this.sincronizar();
+      return;
+    }
+    this.leerPuntero(ev);
+    const e = this.estado;
+    if (a.tipo === "mano" && a.movio) {
+      const carta = e.jugadores[0].mano.find((c) => c.uid === a.uid);
+      const destino = this.cartaBajoPuntero(a.uid);
+      const punto = this.puntoEnMesa(0);
+      if (carta) {
+        const def = defDe(e, carta.def);
+        if (def.objetivo !== "ninguno") {
+          if (destino && destino.puesto.zona === "mesa") {
+            this.cb.jugar(a.uid, destino.uid);
+          }
+        } else if (punto.z < ZONAS.mano[0] - 1.1) {
+          this.cb.jugar(a.uid);
+        }
+      }
+    } else if (a.tipo === "ataque" && a.movio) {
+      const punto = this.puntoEnMesa(0);
+      if (punto.z < 0.2) {
+        this.cb.atacar(a.uid);
+      }
+    } else if (!a.movio) {
+      const o = this.cartas.get(a.uid);
+      if (o && o.puesto.dueno === 0 && o.puesto.zona === "mesa") {
+        if (e.pendiente?.tipo === "bloqueo") {
+          this.cb.bloquear(a.uid);
+        } else {
+          this.cb.habilidad(a.uid);
+        }
+      }
+    }
+    this.sincronizar();
+  };
+
+  private alCancelar = () => {
+    this.arrastre = null;
+    this.ui.arrastrando = null;
+    this.sincronizar();
+  };
+
+  private alSalir = () => {
+    if (!this.arrastre && this.ui.encima) {
+      this.ui.encima = null;
+      this.cb.encima(null);
+      this.sincronizar();
+    }
+  };
+
+  /** Punto de pantalla (px CSS) de una carta: lo usan las pruebas de navegador. */
+  proyectar(uid: string): { x: number; y: number } | null {
+    const o = this.cartas.get(uid);
+    if (!o) {
+      return null;
+    }
+    return this.proyectarPunto(o.grupo.position.x, o.grupo.position.y, o.grupo.position.z);
+  }
+
+  proyectarPunto(x: number, y: number, z: number): { x: number; y: number } {
+    const v = new THREE.Vector3(x, y, z).project(this.camara);
+    const r = this.renderer.domElement.getBoundingClientRect();
+    return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
+  }
+
+  destruir() {
+    this.vivo = false;
+    cancelAnimationFrame(this.cuadro);
+    this.observador.disconnect();
+    this.reloj.dispose();
+    for (const o of [...this.cartas.values()]) {
+      this.quitar(o);
+    }
+    this.texDorso.dispose();
+    this.geoCarta.dispose();
+    this.geoHalo.dispose();
+    this.renderer.dispose();
+    this.renderer.domElement.remove();
+  }
+}

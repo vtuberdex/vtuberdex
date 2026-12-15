@@ -1,0 +1,179 @@
+// Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
+/**
+ * Tipos del TCG: definiciones de carta (lo impreso), estado de partida (lo que cambia) y acciones.
+ *
+ * El estado es un objeto JSON plano (sin clases ni Map) para que el motor sea una función pura
+ * `aplicarAccion(estado, accion) → estado` que se pueda clonar, guardar o comparar en un test.
+ */
+
+import type { Reglas } from "./reglas";
+
+export type TipoCarta = "vtuber" | "arma" | "escenario" | "hechizo";
+export type Rareza = "normal" | "rara" | "epica" | "legendaria";
+export type Activador =
+  | "al_entrar"
+  | "una_vez_por_turno"
+  | "continua"
+  | "al_hiatus"
+  | "inicio_turno";
+export type PalabraClave = "en_directo" | "raid";
+export type JugadorId = 0 | 1;
+
+/** A quién toca un efecto sin objetivo elegido. */
+export type Alcance =
+  | "propio" // la carta que tiene la habilidad
+  | "otro_propio_aleatorio"
+  | "propio_aleatorio"
+  | "todos_propios"
+  | "otros_propios_faccion" // los demás VTubers propios de la facción del requisito
+  | "rival_aleatorio"
+  | "todos_rivales"
+  | "objetivo"; // lo eligió quien jugó la carta
+
+/** Efectos que el motor sabe ejecutar. El texto impreso se genera a partir de esto. */
+export type Efecto =
+  | { tipo: "robar"; n: number }
+  | { tipo: "danar_jugador"; n: number }
+  | { tipo: "curar_jugador"; n: number }
+  | { tipo: "danar"; n: number; alcance: Alcance }
+  | { tipo: "ataque_temporal"; n: number; alcance: Alcance }
+  | { tipo: "ataque"; n: number; alcance: Alcance }
+  | { tipo: "defensa"; n: number; alcance: Alcance }
+  | { tipo: "salud"; n: number; alcance: Alcance }
+  | { tipo: "viewers"; n: number }
+  | { tipo: "destruir"; maxAtaque: number; alcance: Alcance }
+  | { tipo: "recuperar_del_hiatus"; faccion?: string }
+  /** Aura continua: +n Ataque mientras la fuente está en juego (y cumple su requisito). */
+  | { tipo: "aura_ataque"; n: number; alcance: Alcance };
+
+export type Requisito =
+  | { tipo: "indie" }
+  | { tipo: "faccion"; faccion: string; n: number };
+
+export type Habilidad = {
+  nombre: string;
+  activador: Activador;
+  requisito: Requisito;
+  efectos: Efecto[];
+  /** Texto para la carta. */
+  texto: string;
+};
+
+/** Qué objetivo pide la carta al jugarla. */
+export type Objetivo = "ninguno" | "vtuber_propio" | "vtuber_rival" | "vtuber_cualquiera";
+
+export type DefCarta = {
+  /** Código único (`VTD-016` para fichas, `SUP-…` para cartas de apoyo). */
+  codigo: string;
+  tipo: TipoCarta;
+  nombre: string;
+  coste: number;
+  rareza: Rareza;
+  /** Solo VTuber: Salud, Ataque y Defensa impresos. Arma: bonus. */
+  salud: number;
+  ataque: number;
+  defensa: number;
+  facciones: string[];
+  habilidades: Habilidad[];
+  palabrasClave: PalabraClave[];
+  objetivo: Objetivo;
+  /** Solo hechizos/armas/escenarios: efectos al resolverse (los VTubers usan habilidades). */
+  efectos: Efecto[];
+  texto: string;
+  /** Vista: slug de la ficha, imagen del personaje, color de tema, emblemas. */
+  slug?: string;
+  imagen?: string;
+  color?: string;
+  emblemas?: { faccion: string; icono: string }[];
+  dex?: number;
+  /** De dónde salieron los stats (manual, rpg, atributos, arquetipo): se muestra en la carta. */
+  origenStats?: string;
+};
+
+export type CartaEnJuego = {
+  uid: string;
+  def: string; // código de DefCarta
+  dueno: JugadorId;
+};
+
+export type VtuberEnMesa = {
+  uid: string;
+  def: string;
+  salud: number;
+  ataque: number;
+  defensa: number;
+  /** Ataque extra hasta el final del turno. */
+  ataqueTemporal: number;
+  agotado: boolean;
+  enPreparacion: boolean;
+  bloqueoUsado: boolean;
+  arma: string | null; // uid del arma unida
+  armaDef: string | null;
+  habilidadesUsadas: number[]; // índices de «1 vez por turno» ya usadas este turno
+};
+
+export type Jugador = {
+  pv: number;
+  contadorViewers: number;
+  viewers: number;
+  mazo: CartaEnJuego[];
+  mano: CartaEnJuego[];
+  mesa: VtuberEnMesa[];
+  escenario: CartaEnJuego | null;
+  hiatus: CartaEnJuego[];
+  mulligans: number;
+  manoAceptada: boolean;
+  turnosJugados: number;
+};
+
+export type Pendiente =
+  | { tipo: "mulligan" }
+  | { tipo: "bloqueo"; atacante: string; defensor: JugadorId }
+  | null;
+
+export type Fase = "mulligan" | "juego" | "fin";
+
+export type Evento =
+  | { tipo: "robar"; jugador: JugadorId; uid: string }
+  | { tipo: "descartar"; jugador: JugadorId; uid: string }
+  | { tipo: "jugar"; jugador: JugadorId; uid: string; objetivo?: string }
+  | { tipo: "habilidad"; jugador: JugadorId; uid: string; nombre: string }
+  | { tipo: "ataque"; jugador: JugadorId; atacante: string }
+  | { tipo: "bloqueo"; jugador: JugadorId; bloqueador: string | null; atacante: string }
+  | { tipo: "dano_vtuber"; uid: string; aDefensa: number; aSalud: number }
+  | { tipo: "dano_jugador"; jugador: JugadorId; n: number }
+  | { tipo: "curar_jugador"; jugador: JugadorId; n: number }
+  | { tipo: "mejora"; uid: string; stat: "ataque" | "defensa" | "salud"; n: number }
+  | { tipo: "hiatus"; jugador: JugadorId; uid: string }
+  | { tipo: "turno"; jugador: JugadorId; turno: number }
+  | { tipo: "mulligan"; jugador: JugadorId; cartas: number }
+  | { tipo: "fin"; ganador: JugadorId | null; motivo: string }
+  | { tipo: "aviso"; texto: string };
+
+export type Estado = {
+  reglas: Reglas;
+  semilla: number;
+  turno: number;
+  activo: JugadorId;
+  primero: JugadorId;
+  fase: Fase;
+  pendiente: Pendiente;
+  jugadores: [Jugador, Jugador];
+  defs: Record<string, DefCarta>;
+  ganador: JugadorId | null;
+  motivoFin: string | null;
+  siguienteUid: number;
+  registro: string[];
+};
+
+export type Accion =
+  | { tipo: "mulligan"; jugador: JugadorId }
+  | { tipo: "aceptar_mano"; jugador: JugadorId }
+  | { tipo: "jugar"; jugador: JugadorId; uid: string; objetivo?: string }
+  | { tipo: "habilidad"; jugador: JugadorId; uid: string; indice: number }
+  | { tipo: "atacar"; jugador: JugadorId; uid: string }
+  | { tipo: "bloquear"; jugador: JugadorId; uid: string | null }
+  | { tipo: "terminar_turno"; jugador: JugadorId }
+  | { tipo: "rendirse"; jugador: JugadorId };
+
+export type Resultado = { estado: Estado; eventos: Evento[]; error?: string };

@@ -1,0 +1,106 @@
+// Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
+import { describe, expect, it } from "vitest";
+
+import {
+  armarMazo,
+  CARTAS_DE_APOYO,
+  cartaDeFicha,
+  costeDe,
+  rarezaDe,
+  repartir,
+  type FichaTcg,
+} from "./cartas";
+import { validarMazo } from "./motor";
+import { REGLAS_POR_DEFECTO } from "./reglas";
+
+function ficha(slug: string, extra: Partial<FichaTcg> = {}): FichaTcg {
+  return {
+    slug,
+    nombre: slug,
+    dex: 1,
+    color: null,
+    imagen: null,
+    facciones: [],
+    stats: null,
+    powerScore: null,
+    premium: null,
+    habilidades: [],
+    ...extra,
+  };
+}
+
+describe("reparto de stats", () => {
+  it("suma el presupuesto con cada stat entre 1 y 9", () => {
+    for (let coste = 1; coste <= 8; coste++) {
+      const total = 2 * coste + 5;
+      for (const pesos of [[1, 1, 1], [1, 1.6, 0.6], [0.7, 1.8, 0.5], [9, 0.1, 0.1]]) {
+        const r = repartir(total, pesos);
+        expect(r.reduce((a, b) => a + b, 0)).toBe(total);
+        expect(Math.min(...r)).toBeGreaterThanOrEqual(1);
+        expect(Math.max(...r)).toBeLessThanOrEqual(9);
+      }
+    }
+  });
+
+  it("Equilibrado con Coste 4 da 5/4/4 como el ejemplo del reglamento", () => {
+    expect(repartir(13, [1, 1, 1])).toEqual([5, 4, 4]);
+  });
+});
+
+describe("carta desde ficha", () => {
+  it("es determinista por slug", () => {
+    expect(cartaDeFicha(ficha("nyx-aurelia"))).toEqual(cartaDeFicha(ficha("nyx-aurelia")));
+  });
+
+  it("usa los stats RPG cuando existen y el percentil de poder para el Coste", () => {
+    const fuerte = ficha("x", { stats: { hp: 3000, attack: 400, defense: 100 }, powerScore: 3100 });
+    const carta = cartaDeFicha(fuerte);
+    expect(carta.coste).toBe(8);
+    expect(carta.origenStats).toBe("rpg");
+    expect(carta.ataque).toBeGreaterThan(carta.defensa);
+    expect(costeDe(ficha("y", { stats: { hp: 1, attack: 1, defense: 1 }, powerScore: 1000 }))).toBe(1);
+  });
+
+  it("sin stats usa las facciones y, sin facciones, un arquetipo", () => {
+    const conFaccion = cartaDeFicha(ficha("a", { facciones: [{ slug: "mutant", label: "Mutant", icono: null }] }));
+    expect(conFaccion.origenStats).toBe("atributos");
+    expect(cartaDeFicha(ficha("b")).origenStats).toBe("arquetipo");
+  });
+
+  it("la curva de Costes de las fichas sin stats se parece a la objetivo", () => {
+    const cuenta = Array(9).fill(0);
+    for (let i = 0; i < 2000; i++) {
+      cuenta[costeDe(ficha(`ficha-${i}`))] += 1;
+    }
+    expect(cuenta[0]).toBe(0);
+    expect(cuenta[3] / 2000).toBeGreaterThan(0.12); // objetivo 20 %
+    expect(cuenta[8] / 2000).toBeLessThan(0.08); // objetivo 4 %
+  });
+
+  it("los stats impresos respetan el presupuesto 2 × Coste + 5", () => {
+    for (let i = 0; i < 200; i++) {
+      const c = cartaDeFicha(ficha(`f-${i}`));
+      const fuerte = c.habilidades.some((h) => h.requisito.tipo === "faccion" && h.requisito.n === 3);
+      expect(c.salud + c.ataque + c.defensa).toBe(2 * c.coste + 5 - (fuerte ? 1 : 0));
+    }
+  });
+
+  it("la rareza es estética y sale del Coste", () => {
+    expect(rarezaDe(1, null)).toBe("normal");
+    expect(rarezaDe(4, null)).toBe("rara");
+    expect(rarezaDe(6, null)).toBe("epica");
+    expect(rarezaDe(8, null)).toBe("legendaria");
+    expect(rarezaDe(1, "8")).toBe("epica");
+  });
+});
+
+describe("mazos", () => {
+  it("arma un mazo legal de 40 con 12 VTubers × 2", () => {
+    const cartas = Array.from({ length: 12 }, (_, i) => cartaDeFicha(ficha(`v${i}`, { dex: i + 1 })));
+    let s = 1;
+    const mazo = armarMazo(cartas, CARTAS_DE_APOYO, () => ((s = (s * 16807) % 2147483647) / 2147483647));
+    const defs = Object.fromEntries([...cartas, ...CARTAS_DE_APOYO].map((c) => [c.codigo, c]));
+    expect(mazo).toHaveLength(40);
+    expect(validarMazo(mazo, defs, REGLAS_POR_DEFECTO)).toEqual([]);
+  });
+});
