@@ -1,0 +1,64 @@
+// Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
+import { describe, expect, it } from "vitest";
+
+import { validarHabilidad } from "@/shared/tcg-habilidades.mjs";
+
+import {
+  BORRADOR_VACIO,
+  asignacionResuelta,
+  efectoDeTipo,
+  faccionAjena,
+  usosPorHabilidad,
+  vistaPrevia,
+} from "./tcg-formulario";
+
+describe("formulario de habilidades TCG", () => {
+  it("el borrador vacío ya es una habilidad válida salvo por el nombre", () => {
+    expect(validarHabilidad(BORRADOR_VACIO).ok).toBe(false);
+    expect(validarHabilidad({ ...BORRADOR_VACIO, nombre: "Saludo" }).ok).toBe(true);
+  });
+
+  it("al cambiar de tipo conserva número y alcance si el nuevo los pide", () => {
+    expect(efectoDeTipo("defensa", { tipo: "ataque", n: 3, alcance: "todos_propios" })).toEqual({
+      tipo: "defensa",
+      n: 3,
+      alcance: "todos_propios",
+    });
+    expect(efectoDeTipo("robar", { tipo: "danar", n: 2, alcance: "rival_aleatorio" })).toEqual({ tipo: "robar", n: 2 });
+    expect(efectoDeTipo("danar")).toEqual({ tipo: "danar", n: 1, alcance: "rival_aleatorio" });
+    expect(efectoDeTipo("aura_ataque")).toEqual({ tipo: "aura_ataque", n: 1, alcance: "otros_propios_faccion" });
+  });
+
+  it("cada tipo de efecto nace válido para el servidor", async () => {
+    const { TIPOS_DE_EFECTO } = await import("@/shared/tcg-habilidades.mjs");
+    for (const t of TIPOS_DE_EFECTO) {
+      const activador = t.id === "aura_ataque" ? "continua" : "al_entrar";
+      expect(validarHabilidad({ ...BORRADOR_VACIO, nombre: "x", activador, efectos: [efectoDeTipo(t.id)] }).ok).toBe(true);
+    }
+  });
+
+  it("la vista previa es el texto de la carta", () => {
+    expect(vistaPrevia({ ...BORRADOR_VACIO, nombre: "Saludo" })).toBe("Al entrar · Indie: Roba 1 carta.");
+  });
+
+  it("cuenta en cuántas cartas está cada habilidad", () => {
+    const usos = usosPorHabilidad([{ habilidades: [1, 2] }, { habilidades: [2] }, { habilidades: null }]);
+    expect(usos.get(1)).toBe(1);
+    expect(usos.get(2)).toBe(2);
+  });
+
+  it("avisa de una habilidad de facción que el VTuber no tiene (Indie nunca)", () => {
+    const deFaccion = { requisito: { tipo: "faccion" as const, faccion: "abyssal", n: 2 } };
+    expect(faccionAjena(deFaccion, ["netherbane"])).toBe(true);
+    expect(faccionAjena(deFaccion, ["abyssal"])).toBe(false);
+    expect(faccionAjena({ requisito: { tipo: "indie" } }, [])).toBe(false);
+  });
+
+  it("resuelve los ids marcados en habilidades, en orden y sin las que ya no existen", () => {
+    const h = (id: number, nombre: string) => ({ ...BORRADOR_VACIO, id, nombre, actualizado: "" });
+    const r = asignacionResuelta([2, 9, 1], null, [h(1, "Uno"), h(2, "Dos")]);
+    expect(r.habilidades?.map((x) => x.nombre)).toEqual(["Dos", "Uno"]);
+    expect(r.claves).toBeNull();
+    expect(asignacionResuelta(null, [], []).habilidades).toBeNull();
+  });
+});

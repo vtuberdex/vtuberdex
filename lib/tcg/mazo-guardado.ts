@@ -86,9 +86,10 @@ export function leerMazo(texto: string | null): MazoGuardado | null {
 export function mazoDesdeGuardado(
   m: MazoGuardado,
   fichas: FichaTcg[],
+  apoyos: DefCarta[] = CARTAS_DE_APOYO,
 ): { defs: DefCarta[]; codigos: string[]; faltan: number } {
   const porSlug = new Map(fichas.map((f) => [f.slug, cartaDeFicha(f)]));
-  const apoyo = new Map(CARTAS_DE_APOYO.map((c) => [c.codigo, c]));
+  const apoyo = new Map(apoyos.map((c) => [c.codigo, c]));
   const defs = new Map<string, DefCarta>();
   const codigos: string[] = [];
   let faltan = 0;

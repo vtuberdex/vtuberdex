@@ -5,6 +5,8 @@ import {
   armarMazo,
   CARTAS_DE_APOYO,
   cartaDeFicha,
+  cartasDeApoyo,
+  claveDeApoyo,
   costeDe,
   rarezaDe,
   repartir,
@@ -104,5 +106,82 @@ describe("mazos", () => {
     const defs = Object.fromEntries([...cartas, ...CARTAS_DE_APOYO].map((c) => [c.codigo, c]));
     expect(mazo).toHaveLength(40);
     expect(validarMazo(mazo, defs, REGLAS_POR_DEFECTO)).toEqual([]);
+  });
+});
+
+describe("habilidades asignadas desde el mantenedor", () => {
+  const colab = {
+    nombre: "Colab improvisada",
+    activador: "al_entrar" as const,
+    requisito: { tipo: "faccion" as const, faccion: "netherbane", n: 3 },
+    efectos: [{ tipo: "robar" as const, n: 2 }],
+  };
+
+  it("sin asignación la carta es la generada de siempre", () => {
+    const base = cartaDeFicha(ficha("alguien"));
+    expect(cartaDeFicha(ficha("alguien", { tcg: null }))).toEqual(base);
+    expect(cartaDeFicha(ficha("alguien", { tcg: { habilidades: null, claves: null } }))).toEqual(base);
+  });
+
+  it("las habilidades y palabras clave asignadas reemplazan a las generadas", () => {
+    const f = ficha("alguien", {
+      facciones: [{ slug: "netherbane", label: "Netherbane", icono: null }],
+      tcg: { habilidades: [colab], claves: [{ id: "raid", n: 2 }, { id: "debut" }] },
+    });
+    const carta = cartaDeFicha(f);
+    expect(carta.habilidades).toHaveLength(1);
+    expect(carta.habilidades[0].nombre).toBe("Colab improvisada");
+    expect(carta.habilidades[0].texto).toBe("Al entrar · Netherbane 3+: Roba 2 cartas.");
+    expect(carta.palabrasClave).toEqual(["raid", "debut"]);
+    expect(carta.valoresClave).toEqual({ raid: 2 });
+  });
+
+  it("las habilidades generadas y de apoyo pasan la validación del mantenedor", async () => {
+    const { validarHabilidad } = await import("@/shared/tcg-habilidades.mjs");
+    const facciones = [{ slug: "netherbane", label: "Netherbane", icono: null }];
+    const generadas = Array.from({ length: 200 }, (_, i) => cartaDeFicha(ficha(`v-${i}`, { facciones: i % 2 ? facciones : [] })));
+    for (const carta of [...generadas, ...CARTAS_DE_APOYO]) {
+      for (const h of carta.habilidades) {
+        expect(validarHabilidad(h)).toMatchObject({ ok: true });
+      }
+    }
+  });
+
+  it("listas vacías dejan la carta sin habilidad ni palabra clave", () => {
+    const carta = cartaDeFicha(ficha("alguien", { tcg: { habilidades: [], claves: [] } }));
+    expect(carta.habilidades).toEqual([]);
+    expect(carta.palabrasClave).toEqual([]);
+    expect(carta.texto).toBe("");
+  });
+});
+
+describe("cartas de apoyo con lo asignado en el mantenedor", () => {
+  const aura = {
+    nombre: "Público entregado",
+    activador: "continua" as const,
+    requisito: { tipo: "indie" as const },
+    efectos: [{ tipo: "aura_ataque" as const, n: 2, alcance: "todos_propios" as const }],
+  };
+
+  it("sin asignaciones son las de diseño", () => {
+    expect(cartasDeApoyo()).toEqual(CARTAS_DE_APOYO);
+    expect(cartasDeApoyo({})).toEqual(CARTAS_DE_APOYO);
+  });
+
+  it("un Escenario toma las habilidades asignadas", () => {
+    const e1 = cartasDeApoyo({ [claveDeApoyo("SUP-E1")]: { habilidades: [aura], claves: null } }).find((c) => c.codigo === "SUP-E1")!;
+    expect(e1.habilidades.map((h) => h.nombre)).toEqual(["Público entregado"]);
+    expect(e1.texto).toContain("Continua · Indie: Tus VTubers tienen +2 Ataque.");
+  });
+
+  it("un Hechizo ignora habilidades pero cambia sus palabras clave y suelta el texto que las explicaba", () => {
+    const original = CARTAS_DE_APOYO.find((c) => c.codigo === "SUP-H6")!;
+    const h6 = cartasDeApoyo({ "sup-h6": { habilidades: [aura], claves: [{ id: "clipped" }, { id: "donacion", n: 2 }] } }).find(
+      (c) => c.codigo === "SUP-H6",
+    )!;
+    expect(h6.habilidades).toEqual(original.habilidades);
+    expect(h6.palabrasClave).toEqual(["clipped", "donacion"]);
+    expect(h6.valoresClave).toEqual({ donacion: 2 });
+    expect(h6.texto).not.toContain("Recupera 5 PV.");
   });
 });

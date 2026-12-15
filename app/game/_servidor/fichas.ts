@@ -10,9 +10,11 @@
 import { gastarFichas } from "@/lib/anti-scraping.mjs";
 import { dbConDiario } from "@/lib/diario.mjs";
 import { aplicarReemplazosALista } from "@/lib/ediciones.mjs";
-import type { FichaTcg } from "@/lib/tcg/cartas";
+import { ejecutorDeSolicitudes } from "@/lib/solicitudes.mjs";
+import { CARTAS_DE_APOYO, claveDeApoyo, type AsignacionTcg, type FichaTcg } from "@/lib/tcg/cartas";
 import { urlDelLibro } from "@/lib/variante-libro.mjs";
 import { searchVtubers } from "@/server/src/search.mjs";
+import { asignacionesParaJuego } from "@/server/src/tcg-habilidades.mjs";
 
 type Item = {
   id: number;
@@ -35,7 +37,11 @@ export type RespuestaFichas = { fichas: FichaTcg[]; total: number; esperaS: numb
 
 const valida = (c: Item) => Boolean(c.images.character) && !c.slug.startsWith("deteriorada-") && c.premium?.grade !== "1";
 
-export async function cargarFichasTcg(red: string, pedido: PedidoFichas): Promise<RespuestaFichas> {
+/**
+ * `red` en `null` = el mantenedor (vista previa de una carta): no gasta el cupo anti-scraping, que es
+ * para visitantes. Solo lo usan rutas con sesión de admin.
+ */
+export async function cargarFichasTcg(red: string | null, pedido: PedidoFichas): Promise<RespuestaFichas> {
   const db = await dbConDiario({ ttlMs: 2000 });
   let items: Item[];
   let total: number;
@@ -57,10 +63,13 @@ export async function cargarFichasTcg(red: string, pedido: PedidoFichas): Promis
     total = Number(r.total);
   }
   const validas = items.filter(valida);
-  const cupo = gastarFichas(
-    red,
-    validas.map((c) => c.id),
-  );
+  const cupo =
+    red === null
+      ? { permitido: true, reintentarEnS: null }
+      : gastarFichas(
+          red,
+          validas.map((c) => c.id),
+        );
   if (!cupo.permitido) {
     return { fichas: [], total, esperaS: cupo.reintentarEnS ?? 60 };
   }
@@ -86,6 +95,7 @@ export async function cargarFichasTcg(red: string, pedido: PedidoFichas): Promis
       habilidades.set(id, [...(habilidades.get(id) ?? []), String(fila.name)]);
     }
   }
+  const asignaciones = await asignacionesDe(conImagenes.map((c) => c.slug));
   const fichas: FichaTcg[] = conImagenes.map((c) => {
     const s = stats.get(c.id);
     return {
@@ -99,7 +109,28 @@ export async function cargarFichasTcg(red: string, pedido: PedidoFichas): Promis
       powerScore: c.powerScore,
       premium: c.premium?.grade ?? null,
       habilidades: habilidades.get(c.id) ?? [],
+      tcg: (asignaciones.get(c.slug) as AsignacionTcg | undefined) ?? null,
     };
   });
   return { fichas, total, esperaS: null };
+}
+
+/**
+ * Habilidades y palabras clave que el mantenedor asignó (`tcg_asignacion`). Dos consultas por página.
+ * Si el almacén falla, la partida sigue con las cartas generadas: perder la personalización es mejor
+ * que dejar a alguien sin jugar.
+ */
+async function asignacionesDe(slugs: string[]): Promise<Map<string, unknown>> {
+  try {
+    return await asignacionesParaJuego(await ejecutorDeSolicitudes(), slugs);
+  } catch (error) {
+    console.error(`[game] sin habilidades del mantenedor: ${(error as Error).message}`);
+    return new Map();
+  }
+}
+
+/** Lo asignado en el mantenedor a las cartas de apoyo, por `claveDeApoyo` (para `cartasDeApoyo`). */
+export async function cargarApoyoTcg(): Promise<Record<string, AsignacionTcg>> {
+  const mapa = await asignacionesDe(CARTAS_DE_APOYO.map((c) => claveDeApoyo(c.codigo)));
+  return Object.fromEntries(mapa) as Record<string, AsignacionTcg>;
 }

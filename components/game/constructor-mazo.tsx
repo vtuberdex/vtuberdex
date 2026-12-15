@@ -10,7 +10,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { asegurarSesion } from "@/lib/sesion-cliente";
-import { CARTAS_DE_APOYO, cartaDeFicha, type FichaTcg } from "@/lib/tcg/cartas";
+import { cartaDeFicha, cartasDeApoyo, type AsignacionTcg, type FichaTcg } from "@/lib/tcg/cartas";
 import { CLAVE_MAZO, leerMazo, mazoVacio, problemasDelMazo, totalDe, type MazoGuardado } from "@/lib/tcg/mazo-guardado";
 import { REGLAS_POR_DEFECTO } from "@/lib/tcg/reglas";
 import type { DefCarta } from "@/lib/tcg/tipos";
@@ -47,7 +47,7 @@ function MiniCarta({ def }: { def: DefCarta }) {
   );
 }
 
-type Pagina = { fichas: FichaTcg[]; total: number; porPagina: number };
+type Pagina = { fichas: FichaTcg[]; total: number; porPagina: number; apoyo?: Record<string, AsignacionTcg> };
 
 async function pedirCartas(params: string): Promise<Pagina> {
   await asegurarSesion();
@@ -72,6 +72,8 @@ export function ConstructorMazo() {
   const [error, setError] = useState<string | null>(null);
   /** Fichas conocidas (de las páginas vistas y del mazo guardado), por slug. */
   const [conocidas, setConocidas] = useState<Map<string, FichaTcg>>(new Map());
+  // Cartas de apoyo con lo asignado en el mantenedor (llega con cada página de /api/game/cartas).
+  const apoyos = useMemo(() => cartasDeApoyo(pagina?.apoyo), [pagina?.apoyo]);
 
   const recordar = useCallback((fichas: FichaTcg[]) => {
     setConocidas((m) => {
@@ -146,7 +148,7 @@ export function ConstructorMazo() {
       tipo: "apoyo" as const,
       clave: codigo,
       n,
-      def: CARTAS_DE_APOYO.find((c) => c.codigo === codigo) ?? null,
+      def: apoyos.find((c) => c.codigo === codigo) ?? null,
     })),
   ].sort((a, b) => (a.def?.coste ?? 99) - (b.def?.coste ?? 99));
   const curva = Array.from({ length: 8 }, (_, i) => filas.filter((f) => f.def?.coste === i + 1).reduce((a, f) => a + f.n, 0));
@@ -225,7 +227,7 @@ export function ConstructorMazo() {
           <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6">
             {pestana === "vtubers"
               ? defsPagina.map(({ slug, def }) => tarjeta("vtubers", slug, def))
-              : CARTAS_DE_APOYO.map((def) => tarjeta("apoyo", def.codigo, def))}
+              : apoyos.map((def) => tarjeta("apoyo", def.codigo, def))}
           </ul>
           {pestana === "vtubers" ? (
             <nav className="mt-3 flex items-center justify-center gap-3 text-sm" aria-label="Páginas">

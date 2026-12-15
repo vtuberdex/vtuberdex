@@ -8,11 +8,12 @@
  * la sala vuelve a validarlo todo). `?sala=CÓDIGO` en la URL abre el menú con el código puesto.
  */
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
-import type { FichaTcg } from "@/lib/tcg/cartas";
+import { cartasDeApoyo, type AsignacionTcg, type FichaTcg } from "@/lib/tcg/cartas";
 import { CLAVE_MAZO, leerMazo, mazoDesdeGuardado, problemasDelMazo, totalDe, type MazoGuardado } from "@/lib/tcg/mazo-guardado";
 import { asegurarSesion } from "@/lib/sesion-cliente";
+import type { DefCarta } from "@/lib/tcg/tipos";
 
 import { Partida, type MazoPropio, type Online } from "./juego-tcg";
 
@@ -20,14 +21,14 @@ type Modo = { tipo: "menu" } | { tipo: "ia"; mazo: MazoPropio | null; clave: num
 
 const CLAVE_SALA = "vtd-tcg-sala";
 
-async function cargarMazoPropio(m: MazoGuardado): Promise<MazoPropio> {
+async function cargarMazoPropio(m: MazoGuardado, apoyos: DefCarta[]): Promise<MazoPropio> {
   await asegurarSesion();
   const r = await fetch(`/api/game/cartas?slugs=${encodeURIComponent(Object.keys(m.vtubers).join(","))}`, { cache: "no-store" });
   const datos = (await r.json().catch(() => ({}))) as { fichas?: FichaTcg[]; detail?: string };
   if (!r.ok || !datos.fichas) {
     throw new Error(r.status === 429 ? "Tu red vio muchas fichas en poco tiempo. Prueba en unos minutos." : "No se pudo cargar tu mazo.");
   }
-  const { defs, codigos } = mazoDesdeGuardado(m, datos.fichas);
+  const { defs, codigos } = mazoDesdeGuardado(m, datos.fichas, apoyos);
   return { defs, codigos };
 }
 
@@ -41,7 +42,17 @@ async function postJson(url: string, cuerpo: unknown): Promise<{ codigo: string;
   return { codigo: datos.codigo, token: datos.token };
 }
 
-export function JuegoTcg({ fichas, esperaS }: { fichas: FichaTcg[]; esperaS: number | null }) {
+export function JuegoTcg({
+  fichas,
+  esperaS,
+  apoyo,
+}: {
+  fichas: FichaTcg[];
+  esperaS: number | null;
+  /** Lo asignado en el mantenedor a las cartas de apoyo. */
+  apoyo?: Record<string, AsignacionTcg>;
+}) {
+  const apoyos = useMemo(() => cartasDeApoyo(apoyo), [apoyo]);
   const [modo, setModo] = useState<Modo>({ tipo: "menu" });
   const [mazo, setMazo] = useState<MazoGuardado | null>(null);
   const [usarMio, setUsarMio] = useState(true);
@@ -96,7 +107,7 @@ export function JuegoTcg({ fichas, esperaS }: { fichas: FichaTcg[]; esperaS: num
   };
 
   if (modo.tipo === "ia") {
-    return <Partida key={modo.clave} fichas={fichas} mazoPropio={modo.mazo} online={null} alSalir={salir} />;
+    return <Partida key={modo.clave} fichas={fichas} apoyos={apoyos} mazoPropio={modo.mazo} online={null} alSalir={salir} />;
   }
   if (modo.tipo === "online") {
     return <Partida key={modo.online.codigo} fichas={[]} mazoPropio={null} online={modo.online} alSalir={salir} />;
@@ -130,7 +141,7 @@ export function JuegoTcg({ fichas, esperaS }: { fichas: FichaTcg[]; esperaS: num
             disabled={ocupado || (!conMio && fichas.length < 4)}
             onClick={() =>
               void accion(async () => {
-                const propio = conMio && mazoListo ? await cargarMazoPropio(mazoListo) : null;
+                const propio = conMio && mazoListo ? await cargarMazoPropio(mazoListo, apoyos) : null;
                 setModo({ tipo: "ia", mazo: propio, clave: Date.now() });
               })
             }

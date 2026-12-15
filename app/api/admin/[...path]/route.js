@@ -96,6 +96,14 @@ import {
   listaDeFacciones,
   subirEmblema,
 } from "./facciones-rutas.js";
+import {
+  asignarRuta,
+  crearHabilidadRuta,
+  editarHabilidadRuta,
+  eliminarHabilidadRuta,
+  fichaTcgRuta,
+  listarTcgRuta,
+} from "./tcg-rutas.js";
 
 export const dynamic = "force-dynamic";
 
@@ -696,12 +704,16 @@ const GET_FIJAS = new Map([
   ["solicitudes", (request) => listarSolicitudesRuta(request)],
   ["solicitudes/rechazos", (request) => rechazosRuta(request)],
   ["misiones/reclamos", () => reclamosDeMisionesRuta()],
+  ["tcg", () => listarTcgRuta()],
 ]);
 
 /** Rutas GET con parámetros, después de las fijas. */
 function getConParametros(request, partes) {
   if (coincide(partes, ["vtubers", "*"])) {
     return detalleVtuber(partes[1]);
+  }
+  if (coincide(partes, ["tcg", "ficha", "*"])) {
+    return fichaTcgRuta(partes[2]);
   }
   if (coincide(partes, ["solicitudes", "*", "vista-previa"])) {
     return vistaPreviaRuta(request, partes[1]);
@@ -756,6 +768,9 @@ export async function PATCH(request, context) {
   if (coincide(partes, ["factions", "*"], { exacto: false })) {
     return editarFaccionRuta(request, partes[1], usuario);
   }
+  if (coincide(partes, ["tcg", "habilidades", "*"])) {
+    return editarHabilidadRuta(request, partes[2], usuario);
+  }
   return noSoportada(partes);
 }
 
@@ -766,13 +781,16 @@ export async function PUT(request, context) {
   if (!tursoConfigurado()) {
     return sinBackend();
   }
-  const [, negado] = await exigirSesion(request);
+  const [usuario, negado] = await exigirSesion(request);
   if (negado) {
     return negado;
   }
   const partes = await partesDe(context);
   if (coincide(partes, ["vtubers", "*", "correo"])) {
     return fijarCorreo(request, partes[1]);
+  }
+  if (coincide(partes, ["tcg", "asignaciones", "*"])) {
+    return asignarRuta(request, partes[2], usuario);
   }
   return noSoportada(partes);
 }
@@ -810,6 +828,9 @@ function postConSesion(request, partes, usuario) {
   }
   if (coincide(partes, ["factions", "*", "image"], { exacto: false })) {
     return subirEmblema(request, partes[1], usuario);
+  }
+  if (coincide(partes, ["tcg", "habilidades"])) {
+    return crearHabilidadRuta(request, usuario);
   }
   return noSoportada(partes);
 }
@@ -850,6 +871,9 @@ export async function DELETE(request, context) {
   }
   if (coincide(partes, ["factions", "*"], { exacto: false })) {
     return eliminarFaccionRuta(request, partes[1], usuario);
+  }
+  if (coincide(partes, ["tcg", "habilidades", "*"])) {
+    return eliminarHabilidadRuta(partes[2]);
   }
   return noSoportada(partes);
 }
