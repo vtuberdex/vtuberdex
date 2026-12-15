@@ -56,6 +56,14 @@ import {
 import { listarConCorreo } from "./correo-fichas.mjs";
 import { estadisticasDelMantenedor } from "./estadisticas-admin.mjs";
 import { resumenDeRechazos } from "./rechazos.mjs";
+import {
+  TcgError,
+  asignarACarta,
+  crearHabilidad,
+  editarHabilidad,
+  eliminarHabilidad,
+  listarTcg,
+} from "./tcg-habilidades.mjs";
 import { prepararModificacion } from "./modificacion.mjs";
 import {
   UPLOADABLE_KINDS,
@@ -485,6 +493,56 @@ function rutasDeSolicitudes({ router, db, imageRoot, solicitudes, requireAdmin }
       responderErrorInterno(res, error, "solicitudes_no_disponibles", 503);
     }
   });
+
+  // Habilidades del TCG: mismas reglas que la ruta de Next (`server/src/tcg-habilidades.mjs`).
+  const tcg = (trabajo) => async (req, res) => {
+    try {
+      res.json(await trabajo(req));
+    } catch (error) {
+      if (error instanceof TcgError) {
+        res.status(error.status).json({ error: error.code, detail: error.detail, issues: error.issues });
+        return;
+      }
+      responderErrorInterno(res, error, "tcg_no_disponible", 503);
+    }
+  };
+  router.get(
+    "/admin/tcg",
+    requireAdmin,
+    tcg(async () => {
+      const datos = await listarTcg(solicitudes);
+      const fila = db.prepare("SELECT name, dex_number AS dex FROM vtuber WHERE slug = ?");
+      return {
+        ...datos,
+        asignaciones: datos.asignaciones.map((a) => {
+          const f = fila.get(a.slug);
+          return { ...a, nombre: f ? String(f.name) : null, dex: f ? Number(f.dex) : null };
+        }),
+      };
+    }),
+  );
+  router.post(
+    "/admin/tcg/habilidades",
+    requireAdmin,
+    tcg((req) => crearHabilidad(solicitudes, req.body, req.user.username)),
+  );
+  router.patch(
+    "/admin/tcg/habilidades/:id",
+    requireAdmin,
+    tcg((req) => editarHabilidad(solicitudes, req.params.id, req.body, req.user.username)),
+  );
+  router.delete(
+    "/admin/tcg/habilidades/:id",
+    requireAdmin,
+    tcg((req) => eliminarHabilidad(solicitudes, req.params.id)),
+  );
+  router.put(
+    "/admin/tcg/asignaciones/:slug",
+    requireAdmin,
+    tcg(async (req) => ({
+      asignacion: await asignarACarta(solicitudes, req.params.slug, req.body, req.user.username),
+    })),
+  );
 
   router.get("/admin/solicitudes/rechazos", requireAdmin, async (req, res) => {
     const dias = Math.min(30, Math.max(1, Number(req.query.dias) || 7));

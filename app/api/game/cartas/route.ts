@@ -3,12 +3,13 @@
  * `GET /api/game/cartas` — fichas para el constructor de mazos del TCG.
  *
  * `?q=&page=` pagina el catálogo (24 por página) y `?slugs=a,b` trae las de un mazo guardado.
- * Mismas defensas que el catálogo: sesión de visitante y el cupo de fichas por red.
+ * Mismas defensas que el catálogo: sesión de visitante y el cupo de fichas por red. `apoyo` lleva lo
+ * asignado en el mantenedor a las cartas de apoyo (el cliente arma con `cartasDeApoyo`).
  */
 import { redDeLaPeticion, respuestaAgotada } from "@/lib/anti-scraping.mjs";
 import { CACHE_CON_SESION, exigirSesion } from "@/lib/sesion-visitante.mjs";
 
-import { cargarFichasTcg } from "../../../game/_servidor/fichas";
+import { cargarApoyoTcg, cargarFichasTcg } from "../../../game/_servidor/fichas";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +35,7 @@ export async function GET(request: Request) {
     return respuestaAgotada({ reintentarEnS: r.esperaS });
   }
   return Response.json(
-    { fichas: r.fichas, total: r.total, porPagina: POR_PAGINA },
+    { fichas: r.fichas, total: r.total, porPagina: POR_PAGINA, apoyo: await cargarApoyoTcg() },
     { headers: { "cache-control": CACHE_CON_SESION } },
   );
 }

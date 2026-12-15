@@ -68,7 +68,12 @@ function generador(semilla: number) {
   return () => (s = (s * 16807) % 2147483647) / 2147483647;
 }
 
-function partidaNueva(fichas: FichaTcg[], semilla: number, mazoPropio: MazoPropio | null): Estado {
+function partidaNueva(
+  fichas: FichaTcg[],
+  semilla: number,
+  mazoPropio: MazoPropio | null,
+  apoyos: DefCarta[] = CARTAS_DE_APOYO,
+): Estado {
   const azar = generador(semilla);
   const cartas = fichas.map(cartaDeFicha);
   // Mezcla y reparte las fichas de la página entre los dos mazos (o todas para la IA si traes el tuyo).
@@ -77,12 +82,12 @@ function partidaNueva(fichas: FichaTcg[], semilla: number, mazoPropio: MazoPropi
   const mias = orden.slice(0, mitad);
   const suyas = mazoPropio ? orden.slice(0, 12) : orden.slice(mitad).length ? orden.slice(mitad) : mias;
   const defs = new Map<string, DefCarta>();
-  for (const d of [...cartas, ...CARTAS_DE_APOYO, ...(mazoPropio?.defs ?? [])]) {
+  for (const d of [...cartas, ...apoyos, ...(mazoPropio?.defs ?? [])]) {
     defs.set(d.codigo, d);
   }
   return crearPartida({
     defs: [...defs.values()],
-    mazos: [mazoPropio ? [...mazoPropio.codigos] : armarMazo(mias, CARTAS_DE_APOYO, azar), armarMazo(suyas, CARTAS_DE_APOYO, azar)],
+    mazos: [mazoPropio ? [...mazoPropio.codigos] : armarMazo(mias, apoyos, azar), armarMazo(suyas, apoyos, azar)],
     semilla,
   }).estado;
 }
@@ -233,12 +238,14 @@ function cartaVisible(estado: Estado | null, uid: string | null) {
 
 type PropsPartida = {
   fichas: FichaTcg[];
+  /** Cartas de apoyo con lo asignado en el mantenedor (`cartasDeApoyo`); sin ellas, las de diseño. */
+  apoyos?: DefCarta[];
   mazoPropio: MazoPropio | null;
   online: Online | null;
   alSalir: () => void;
 };
 
-export function Partida({ fichas, mazoPropio, online, alSalir }: PropsPartida) {
+export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPartida) {
   const [estado, setEstado] = useState<Estado | null>(null);
   const [aviso, setAvisoCrudo] = useState<string | null>(null);
   const [avisoClave, setAvisoClave] = useState(0);
@@ -292,11 +299,11 @@ export function Partida({ fichas, mazoPropio, online, alSalir }: PropsPartida) {
       return;
     }
     const semilla = Math.floor(Math.random() * 2 ** 31);
-    const e = partidaNueva(fichas, semilla, mazoPropio);
+    const e = partidaNueva(fichas, semilla, mazoPropio, apoyos);
     eventosPendientes.current = [];
     setGolpes([null, null]);
     setEstado(e);
-  }, [fichas, mazoPropio, online]);
+  }, [fichas, mazoPropio, online, apoyos]);
 
   useEffect(() => {
     if (suficientes && !online) {

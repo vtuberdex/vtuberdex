@@ -4,14 +4,15 @@
  * se recalculan desde el catálogo, nada de lo que mande el navegador se cree) o, sin mazo, con 12
  * VTubers al azar del catálogo más apoyo, como la partida contra la IA.
  */
-import { armarMazo, CARTAS_DE_APOYO, cartaDeFicha } from "@/lib/tcg/cartas";
+import { armarMazo, cartaDeFicha, cartasDeApoyo } from "@/lib/tcg/cartas";
 import { leerMazo, mazoDesdeGuardado, problemasDelMazo } from "@/lib/tcg/mazo-guardado";
 import { REGLAS_POR_DEFECTO } from "@/lib/tcg/reglas";
 import { ErrorDeSala, type MazoDeSala } from "@/lib/tcg/salas";
 
-import { cargarFichasTcg } from "./fichas";
+import { cargarApoyoTcg, cargarFichasTcg } from "./fichas";
 
 export async function mazoParaSala(red: string, mazoCrudo: unknown): Promise<MazoDeSala> {
+  const apoyos = cartasDeApoyo(await cargarApoyoTcg());
   if (mazoCrudo) {
     const mazo = leerMazo(JSON.stringify(mazoCrudo));
     if (!mazo) {
@@ -25,7 +26,7 @@ export async function mazoParaSala(red: string, mazoCrudo: unknown): Promise<Maz
     if (r.esperaS) {
       throw new ErrorDeSala("cupo_agotado", 429, `Demasiadas fichas vistas desde tu red. Espera ${Math.ceil(r.esperaS / 60)} min.`);
     }
-    const { defs, codigos, faltan } = mazoDesdeGuardado(mazo, r.fichas);
+    const { defs, codigos, faltan } = mazoDesdeGuardado(mazo, r.fichas, apoyos);
     if (faltan && codigos.length < REGLAS_POR_DEFECTO.mazoMinimo) {
       throw new ErrorDeSala("mazo_invalido", 400, `A tu mazo le faltan ${faltan} cartas que ya no están en el catálogo.`);
     }
@@ -42,7 +43,7 @@ export async function mazoParaSala(red: string, mazoCrudo: unknown): Promise<Maz
   if (vtubers.length < 4) {
     throw new ErrorDeSala("sin_cartas", 503, "No se pudieron cargar las fichas del catálogo.");
   }
-  return { defs: [...vtubers, ...CARTAS_DE_APOYO], codigos: armarMazo(vtubers, CARTAS_DE_APOYO, Math.random) };
+  return { defs: [...vtubers, ...apoyos], codigos: armarMazo(vtubers, apoyos, Math.random) };
 }
 
 /** Tope de salas creadas por red (memoria del proceso, como las salas). */
