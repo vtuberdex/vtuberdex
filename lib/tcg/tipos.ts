@@ -97,6 +97,9 @@ export type DefCarta = {
   slug?: string;
   imagen?: string;
   color?: string;
+  /** Fondo de la ficha: color secundario e imagen de fondo (si la tiene), como su carta del catálogo. */
+  colorSecundario?: string;
+  fondo?: string;
   emblemas?: { faccion: string; icono: string }[];
   dex?: number;
   /** De dónde salieron los stats (manual, rpg, atributos, arquetipo): se muestra en la carta. */

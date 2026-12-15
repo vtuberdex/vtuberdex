@@ -18,9 +18,9 @@ import { defDe } from "@/lib/tcg/motor";
 import type { Estado, Evento } from "@/lib/tcg/tipos";
 
 import { ALTO, ANCHO, dibujarCarta, dibujarDorso } from "./dibujar-carta";
-import { COLORES, disponer, ZONAS, type EstadoUi, type Puesto } from "./disposicion";
+import { COLORES, disponer, ZONAS_ANCHAS, ZONAS_VERTICALES, type EstadoUi, type Puesto, type Zonas } from "./disposicion";
 import { crearEscenario, PALETA, texturaHalo, texturaSombra, type Escenario } from "./escenario-3d";
-import { cargarImagen, imagenLista } from "./imagenes";
+import { imagenesDeCarta, imagenLista } from "./imagenes";
 
 export type Callbacks = {
   jugar(uid: string, objetivo?: string): void;
@@ -28,6 +28,8 @@ export type Callbacks = {
   bloquear(uid: string): void;
   habilidad(uid: string): void;
   encima(uid: string | null): void;
+  /** Mantener pulsada una carta (o tocarla en táctil si no tiene otra acción): verla ampliada. */
+  inspeccionar(uid: string): void;
 };
 
 const ESCALA_TEXTURA = 1.25;
@@ -127,7 +129,8 @@ export class MesaTres {
   private geoOnda = new THREE.RingGeometry(0.86, 1, 64);
   private texHalo = texturaHalo();
   private texSombra = texturaSombra();
-  private escenario: Escenario = crearEscenario();
+  private zonas: Zonas = ZONAS_ANCHAS;
+  private escenario: Escenario = crearEscenario(ZONAS_ANCHAS);
   private ondas: Onda[] = [];
   private fantasmas: { malla: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>; t0: number }[] = [];
   private calma = reducirMovimiento();
@@ -144,8 +147,17 @@ export class MesaTres {
   private estado: Estado | null = null;
   private ui: EstadoUi = { arrastrando: null, encima: null };
   private arrastre:
-    | { tipo: "mano" | "ataque" | "toque"; uid: string; inicio: THREE.Vector2; punto: THREE.Vector3; movio: boolean }
+    | {
+        tipo: "mano" | "ataque" | "toque";
+        uid: string;
+        inicio: THREE.Vector2;
+        punto: THREE.Vector3;
+        movio: boolean;
+        tactil: boolean;
+        inspeccion?: boolean;
+      }
     | null = null;
+  private pulsacion: ReturnType<typeof setTimeout> | null = null;
   private observador: ResizeObserver;
   private cuadro = 0;
   private vivo = true;
@@ -173,7 +185,7 @@ export class MesaTres {
     this.texDorso.colorSpace = THREE.SRGBColorSpace;
     this.texDorso.anisotropy = 4;
 
-    for (const z of ZONAS.mazo.z) {
+    for (let i = 0; i < 2; i++) {
       const mazo = new THREE.Mesh(
         new THREE.BoxGeometry(ANCHO_CARTA * 0.8, 1, ALTO_CARTA * 0.8),
         [
@@ -185,7 +197,7 @@ export class MesaTres {
           new THREE.MeshBasicMaterial({ color: "#4a3874" }),
         ],
       );
-      mazo.position.set(ZONAS.mazo.x, 0, z);
+      mazo.position.set(this.zonas.mazo.x, 0, this.zonas.mazo.z[i]);
       this.mazos.push(mazo);
       this.escena.add(mazo);
     }
@@ -237,17 +249,48 @@ export class MesaTres {
     this.renderer.domElement.style.height = "100%";
     const aspecto = w / h;
     this.camara.aspect = aspecto;
-    // Encuadre: la mesa mide ~13.4 de ancho; se aleja la cámara lo justo para que quepa.
-    // En vertical la cámara se inclina más (casi cenital) para aprovechar la altura.
-    const vertical = aspecto < 1;
-    this.camara.fov = vertical ? 46 : 42;
-    const tanH = Math.tan(THREE.MathUtils.degToRad(this.camara.fov / 2)) * aspecto;
-    const distancia = Math.max(11.56, 13.4 / (2 * tanH));
-    const angulo = vertical ? THREE.MathUtils.degToRad(72) : Math.atan2(10.2, 6.4);
-    this.camara.position.set(0, distancia * Math.sin(angulo), 0.95 + distancia * Math.cos(angulo));
-    this.camara.lookAt(0, 0, 0.95);
+    // Móvil de pie: disposición vertical (costados en filas, mano grande). Si cambia, se rehace el
+    // tapete y las cartas vuelan a sus nuevos puestos con la misma interpolación de siempre.
+    const Z = aspecto < 0.8 ? ZONAS_VERTICALES : ZONAS_ANCHAS;
+    if (Z !== this.zonas) {
+      this.cambiarZonas(Z);
+    }
+    if (!Z.vertical && h >= 560) {
+      // Escritorio: la mesa mide ~13.4 de ancho; se aleja la cámara lo justo para que quepa.
+      this.camara.fov = 42;
+      const tanH = Math.tan(THREE.MathUtils.degToRad(this.camara.fov / 2)) * aspecto;
+      const distancia = Math.max(11.56, 13.4 / (2 * tanH));
+      const angulo = Math.atan2(10.2, 6.4);
+      this.camara.position.set(0, distancia * Math.sin(angulo), 0.95 + distancia * Math.cos(angulo));
+      this.camara.lookAt(0, 0, 0.95);
+    } else {
+      // Móvil (de pie o apaisado): encuadre AJUSTADO a lo que importa, no a todo el tapete. La
+      // cámara se acerca hasta que la zona útil toca el borde más estrecho de la pantalla.
+      const zona = Z.vertical
+        ? { mediaX: 3.05, zMin: -5.6, zMax: 6.9, angulo: 80 }
+        : { mediaX: 5.6, zMin: -3.0, zMax: 4.9, angulo: 68 };
+      this.camara.fov = 40;
+      const tanV = Math.tan(THREE.MathUtils.degToRad(this.camara.fov / 2));
+      const tanH = tanV * aspecto;
+      const angulo = THREE.MathUtils.degToRad(zona.angulo);
+      const centro = (zona.zMin + zona.zMax) / 2;
+      const alto = (zona.zMax - zona.zMin) * Math.sin(angulo);
+      const distancia = Math.max(zona.mediaX / tanH, alto / 2 / tanV);
+      this.camara.position.set(0, distancia * Math.sin(angulo), centro + distancia * Math.cos(angulo));
+      this.camara.lookAt(0, 0, centro);
+    }
     this.baseCamara.copy(this.camara.position);
     this.camara.updateProjectionMatrix();
+  }
+
+  private cambiarZonas(Z: Zonas) {
+    this.zonas = Z;
+    this.escena.remove(this.escenario.grupo);
+    this.escenario.destruir();
+    this.escenario = crearEscenario(Z);
+    this.escena.add(this.escenario.grupo);
+    this.mazos.forEach((m, i) => m.position.set(Z.mazo.x, 0, Z.mazo.z[i]));
+    this.sincronizar();
   }
 
   // --- cartas -----------------------------------------------------------------------------
@@ -348,23 +391,16 @@ export class MesaTres {
       }
     }
     const arte = imagenLista(def.imagen);
+    const fondo = imagenLista(def.fondo);
     const emblemas = (def.emblemas ?? []).map((em) => imagenLista(em.icono));
-    const clave = `${def.codigo}|${vivo ? `${vivo.salud}/${vivo.ataque}/${vivo.defensa}` : "-"}|${arte ? 1 : 0}|${emblemas.map((x) => (x ? 1 : 0)).join("")}`;
+    const clave = `${def.codigo}|${vivo ? `${vivo.salud}/${vivo.ataque}/${vivo.defensa}` : "-"}|${arte ? 1 : 0}${fondo ? 1 : 0}|${emblemas.map((x) => (x ? 1 : 0)).join("")}`;
     if (clave === o.clave) {
       return;
     }
     o.clave = clave;
     const ctx = o.lienzo.getContext("2d") as CanvasRenderingContext2D;
-    dibujarCarta(ctx, def, { arte, emblemas }, vivo, ESCALA_TEXTURA);
+    dibujarCarta(ctx, def, imagenesDeCarta(def, () => this.repintarTodo()), vivo, ESCALA_TEXTURA);
     o.textura.needsUpdate = true;
-    if (!arte && def.imagen) {
-      void cargarImagen(def.imagen).then((img) => img && this.repintarTodo());
-    }
-    for (const em of def.emblemas ?? []) {
-      if (!imagenLista(em.icono)) {
-        void cargarImagen(em.icono).then((img) => img && this.repintarTodo());
-      }
-    }
   }
 
   private repintarTodo() {
@@ -396,7 +432,7 @@ export class MesaTres {
     if (!e) {
       return;
     }
-    const puestos = disponer(e, this.ui);
+    const puestos = disponer(e, this.ui, this.zonas);
     const vistos = new Set<string>();
     for (const p of puestos) {
       vistos.add(p.uid);
@@ -404,10 +440,10 @@ export class MesaTres {
       if (!o) {
         const desde =
           p.zona === "mano"
-            ? new THREE.Vector3(ZONAS.mazo.x, 0.3, ZONAS.mazo.z[p.dueno])
+            ? new THREE.Vector3(this.zonas.mazo.x, 0.3, this.zonas.mazo.z[p.dueno])
             : p.dueno === 0
-              ? new THREE.Vector3(p.x, 1.4, ZONAS.mano[0])
-              : new THREE.Vector3(p.x, 1.2, ZONAS.mano[1]);
+              ? new THREE.Vector3(p.x, 1.4, this.zonas.mano[0])
+              : new THREE.Vector3(p.x, 1.2, this.zonas.mano[1]);
         o = this.crearCarta(p, desde);
         this.cartas.set(p.uid, o);
       }
@@ -769,17 +805,37 @@ export class MesaTres {
 
   private actualizarFlecha() {
     const a = this.arrastre;
-    if (!a || a.tipo !== "ataque" || !a.movio) {
+    const e = this.estado;
+    const mat = (this.flecha.getObjectByName("tallo") as THREE.Mesh).material as THREE.MeshBasicMaterial;
+    let desdeO: ObjCarta | undefined;
+    let hasta: THREE.Vector3;
+    if (a && a.tipo === "ataque" && a.movio) {
+      desdeO = this.cartas.get(a.uid);
+      hasta = a.punto.clone();
+      mat.opacity = 0.9;
+    } else if (e?.pendiente?.tipo === "bloqueo") {
+      // Ataque en curso: la flecha va del atacante a los PV de quien defiende (o al VTuber que
+      // está a punto de bloquear, si lo señalas), latiendo mientras se decide.
+      desdeO = this.cartas.get(e.pendiente.atacante);
+      const def = e.pendiente.defensor;
+      const apuntado = this.ui.encima ? this.cartas.get(this.ui.encima) : undefined;
+      hasta =
+        apuntado && apuntado.puesto.zona === "mesa" && apuntado.puesto.dueno === def
+          ? apuntado.grupo.position.clone()
+          : new THREE.Vector3(0, 0, def === 0 ? this.zonas.mesa[0] + this.zonas.consola.alto + 0.5 : this.zonas.mesa[1] - this.zonas.consola.alto - 0.5);
+      mat.opacity = this.calma ? 0.8 : 0.55 + 0.4 * (0.5 + 0.5 * Math.sin(performance.now() / 160));
+    } else {
       this.flecha.visible = false;
       return;
     }
-    const o = this.cartas.get(a.uid);
+    (this.flecha.getObjectByName("punta") as THREE.Mesh).material = mat;
+    const o = desdeO;
     if (!o) {
       this.flecha.visible = false;
       return;
     }
     const desde = o.grupo.position.clone().setY(0.4);
-    const hasta = a.punto.clone().setY(0.4);
+    hasta.setY(0.4);
     const dir = hasta.clone().sub(desde);
     const largo = dir.length();
     if (largo < 0.2) {
@@ -835,14 +891,26 @@ export class MesaTres {
     const inicio = new THREE.Vector2(ev.clientX, ev.clientY);
     const punto = this.puntoEnMesa(0.6);
     const p = o.puesto;
+    const tactil = ev.pointerType !== "mouse";
     if (p.dueno === 0 && p.zona === "mano" && e.fase === "juego") {
-      this.arrastre = { tipo: "mano", uid: o.uid, inicio, punto, movio: false };
+      this.arrastre = { tipo: "mano", uid: o.uid, inicio, punto, movio: false, tactil };
     } else if (p.dueno === 0 && p.zona === "mesa") {
-      this.arrastre = { tipo: e.pendiente ? "toque" : "ataque", uid: o.uid, inicio, punto, movio: false };
+      this.arrastre = { tipo: e.pendiente ? "toque" : "ataque", uid: o.uid, inicio, punto, movio: false, tactil };
     } else {
-      this.arrastre = { tipo: "toque", uid: o.uid, inicio, punto, movio: false };
+      this.arrastre = { tipo: "toque", uid: o.uid, inicio, punto, movio: false, tactil };
     }
     this.renderer.domElement.setPointerCapture(ev.pointerId);
+    // Mantener pulsado sin mover = leer la carta ampliada (en el teléfono no hay «pasar por encima»).
+    this.cancelarPulsacion();
+    const uid = o.uid;
+    this.pulsacion = setTimeout(() => {
+      const a = this.arrastre;
+      if (a && a.uid === uid && !a.movio) {
+        a.inspeccion = true;
+        navigator.vibrate?.(12);
+        this.cb.inspeccionar(uid);
+      }
+    }, 420);
   };
 
   private alMover = (ev: PointerEvent) => {
@@ -868,10 +936,22 @@ export class MesaTres {
     this.renderer.domElement.style.cursor = o?.puesto.interactivo ? "pointer" : "default";
   };
 
+  private cancelarPulsacion() {
+    if (this.pulsacion) {
+      clearTimeout(this.pulsacion);
+      this.pulsacion = null;
+    }
+  }
+
   private alSoltar = (ev: PointerEvent) => {
     const a = this.arrastre;
     this.arrastre = null;
     this.ui.arrastrando = null;
+    this.cancelarPulsacion();
+    if (a?.inspeccion) {
+      this.sincronizar();
+      return;
+    }
     if (!a || !this.estado) {
       this.sincronizar();
       return;
@@ -888,7 +968,7 @@ export class MesaTres {
           if (destino && destino.puesto.zona === "mesa") {
             this.cb.jugar(a.uid, destino.uid);
           }
-        } else if (punto.z < ZONAS.mano[0] - 1.1) {
+        } else if (punto.z < this.zonas.mano[0] - 1.1) {
           this.cb.jugar(a.uid);
         }
       }
@@ -905,12 +985,16 @@ export class MesaTres {
         } else {
           this.cb.habilidad(a.uid);
         }
+      } else if (o && a.tactil) {
+        // En táctil, tocar una carta sin otra acción (mano, rival, Hiatus, Escenario) la amplía.
+        this.cb.inspeccionar(a.uid);
       }
     }
     this.sincronizar();
   };
 
   private alCancelar = () => {
+    this.cancelarPulsacion();
     this.arrastre = null;
     this.ui.arrastrando = null;
     this.sincronizar();

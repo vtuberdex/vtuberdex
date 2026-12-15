@@ -16,7 +16,7 @@ import { REGLAS_POR_DEFECTO } from "@/lib/tcg/reglas";
 import type { DefCarta } from "@/lib/tcg/tipos";
 
 import { ALTO, ANCHO, dibujarCarta } from "./dibujar-carta";
-import { cargarImagen, imagenLista } from "./imagenes";
+import { imagenesDeCarta } from "./imagenes";
 
 const ESCALA_MINI = 0.5;
 
@@ -28,12 +28,8 @@ function MiniCarta({ def }: { def: DefCarta }) {
     if (!c) {
       return;
     }
-    const arte = imagenLista(def.imagen);
-    const emblemas = (def.emblemas ?? []).map((e) => imagenLista(e.icono));
-    dibujarCarta(c.getContext("2d") as CanvasRenderingContext2D, def, { arte, emblemas }, undefined, ESCALA_MINI);
-    if (!arte && def.imagen) {
-      void cargarImagen(def.imagen).then((img) => img && setCargadas((n) => n + 1));
-    }
+    const imgs = imagenesDeCarta(def, () => setCargadas((n) => n + 1));
+    dibujarCarta(c.getContext("2d") as CanvasRenderingContext2D, def, imgs, undefined, ESCALA_MINI);
   });
   return (
     <canvas

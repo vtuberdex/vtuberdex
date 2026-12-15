@@ -15,7 +15,7 @@
  */
 import * as THREE from "three";
 
-import { ZONAS } from "./disposicion";
+import { ZONAS_ANCHAS, type Zonas } from "./disposicion";
 
 export const PALETA = {
   tinta: "#120b24",
@@ -39,7 +39,7 @@ function rectRedondo(ctx: CanvasRenderingContext2D, x: number, y: number, w: num
   ctx.closePath();
 }
 
-function lienzoMesa(): HTMLCanvasElement {
+function lienzoMesa(Z: Zonas): HTMLCanvasElement {
   const w = 2304;
   const h = 1574;
   const c = document.createElement("canvas");
@@ -70,12 +70,12 @@ function lienzoMesa(): HTMLCanvasElement {
 
   // Las dos consolas: menta abajo (tú), coral arriba (rival). Borde iluminado, interior hundido.
   for (const [z0, z1, color] of [
-    [0.25, 2.75, PALETA.menta],
-    [-2.75, -0.25, PALETA.coral],
+    [Z.mesa[0] - Z.consola.alto, Z.mesa[0] + Z.consola.alto, PALETA.menta],
+    [Z.mesa[1] - Z.consola.alto, Z.mesa[1] + Z.consola.alto, PALETA.coral],
   ] as const) {
-    const x = aPx(-3.75);
+    const x = aPx(-Z.consola.ancho);
     const y = aPz(z0);
-    const ancho = aPx(3.75) - x;
+    const ancho = aPx(Z.consola.ancho) - x;
     const alto = aPz(z1) - y;
     ctx.save();
     ctx.shadowColor = color;
@@ -96,7 +96,7 @@ function lienzoMesa(): HTMLCanvasElement {
     // Casillas grabadas.
     const zc = (z0 + z1) / 2;
     for (let i = 0; i < 5; i++) {
-      const cx = (i - 2) * 1.32;
+      const cx = (i - 2) * Z.pasoMesa;
       const sx = aPx(cx - 0.56);
       const sy = aPz(zc - 0.77);
       const sw = 1.12 * esc;
@@ -123,10 +123,10 @@ function lienzoMesa(): HTMLCanvasElement {
   ctx.textAlign = "center";
   ctx.font = "600 30px 'Saira Condensed', 'Arial Narrow', system-ui, sans-serif";
   for (const [x, z, t, color] of [
-    [ZONAS.escenario.x, ZONAS.escenario.z[0], "Escenario", PALETA.menta],
-    [ZONAS.escenario.x, ZONAS.escenario.z[1], "Escenario", PALETA.coral],
-    [ZONAS.hiatus.x, ZONAS.hiatus.z[0], "Hiatus", PALETA.menta],
-    [ZONAS.hiatus.x, ZONAS.hiatus.z[1], "Hiatus", PALETA.coral],
+    [Z.escenario.x, Z.escenario.z[0], "Escenario", PALETA.menta],
+    [Z.escenario.x, Z.escenario.z[1], "Escenario", PALETA.coral],
+    [Z.hiatus.x, Z.hiatus.z[0], "Hiatus", PALETA.menta],
+    [Z.hiatus.x, Z.hiatus.z[1], "Hiatus", PALETA.coral],
   ] as const) {
     const sx = aPx(x - 0.56);
     const sy = aPz(z - 0.77);
@@ -204,10 +204,10 @@ export type Escenario = {
   destruir(): void;
 };
 
-export function crearEscenario(): Escenario {
+export function crearEscenario(Z: Zonas = ZONAS_ANCHAS): Escenario {
   const grupo = new THREE.Group();
 
-  const tex = new THREE.CanvasTexture(lienzoMesa());
+  const tex = new THREE.CanvasTexture(lienzoMesa(Z));
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
   const matMesa = new THREE.ShaderMaterial({

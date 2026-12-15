@@ -22,7 +22,11 @@ export type FichaTcg = {
   nombre: string;
   dex: number;
   color: string | null;
+  /** Color secundario de la ficha (hex o nombre, como en el catálogo). */
+  colorSecundario?: string | null;
   imagen: string | null;
+  /** Imagen de fondo asignada a la ficha (casi ninguna la tiene: se usa el degradado de sus colores). */
+  fondo?: string | null;
   facciones: { slug: string; label: string; icono: string | null }[];
   /** HP, Ataque y Defensa RPG (solo las ~211 fichas con detalle). */
   stats: { hp: number; attack: number; defense: number } | null;
@@ -377,6 +381,8 @@ export function cartaDeFicha(ficha: FichaTcg): DefCarta {
     slug: ficha.slug,
     imagen: ficha.imagen ?? undefined,
     color: ficha.color ?? undefined,
+    colorSecundario: ficha.colorSecundario ?? undefined,
+    fondo: ficha.fondo ?? undefined,
     emblemas: ficha.facciones
       .filter((f) => f.icono)
       .map((f) => ({ faccion: f.label, icono: f.icono as string })),

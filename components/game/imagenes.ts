@@ -44,3 +44,27 @@ export function cargarImagen(url: string | undefined | null): Promise<HTMLImageE
   pendientes.set(url, promesa);
   return promesa;
 }
+
+/**
+ * Imágenes de una carta (personaje, fondo de la ficha y emblemas) con lo que ya esté en caché, y
+ * pide las que falten: `alCargar` se llama cuando llega alguna, para repintar.
+ */
+export function imagenesDeCarta(
+  def: { imagen?: string; fondo?: string; emblemas?: { icono: string }[] },
+  alCargar: () => void,
+) {
+  const arte = imagenLista(def.imagen);
+  const fondo = imagenLista(def.fondo);
+  const emblemas = (def.emblemas ?? []).map((e) => imagenLista(e.icono));
+  const faltan = [
+    !arte ? def.imagen : null,
+    !fondo ? def.fondo : null,
+    ...(def.emblemas ?? []).filter((_, i) => !emblemas[i]).map((e) => e.icono),
+  ];
+  for (const url of faltan) {
+    if (url) {
+      void cargarImagen(url).then((img) => img && alCargar());
+    }
+  }
+  return { arte, fondo, emblemas };
+}
