@@ -10,9 +10,11 @@
 import { gastarFichas } from "@/lib/anti-scraping.mjs";
 import { dbConDiario } from "@/lib/diario.mjs";
 import { aplicarReemplazosALista } from "@/lib/ediciones.mjs";
-import type { FichaTcg } from "@/lib/tcg/cartas";
+import { ejecutorDeSolicitudes } from "@/lib/solicitudes.mjs";
+import type { AsignacionTcg, FichaTcg } from "@/lib/tcg/cartas";
 import { urlDelLibro } from "@/lib/variante-libro.mjs";
 import { searchVtubers } from "@/server/src/search.mjs";
+import { asignacionesParaJuego } from "@/server/src/tcg-habilidades.mjs";
 
 type Item = {
   id: number;
@@ -86,6 +88,7 @@ export async function cargarFichasTcg(red: string, pedido: PedidoFichas): Promis
       habilidades.set(id, [...(habilidades.get(id) ?? []), String(fila.name)]);
     }
   }
+  const asignaciones = await asignacionesDe(conImagenes.map((c) => c.slug));
   const fichas: FichaTcg[] = conImagenes.map((c) => {
     const s = stats.get(c.id);
     return {
@@ -99,7 +102,22 @@ export async function cargarFichasTcg(red: string, pedido: PedidoFichas): Promis
       powerScore: c.powerScore,
       premium: c.premium?.grade ?? null,
       habilidades: habilidades.get(c.id) ?? [],
+      tcg: (asignaciones.get(c.slug) as AsignacionTcg | undefined) ?? null,
     };
   });
   return { fichas, total, esperaS: null };
+}
+
+/**
+ * Habilidades y palabras clave que el mantenedor asignó (`tcg_asignacion`). Dos consultas por página.
+ * Si el almacén falla, la partida sigue con las cartas generadas: perder la personalización es mejor
+ * que dejar a alguien sin jugar.
+ */
+async function asignacionesDe(slugs: string[]): Promise<Map<string, unknown>> {
+  try {
+    return await asignacionesParaJuego(await ejecutorDeSolicitudes(), slugs);
+  } catch (error) {
+    console.error(`[game] sin habilidades del mantenedor: ${(error as Error).message}`);
+    return new Map();
+  }
 }

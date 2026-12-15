@@ -2,7 +2,7 @@
 "use client";
 /**
  * Mantenedor: orquestador. Login y las pestañas (Fichas, Emblemas y facciones, Premium, Tarifas,
- * Solicitudes, Estadísticas y Dados); el trabajo de cada una vive en `components/admin/`.
+ * Solicitudes, Estadísticas, Habilidades TCG y Dados); el trabajo de cada una vive en `components/admin/`.
  * Reemplaza el "editar HTML a mano" del origen. Aquí solo está el estado que comparten
  * (sesión, catálogo de facciones, qué ficha está abierta) y los avisos.
  */
@@ -71,6 +71,14 @@ const SolicitudesManager = dynamic(
   { loading: cargando },
 );
 
+const TcgHabilidadesManager = dynamic(
+  () =>
+    import("@/components/admin/tcg-habilidades-manager").then(
+      (m) => m.TcgHabilidadesManager,
+    ),
+  { loading: cargando },
+);
+
 const TOKEN_KEY = "vtuberdex.admin.token";
 
 type Section =
@@ -80,6 +88,7 @@ type Section =
   | "tarifas"
   | "solicitudes"
   | "estadisticas"
+  | "tcg"
   | "dados";
 type View =
   | { kind: "none" }
@@ -527,6 +536,7 @@ const SECTIONS: ReadonlyArray<{ id: Section; label: string }> = [
   { id: "tarifas", label: "Tarifas" },
   { id: "solicitudes", label: "Solicitudes" },
   { id: "estadisticas", label: "Estadísticas" },
+  { id: "tcg", label: "Habilidades TCG" },
   { id: "dados", label: "Dados" },
 ];
 
@@ -667,6 +677,22 @@ function PanelesDeSeccion({
           <PanelEstadisticas
             stats={stats}
             onVerSolicitudes={onVerSolicitudes}
+          />
+        )}
+      </div>
+
+      {/* Habilidades del juego de cartas (/game): se monta al abrirla, pide su propia lista. */}
+      <div
+        role="tabpanel"
+        id="section-tcg"
+        aria-labelledby="section-tab-tcg"
+        hidden={section !== "tcg"}
+      >
+        {token && section === "tcg" && (
+          <TcgHabilidadesManager
+            token={token}
+            factions={factions}
+            notify={notify}
           />
         )}
       </div>

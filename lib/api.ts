@@ -152,6 +152,8 @@ const EXPLICACIONES: Record<string, string> = {
     "Ese correo no tiene ninguna ficha. Si crees que es un error, habla con el mantenedor.",
   falta_verificacion:
     "Tu correo ya no está verificado. Vuelve al paso 1 y pide un código nuevo.",
+  tcg_no_disponible:
+    "No se pudieron leer ni guardar las habilidades del juego. Inténtalo de nuevo en unos minutos.",
 };
 
 /**
@@ -424,6 +426,26 @@ export interface RespuestaMiFicha {
   ok: true;
   fichas: Array<{ slug: string; name: string }>;
   ficha: VistaMiFicha;
+}
+
+/** Habilidad del TCG creada en el mantenedor (`shared/tcg-habilidades.mjs` define qué vale). */
+export interface HabilidadTcgAdmin {
+  id: number;
+  nombre: string;
+  activador: string;
+  requisito: { tipo: "indie" } | { tipo: "faccion"; faccion: string; n: number };
+  efectos: Array<{ tipo: string; n?: number; alcance?: string; maxAtaque?: number; faccion?: string }>;
+  actualizado: string;
+}
+
+/** Lo que lleva la carta de un VTuber; `null` = la parte generada de siempre. */
+export interface AsignacionTcgAdmin {
+  slug: string;
+  nombre?: string | null;
+  dex?: number | null;
+  habilidades: number[] | null;
+  claves: Array<{ id: string; n?: number }> | null;
+  actualizado: string;
 }
 
 export interface ResumenRechazos {
@@ -896,6 +918,32 @@ export const api = {
     return request<{ ok: true; cartaModificada: boolean }>(
       `/api/admin/misiones/reclamos/${vtuberId}/${encodeURIComponent(mision)}/revocar`,
       { method: "POST", headers: bearer(token) },
+    );
+  },
+  /** Mantenedor: habilidades del TCG y a qué cartas están asignadas. */
+  tcg(token: string) {
+    return request<{ habilidades: HabilidadTcgAdmin[]; asignaciones: AsignacionTcgAdmin[] }>("/api/admin/tcg", {
+      headers: bearer(token),
+    });
+  },
+  guardarHabilidadTcg(token: string, habilidad: Omit<HabilidadTcgAdmin, "id" | "actualizado">, id?: number) {
+    return request<HabilidadTcgAdmin>(id ? `/api/admin/tcg/habilidades/${id}` : "/api/admin/tcg/habilidades", {
+      method: id ? "PATCH" : "POST",
+      headers: bearer(token),
+      body: JSON.stringify(habilidad),
+    });
+  },
+  eliminarHabilidadTcg(token: string, id: number) {
+    return request<{ id: number; cartasAfectadas: string[] }>(`/api/admin/tcg/habilidades/${id}`, {
+      method: "DELETE",
+      headers: bearer(token),
+    });
+  },
+  /** Con `habilidades` y `claves` en `null` la carta vuelve a ser la generada. */
+  asignarTcg(token: string, slug: string, asignacion: Pick<AsignacionTcgAdmin, "habilidades" | "claves">) {
+    return request<{ asignacion: AsignacionTcgAdmin | null }>(
+      `/api/admin/tcg/asignaciones/${encodeURIComponent(slug)}`,
+      { method: "PUT", headers: bearer(token), body: JSON.stringify(asignacion) },
     );
   },
   /** Rechazos de los formularios públicos en los últimos días (sin correos ni contenido). */

@@ -1,0 +1,85 @@
+// Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
+/**
+ * Rutas del mantenedor de producción para las habilidades del TCG (`server/src/tcg-habilidades.mjs`).
+ * Las enruta `route.js`, siempre con sesión. Las reglas viven en el módulo del servidor (las comparte
+ * el Express local); aquí solo está el pegamento HTTP.
+ */
+import { NextResponse } from "next/server";
+
+import { dbConDiario } from "../../../../lib/diario.mjs";
+import { ejecutorDeSolicitudes } from "../../../../lib/solicitudes.mjs";
+import {
+  TcgError,
+  asignarACarta,
+  crearHabilidad,
+  editarHabilidad,
+  eliminarHabilidad,
+  listarTcg,
+} from "../../../../server/src/tcg-habilidades.mjs";
+
+import { respuestaInterna } from "./respuestas.js";
+
+async function responder(trabajo, contexto) {
+  try {
+    return NextResponse.json(await trabajo(await ejecutorDeSolicitudes()));
+  } catch (error) {
+    if (error instanceof TcgError) {
+      return NextResponse.json(
+        { error: error.code, detail: error.detail, issues: error.issues },
+        { status: error.status },
+      );
+    }
+    console.error(`[admin] habilidades TCG: ${contexto}`, error);
+    return respuestaInterna("tcg_no_disponible", 503);
+  }
+}
+
+/** Nombre y dex de las fichas con asignación, para que la lista no muestre solo slugs. */
+async function conNombres(datos) {
+  const slugs = datos.asignaciones.map((a) => a.slug);
+  if (!slugs.length) {
+    return datos;
+  }
+  const db = await dbConDiario();
+  const marcas = slugs.map(() => "?").join(",");
+  const filas = db
+    .prepare(`SELECT slug, name, dex_number AS dex FROM vtuber WHERE slug IN (${marcas})`)
+    .all(...slugs);
+  const porSlug = new Map(filas.map((f) => [String(f.slug), f]));
+  return {
+    ...datos,
+    asignaciones: datos.asignaciones.map((a) => {
+      const f = porSlug.get(a.slug);
+      return { ...a, nombre: f ? String(f.name) : null, dex: f ? Number(f.dex) : null };
+    }),
+  };
+}
+
+/** `GET /api/admin/tcg` — habilidades y asignaciones. */
+export const listarTcgRuta = () =>
+  responder(async (e) => conNombres(await listarTcg(e)), "listar");
+
+/** `POST /api/admin/tcg/habilidades` */
+export async function crearHabilidadRuta(request, usuario) {
+  const cuerpo = await request.json().catch(() => null);
+  return responder((e) => crearHabilidad(e, cuerpo, usuario.username), "crear");
+}
+
+/** `PATCH /api/admin/tcg/habilidades/:id` */
+export async function editarHabilidadRuta(request, id, usuario) {
+  const cuerpo = await request.json().catch(() => null);
+  return responder((e) => editarHabilidad(e, id, cuerpo, usuario.username), "editar");
+}
+
+/** `DELETE /api/admin/tcg/habilidades/:id` */
+export const eliminarHabilidadRuta = (id) =>
+  responder((e) => eliminarHabilidad(e, id), "eliminar");
+
+/** `PUT /api/admin/tcg/asignaciones/:slug` — `{ habilidades: number[] | null, claves: [...] | null }`. */
+export async function asignarRuta(request, slug, usuario) {
+  const cuerpo = await request.json().catch(() => null);
+  return responder(
+    async (e) => ({ asignacion: await asignarACarta(e, slug, cuerpo, usuario.username) }),
+    "asignar",
+  );
+}

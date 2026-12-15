@@ -30,6 +30,17 @@ export type FichaTcg = {
   premium: string | null;
   /** Nombres de las habilidades RPG: la carta reutiliza el nombre (no la mecánica). */
   habilidades: string[];
+  /**
+   * Lo que el mantenedor asignó a esta carta (pestaña «Habilidades TCG»). Cada parte en `null` (o sin
+   * `tcg`) sale generada como siempre; con valor, MANDA sobre la generada.
+   */
+  tcg?: AsignacionTcg | null;
+};
+
+/** Habilidades (ya resueltas, sin texto) y palabras clave asignadas desde el mantenedor. */
+export type AsignacionTcg = {
+  habilidades: Omit<Habilidad, "texto">[] | null;
+  claves: { id: PalabraClave; n?: number }[] | null;
 };
 
 // --- perillas (sin confirmar en el reglamento) --------------------------------------------
@@ -298,6 +309,21 @@ function claveDe(ficha: FichaTcg, coste: number, pesos: readonly number[]): { p:
   return null;
 }
 
+/** Las habilidades del mantenedor con su texto impreso, o `null` si la carta usa la generada. */
+function habilidadesAsignadas(ficha: FichaTcg): Habilidad[] | null {
+  const lista = ficha.tcg?.habilidades;
+  if (!lista) {
+    return null;
+  }
+  return lista.map((base) => {
+    const etiqueta =
+      base.requisito.tipo === "faccion"
+        ? ficha.facciones.find((f) => f.slug === (base.requisito as { faccion: string }).faccion)?.label
+        : undefined;
+    return { ...base, texto: textoDeHabilidad(base, etiqueta) };
+  });
+}
+
 export function codigoDeFicha(dex: number): string {
   return `VTD-${String(dex).padStart(3, "0")}`;
 }
@@ -305,18 +331,26 @@ export function codigoDeFicha(dex: number): string {
 /** Carta de VTuber a partir de una ficha. */
 export function cartaDeFicha(ficha: FichaTcg): DefCarta {
   const coste = costeDe(ficha);
-  const { h, fuerte } = habilidadDe(ficha, coste);
+  const generada = habilidadDe(ficha, coste);
   const manual = AJUSTES_MANUALES[ficha.slug];
   const fuente = pesosDe(ficha);
-  const clave = claveDe(ficha, coste, fuente.pesos);
+  const asignadas = habilidadesAsignadas(ficha);
+  const claves = ficha.tcg?.claves
+    ? ficha.tcg.claves.map((c) => ({ p: c.id, n: c.n }))
+    : [claveDe(ficha, coste, fuente.pesos)].filter((c): c is { p: PalabraClave; n?: number } => c !== null);
+  const habilidades = asignadas ?? (generada.h ? [generada.h] : []);
+  const fuerte = habilidades.some((x) => x.requisito.tipo === "faccion" && x.requisito.n === 3);
   // Las habilidades de Facción fuertes (3+) y las palabras clave fuertes restan 1 punto cada una.
-  const presupuesto = 2 * coste + 5 - (fuerte ? 1 : 0) - (clave && CLAVES_FUERTES.has(clave.p) ? 1 : 0);
+  const presupuesto = Math.max(
+    3,
+    2 * coste + 5 - (fuerte ? 1 : 0) - claves.filter((c) => CLAVES_FUERTES.has(c.p)).length,
+  );
   const [salud, ataque, defensa] = manual
     ? [manual.salud, manual.ataque, manual.defensa]
     : repartir(presupuesto, fuente.pesos);
-  const palabrasClave: DefCarta["palabrasClave"] = clave ? [clave.p] : [];
-  const valoresClave = clave?.n ? { [clave.p]: clave.n } : undefined;
-  const habilidades = h ? [h] : [];
+  const palabrasClave: DefCarta["palabrasClave"] = claves.map((c) => c.p);
+  const conNumero = claves.filter((c) => c.n);
+  const valoresClave = conNumero.length ? Object.fromEntries(conNumero.map((c) => [c.p, c.n])) : undefined;
   // El texto de la carta es solo la habilidad: la palabra clave se pinta aparte, en negrita, encima.
   const lineas = habilidades.map((x) => x.texto);
   return {
