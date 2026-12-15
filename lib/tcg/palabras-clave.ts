@@ -1,0 +1,67 @@
+// Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
+/**
+ * Palabras clave del TCG (lista de Ritcher Code, 2026-12-15): efectos «externos» a las habilidades.
+ *
+ * En la carta va SOLO el nombre, en negrita y encima de la habilidad («Debut · Donación 3»); qué hace
+ * cada una se explica aparte (ayuda de la partida y panel de la carta ampliada). Por eso el texto
+ * vive aquí UNA vez y lo leen la carta, la ayuda y el motor.
+ *
+ * Las que llevan número (Donación, Resub, Raid) lo guardan en `DefCarta.valoresClave`.
+ */
+import type { DefCarta, PalabraClave } from "./tipos";
+
+export type InfoClave = { nombre: string; efecto: string; numero?: boolean };
+
+export const PALABRAS_CLAVE: Record<PalabraClave, InfoClave> = {
+  debut: { nombre: "Debut", efecto: "Puede atacar el turno en que entra en juego." },
+  shadowban: { nombre: "Shadowban", efecto: "Solo lo pueden bloquear VTubers rivales con Mod Shield." },
+  mod_shield: {
+    nombre: "Mod Shield",
+    efecto: "Los efectos de cartas no le bajan la Defensa (el daño de combate sí). Puede bloquear a VTubers con Shadowban.",
+  },
+  callout: { nombre: "Callout", efecto: "Al atacar, el rival está obligado a bloquearlo si tiene con qué." },
+  hype_train: {
+    nombre: "Hype Train",
+    efecto: "Cuesta 1 Viewer menos si ya jugaste otra carta este turno o si tienes 3 o más VTubers en mesa.",
+  },
+  raid: {
+    nombre: "Raid",
+    numero: true,
+    efecto: "Al entrar, trae a la mesa un VTuber de Coste N o menos de tu mano (o, si no hay, de tu mazo) pagándolo con los Viewers que te queden.",
+  },
+  vod: { nombre: "VOD", efecto: "Desde el Hiatus puedes volver a jugarla pagando su Coste, una vez por partida." },
+  clipped: {
+    nombre: "Clipped",
+    efecto: "Se puede jugar en respuesta durante el turno rival: cuando te atacan, antes de decidir el bloqueo.",
+  },
+  donacion: {
+    nombre: "Donación",
+    numero: true,
+    efecto: "Recupera N de Salud a un VTuber propio (o N PV si no apunta a nadie), sin pasar de su valor inicial.",
+  },
+  resub: { nombre: "Resub", numero: true, efecto: "Baraja N cartas al azar de tu Hiatus dentro de tu mazo." },
+};
+
+export const tiene = (def: DefCarta, p: PalabraClave) => def.palabrasClave.includes(p);
+
+export const valorClave = (def: DefCarta, p: PalabraClave, porDefecto = 0) => def.valoresClave?.[p] ?? porDefecto;
+
+/** «Raid 2», «Debut»: lo que se imprime en la carta. */
+export function etiquetaClave(def: DefCarta, p: PalabraClave): string {
+  const info = PALABRAS_CLAVE[p];
+  const n = def.valoresClave?.[p];
+  return info.numero && n ? `${info.nombre} ${n}` : info.nombre;
+}
+
+/** Línea en negrita de la carta: «Debut · Shadowban». Vacía si no tiene ninguna. */
+export function lineaDeClaves(def: DefCarta): string {
+  return def.palabrasClave.map((p) => etiquetaClave(def, p)).join(" · ");
+}
+
+/** Explicaciones de las palabras clave de una carta, para el panel de ayuda. */
+export function explicaciones(def: DefCarta): { titulo: string; efecto: string }[] {
+  return def.palabrasClave.map((p) => ({
+    titulo: etiquetaClave(def, p),
+    efecto: PALABRAS_CLAVE[p].efecto.replace(/\bN\b/g, String(def.valoresClave?.[p] ?? "N")),
+  }));
+}

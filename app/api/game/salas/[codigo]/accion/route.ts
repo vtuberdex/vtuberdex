@@ -1,0 +1,29 @@
+// Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
+/**
+ * `POST /api/game/salas/:codigo/accion` — una jugada (`{ accion, desde }`, token en `x-sala-token`).
+ * La forma de la acción se valida aquí; las REGLAS las aplica el motor en `actuarEnSala`.
+ */
+import { accionValida, actuarEnSala } from "@/lib/tcg/salas";
+
+import { respuestaDeError } from "../../../../../game/_servidor/mazos";
+
+export const dynamic = "force-dynamic";
+
+type Ctx = { params: Promise<{ codigo: string }> };
+
+export async function POST(request: Request, { params }: Ctx) {
+  const { codigo } = await params;
+  try {
+    const cuerpo = (await request.json().catch(() => null)) as { accion?: unknown; desde?: unknown } | null;
+    const accion = accionValida(cuerpo?.accion);
+    if (!accion) {
+      return Response.json({ error: "accion_invalida" }, { status: 400 });
+    }
+    const desde = Number(cuerpo?.desde) || 0;
+    return Response.json(actuarEnSala(codigo, request.headers.get("x-sala-token") ?? "", accion, desde), {
+      headers: { "cache-control": "no-store" },
+    });
+  } catch (error) {
+    return respuestaDeError(error);
+  }
+}

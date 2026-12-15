@@ -1,0 +1,40 @@
+// Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
+/**
+ * `GET /api/game/cartas` — fichas para el constructor de mazos del TCG.
+ *
+ * `?q=&page=` pagina el catálogo (24 por página) y `?slugs=a,b` trae las de un mazo guardado.
+ * Mismas defensas que el catálogo: sesión de visitante y el cupo de fichas por red.
+ */
+import { redDeLaPeticion, respuestaAgotada } from "@/lib/anti-scraping.mjs";
+import { CACHE_CON_SESION, exigirSesion } from "@/lib/sesion-visitante.mjs";
+
+import { cargarFichasTcg } from "../../../game/_servidor/fichas";
+
+export const dynamic = "force-dynamic";
+
+const POR_PAGINA = 24;
+
+export async function GET(request: Request) {
+  const sinSesion = exigirSesion(request);
+  if (sinSesion) {
+    return sinSesion;
+  }
+  const url = new URL(request.url);
+  const red = redDeLaPeticion(request.headers);
+  const slugs = url.searchParams.get("slugs");
+  const r = slugs
+    ? await cargarFichasTcg(red, { tipo: "slugs", slugs: slugs.split(",").map((s) => s.trim()).filter(Boolean).slice(0, 50) })
+    : await cargarFichasTcg(red, {
+        tipo: "pagina",
+        q: (url.searchParams.get("q") ?? "").slice(0, 60),
+        page: Math.max(1, Math.min(200, Number(url.searchParams.get("page")) || 1)),
+        perPage: POR_PAGINA,
+      });
+  if (r.esperaS) {
+    return respuestaAgotada({ reintentarEnS: r.esperaS });
+  }
+  return Response.json(
+    { fichas: r.fichas, total: r.total, porPagina: POR_PAGINA },
+    { headers: { "cache-control": CACHE_CON_SESION } },
+  );
+}

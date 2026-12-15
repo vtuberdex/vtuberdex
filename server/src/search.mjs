@@ -387,6 +387,8 @@ export function searchVtubers(db, params = {}) {
      * ve el público; `'todas'` suma las DEGRADADAS (7…1), que solo lista el mantenedor.
      */
     premium = false,
+    /** Solo estas fichas (por slug vigente): lo usa el juego de cartas para traer un mazo guardado. */
+    slugs = null,
   } = params;
 
   // Cada filtro añade su condición y sus `?` en ESTE orden: el de `args` tiene que seguir al de `where`.
@@ -407,6 +409,11 @@ export function searchVtubers(db, params = {}) {
   filtroDeEtiquetas(f, "group", groups);
   filtroDeEtiquetas(f, "artist", artists);
   filtroDeFacciones(f, factions);
+  if (Array.isArray(slugs)) {
+    const lista = slugs.filter((x) => typeof x === "string").slice(0, 100);
+    f.where.push(lista.length ? `v.slug IN (${lista.map(() => "?").join(",")})` : "0");
+    f.args.push(...lista);
+  }
   const { where, args } = f;
 
   const whereSql = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";

@@ -1,0 +1,365 @@
+// Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
+import { describe, expect, it } from "vitest";
+
+import { armarMazo, CARTAS_DE_APOYO, cartaDeFicha, type FichaTcg } from "./cartas";
+import { decidirAccion } from "./ia";
+import {
+  accionesLegales,
+  aplicarAccion,
+  ataqueEfectivo,
+  calcularDano,
+  crearPartida,
+  validarMazo,
+} from "./motor";
+import { REGLAS_POR_DEFECTO } from "./reglas";
+import type { Accion, DefCarta, Estado, JugadorId, VtuberEnMesa } from "./tipos";
+
+function vt(codigo: string, coste: number, salud: number, ataque: number, defensa: number, extra: Partial<DefCarta> = {}): DefCarta {
+  return {
+    codigo,
+    tipo: "vtuber",
+    nombre: codigo,
+    coste,
+    rareza: "normal",
+    salud,
+    ataque,
+    defensa,
+    facciones: [],
+    habilidades: [],
+    palabrasClave: [],
+    objetivo: "ninguno",
+    efectos: [],
+    texto: "",
+    ...extra,
+  };
+}
+
+const BASICA = vt("B", 1, 2, 2, 1);
+const ARMA: DefCarta = { ...vt("ARMA", 1, 0, 2, 0), tipo: "arma", objetivo: "vtuber_propio" };
+
+function partida(defs: DefCarta[] = [BASICA], mazo: string[] = Array(40).fill("B"), semilla = 7): Estado {
+  return crearPartida({ defs, mazos: [mazo, [...mazo]], semilla, primero: 0, reglas: { copiasMaximas: 99 } }).estado;
+}
+
+function hacer(e: Estado, a: Accion): Estado {
+  const r = aplicarAccion(e, a);
+  if (r.error) {
+    throw new Error(r.error);
+  }
+  return r.estado;
+}
+
+function empezar(e: Estado): Estado {
+  return hacer(hacer(e, { tipo: "aceptar_mano", jugador: 0 }), { tipo: "aceptar_mano", jugador: 1 });
+}
+
+function enMesa(e: Estado, j: JugadorId, def: DefCarta, cambios: Partial<VtuberEnMesa> = {}): string {
+  e.defs[def.codigo] = def;
+  const uid = `m${e.siguienteUid++}`;
+  e.jugadores[j].mesa.push({
+    uid,
+    def: def.codigo,
+    salud: def.salud,
+    ataque: def.ataque,
+    defensa: def.defensa,
+    ataqueTemporal: 0,
+    agotado: false,
+    enPreparacion: false,
+    bloqueoUsado: false,
+    arma: null,
+    armaDef: null,
+    habilidadesUsadas: [],
+    ...cambios,
+  });
+  return uid;
+}
+
+describe("preparación y mulligan", () => {
+  it("cada jugador roba 6 y la partida espera el mulligan", () => {
+    const e = partida();
+    expect(e.fase).toBe("mulligan");
+    expect(e.jugadores[0].mano).toHaveLength(6);
+    expect(e.jugadores[1].mazo).toHaveLength(34);
+    expect(e.jugadores[0].pv).toBe(REGLAS_POR_DEFECTO.pvInicial);
+  });
+
+  it("cada cambio de mano roba 1 carta menos", () => {
+    let e = partida();
+    e = hacer(e, { tipo: "mulligan", jugador: 0 });
+    expect(e.jugadores[0].mano).toHaveLength(5);
+    e = hacer(e, { tipo: "mulligan", jugador: 0 });
+    expect(e.jugadores[0].mano).toHaveLength(4);
+    expect(e.jugadores[0].mano.length + e.jugadores[0].mazo.length).toBe(40);
+  });
+
+  it("al aceptar ambos empieza el turno 1 sin robo para quien empieza y con 1 Viewer", () => {
+    const e = empezar(partida());
+    expect(e.fase).toBe("juego");
+    expect(e.activo).toBe(0);
+    expect(e.jugadores[0].mano).toHaveLength(6);
+    expect(e.jugadores[0].viewers).toBe(1);
+  });
+
+  it("valida el mazo contra el reglamento", () => {
+    const defs = { B: BASICA };
+    expect(validarMazo(Array(39).fill("B"), defs, REGLAS_POR_DEFECTO)[0]).toMatch(/mínimo 40/);
+    expect(validarMazo(Array(51).fill("B"), defs, REGLAS_POR_DEFECTO).join()).toMatch(/máximo 50/);
+  });
+});
+
+describe("Viewers", () => {
+  it("el contador sube +1 por turno propio, sin límite, y se recarga", () => {
+    let e = empezar(partida());
+    for (let i = 0; i < 12; i++) {
+      e = hacer(e, { tipo: "terminar_turno", jugador: e.activo });
+    }
+    // 13 turnos: el jugador 0 jugó 7 y el 1 jugó 6
+    expect(e.jugadores[0].contadorViewers).toBe(7);
+    expect(e.jugadores[1].contadorViewers).toBe(6);
+    expect(e.jugadores[0].viewers).toBe(7);
+  });
+
+  it("jugar una carta gasta su Coste y no se puede pasar de los Viewers", () => {
+    const cara = vt("C", 3, 3, 3, 3);
+    let e = empezar(partida([BASICA, cara], [...Array(20).fill("B"), ...Array(20).fill("C")]));
+    const barata = e.jugadores[0].mano.find((c) => c.def === "B");
+    const costosa = e.jugadores[0].mano.find((c) => c.def === "C");
+    if (costosa) {
+      expect(aplicarAccion(e, { tipo: "jugar", jugador: 0, uid: costosa.uid }).error).toMatch(/Viewers/);
+    }
+    if (barata) {
+      e = hacer(e, { tipo: "jugar", jugador: 0, uid: barata.uid });
+      expect(e.jugadores[0].viewers).toBe(0);
+      expect(e.jugadores[0].mesa).toHaveLength(1);
+    }
+  });
+});
+
+describe("combate", () => {
+  it("la Defensa es un escudo y el sobrante pasa a la Salud", () => {
+    expect(calcularDano(3, 5, 3, true)).toEqual({ aDefensa: 3, aSalud: 0, sobrante: 0 });
+    expect(calcularDano(1, 5, 3, true)).toEqual({ aDefensa: 1, aSalud: 2, sobrante: 0 });
+    expect(calcularDano(0, 2, 5, true)).toEqual({ aDefensa: 0, aSalud: 2, sobrante: 3 });
+    expect(calcularDano(1, 5, 3, false)).toEqual({ aDefensa: 1, aSalud: 0, sobrante: 0 });
+  });
+
+  it("reproduce el ejemplo del reglamento (5/3/3 contra 5/2/3)", () => {
+    let e = empezar(partida());
+    const a = enMesa(e, 0, vt("ATK", 3, 5, 3, 3));
+    const b = enMesa(e, 1, vt("DEF", 3, 5, 2, 3));
+    e = hacer(e, { tipo: "atacar", jugador: 0, uid: a });
+    expect(e.pendiente).toEqual({ tipo: "bloqueo", atacante: a, defensor: 1 });
+    e = hacer(e, { tipo: "bloquear", jugador: 1, uid: b });
+    const [at] = e.jugadores[0].mesa;
+    const [bl] = e.jugadores[1].mesa;
+    expect([at.salud, at.defensa]).toEqual([5, 1]);
+    expect([bl.salud, bl.defensa]).toEqual([5, 0]);
+    // Segundo choque (dos turnos después): el bloqueador ya no tiene escudo.
+    e = hacer(e, { tipo: "terminar_turno", jugador: 0 });
+    e = hacer(e, { tipo: "terminar_turno", jugador: 1 });
+    e = hacer(e, { tipo: "atacar", jugador: 0, uid: a });
+    e = hacer(e, { tipo: "bloquear", jugador: 1, uid: b });
+    expect(e.jugadores[1].mesa[0].salud).toBe(2);
+  });
+
+  it("sin bloqueo el daño va a los PV del rival", () => {
+    let e = empezar(partida());
+    const a = enMesa(e, 0, vt("ATK", 3, 5, 4, 1));
+    enMesa(e, 1, vt("DEF", 3, 5, 2, 3));
+    e = hacer(e, { tipo: "atacar", jugador: 0, uid: a });
+    e = hacer(e, { tipo: "bloquear", jugador: 1, uid: null });
+    expect(e.jugadores[1].pv).toBe(REGLAS_POR_DEFECTO.pvInicial - 4);
+    expect(e.jugadores[0].mesa[0].agotado).toBe(true);
+  });
+
+  it("sin bloqueadores posibles el ataque se resuelve directo", () => {
+    let e = empezar(partida());
+    const a = enMesa(e, 0, vt("ATK", 3, 5, 4, 1));
+    e = hacer(e, { tipo: "atacar", jugador: 0, uid: a });
+    expect(e.pendiente).toBeNull();
+    expect(e.jugadores[1].pv).toBe(REGLAS_POR_DEFECTO.pvInicial - 4);
+  });
+
+  it("un VTuber recién jugado está en preparación salvo con Debut", () => {
+    const rapida = vt("R", 1, 1, 2, 1, { palabrasClave: ["debut"] });
+    let e = empezar(partida([BASICA, rapida], [...Array(20).fill("B"), ...Array(20).fill("R")]));
+    const carta = e.jugadores[0].mano[0];
+    e = hacer(e, { tipo: "jugar", jugador: 0, uid: carta.uid });
+    const v = e.jugadores[0].mesa[0];
+    expect(v.enPreparacion).toBe(carta.def === "B");
+    expect(accionesLegales(e, 0).some((a) => a.tipo === "atacar")).toBe(carta.def === "R");
+  });
+
+  it("un VTuber destruido va al Hiatus con su Arma", () => {
+    let e = empezar(partida([BASICA, ARMA]));
+    const a = enMesa(e, 0, vt("ATK", 3, 5, 6, 0));
+    const b = enMesa(e, 1, vt("DEF", 3, 2, 1, 1), { arma: "x1", armaDef: "ARMA" });
+    e = hacer(e, { tipo: "atacar", jugador: 0, uid: a });
+    e = hacer(e, { tipo: "bloquear", jugador: 1, uid: b });
+    expect(e.jugadores[1].mesa).toHaveLength(0);
+    expect(e.jugadores[1].hiatus.map((c) => c.uid)).toEqual([b, "x1"]);
+  });
+
+  it("cada VTuber bloquea una vez por turno", () => {
+    let e = empezar(partida());
+    const a1 = enMesa(e, 0, vt("A1", 1, 9, 1, 0));
+    const a2 = enMesa(e, 0, vt("A2", 1, 9, 1, 0));
+    const b = enMesa(e, 1, vt("BB", 1, 9, 1, 9));
+    e = hacer(e, { tipo: "atacar", jugador: 0, uid: a1 });
+    e = hacer(e, { tipo: "bloquear", jugador: 1, uid: b });
+    e = hacer(e, { tipo: "atacar", jugador: 0, uid: a2 });
+    expect(e.pendiente).toBeNull(); // ya no hay bloqueadores: va directo
+    expect(e.jugadores[1].pv).toBe(REGLAS_POR_DEFECTO.pvInicial - 1);
+  });
+});
+
+describe("cartas de apoyo y habilidades", () => {
+  it("el Arma se une a un VTuber propio y suma su bonus", () => {
+    let e = empezar(partida([BASICA, ARMA], [...Array(20).fill("B"), ...Array(20).fill("ARMA")]));
+    const v = enMesa(e, 0, BASICA);
+    const arma = e.jugadores[0].mano.find((c) => c.def === "ARMA");
+    if (!arma) {
+      return;
+    }
+    expect(aplicarAccion(e, { tipo: "jugar", jugador: 0, uid: arma.uid }).error).toMatch(/objetivo/);
+    e = hacer(e, { tipo: "jugar", jugador: 0, uid: arma.uid, objetivo: v });
+    expect(ataqueEfectivo(e, v)).toBe(4);
+    expect(e.jugadores[0].mesa[0].arma).toBe(arma.uid);
+  });
+
+  it("una habilidad de Facción solo funciona con el requisito en mesa", () => {
+    const lider = vt("L", 1, 3, 1, 1, {
+      facciones: ["glitchborn"],
+      habilidades: [
+        {
+          nombre: "Estandarte",
+          activador: "continua",
+          requisito: { tipo: "faccion", faccion: "glitchborn", n: 2 },
+          efectos: [{ tipo: "aura_ataque", n: 1, alcance: "otros_propios_faccion" }],
+          texto: "",
+        },
+      ],
+    });
+    const aliada = vt("G", 1, 3, 2, 1, { facciones: ["glitchborn"] });
+    const e = empezar(partida());
+    enMesa(e, 0, lider);
+    const g = enMesa(e, 0, aliada);
+    expect(ataqueEfectivo(e, g)).toBe(3); // 2 + aura (2 de la facción en mesa)
+    e.jugadores[0].mesa.shift();
+    expect(ataqueEfectivo(e, g)).toBe(2);
+  });
+
+  it("los Escenarios dan efectos continuos y uno nuevo reemplaza al anterior", () => {
+    const concierto = CARTAS_DE_APOYO.find((c) => c.codigo === "SUP-E1") as DefCarta;
+    const e = empezar(partida([BASICA, concierto]));
+    const v = enMesa(e, 0, BASICA);
+    e.jugadores[0].escenario = { uid: "esc", def: "SUP-E1", dueno: 0 };
+    expect(ataqueEfectivo(e, v)).toBe(3);
+  });
+});
+
+describe("límites y victoria", () => {
+  it("la mesa admite como máximo 5 VTubers", () => {
+    const e = empezar(partida());
+    for (let i = 0; i < 5; i++) {
+      enMesa(e, 0, BASICA);
+    }
+    const carta = e.jugadores[0].mano[0];
+    expect(aplicarAccion(e, { tipo: "jugar", jugador: 0, uid: carta.uid }).error).toMatch(/5 VTubers/);
+  });
+
+  it("al final del turno se descarta hasta 8", () => {
+    let e = empezar(partida());
+    const extra = e.jugadores[0].mazo.splice(0, 4);
+    e.jugadores[0].mano.push(...extra); // 10 cartas
+    e = hacer(e, { tipo: "terminar_turno", jugador: 0 });
+    expect(e.jugadores[0].mano).toHaveLength(8);
+    expect(e.jugadores[0].hiatus).toHaveLength(2);
+  });
+
+  it("pierde quien debe robar con el mazo vacío", () => {
+    let e = empezar(partida());
+    e.jugadores[1].mazo = [];
+    e = hacer(e, { tipo: "terminar_turno", jugador: 0 });
+    expect(e.fase).toBe("fin");
+    expect(e.ganador).toBe(0);
+  });
+
+  it("gana quien deja al rival en 0 PV", () => {
+    let e = empezar(partida());
+    e.jugadores[1].pv = 3;
+    const a = enMesa(e, 0, vt("ATK", 3, 5, 4, 1));
+    e = hacer(e, { tipo: "atacar", jugador: 0, uid: a });
+    expect(e.fase).toBe("fin");
+    expect(e.ganador).toBe(0);
+    expect(aplicarAccion(e, { tipo: "terminar_turno", jugador: 1 }).error).toMatch(/terminó/);
+  });
+
+  it("no deja actuar fuera de turno ni saltarse un bloqueo", () => {
+    let e = empezar(partida());
+    expect(aplicarAccion(e, { tipo: "terminar_turno", jugador: 1 }).error).toMatch(/turno/);
+    const a = enMesa(e, 0, vt("ATK", 3, 5, 4, 1));
+    enMesa(e, 1, BASICA);
+    e = hacer(e, { tipo: "atacar", jugador: 0, uid: a });
+    expect(aplicarAccion(e, { tipo: "terminar_turno", jugador: 0 }).error).toMatch(/bloqueo/);
+  });
+});
+
+function ficha(slug: string, dex: number, extra: Partial<FichaTcg> = {}): FichaTcg {
+  return {
+    slug,
+    nombre: slug,
+    dex,
+    color: "#5eead4",
+    imagen: null,
+    facciones: [],
+    stats: null,
+    powerScore: null,
+    premium: null,
+    habilidades: [],
+    ...extra,
+  };
+}
+
+describe("partida completa entre dos IA", () => {
+  it("es determinista con la misma semilla y termina con ganador", () => {
+    const fichas = Array.from({ length: 24 }, (_, i) =>
+      ficha(`vt-${i}`, i + 1, i % 3 ? {} : { facciones: [{ slug: "glitchborn", label: "Glitchborn", icono: null }] }),
+    );
+    const cartas = fichas.map(cartaDeFicha);
+    let s = 3;
+    const rng = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    const mazos: [string[], string[]] = [
+      armarMazo(cartas.slice(0, 12), CARTAS_DE_APOYO, rng),
+      armarMazo(cartas.slice(12), CARTAS_DE_APOYO, rng),
+    ];
+    const jugar = () => {
+      let e = crearPartida({ defs: [...cartas, ...CARTAS_DE_APOYO], mazos, semilla: 42 }).estado;
+      let pasos = 0;
+      while (e.fase !== "fin" && pasos < 5000) {
+        const quien: JugadorId =
+          e.fase === "mulligan"
+            ? e.jugadores[0].manoAceptada
+              ? 1
+              : 0
+            : e.pendiente?.tipo === "bloqueo"
+              ? e.pendiente.defensor
+              : e.activo;
+        const a = decidirAccion(e, quien);
+        if (!a) {
+          break;
+        }
+        const r = aplicarAccion(e, a);
+        expect(r.error).toBeUndefined();
+        e = r.estado;
+        pasos += 1;
+      }
+      return e;
+    };
+    const a = jugar();
+    const b = jugar();
+    expect(a.fase).toBe("fin");
+    expect(a.registro).toEqual(b.registro);
+    expect(a.ganador === null || a.ganador === 0 || a.ganador === 1).toBe(true);
+  });
+});
