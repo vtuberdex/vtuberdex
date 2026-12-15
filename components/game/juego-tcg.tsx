@@ -29,6 +29,9 @@ import { imagenesDeCarta } from "./imagenes";
 import type { MesaTres } from "./mesa-3d";
 import { fijarSilencio, silenciado, sonarEventos } from "./sonidos";
 
+/** localStorage: "no" si el jugador ocultó los tips (guía de jugada y tutorial). */
+const CLAVE_TIPS = "tcg-tips";
+
 /** Mazo propio ya resuelto (del constructor). */
 export type MazoPropio = { defs: DefCarta[]; codigos: string[] };
 /** Partida online: la sala y el token de quien juega. */
@@ -298,6 +301,17 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
   const version = useRef(0);
   const [rivalConectado, setRivalConectado] = useState(true);
   const [mudo, setMudo] = useState(false);
+  // Tips (guía de jugada y tutorial): mad pidió poder desactivarlos. Se recuerda en este navegador.
+  const [tips, setTips] = useState(true);
+  useEffect(() => {
+    setTips(localStorage.getItem(CLAVE_TIPS) !== "no");
+  }, []);
+  const alternarTips = useCallback(() => {
+    setTips((v) => {
+      localStorage.setItem(CLAVE_TIPS, v ? "no" : "si");
+      return !v;
+    });
+  }, []);
 
   const suficientes = online ? true : fichas.length >= 4;
 
@@ -554,7 +568,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
   const atacante = bloqueo && estado ? buscarEnMesa(estado, bloqueo.atacante) : null;
   const miTurno = estado?.fase === "juego" && estado.activo === 0 && !estado.pendiente;
   const paso = estado ? siguientePaso(estado, 0) : null;
-  const pasoTuto = estado && tutorial ? pasoTutorial(estado, tutorial) : null;
+  const pasoTuto = estado && tutorial && tips ? pasoTutorial(estado, tutorial) : null;
   // El último paso mostrado (aunque ahora no aplique): su «hecho» se comprueba con la jugada siguiente.
   if (pasoTuto) {
     tutorialMostrado.current = pasoTuto.id;
@@ -599,7 +613,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
                 alSaltar={cerrarTutorial}
                 alSiguiente={() => setTutorial((h) => (h ? new Set([...h, pasoTuto.id]) : h))}
               />
-            ) : paso && paso.tipo !== "responder" && !inspeccion ? (
+            ) : tips && paso && paso.tipo !== "responder" && !inspeccion ? (
               <GuiaJugada paso={paso} />
             ) : null}
             {aviso ? <Aviso texto={aviso} clave={avisoClave} tono={aviso === "Enlace copiado" ? "ok" : "error"} /> : null}
@@ -634,6 +648,9 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
               }}
             >
               {mudo ? ICONOS.mudo : ICONOS.sonido}
+            </BotonIcono>
+            <BotonIcono etiqueta={tips ? "Ocultar tips" : "Mostrar tips"} activo={tips} onClick={alternarTips}>
+              {tips ? ICONOS.tips : ICONOS.sinTips}
             </BotonIcono>
             <BotonIcono etiqueta="Música" activo={panelMusica} onClick={() => setPanelMusica((v) => !v)}>
               {ICONOS.musica}
