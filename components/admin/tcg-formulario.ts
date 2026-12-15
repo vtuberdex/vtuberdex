@@ -29,6 +29,13 @@ export function borradorDe(h: HabilidadTcgAdmin): Borrador {
   return { nombre: h.nombre, activador: h.activador, requisito: h.requisito, efectos: h.efectos };
 }
 
+/** Alcance con el que nace cada tipo: el que tiene sentido más a menudo (un aura sobre sí mismo apenas se usa). */
+const ALCANCE_INICIAL: Record<string, string> = {
+  danar: "rival_aleatorio",
+  destruir: "rival_aleatorio",
+  aura_ataque: "otros_propios_faccion",
+};
+
 /**
  * Efecto nuevo al cambiar de tipo: conserva el número y el alcance que ya tenía si el tipo nuevo los
  * pide (cambiar «+Ataque» por «+Defensa» no obliga a escribirlo todo otra vez).
@@ -42,7 +49,7 @@ export function efectoDeTipo(tipo: string, previo?: EfectoBorrador): EfectoBorra
     } else if (campo === "maxAtaque") {
       efecto.maxAtaque = previo?.maxAtaque ?? previo?.n ?? 3;
     } else if (campo === "alcance") {
-      efecto.alcance = previo?.alcance ?? (tipo === "danar" || tipo === "destruir" ? "rival_aleatorio" : "propio");
+      efecto.alcance = previo?.alcance ?? ALCANCE_INICIAL[tipo] ?? "propio";
     }
   }
   return efecto;

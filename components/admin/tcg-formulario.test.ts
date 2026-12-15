@@ -19,6 +19,7 @@ describe("formulario de habilidades TCG", () => {
     });
     expect(efectoDeTipo("robar", { tipo: "danar", n: 2, alcance: "rival_aleatorio" })).toEqual({ tipo: "robar", n: 2 });
     expect(efectoDeTipo("danar")).toEqual({ tipo: "danar", n: 1, alcance: "rival_aleatorio" });
+    expect(efectoDeTipo("aura_ataque")).toEqual({ tipo: "aura_ataque", n: 1, alcance: "otros_propios_faccion" });
   });
 
   it("cada tipo de efecto nace válido para el servidor", async () => {
