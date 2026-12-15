@@ -130,10 +130,39 @@ export const SONIDOS = {
       { f: 587, t: 0, dur: 0.14, tipo: "triangle", vol: 0.22 },
       { f: 880, t: 0.12, dur: 0.22, tipo: "triangle", vol: 0.22 },
     ]),
-  victoria: () =>
-    tocar([523, 659, 784, 1047].map((f, i) => ({ f, t: i * 0.12, dur: 0.3, tipo: "triangle" as const, vol: 0.25 }))),
+  /** Tu VTuber o tus PV reciben un golpe fuerte: bombo grave + chasquido. */
+  golpeFuerte: () => {
+    ruido(0.25, 380, 0.75);
+    ruido(0.06, 3200, 0.25);
+    tocar([
+      { f: 110, f2: 38, t: 0, dur: 0.42, tipo: "sine", vol: 0.7 },
+      { f: 220, f2: 90, t: 0, dur: 0.18, tipo: "triangle", vol: 0.25 },
+    ]);
+  },
+  /** Bloqueo: choque metálico (dos cuadradas desafinadas + brillo de ruido agudo). */
+  bloqueo: () => {
+    ruido(0.09, 5200, 0.35);
+    tocar([
+      { f: 1320, f2: 1180, t: 0, dur: 0.28, tipo: "square", vol: 0.07 },
+      { f: 1395, f2: 1250, t: 0, dur: 0.32, tipo: "square", vol: 0.06 },
+      { f: 180, f2: 90, t: 0, dur: 0.2, tipo: "sine", vol: 0.35 },
+    ]);
+  },
+  /** Te atacan: sirena corta de dos tonos. */
+  alarma: () =>
+    tocar([
+      { f: 880, t: 0, dur: 0.13, tipo: "square", vol: 0.07 },
+      { f: 660, t: 0.14, dur: 0.13, tipo: "square", vol: 0.07 },
+      { f: 880, t: 0.28, dur: 0.16, tipo: "square", vol: 0.07 },
+    ]),
+  /** Victoria: fanfarria (arpegio, acorde mayor sostenido y destellos). */
+  victoria: () => {
+    tocar([523, 659, 784, 1047].map((f, i) => ({ f, t: i * 0.1, dur: 0.22, tipo: "triangle" as const, vol: 0.25 })));
+    tocar([523, 659, 784, 1047].map((f) => ({ f, t: 0.45, dur: 1.1, tipo: "triangle" as const, vol: 0.14 })));
+    tocar([2093, 2637, 3136, 2637, 3520].map((f, i) => ({ f, t: 0.5 + i * 0.09, dur: 0.12, tipo: "sine" as const, vol: 0.06 })));
+  },
   derrota: () =>
-    tocar([392, 330, 262, 196].map((f, i) => ({ f, t: i * 0.16, dur: 0.35, tipo: "sine" as const, vol: 0.22 }))),
+    tocar([392, 330, 262, 196].map((f, i) => ({ f, f2: f * 0.97, t: i * 0.2, dur: 0.45, tipo: "sine" as const, vol: 0.22 }))),
 };
 
 /** Elige los sonidos de una tanda de eventos (como mucho uno de cada clase). */
@@ -153,13 +182,18 @@ export function sonarEventos(eventos: Evento[], yo: JugadorId = 0) {
         clases.add("jugar");
         break;
       case "ataque":
-        clases.add("ataque");
+        clases.add(ev.jugador === yo ? "ataque" : "alarma");
+        break;
+      case "bloqueo":
+        if (ev.bloqueador) {
+          clases.add("bloqueo");
+        }
         break;
       case "dano_vtuber":
-        clases.add(ev.aSalud > 0 ? "golpe" : "escudo");
+        clases.add(ev.aSalud >= 3 ? "golpeFuerte" : ev.aSalud > 0 ? "golpe" : "escudo");
         break;
       case "dano_jugador":
-        clases.add("golpe");
+        clases.add("golpeFuerte");
         break;
       case "hiatus":
         clases.add("hiatus");
@@ -185,4 +219,36 @@ export function sonarEventos(eventos: Evento[], yo: JugadorId = 0) {
   }
   // Las ráfagas no se pisan: cada clase sale un poco después de la anterior.
   [...clases].forEach((c, i) => setTimeout(() => SONIDOS[c](), i * 70));
+  vibrar(eventos, yo);
+}
+
+/**
+ * Vibración en el teléfono (sugerencia aceptada por mad): solo en lo que te afecta, corta y con
+ * patrón distinto por tipo. Va con el mismo interruptor que el sonido.
+ */
+function vibrar(eventos: Evento[], yo: JugadorId) {
+  if (typeof navigator === "undefined" || !("vibrate" in navigator)) {
+    return;
+  }
+  const patron = patronDeVibracion(eventos, yo);
+  if (patron) {
+    navigator.vibrate(patron);
+  }
+}
+
+/** Patrón de vibración (ms) para una tanda de eventos, o null si nada te afecta. */
+export function patronDeVibracion(eventos: Evento[], yo: JugadorId): number[] | null {
+  let patron: number[] | null = null;
+  for (const ev of eventos) {
+    if (ev.tipo === "fin") {
+      patron = ev.ganador === yo ? [40, 60, 40, 60, 140] : [220];
+    } else if (ev.tipo === "dano_jugador" && ev.jugador === yo) {
+      patron ??= [70, 40, 110];
+    } else if (ev.tipo === "ataque" && ev.jugador !== yo) {
+      patron ??= [25, 40, 25];
+    } else if (ev.tipo === "bloqueo" && ev.bloqueador) {
+      patron ??= [35];
+    }
+  }
+  return patron;
 }
