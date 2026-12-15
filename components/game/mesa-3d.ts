@@ -20,7 +20,7 @@ import type { Estado, Evento } from "@/lib/tcg/tipos";
 import { ALTO, ANCHO, dibujarCarta, dibujarDorso } from "./dibujar-carta";
 import { COLORES, disponer, ZONAS, type EstadoUi, type Puesto } from "./disposicion";
 import { crearEscenario, PALETA, texturaHalo, texturaSombra, type Escenario } from "./escenario-3d";
-import { cargarImagen, imagenLista } from "./imagenes";
+import { imagenesDeCarta, imagenLista } from "./imagenes";
 
 export type Callbacks = {
   jugar(uid: string, objetivo?: string): void;
@@ -348,23 +348,16 @@ export class MesaTres {
       }
     }
     const arte = imagenLista(def.imagen);
+    const fondo = imagenLista(def.fondo);
     const emblemas = (def.emblemas ?? []).map((em) => imagenLista(em.icono));
-    const clave = `${def.codigo}|${vivo ? `${vivo.salud}/${vivo.ataque}/${vivo.defensa}` : "-"}|${arte ? 1 : 0}|${emblemas.map((x) => (x ? 1 : 0)).join("")}`;
+    const clave = `${def.codigo}|${vivo ? `${vivo.salud}/${vivo.ataque}/${vivo.defensa}` : "-"}|${arte ? 1 : 0}${fondo ? 1 : 0}|${emblemas.map((x) => (x ? 1 : 0)).join("")}`;
     if (clave === o.clave) {
       return;
     }
     o.clave = clave;
     const ctx = o.lienzo.getContext("2d") as CanvasRenderingContext2D;
-    dibujarCarta(ctx, def, { arte, emblemas }, vivo, ESCALA_TEXTURA);
+    dibujarCarta(ctx, def, imagenesDeCarta(def, () => this.repintarTodo()), vivo, ESCALA_TEXTURA);
     o.textura.needsUpdate = true;
-    if (!arte && def.imagen) {
-      void cargarImagen(def.imagen).then((img) => img && this.repintarTodo());
-    }
-    for (const em of def.emblemas ?? []) {
-      if (!imagenLista(em.icono)) {
-        void cargarImagen(em.icono).then((img) => img && this.repintarTodo());
-      }
-    }
   }
 
   private repintarTodo() {

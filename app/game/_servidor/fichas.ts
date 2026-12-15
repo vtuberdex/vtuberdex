@@ -20,10 +20,11 @@ type Item = {
   slug: string;
   name: string;
   themeColor: string | null;
+  secondaryColor: string | null;
   powerScore: number | null;
   premium: { grade: string } | null;
   factionIcons: { label: string; slug: string; icon: string | null }[];
-  images: { character: string | null };
+  images: { character: string | null; background: string | null };
 };
 
 export type PedidoFichas =
@@ -93,7 +94,9 @@ export async function cargarFichasTcg(red: string, pedido: PedidoFichas): Promis
       nombre: c.name,
       dex: c.dexNumber,
       color: c.themeColor,
+      colorSecundario: c.secondaryColor ?? null,
       imagen: urlDelLibro(c.images.character),
+      fondo: c.images.background ? urlDelLibro(c.images.background) : null,
       facciones: (c.factionIcons ?? []).map((f) => ({ slug: f.slug, label: f.label, icono: f.icon })),
       stats: s?.hp && s.attack && s.defense ? { hp: s.hp, attack: s.attack, defense: s.defense } : null,
       powerScore: c.powerScore,

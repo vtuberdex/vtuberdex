@@ -12,6 +12,7 @@
  * Rara = 07 Aurora Glass, Épica = 04 Neón Stream, Legendaria = 01 Prisma Holo. Los colores salen
  * de esas propuestas; el fondo del arte se tiñe con el color de la ficha (regla 8 del repo).
  */
+import { cardPalette, mixHex } from "@/lib/color";
 import { lineaDeClaves } from "@/lib/tcg/palabras-clave";
 import type { DefCarta, Rareza } from "@/lib/tcg/tipos";
 
@@ -99,6 +100,8 @@ export type Vivo = {
 
 export type Imagenes = {
   arte?: HTMLImageElement | null;
+  /** Imagen de fondo asignada en la ficha (se pinta detrás del personaje). */
+  fondo?: HTMLImageElement | null;
   emblemas?: (HTMLImageElement | null)[];
 };
 
@@ -117,6 +120,10 @@ function gradienteBorde(ctx: CanvasRenderingContext2D, colores: string[]) {
   colores.forEach((c, i) => g.addColorStop(i / Math.max(1, colores.length - 1), c));
   return g;
 }
+
+/** Mismos valores que la superficie de la carta del catálogo (`capa-superficie.ts`). */
+const FONDO_PROFUNDO = "#080a10";
+const MEZCLA_ACENTO = 0.55;
 
 function colorValido(c: string | undefined, respaldo: string) {
   return c && /^#[0-9a-f]{6}$/i.test(c) ? c : respaldo;
@@ -364,10 +371,25 @@ export function dibujarCarta(
   const caja = { x: ax + 10, w: aw - 20, h: 116 };
   const cajaY = ALTO - m.grosor - pie - caja.h - 4;
   const g = ctx.createLinearGradient(0, ay, 0, ay + ah);
-  g.addColorStop(0, tema);
-  g.addColorStop(0.75, m.fondo[1]);
+  if (def.tipo === "vtuber" && def.slug) {
+    // El fondo ASIGNADO en la ficha, igual que su carta del catálogo (capa-superficie.ts): degradado
+    // de su color secundario hacia su color de tema y, si la ficha tiene imagen de fondo, encima.
+    const { accent, secondary } = cardPalette(def.color ?? null, def.colorSecundario ?? null);
+    g.addColorStop(0, mixHex(secondary, accent, MEZCLA_ACENTO));
+    g.addColorStop(1, mixHex(secondary, FONDO_PROFUNDO, MEZCLA_ACENTO));
+  } else {
+    g.addColorStop(0, tema);
+    g.addColorStop(0.75, m.fondo[1]);
+  }
   ctx.fillStyle = g;
   ctx.fillRect(ax, ay, aw, ah);
+  const imgFondo = imagenes.fondo;
+  if (imgFondo && imgFondo.naturalWidth) {
+    const s = Math.max(aw / imgFondo.naturalWidth, ah / imgFondo.naturalHeight);
+    const w = imgFondo.naturalWidth * s;
+    const h = imgFondo.naturalHeight * s;
+    ctx.drawImage(imgFondo, ax + (aw - w) / 2, ay + (ah - h) / 2, w, h);
+  }
   const arte = imagenes.arte;
   if (arte && arte.naturalWidth) {
     // Cubre el ancho y se ancla arriba (el personaje es 720×1008, misma proporción que la carta).
