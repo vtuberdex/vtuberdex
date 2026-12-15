@@ -775,11 +775,8 @@ function capaDeMesa(
   if (vivo?.bloqueo === "no") {
     ctx.fillStyle = "rgba(10,6,22,0.55)";
     ctx.fillRect(ax, ay, aw, ah);
-    fichaSuperior(ctx, "No bloquea", "rgba(10,6,22,0.9)", "#c9bdf5", "rgba(201,189,245,0.6)", ay);
-  } else if (vivo?.bloqueo === "elegible") {
-    fichaSuperior(ctx, "Bloquear", "#ffd27a", "#120b24", "#120b24", ay, escudo);
   }
-  // Quien puede bloquear lleva un marco de metal remachado (mad: «como si fuera una carta
+  // Sin rótulos (mad): quien puede bloquear lleva un marco de metal remachado (mad: «como si fuera una carta
   // reforzada; así se entiende que esa carta protege al dueño»).
   if (vivo?.bloqueo === "listo" || vivo?.bloqueo === "elegible") {
     marcoReforzado(ctx, vivo.bloqueo === "elegible");
@@ -803,7 +800,7 @@ function capaDeMesa(
 /**
  * Marco de acero con bisel y remaches sobre el borde de la carta: luz arriba a la izquierda, sombra
  * abajo a la derecha, para que se lea como una pieza en relieve. `activo` (te atacan y puede
- * bloquear) lo dora un poco para enlazar con la ficha «Bloquear».
+ * bloquear) lo dora para que se vea quién puede recibir el golpe.
  */
 function marcoReforzado(ctx: CanvasRenderingContext2D, activo: boolean) {
   const g = 34;
@@ -863,37 +860,6 @@ function marcoReforzado(ctx: CanvasRenderingContext2D, activo: boolean) {
     ctx.arc(px, py, 10, 0, Math.PI * 2);
     ctx.fill();
   }
-}
-
-/** Ficha de texto centrada arriba de la cara de mesa (reposo, bloqueo), con icono opcional. */
-function fichaSuperior(
-  ctx: CanvasRenderingContext2D,
-  texto: string,
-  fondo: string,
-  tinta: string,
-  borde: string,
-  ay: number,
-  icono?: (ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number) => void,
-) {
-  ctx.font = "900 38px system-ui, sans-serif";
-  const extra = icono ? 44 : 0;
-  const w = Math.min(ANCHO - 16, ctx.measureText(texto).width + 40 + extra);
-  const x = ANCHO / 2 - w / 2;
-  ctx.fillStyle = fondo;
-  rectRedondo(ctx, x, ay + 16, w, 64, 32);
-  ctx.fill();
-  ctx.strokeStyle = borde;
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  if (icono) {
-    icono(ctx, x + 36, ay + 48, 18);
-    ctx.fillStyle = tinta;
-    ctx.fill();
-  }
-  ctx.fillStyle = tinta;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(texto, ANCHO / 2 + extra / 2, ay + 50);
 }
 
 /** Dorso propio del TCG: monograma VTD sobre anillos de señal. */

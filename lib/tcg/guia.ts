@@ -44,8 +44,8 @@ export function siguientePaso(e: Estado, j: JugadorId = 0): Paso {
       dano,
       obligado,
       texto: obligado
-        ? `${nombre} te reta (Callout): toca un VTuber tuyo que diga «Bloquear».`
-        : `${nombre} te ataca con ${dano}: va a tus PV. Toca un VTuber que diga «Bloquear» para que reciba el golpe, o pierde ${dano} PV.`,
+        ? `${nombre} te reta (Callout): toca un VTuber tuyo con marco dorado.`
+        : `${nombre} te ataca con ${dano}: va a tus PV. Toca un VTuber con marco dorado para que reciba el golpe, o pierde ${dano} PV.`,
     };
   }
   if (e.activo !== j) {

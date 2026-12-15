@@ -477,7 +477,7 @@ export function AlertaAtaque({
           {paso.obligado ? (
             <span className="font-semibold text-[#ffd27a]">Callout: tienes que bloquear. </span>
           ) : null}
-          Toca un VTuber tuyo que diga <span className="font-semibold text-[#ffd27a]">«Bloquear»</span> para que reciba el golpe en tu lugar
+          Toca un VTuber tuyo con <span className="font-semibold text-[#ffd27a]">marco dorado</span> para que reciba el golpe en tu lugar
           {conClipped ? <>, o arrastra una carta <span className="font-semibold text-[#4ff0c8]">Clipped</span></> : null}.
         </p>
       </div>

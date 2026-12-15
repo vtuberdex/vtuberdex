@@ -85,7 +85,7 @@ export const PASOS_TUTORIAL: PasoTutorial[] = [
   {
     id: "bloquear",
     titulo: "¡Te atacan!",
-    texto: "El ataque va a tus PV. Toca un VTuber que diga «Bloquear» para que reciba el golpe en tu lugar (pelean carta contra carta), o deja pasar el golpe. Los que atacaron en tu turno no pueden bloquear.",
+    texto: "El ataque va a tus PV. Toca un VTuber con marco dorado para que reciba el golpe en tu lugar (pelean carta contra carta), o deja pasar el golpe. Los que atacaron en tu turno no pueden bloquear.",
     foco: "mesa",
     cuando: (e) => e.pendiente?.tipo === "bloqueo" && e.pendiente.defensor === 0,
     hecho: (e) => !e.pendiente,

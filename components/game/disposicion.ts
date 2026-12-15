@@ -143,7 +143,8 @@ export function disponer(e: Estado, ui: EstadoUi, Z: Zonas = ZONAS_ANCHAS): Pues
           x,
           y: 1.1 + i * 0.012 + (encima ? 0.55 : 0),
           z: Z.mano[0] + Math.abs(x) * 0.04 - (encima ? (Z.vertical ? 0.4 : 0.55) : 0),
-          inclinacion: 1.0,
+          // Más acostadas (mad: «están muy levantadas»); al pasar encima se alzan para leerla.
+          inclinacion: encima ? 0.85 : 0.55,
           giro: encima ? 0 : -x * 0.045,
           escala: Z.escalaMano * (encima ? (Z.vertical ? 1.12 : 1.3) : 1),
           dorso: false,
