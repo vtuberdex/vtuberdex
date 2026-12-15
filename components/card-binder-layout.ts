@@ -21,8 +21,15 @@ export type FlipDir = 1 | -1;
 
 export const CARD_W = GEOMETRY.cardWidth;
 export const CARD_H = GEOMETRY.cardWidth * GEOMETRY.aspect;
-/** Cartas visibles en el libro abierto (las dos hojas). */
+/** Cartas visibles en el libro abierto (las dos hojas) con las columnas de serie. */
 export const CARDS_PER_SPREAD = BINDER.cardsPerPage * 2;
+/** Filas de cada hoja: fijas. Lo que cambia con el ancho es el número de columnas. */
+export const FILAS = BINDER.cardsPerPage / BINDER.columns;
+
+/** Cartas de una hoja con `columnas` columnas (4 con las de serie). */
+export function cartasPorHoja(columnas: number = BINDER.columns): number {
+  return columnas * FILAS;
+}
 
 export interface BookDimensions {
   pageW: number;
@@ -33,12 +40,12 @@ export interface BookDimensions {
   pageCenterX: number;
 }
 
-export function bookDimensions(): BookDimensions {
-  const rows = BINDER.cardsPerPage / BINDER.columns;
+export function bookDimensions(
+  columnas: number = BINDER.columns,
+): BookDimensions {
+  const rows = FILAS;
   const pageW =
-    BINDER.columns * CARD_W +
-    (BINDER.columns - 1) * BINDER.gap +
-    2 * BINDER.padding;
+    columnas * CARD_W + (columnas - 1) * BINDER.gap + 2 * BINDER.padding;
   const pageH = rows * CARD_H + (rows - 1) * BINDER.gap + 2 * BINDER.padding;
   return {
     pageW,
@@ -53,9 +60,12 @@ export interface SlotPosition {
   y: number;
 }
 
-/** Lado al que pertenece un slot (0..3 izquierda, 4..7 derecha). */
-export function slotSide(slot: number): Side {
-  return slot < BINDER.cardsPerPage ? "left" : "right";
+/** Lado al que pertenece un slot (0..3 izquierda, 4..7 derecha con las columnas de serie). */
+export function slotSide(
+  slot: number,
+  columnas: number = BINDER.columns,
+): Side {
+  return slot < cartasPorHoja(columnas) ? "left" : "right";
 }
 
 /**
@@ -66,26 +76,53 @@ export function slotSide(slot: number): Side {
  * izquierda, por eso se calcula la columna sobre el ancho de la hoja y luego se
  * desplaza al lado que toca en vez de negar la x de la derecha.
  */
-export function slotPosition(slot: number): SlotPosition {
-  const { pageW, pageCenterX } = bookDimensions();
-  const local = slot % BINDER.cardsPerPage;
-  const col = local % BINDER.columns;
-  const row = Math.floor(local / BINDER.columns);
-  const rows = BINDER.cardsPerPage / BINDER.columns;
+export function slotPosition(
+  slot: number,
+  columnas: number = BINDER.columns,
+): SlotPosition {
+  const { pageW, pageCenterX } = bookDimensions(columnas);
+  const local = slot % cartasPorHoja(columnas);
+  const col = local % columnas;
+  const row = Math.floor(local / columnas);
+  const rows = FILAS;
   // Columna medida desde el borde izquierdo de la hoja, centrada en la funda.
   const xInPage =
     -pageW / 2 + BINDER.padding + CARD_W / 2 + col * (CARD_W + BINDER.gap);
   const yTop = ((rows - 1) * (CARD_H + BINDER.gap)) / 2;
   const y = yTop - row * (CARD_H + BINDER.gap);
-  const centerX = slotSide(slot) === "left" ? -pageCenterX : pageCenterX;
+  const centerX =
+    slotSide(slot, columnas) === "left" ? -pageCenterX : pageCenterX;
   return { x: centerX + xInPage, y };
 }
 
-/** Las 8 posiciones, en orden de slot. */
-export function allSlotPositions(): SlotPosition[] {
-  return Array.from({ length: CARDS_PER_SPREAD }, (_, slot) =>
-    slotPosition(slot),
+/** Las posiciones del libro abierto (8 con las columnas de serie), en orden de slot. */
+export function allSlotPositions(
+  columnas: number = BINDER.columns,
+): SlotPosition[] {
+  return Array.from({ length: cartasPorHoja(columnas) * 2 }, (_, slot) =>
+    slotPosition(slot, columnas),
   );
+}
+
+/** Proporción ancho/alto del libro abierto con `columnas` columnas por hoja. */
+export function proporcionDelLibro(columnas: number = BINDER.columns): number {
+  const { spreadW, pageH } = bookDimensions(columnas);
+  return spreadW / pageH;
+}
+
+/**
+ * Cuántas columnas por hoja caben en un hueco de proporción `aspecto` (ancho / alto) sin que el
+ * libro se encoja: la mayor entre `BINDER.columns` y `BINDER.maxColumns` cuyo libro abierto no es
+ * más ancho que el hueco. Con un hueco estrecho o desconocido quedan las de serie.
+ */
+export function columnasParaProporcion(aspecto: number): number {
+  let columnas: number = BINDER.columns;
+  for (let c = BINDER.columns + 1; c <= BINDER.maxColumns; c += 1) {
+    if (proporcionDelLibro(c) <= aspecto) {
+      columnas = c;
+    }
+  }
+  return columnas;
 }
 
 /**
@@ -142,8 +179,9 @@ export function fitCameraZ(
   aspect: number,
   fovDeg = GEOMETRY.cameraFov,
   fill = BINDER.cameraFill,
+  columnas: number = BINDER.columns,
 ): number {
-  const { spreadW, pageH } = bookDimensions();
+  const { spreadW, pageH } = bookDimensions(columnas);
   const halfFov = (fovDeg * Math.PI) / 180 / 2;
   const tan = Math.tan(halfFov);
   const safeAspect = Math.max(0.2, aspect || 1);
@@ -213,6 +251,8 @@ export interface PlacementOptions {
    * libro de 8 con la mitad izquierda sin cartas.
    */
   singleSheet?: boolean;
+  /** Columnas de cada hoja (ver `BINDER.maxColumns`). En una hoja siempre son las de serie. */
+  columnas?: number;
 }
 
 export function planPlacements<T extends Identified>(
@@ -220,12 +260,13 @@ export function planPlacements<T extends Identified>(
   flip: { dir: FlipDir; outgoing: readonly T[] } | null,
   options: PlacementOptions = {},
 ): Placement<T>[] {
-  const half = BINDER.cardsPerPage;
   const single = options.singleSheet === true;
+  const half = cartasPorHoja(single ? BINDER.columns : options.columnas);
+  const spread = half * 2;
   const splitLeft = (cards: readonly T[]) =>
     single ? [] : cards.slice(0, half);
   const splitRight = (cards: readonly T[]) =>
-    single ? cards.slice(0, half) : cards.slice(half, CARDS_PER_SPREAD);
+    single ? cards.slice(0, half) : cards.slice(half, spread);
   const incomingLeft = splitLeft(incoming);
   const incomingRight = splitRight(incoming);
   if (!flip) {

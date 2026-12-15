@@ -3,10 +3,10 @@
 /**
  * Catálogo: buscador + facetas + libro de cartas.
  *
- * Las 8 cartas de la página se muestran como un álbum abierto (dos hojas de 4 fundas)
- * en UN solo canvas WebGL (`CardBinder`); pasar de página es un giro de hoja. El
- * tamaño de página es fijo (8 = las dos hojas), así que ya no hay selector «por
- * página»: ver `use-vtuber-search.ts`.
+ * Las cartas de la página se muestran como un álbum abierto (dos hojas de 2 filas) en UN
+ * solo canvas WebGL (`CardBinder`); pasar de página es un giro de hoja. El tamaño de
+ * página lo decide el libro, no un selector «por página»: 8 (2 columnas por hoja), 12 o 16
+ * cuando sobra ancho (`useColumnasDelLibro`) y 4 en celular (una hoja).
  *
  * Responsive: en escritorio los filtros son una columna fija; en móvil viven en
  * una hoja inferior (los 785 divs del origen obligaban a hacer scroll infinito).
@@ -29,6 +29,8 @@ import { SearchBar } from "@/components/search-bar";
 import { SortSelect } from "@/components/sort-select";
 import { VrtonBanners } from "@/components/vrton-banners";
 import { useSingleSheet } from "@/components/use-single-sheet";
+import { useColumnasDelLibro } from "@/components/use-columnas-del-libro";
+import { cartasPorHoja } from "@/components/card-binder-layout";
 import {
   useVtuberSearch,
   type DatosIniciales,
@@ -39,9 +41,11 @@ export function CatalogPage({
 }: Readonly<{ inicial?: DatosIniciales | null }> = {}) {
   // En celular el libro es UNA hoja de 4 fundas: cada página son 4 cartas (ver `useSingleSheet`).
   const single = useSingleSheet();
+  // En escritorio, las columnas que llenan el ancho: 2, 3 o 4 por hoja (ver `useColumnasDelLibro`).
+  const { columnas, medida } = useColumnasDelLibro(single);
   const { params, data, loading, error, setParams, reset, goToPage } =
     useVtuberSearch({
-      perPage: single ? BINDER.cardsPerPage : BINDER.cardsPerPage * 2,
+      perPage: single ? BINDER.cardsPerPage : cartasPorHoja(columnas) * 2,
       inicial,
     });
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -119,15 +123,25 @@ export function CatalogPage({
             )}
           </div>
 
-          <ResultadosDelCatalogo
-            data={data}
-            error={error}
-            loading={loading}
-            single={single}
-            page={params.page}
-            onPage={goToPage}
-            onReset={reset}
-          />
+          <div className="relative">
+            {/* El hueco del libro: todo el ancho y el alto que le deja `--binder-chrome`. Solo se mide. */}
+            <div
+              ref={medida}
+              aria-hidden
+              className="pointer-events-none invisible absolute inset-x-0 top-0"
+              style={{ height: "calc(100dvh - var(--binder-chrome))" }}
+            />
+            <ResultadosDelCatalogo
+              data={data}
+              error={error}
+              loading={loading}
+              single={single}
+              columnas={columnas}
+              page={params.page}
+              onPage={goToPage}
+              onReset={reset}
+            />
+          </div>
         </main>
       </VrtonBanners>
 
@@ -190,6 +204,7 @@ function ResultadosDelCatalogo({
   error,
   loading,
   single,
+  columnas,
   page,
   onPage,
   onReset,
@@ -198,6 +213,7 @@ function ResultadosDelCatalogo({
   error: string | null;
   loading: boolean;
   single: boolean;
+  columnas: number;
   page: number;
   onPage: (page: number) => void;
   onReset: () => void;
@@ -225,6 +241,7 @@ function ResultadosDelCatalogo({
           <CardBinder
             items={items}
             single={single}
+            columnas={columnas}
             page={page}
             pageCount={data?.pageCount ?? 1}
             loading={loading}

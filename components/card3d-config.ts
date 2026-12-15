@@ -1257,6 +1257,13 @@ export const BINDER = {
   /** Cartas por página y columnas: 2x2, como una hoja de álbum de 4 fundas. */
   cardsPerPage: 4,
   columns: 2,
+  /**
+   * Columnas de cada hoja cuando sobra ancho. El libro se limita por ALTO (`--binder-chrome`), así
+   * que en una pantalla ancha y baja las dos hojas de 2x2 dejaban franjas vacías a los lados. El
+   * catálogo elige entre `columns` y `maxColumns` las que caben (`columnasParaProporcion`): las filas
+   * siguen siendo 2 y cada página trae `columnas × 2 × 2` cartas (8, 12 o 16).
+   */
+  maxColumns: 4,
   /** Hueco entre fundas y margen interior de cada hoja. */
   gap: 0.3,
   padding: 0.36,

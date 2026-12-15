@@ -84,6 +84,11 @@ export interface CardBinderProps {
   onPage: (page: number) => void;
   /** Modo de una hoja (celular): `items` son 4 cartas y van en la hoja derecha. */
   single?: boolean;
+  /**
+   * Columnas de cada hoja (las decide el catálogo por el hueco disponible, ver
+   * `columnasParaProporcion`): con 3 o 4 el libro llena el ancho en vez de dejar franjas vacías.
+   */
+  columnas?: number;
 }
 
 /** Hoja que encuadra la cámara: `null` es el libro abierto entero. */
@@ -169,6 +174,7 @@ export function CardBinder({
   loading,
   onPage,
   single = false,
+  columnas: columnasPedidas = BINDER.columns,
 }: Readonly<CardBinderProps>) {
   const { t } = useI18n();
   const router = useRouter();
@@ -186,6 +192,8 @@ export function CardBinder({
 
   // En una hoja, la cámara mira siempre la derecha: ahí viven las 4 cartas de la página.
   const focus: Focus = single ? "right" : null;
+  // En una hoja (celular) no hay ancho que llenar: siempre las columnas de serie.
+  const columnas = single ? BINDER.columns : columnasPedidas;
 
   const [flip, setFlip] = useState<Flip | null>(null);
   const previousPage = useRef(page);
@@ -323,10 +331,14 @@ export function CardBinder({
   // visible, atenuado, para no parpadear.
   const arrived = paginaEntranteLista(flip, items, loading);
   const placements = useMemo(
-    () => planPlacements(arrived ? items : [], flip, { singleSheet: single }),
-    [arrived, items, flip, single],
+    () =>
+      planPlacements(arrived ? items : [], flip, {
+        singleSheet: single,
+        columnas,
+      }),
+    [arrived, items, flip, single, columnas],
   );
-  const { spreadW, pageW, pageH } = bookDimensions();
+  const { spreadW, pageW, pageH } = bookDimensions(columnas);
   const frameW = focus ? pageW : spreadW;
 
   const arrowClass =
@@ -338,6 +350,7 @@ export function CardBinder({
       data-testid="card-binder"
       data-flipping={String(flip !== null)}
       data-single={String(single)}
+      data-columnas={columnas}
     >
       <div
         className="relative mx-auto select-none"
@@ -370,6 +383,7 @@ export function CardBinder({
                 ready={arrived}
                 focus={focus}
                 textureWidth={textureWidth}
+                columnas={columnas}
                 onFlipEnd={onFlipEnd}
                 onOpen={onOpen}
               />

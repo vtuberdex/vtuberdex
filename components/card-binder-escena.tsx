@@ -91,6 +91,8 @@ interface BinderCardProps {
   placement: Placement<VtuberCard>;
   frame: BinderFrame;
   textureWidth: number;
+  /** Columnas por hoja: deciden dónde cae cada slot. */
+  columnas: number;
   onOpen: (card: VtuberCard) => void;
 }
 
@@ -98,6 +100,7 @@ function BinderCard({
   placement,
   frame,
   textureWidth,
+  columnas,
   onOpen,
 }: Readonly<BinderCardProps>) {
   const group = useRef<Group>(null);
@@ -105,8 +108,8 @@ function BinderCard({
   const lift = useRef(0);
   const local = useMemo(() => new Matrix4(), []);
   const position = useMemo(
-    () => slotPosition(placement.slot),
-    [placement.slot],
+    () => slotPosition(placement.slot, columnas),
+    [placement.slot, columnas],
   );
   const mats = useCardMaterials(placement.card, {
     holo: INTENSITY.holo.tile,
@@ -197,16 +200,21 @@ interface BinderSceneProps {
   ready: boolean;
   focus: Focus;
   textureWidth: number;
+  /** Columnas por hoja (2 de serie; más cuando sobra ancho, ver `BINDER.maxColumns`). */
+  columnas: number;
   onFlipEnd: (token: number) => void;
   onOpen: (card: VtuberCard) => void;
   /** DPR de partida del canvas y aviso del DPR adaptativo (ver `render-governor.tsx`). */
 }
 
 /** Distancia y centro de cámara para el encuadre pedido (libro entero o una hoja). */
-function cameraTarget(focus: Focus, aspect: number) {
-  const { pageW, pageH, pageCenterX } = bookDimensions();
+function cameraTarget(focus: Focus, aspect: number, columnas: number) {
+  const { pageW, pageH, pageCenterX } = bookDimensions(columnas);
   if (!focus) {
-    return { x: 0, z: fitCameraZ(aspect) };
+    return {
+      x: 0,
+      z: fitCameraZ(aspect, GEOMETRY.cameraFov, BINDER.cameraFill, columnas),
+    };
   }
   // Una hoja: mismo cálculo «contain» que el libro entero, con el ancho de la hoja.
   const halfFov = (GEOMETRY.cameraFov * Math.PI) / 180 / 2;
@@ -225,6 +233,7 @@ function BinderScene({
   ready,
   focus,
   textureWidth,
+  columnas,
   onFlipEnd,
   onOpen,
 }: Readonly<BinderSceneProps>) {
@@ -239,7 +248,11 @@ function BinderScene({
   });
 
   const { camera, size } = useThree();
-  const target = cameraTarget(focus, size.width / Math.max(1, size.height));
+  const target = cameraTarget(
+    focus,
+    size.width / Math.max(1, size.height),
+    columnas,
+  );
   const cameraZ = target.z;
   /**
    * La cámara PERSIGUE su objetivo (amortiguación exponencial) en vez de saltar: en el
@@ -344,6 +357,7 @@ function BinderScene({
             placement={placement}
             frame={f}
             textureWidth={textureWidth}
+            columnas={columnas}
             onOpen={onOpen}
           />
         ))}
@@ -381,7 +395,16 @@ export default function BinderLienzo({
       gl={glAttributes()}
       camera={{
         fov: GEOMETRY.cameraFov,
-        position: [0, 0, fitCameraZ(aspecto)],
+        position: [
+          0,
+          0,
+          fitCameraZ(
+            aspecto,
+            GEOMETRY.cameraFov,
+            BINDER.cameraFill,
+            escena.columnas,
+          ),
+        ],
       }}
       onCreated={onCreated}
     >
