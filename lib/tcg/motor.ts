@@ -151,13 +151,18 @@ export function crearPartida(op: OpcionesPartida): Resultado {
   e.primero = op.primero ?? (azar(e) < 0.5 ? 0 : 1);
   e.activo = e.primero;
   ([0, 1] as const).forEach((j) => robar(e, j, reglas.manoInicial, eventos));
-  anotar(e, `Empieza ${nombreJugador(e.primero)}.`);
+  anotar(e, `Primer turno: ${nombreJugador(e.primero)}.`);
   return { estado: e, eventos };
 }
 
 // --- consultas ----------------------------------------------------------------------------
 
-export const nombreJugador = (j: JugadorId) => (j === 0 ? "Tú" : "Rival");
+/**
+ * Marca de jugador en los textos del registro: `{J0}`/`{J1}` (y `{PV0}`/`{PV1}` para el final por PV).
+ * La vista la traduce a «Tú»/«Rival» según quién mira (`textoPara` en `vista.ts`), así el mismo
+ * registro sirve a los dos jugadores de una partida online.
+ */
+export const nombreJugador = (j: JugadorId) => `{J${j}}`;
 
 export function defDe(e: Estado, codigo: string): DefCarta {
   const d = e.defs[codigo];
@@ -337,7 +342,7 @@ function robar(e: Estado, j: JugadorId, n: number, ev: Evento[]) {
   for (let i = 0; i < n; i++) {
     const carta = jug.mazo.shift();
     if (!carta) {
-      terminar(e, rival(j), `${nombreJugador(j)} no puede robar: se corta el directo.`, ev);
+      terminar(e, rival(j), `Mazo vacío (${nombreJugador(j)}): se corta el directo.`, ev);
       return;
     }
     jug.mano.push(carta);
@@ -362,9 +367,9 @@ function comprobarFin(e: Estado, ev: Evento[]) {
   if (a.pv <= 0 && b.pv <= 0) {
     terminar(e, null, "Ambos llegan a 0 PV: empate.", ev);
   } else if (a.pv <= 0) {
-    terminar(e, 1, "Tus PV llegaron a 0.", ev);
+    terminar(e, 1, "{PV0}", ev);
   } else if (b.pv <= 0) {
-    terminar(e, 0, "Los PV del rival llegaron a 0.", ev);
+    terminar(e, 0, "{PV1}", ev);
   }
 }
 
@@ -685,7 +690,7 @@ export function aplicarAccion(original: Estado, accion: Accion): Resultado {
   const jug = e.jugadores[j];
 
   if (accion.tipo === "rendirse") {
-    terminar(e, rival(j), `${nombreJugador(j)} se rinde.`, ev);
+    terminar(e, rival(j), `Rendición: ${nombreJugador(j)}.`, ev);
     return { estado: e, eventos: ev };
   }
 
@@ -704,7 +709,7 @@ export function aplicarAccion(original: Estado, accion: Accion): Resultado {
       jug.mulligans += 1;
       robar(e, j, cantidad, ev);
       ev.push({ tipo: "mulligan", jugador: j, cartas: cantidad });
-      anotar(e, `${nombreJugador(j)} cambia la mano (${cantidad} cartas).`);
+      anotar(e, `${nombreJugador(j)}: cambia la mano (${cantidad} cartas).`);
       return { estado: e, eventos: ev };
     }
     if (accion.tipo === "aceptar_mano") {
@@ -754,7 +759,7 @@ export function aplicarAccion(original: Estado, accion: Accion): Resultado {
       jug.mano.splice(idx, 1);
       jug.viewers -= def.coste;
       ev.push({ tipo: "jugar", jugador: j, uid: carta.uid, objetivo: accion.objetivo });
-      anotar(e, `${nombreJugador(j)} juega ${def.nombre} (${def.coste}).`);
+      anotar(e, `${nombreJugador(j)}: juega ${def.nombre} (${def.coste}).`);
       if (def.tipo === "vtuber") {
         jug.mesa.push(nuevoVtuber(carta.uid, def));
         dispararHabilidades(e, j, carta.uid, def, "al_entrar", ev);
