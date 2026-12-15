@@ -17,10 +17,13 @@ import {
   advanceFlip,
   allSlotPositions,
   bookDimensions,
+  cartasPorHoja,
+  columnasParaProporcion,
   easeFlip,
   fitCameraZ,
   isStaticCardVisible,
   planPlacements,
+  proporcionDelLibro,
   sheetAngle,
   slotPosition,
   slotSide,
@@ -309,5 +312,113 @@ describe("advanceFlip: delta recortado", () => {
 
   it("un delta normal (16 ms) no se toca", () => {
     expect(advanceFlip(0, 0.016, true)).toBeCloseTo(16 / BINDER.flipMs);
+  });
+});
+
+describe("columnas según el ancho disponible", () => {
+  it("elige las columnas que llenan el hueco sin encoger el libro", () => {
+    // Hueco estrecho, desconocido o roto: las 2 de serie.
+    expect(columnasParaProporcion(1)).toBe(BINDER.columns);
+    expect(columnasParaProporcion(0)).toBe(BINDER.columns);
+    expect(columnasParaProporcion(Number.NaN)).toBe(BINDER.columns);
+    // Justo lo que mide el libro de 3 columnas: caben 3, no 4.
+    expect(columnasParaProporcion(proporcionDelLibro(3))).toBe(3);
+    expect(columnasParaProporcion(proporcionDelLibro(4) - 0.01)).toBe(3);
+    // Una pantalla muy ancha y baja no pasa del tope.
+    expect(columnasParaProporcion(50)).toBe(BINDER.maxColumns);
+  });
+
+  it("más columnas hacen el libro más ancho con el mismo alto", () => {
+    const dos = bookDimensions(2);
+    const cuatro = bookDimensions(4);
+    expect(cuatro.pageH).toBe(dos.pageH);
+    expect(cuatro.spreadW).toBeGreaterThan(dos.spreadW);
+    expect(proporcionDelLibro(3)).toBeGreaterThan(proporcionDelLibro(2));
+  });
+
+  it.each([3, 4])(
+    "con %i columnas: 2 filas por hoja, espejo exacto, sin solapes y dentro de su hoja",
+    (columnas) => {
+      const porHoja = cartasPorHoja(columnas);
+      expect(porHoja).toBe(columnas * 2);
+      const positions = allSlotPositions(columnas);
+      expect(positions).toHaveLength(porHoja * 2);
+      positions.slice(0, porHoja).forEach((p) => expect(p.x).toBeLessThan(0));
+      positions.slice(porHoja).forEach((p) => expect(p.x).toBeGreaterThan(0));
+      expect(slotSide(porHoja - 1, columnas)).toBe("left");
+      expect(slotSide(porHoja, columnas)).toBe("right");
+      // El slot 0 (arriba-izquierda de la izquierda) refleja al último de la fila de arriba de la derecha.
+      const left = slotPosition(0, columnas);
+      const right = slotPosition(porHoja + columnas - 1, columnas);
+      expect(close(left.x, -right.x)).toBe(true);
+      expect(close(left.y, right.y)).toBe(true);
+
+      const { pageW, pageCenterX } = bookDimensions(columnas);
+      const inner = pageCenterX - pageW / 2;
+      const outer = pageCenterX + pageW / 2;
+      for (let i = 0; i < positions.length; i += 1) {
+        const ax = Math.abs(positions[i].x);
+        expect(ax - CARD_W / 2).toBeGreaterThanOrEqual(inner - 1e-9);
+        expect(ax + CARD_W / 2).toBeLessThanOrEqual(outer + 1e-9);
+        for (let j = i + 1; j < positions.length; j += 1) {
+          const dx = Math.abs(positions[i].x - positions[j].x);
+          const dy = Math.abs(positions[i].y - positions[j].y);
+          expect(
+            dx >= CARD_W + BINDER.gap - 1e-9 ||
+              dy >= CARD_H + BINDER.gap - 1e-9,
+          ).toBe(true);
+        }
+      }
+    },
+  );
+
+  it("una carta del dorso aterriza en su funda también con 4 columnas", () => {
+    const target = slotPosition(5, 4);
+    const local = sheetCardLocalMatrix(target, "back");
+    const before = worldPosition(
+      new Matrix4().multiplyMatrices(sheetMatrix(sheetAngle(1, 0)), local),
+    );
+    // Al empezar está detrás de la hoja derecha, dentro de ella.
+    const { pageW, pageCenterX } = bookDimensions(4);
+    expect(before.x).toBeGreaterThan(pageCenterX - pageW / 2);
+    expect(before.x).toBeLessThan(pageCenterX + pageW / 2);
+    const landed = worldPosition(
+      new Matrix4().multiplyMatrices(sheetMatrix(sheetAngle(1, 1)), local),
+    );
+    expect(close(landed.x, target.x, 1e-9)).toBe(true);
+    expect(close(landed.y, target.y)).toBe(true);
+  });
+
+  it("reparte 16 cartas en dos hojas de 8 y la hoja derecha gira al avanzar", () => {
+    const cartas = (desde: number) =>
+      Array.from({ length: 16 }, (_, i) => ({ id: desde + i }));
+    const fijo = planPlacements(cartas(1), null, { columnas: 4 });
+    expect(fijo.map((p) => p.slot)).toEqual(
+      Array.from({ length: 16 }, (_, i) => i),
+    );
+    const plan = planPlacements(
+      cartas(101),
+      { dir: 1, outgoing: cartas(1) },
+      { columnas: 4 },
+    );
+    const delRol = (rol: string) => plan.filter((p) => p.role === rol);
+    expect(delRol("sheet-front").map((p) => p.card.id)).toEqual(
+      Array.from({ length: 8 }, (_, i) => 9 + i),
+    );
+    expect(delRol("sheet-back").map((p) => p.card.id)).toEqual(
+      Array.from({ length: 8 }, (_, i) => 101 + i),
+    );
+    expect(delRol("sheet-back").map((p) => p.slot)).toEqual(
+      Array.from({ length: 8 }, (_, i) => i),
+    );
+  });
+
+  it("en una hoja (celular) se ignoran las columnas: siempre 4 cartas a la derecha", () => {
+    const plan = planPlacements(
+      Array.from({ length: 4 }, (_, i) => ({ id: i + 1 })),
+      null,
+      { singleSheet: true, columnas: 4 },
+    );
+    expect(plan.map((p) => p.slot)).toEqual([4, 5, 6, 7]);
   });
 });

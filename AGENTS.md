@@ -145,7 +145,9 @@ remoto de la rama en la que se trabaja. En Vercel el push dispara el despliegue.
    (`lib/query.ts`); un resultado filtrado se comparte por enlace.
 7. **Un solo canvas WebGL por pantalla.** El catálogo es un LIBRO
    (`components/card-binder.tsx`): las 8 cartas de la página son mallas de UNA escena
-   (dos hojas de 4 fundas, la hoja gira al pasar de página); el detalle tiene su
+   (dos hojas de 4 fundas, la hoja gira al pasar de página; en pantallas anchas cada hoja
+   pasa a 3 o 4 columnas y la página a 12 o 16 cartas, ver `useColumnasDelLibro` y
+   `BINDER.maxColumns`, y cada página más grande gasta más del cupo de fichas por red); el detalle tiene su
    propia carta. Nunca un canvas por carta: 8 contextos con su renderer, PMREM y
    framebuffers cada uno fue lo que disparó la memoria, y el navegador destruye
    contextos al pasar de 16. Lo que pinta una carta (texturas, uniforms, materiales)
@@ -997,7 +999,8 @@ estructurados que genera el servidor (`lib/seo.ts` puro y probado; `lib/seo-dato
   no tienen prototipo** y React se niega a pasarlas a un componente cliente: el render del servidor fallaba y caía al cliente con un
   `<template data-dgst>`, sin error visible salvo en el log; se pasa `comoJson(...)` (lo mismo que daría la API). (2) La caché de
   páginas es de módulo: se siembra en un EFECTO (solo navegador), nunca durante el render, o el servidor la compartiría entre visitas.
-  (3) El servidor manda siempre 8 cartas; el celular saca de ahí la página 1 de 4 (`sembrarDatosIniciales`).
+  (3) El servidor manda siempre 8 cartas; el celular saca de ahí la página 1 de 4 (`sembrarDatosIniciales`). Con 3 o 4 columnas
+  (12 o 16 cartas) el cliente la pide aparte al medir el hueco.
 - **Para probar con `next start`, `kill` al PID de `npx` NO mata el servidor**: queda el `next-server` hijo escuchando y el siguiente
   `next start` en ese puerto falla con `EADDRINUSE` mientras el VIEJO sigue respondiendo (con el build anterior). Mátalo por puerto:
   `ss -ltnp | grep :PUERTO`. Y nunca `pgrep -f`/`pkill -f` con un patrón que aparezca en tu propio comando.
