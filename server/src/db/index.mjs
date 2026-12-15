@@ -177,6 +177,25 @@ const MIGRATIONS = [
       }
     },
   },
+  {
+    /**
+     * Índices del catálogo público (ver los comentarios en `schema.sql`): orden A-Z, orden «poder»
+     * completo y el orden por `position` de las tablas puente que arma cada carta.
+     *
+     * `schema.sql` ya los crea con `IF NOT EXISTS` al abrir una base escribible; esta migración deja
+     * constancia del cambio y suelta `idx_vtuber_score`, que el índice compuesto de «poder» deja de
+     * sobra (es su prefijo). La base empaquetada (`deploy/data/`) se abre en SOLO LECTURA y no los
+     * recibe hasta el siguiente `npm run build:data`; la copia del diario (`dbConDiario`) sí, porque
+     * se abre escribible.
+     */
+    id: "2026-12-indices-catalogo",
+    sql: `CREATE INDEX IF NOT EXISTS idx_vtuber_search_name ON vtuber (search_name);
+          CREATE INDEX IF NOT EXISTS idx_vtuber_power ON vtuber (power_score DESC, dex_number);
+          CREATE INDEX IF NOT EXISTS idx_vtuber_country_orden ON vtuber_country (vtuber_id, position, country_id);
+          CREATE INDEX IF NOT EXISTS idx_vtuber_tag_orden ON vtuber_tag (vtuber_id, position, tag_id);
+          CREATE INDEX IF NOT EXISTS idx_vtuber_faction_orden ON vtuber_faction (vtuber_id, position, faction_id);
+          DROP INDEX IF EXISTS idx_vtuber_score;`,
+  },
 ];
 
 /**
