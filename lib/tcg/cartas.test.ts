@@ -8,6 +8,7 @@ import {
   cartasDeApoyo,
   claveDeApoyo,
   costeDe,
+  fichaJugable,
   rarezaDe,
   repartir,
   type FichaTcg,
@@ -95,6 +96,18 @@ describe("carta desde ficha", () => {
     expect(rarezaDe(6, null)).toBe("epica");
     expect(rarezaDe(8, null)).toBe("legendaria");
     expect(rarezaDe(1, "8")).toBe("epica");
+  });
+});
+
+describe("fichas que entran al juego", () => {
+  const f = (slug: string, grado: string | null, conImagen = true) => fichaJugable({ slug, grado, conImagen });
+  it("quedan fuera las Black Label (VTubers fallecidos), las de baja y las sin arte", () => {
+    expect(f("kohne", null)).toBe(true);
+    expect(f("kohne", "10")).toBe(true);
+    expect(f("kohne", "BL")).toBe(false);
+    expect(f("kohne", "1")).toBe(false);
+    expect(f("deteriorada-kohne", null)).toBe(false);
+    expect(f("kohne", null, false)).toBe(false);
   });
 });
 
