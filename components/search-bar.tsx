@@ -32,20 +32,34 @@ export function SearchBar({
   const inputRef = useRef<HTMLInputElement>(null);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+  /**
+   * Búsquedas ya enviadas cuyo eco aún no vuelve por `value`, tal como las deja la URL (recortadas:
+   * ver `searchParamsToUrl`). El eco llega tarde (la navegación pasa por el servidor) y recortado, así
+   * que tratarlo como un cambio externo pisaba lo escrito mientras tanto: «el » + «p» quedaba «elp».
+   */
+  const enviados = useRef<string[]>([]);
 
-  // El valor externo manda (navegación atrás, chip eliminado…).
+  // El valor externo manda (navegación atrás, chip eliminado…), pero el eco de lo que se escribió no.
   useEffect(() => {
+    const cola = enviados.current;
+    const eco = cola.indexOf(value);
+    if (eco !== -1) {
+      cola.splice(0, eco + 1);
+      return;
+    }
+    cola.length = 0;
     setDraft((current) => (current === value ? current : value));
   }, [value]);
 
   useEffect(() => {
-    if (draft === value) {
+    const vigente = enviados.current.at(-1) ?? value;
+    if (draft.trim() === vigente.trim()) {
       return undefined;
     }
-    const timer = window.setTimeout(
-      () => onChangeRef.current(draft),
-      DEBOUNCE_MS,
-    );
+    const timer = window.setTimeout(() => {
+      enviados.current.push(draft.trim());
+      onChangeRef.current(draft);
+    }, DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
   }, [draft, value]);
 
