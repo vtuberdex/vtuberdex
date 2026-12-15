@@ -37,7 +37,9 @@ data/mantenedor/
 out/
 web/dist/
 web/coverage/
-public/
+# public/ es generado (Monaco lo copia el build), salvo la música del juego, que es fuente.
+public/*
+!public/game/
 
 # Escenario temporal de la verificación del bundle
 .verify-stage/
