@@ -2,14 +2,17 @@
 /**
  * Cara y dorso de las cartas del TCG en un lienzo 2D (luego textura de three.js y vista ampliada).
  *
- * Maqueta del reglamento: Salud, Ataque y Defensa en columna arriba a la izquierda (1 dígito),
- * Coste sobre el icono de Viewers arriba a la derecha, emblemas de facción debajo, caja de
- * habilidades en el tercio inferior y banda con nombre, tipo, código y rareza.
+ * Maqueta (reglamento + referencia de mad, 2026-12-15): arte a sangre; Salud, Ataque y Defensa en
+ * columna arriba a la izquierda (1 dígito); Coste sobre el icono de Viewers arriba a la derecha,
+ * emblemas de facción debajo; nombre en vertical por el borde izquierdo; caja abajo con las palabras
+ * clave en negrita (solo el nombre: la explicación va en la ayuda) y la habilidad; pie con tipo,
+ * facción, código y rareza.
  *
  * Marco por rareza (decidido por mad, propuestas del design system): Normal = 05 Grimorio Arcano,
  * Rara = 07 Aurora Glass, Épica = 04 Neón Stream, Legendaria = 01 Prisma Holo. Los colores salen
  * de esas propuestas; el fondo del arte se tiñe con el color de la ficha (regla 8 del repo).
  */
+import { lineaDeClaves } from "@/lib/tcg/palabras-clave";
 import type { DefCarta, Rareza } from "@/lib/tcg/tipos";
 
 export const ANCHO = 360;
@@ -187,27 +190,27 @@ function dibujarStat(
   color: string,
   forma: (ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number) => void,
 ) {
-  const cx = 44;
+  const cx = 40;
   ctx.save();
   ctx.shadowColor = "rgba(0,0,0,0.6)";
   ctx.shadowBlur = 8;
   ctx.fillStyle = "rgba(8,10,18,0.86)";
   ctx.beginPath();
-  ctx.arc(cx, y, 25, 0, Math.PI * 2);
+  ctx.arc(cx, y, 22, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
   ctx.strokeStyle = color;
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.arc(cx, y, 25, 0, Math.PI * 2);
+  ctx.arc(cx, y, 22, 0, Math.PI * 2);
   ctx.stroke();
   ctx.globalAlpha = 0.35;
   ctx.fillStyle = color;
-  forma(ctx, cx, y, 17);
+  forma(ctx, cx, y, 15);
   ctx.fill();
   ctx.globalAlpha = 1;
   ctx.fillStyle = valor < base ? "#fca5a5" : valor > base ? "#86efac" : "#ffffff";
-  ctx.font = "900 30px system-ui, sans-serif";
+  ctx.font = "900 27px system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.lineWidth = 4;
@@ -351,54 +354,56 @@ export function dibujarCarta(
     }
   }
 
-  // Arte
-  const ax = m.grosor + 8;
-  const ay = m.grosor + 8;
-  const aw = ANCHO - 2 * ax;
-  const ah = 272;
-  ctx.save();
-  rectRedondo(ctx, ax, ay, aw, ah, 12);
-  ctx.clip();
+  // Arte a sangre: ocupa todo el interior del marco; lo demás se superpone (stats, Coste, nombre
+  // vertical y la caja de abajo), como en los TCG clásicos de arte completo.
+  const ax = m.grosor;
+  const ay = m.grosor;
+  const aw = ANCHO - 2 * m.grosor;
+  const ah = ALTO - 2 * m.grosor;
+  const pie = 26; // franja inferior: tipo/facción a la izquierda, código y rareza a la derecha
+  const caja = { x: ax + 10, w: aw - 20, h: 116 };
+  const cajaY = ALTO - m.grosor - pie - caja.h - 4;
   const g = ctx.createLinearGradient(0, ay, 0, ay + ah);
   g.addColorStop(0, tema);
-  g.addColorStop(1, m.fondo[1]);
+  g.addColorStop(0.75, m.fondo[1]);
   ctx.fillStyle = g;
   ctx.fillRect(ax, ay, aw, ah);
   const arte = imagenes.arte;
   if (arte && arte.naturalWidth) {
+    // Cubre el ancho y se ancla arriba (el personaje es 720×1008, misma proporción que la carta).
     const escalaArte = Math.max(aw / arte.naturalWidth, ah / arte.naturalHeight);
     const w = arte.naturalWidth * escalaArte;
-    const h = arte.naturalHeight * escalaArte;
-    ctx.drawImage(arte, ax + (aw - w) / 2, ay, w, h);
+    ctx.drawImage(arte, ax + (aw - w) / 2, ay, w, arte.naturalHeight * escalaArte);
   } else if (def.tipo === "vtuber") {
     ctx.fillStyle = "rgba(255,255,255,0.85)";
-    ctx.font = fuente(m.fuenteTitulo, 120);
+    ctx.font = fuente(m.fuenteTitulo, 130);
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(def.nombre.charAt(0).toUpperCase(), ax + aw / 2, ay + ah / 2);
+    ctx.fillText(def.nombre.charAt(0).toUpperCase(), ANCHO / 2 + 18, ay + 150);
   } else {
-    iconoDeTipo(ctx, def.tipo, ax + aw / 2, ay + ah / 2, m.tinta);
+    iconoDeTipo(ctx, def.tipo, ANCHO / 2 + 18, ay + 150, m.tinta);
   }
-  // viñeta inferior para que el nombre se lea sobre cualquier arte
-  const vin = ctx.createLinearGradient(0, ay + ah - 70, 0, ay + ah);
-  vin.addColorStop(0, "rgba(0,0,0,0)");
-  vin.addColorStop(1, "rgba(0,0,0,0.75)");
-  ctx.fillStyle = vin;
-  ctx.fillRect(ax, ay + ah - 70, aw, 70);
-  ctx.restore();
-  ctx.strokeStyle = m.acento;
-  ctx.globalAlpha = 0.7;
-  ctx.lineWidth = 2;
-  rectRedondo(ctx, ax, ay, aw, ah, 12);
-  ctx.stroke();
-  ctx.globalAlpha = 1;
+  // Sombras para leer encima de cualquier arte: banda izquierda (nombre) y pie (caja).
+  const izq = ctx.createLinearGradient(ax, 0, ax + 96, 0);
+  izq.addColorStop(0, "rgba(0,0,0,0.55)");
+  izq.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = izq;
+  ctx.fillRect(ax, ay, 96, ah);
+  const abajo = ctx.createLinearGradient(0, cajaY - 60, 0, ALTO);
+  abajo.addColorStop(0, "rgba(0,0,0,0)");
+  abajo.addColorStop(0.45, "rgba(0,0,0,0.6)");
+  abajo.addColorStop(1, "rgba(0,0,0,0.85)");
+  ctx.fillStyle = abajo;
+  ctx.fillRect(ax, cajaY - 60, aw, ALTO - cajaY + 60);
 
-  // Stats (solo VTuber)
+  // Stats (solo VTuber): columna arriba a la izquierda, Salud / Ataque / Defensa.
+  const yStats = ay + 30;
+  const pasoStats = 52;
   if (def.tipo === "vtuber") {
     const v = vivo ?? { salud: def.salud, ataque: def.ataque, defensa: def.defensa };
     const base = vivo?.base ?? { salud: def.salud, ataque: def.ataque, defensa: def.defensa };
-    STATS.forEach((s, i) => {
-      dibujarStat(ctx, ay + 34 + i * 60, v[s.clave], base[s.clave], s.color, s.forma);
+    STATS.forEach((st, i) => {
+      dibujarStat(ctx, yStats + i * pasoStats, v[st.clave], base[st.clave], st.color, st.forma);
     });
   }
 
@@ -437,63 +442,90 @@ export function dibujarCarta(
     ctx.lineWidth = 2;
     ctx.stroke();
     if (img && img.naturalWidth) {
-      const s = 32 / Math.max(img.naturalWidth, img.naturalHeight);
-      ctx.drawImage(img, ex - (img.naturalWidth * s) / 2, ey - (img.naturalHeight * s) / 2, img.naturalWidth * s, img.naturalHeight * s);
+      const k = 32 / Math.max(img.naturalWidth, img.naturalHeight);
+      ctx.drawImage(img, ex - (img.naturalWidth * k) / 2, ey - (img.naturalHeight * k) / 2, img.naturalWidth * k, img.naturalHeight * k);
     }
   });
 
-  // Nombre sobre el borde inferior del arte
-  ctx.fillStyle = m.tinta;
+  // Nombre en vertical por el borde izquierdo (se lee de abajo arriba), bajo los stats.
+  const nombreDesde = cajaY - 12;
+  const nombreHasta = def.tipo === "vtuber" ? yStats + 2 * pasoStats + 32 : ay + 16;
+  const largo = nombreDesde - nombreHasta;
+  ctx.save();
+  ctx.translate(ax + 30, nombreDesde);
+  ctx.rotate(-Math.PI / 2);
   ctx.textAlign = "left";
-  ctx.textBaseline = "alphabetic";
-  const px = textoAjustado(ctx, def.nombre, aw - 20, m.fuenteTitulo, 26, 14);
-  ctx.shadowColor = "rgba(0,0,0,0.9)";
-  ctx.shadowBlur = 6;
-  ctx.fillText(def.nombre, ax + 12, ay + ah - 14 + (26 - px) / 3);
-  ctx.shadowBlur = 0;
+  ctx.textBaseline = "middle";
+  const px = textoAjustado(ctx, def.nombre, largo, m.fuenteTitulo, 34, 15);
+  ctx.font = fuente(m.fuenteTitulo, px);
+  let nombre = def.nombre;
+  while (nombre.length > 4 && ctx.measureText(nombre).width > largo) {
+    nombre = `${nombre.slice(0, -2)}…`;
+  }
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = "rgba(0,0,0,0.85)";
+  ctx.strokeText(nombre, 0, 0);
+  ctx.fillStyle = m.tinta;
+  ctx.fillText(nombre, 0, 0);
+  ctx.restore();
 
-  // Línea de tipo
-  const ty = ay + ah + 24;
-  ctx.font = fuente(m.fuenteTexto, 14);
-  ctx.fillStyle = m.tintaSuave;
-  const etiquetaFaccion = def.emblemas?.map((e) => e.faccion).join(" · ");
-  ctx.fillText(
-    `${TIPO_TEXTO[def.tipo]}${etiquetaFaccion ? ` · ${etiquetaFaccion}` : def.tipo === "vtuber" ? " · Indie" : ""}`.slice(0, 48),
-    ax + 4,
-    ty,
-  );
-
-  // Caja de habilidades
-  const by = ty + 10;
-  const bh = ALTO - m.grosor - 38 - by;
+  // Caja de abajo: palabras clave en NEGRITA (solo el nombre) y debajo la habilidad.
   ctx.fillStyle = m.caja;
-  rectRedondo(ctx, ax, by, aw, bh, 10);
+  rectRedondo(ctx, caja.x, cajaY, caja.w, caja.h, 10);
   ctx.fill();
   ctx.strokeStyle = m.acento;
-  ctx.globalAlpha = 0.45;
+  ctx.globalAlpha = 0.55;
   ctx.lineWidth = 1.5;
   ctx.stroke();
   ctx.globalAlpha = 1;
+  const claves = lineaDeClaves(def);
+  const cuerpo = def.texto || (claves ? "" : "Sin habilidad: solo stats.");
+  const anchoTexto = caja.w - 22;
   let tam = 15;
+  let lineasClave: string[] = [];
   let lineas: string[] = [];
+  const negrita = (px2: number) => fuente(m.fuenteTexto.replace(/^\d+/, "800"), px2);
   do {
+    ctx.font = negrita(tam + 1);
+    lineasClave = claves ? partirTexto(ctx, claves, anchoTexto) : [];
     ctx.font = fuente(m.fuenteTexto, tam);
-    lineas = partirTexto(ctx, def.texto || "Sin habilidad: solo stats.", aw - 22);
+    lineas = cuerpo ? partirTexto(ctx, cuerpo, anchoTexto) : [];
     tam -= 1;
-  } while (lineas.length * (tam + 5) > bh - 14 && tam > 9);
-  ctx.fillStyle = m.tinta;
+  } while ((lineasClave.length + lineas.length) * (tam + 6) + (claves && cuerpo ? 4 : 0) > caja.h - 16 && tam > 9);
+  tam += 1;
+  ctx.textAlign = "left";
   ctx.textBaseline = "top";
-  lineas.forEach((l, i) => ctx.fillText(l, ax + 11, by + 9 + i * (tam + 5)));
+  let y = cajaY + 9;
+  ctx.fillStyle = m.acento;
+  ctx.font = negrita(tam + 1);
+  for (const l of lineasClave) {
+    ctx.fillText(l, caja.x + 11, y);
+    y += tam + 5;
+  }
+  if (lineasClave.length && lineas.length) {
+    y += 4;
+  }
+  ctx.fillStyle = m.tinta;
+  ctx.font = fuente(m.fuenteTexto, tam);
+  for (const l of lineas) {
+    ctx.fillText(l, caja.x + 11, y);
+    y += tam + 5;
+  }
 
-  // Banda inferior: código y rareza
+  // Pie: tipo y facción a la izquierda; código y rareza a la derecha.
+  const piey = ALTO - m.grosor - 9;
   ctx.textBaseline = "alphabetic";
-  ctx.font = "700 13px system-ui, sans-serif";
+  ctx.font = "600 12px system-ui, sans-serif";
   ctx.fillStyle = m.tintaSuave;
   ctx.textAlign = "left";
-  ctx.fillText(def.codigo, ax + 2, ALTO - m.grosor - 14);
+  const etiquetaFaccion = def.emblemas?.map((e) => e.faccion).join(" · ");
+  const tipo = `${TIPO_TEXTO[def.tipo]}${etiquetaFaccion ? ` · ${etiquetaFaccion}` : def.tipo === "vtuber" ? " · Indie" : ""}`;
+  ctx.fillText(tipo.length > 30 ? `${tipo.slice(0, 29)}…` : tipo, caja.x + 2, piey);
   ctx.textAlign = "right";
+  ctx.font = "700 12px system-ui, sans-serif";
   ctx.fillStyle = m.acento;
-  ctx.fillText(`✦ ${m.nombre.toUpperCase()}`, ANCHO - ax - 2, ALTO - m.grosor - 14);
+  ctx.fillText(`${def.codigo}  ✦ ${m.nombre.toUpperCase()}`, caja.x + caja.w - 2, piey);
   ctx.restore(); // clip interior
 
   if (m.brillo) {

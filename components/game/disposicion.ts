@@ -63,7 +63,10 @@ export function disponer(e: Estado, ui: EstadoUi): Puesto[] {
   const puestos: Puesto[] = [];
   const miTurno = e.fase === "juego" && e.activo === 0 && !e.pendiente;
   const bloqueando = e.pendiente?.tipo === "bloqueo" && e.pendiente.defensor === 0;
-  const bloqueadores = bloqueando ? new Set(bloqueadoresPosibles(e, 0).map((v) => v.uid)) : new Set<string>();
+  const bloqueadores =
+    bloqueando && e.pendiente?.tipo === "bloqueo"
+      ? new Set(bloqueadoresPosibles(e, 0, e.pendiente.atacante).map((v) => v.uid))
+      : new Set<string>();
   let objetivos = new Set<string>();
   if (ui.arrastrando) {
     const carta = e.jugadores[0].mano.find((c) => c.uid === ui.arrastrando);
@@ -83,7 +86,8 @@ export function disponer(e: Estado, ui: EstadoUi): Puesto[] {
       const x = (i - (n - 1) / 2) * paso;
       if (j === 0) {
         const encima = ui.encima === c.uid && ui.arrastrando !== c.uid;
-        const jugable = (miTurno || e.fase === "mulligan") && !motivoParaNoJugar(e, 0, c.uid);
+        // En tu turno, o al defender si la carta tiene Clipped (motivoParaNoJugar ya lo decide).
+        const jugable = (miTurno || e.fase === "mulligan" || bloqueando) && !motivoParaNoJugar(e, 0, c.uid);
         puestos.push({
           uid: c.uid,
           def: c.def,

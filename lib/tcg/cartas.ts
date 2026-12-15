@@ -14,7 +14,7 @@
  */
 import { BONOS_DE_FACCION } from "@/shared/atributos.mjs";
 
-import type { DefCarta, Efecto, Habilidad, Rareza, Requisito } from "./tipos";
+import type { DefCarta, Efecto, Habilidad, PalabraClave, Rareza, Requisito } from "./tipos";
 
 /** Lo que el servidor manda de cada ficha (nada de datos personales ni texto largo). */
 export type FichaTcg = {
@@ -273,6 +273,31 @@ function habilidadDe(ficha: FichaTcg, coste: number): { h: Habilidad | null; fue
   };
 }
 
+/** Palabras clave que valen un punto de stats (cambian el combate o dan una carta gratis). */
+const CLAVES_FUERTES = new Set<PalabraClave>(["debut", "shadowban", "raid", "callout"]);
+
+/**
+ * Una palabra clave como mucho por VTuber, por hash del slug (~55 % llevan una) y acorde a su perfil:
+ * Debut/Callout a los de ataque, Mod Shield a los de defensa, Raid solo con Coste 4+ (trae a uno
+ * de Coste ≤ Coste − 3). Clipped no va en VTubers: es para hechizos de respuesta.
+ */
+function claveDe(ficha: FichaTcg, coste: number, pesos: readonly number[]): { p: PalabraClave; n?: number } | null {
+  const k = hashTexto(`clave:${ficha.slug}`) % 100;
+  const [, pAtaque, pDefensa] = pesos;
+  const ofensivo = pAtaque >= Math.max(...pesos);
+  const defensivo = pDefensa >= Math.max(...pesos);
+  if (k < 10) {return ofensivo ? { p: "debut" } : { p: "hype_train" };}
+  if (k < 17) {return { p: "shadowban" };}
+  if (k < 25) {return defensivo ? { p: "mod_shield" } : { p: "callout" };}
+  if (k < 31) {return { p: "callout" };}
+  if (k < 38) {return { p: "hype_train" };}
+  if (k < 44) {return coste >= 4 ? { p: "raid", n: Math.max(1, Math.min(3, coste - 3)) } : { p: "debut" };}
+  if (k < 49) {return { p: "vod" };}
+  if (k < 52) {return { p: "donacion", n: 2 + (coste >> 2) };}
+  if (k < 55) {return { p: "resub", n: 2 };}
+  return null;
+}
+
 export function codigoDeFicha(dex: number): string {
   return `VTD-${String(dex).padStart(3, "0")}`;
 }
@@ -283,24 +308,17 @@ export function cartaDeFicha(ficha: FichaTcg): DefCarta {
   const { h, fuerte } = habilidadDe(ficha, coste);
   const manual = AJUSTES_MANUALES[ficha.slug];
   const fuente = pesosDe(ficha);
-  // Las habilidades de Facción fuertes (3+) restan 1 punto al presupuesto de stats.
-  const presupuesto = 2 * coste + 5 - (fuerte ? 1 : 0);
+  const clave = claveDe(ficha, coste, fuente.pesos);
+  // Las habilidades de Facción fuertes (3+) y las palabras clave fuertes restan 1 punto cada una.
+  const presupuesto = 2 * coste + 5 - (fuerte ? 1 : 0) - (clave && CLAVES_FUERTES.has(clave.p) ? 1 : 0);
   const [salud, ataque, defensa] = manual
     ? [manual.salud, manual.ataque, manual.defensa]
     : repartir(presupuesto, fuente.pesos);
-  const kw = hashTexto(`clave:${ficha.slug}`) % 100;
-  const palabrasClave: DefCarta["palabrasClave"] = [];
-  if (ataque >= salud && ataque >= defensa && kw < 30) {
-    palabrasClave.push("en_directo");
-  }
-  if (ataque >= 5 && kw >= 70) {
-    palabrasClave.push("raid");
-  }
+  const palabrasClave: DefCarta["palabrasClave"] = clave ? [clave.p] : [];
+  const valoresClave = clave?.n ? { [clave.p]: clave.n } : undefined;
   const habilidades = h ? [h] : [];
-  const lineas = [
-    ...palabrasClave.map((p) => (p === "en_directo" ? "En directo (puede atacar al entrar)." : "Raid (el daño que sobra al bloqueador va a los PV).")),
-    ...habilidades.map((x) => x.texto),
-  ];
+  // El texto de la carta es solo la habilidad: la palabra clave se pinta aparte, en negrita, encima.
+  const lineas = habilidades.map((x) => x.texto);
   return {
     codigo: codigoDeFicha(ficha.dex),
     tipo: "vtuber",
@@ -313,6 +331,7 @@ export function cartaDeFicha(ficha: FichaTcg): DefCarta {
     facciones: ficha.facciones.map((f) => f.slug),
     habilidades,
     palabrasClave,
+    valoresClave,
     objetivo: "ninguno",
     efectos: [],
     texto: lineas.join("\n"),
@@ -335,8 +354,9 @@ function apoyo(
   nombre: string,
   coste: number,
   rareza: Rareza,
-  resto: Partial<DefCarta>,
+  resto: Partial<DefCarta> & { textoExtra?: string },
 ): DefCarta {
+  const { textoExtra: _texto, ...def } = resto;
   const efectos = resto.efectos ?? [];
   const habilidades = resto.habilidades ?? [];
   const bonus =
@@ -349,6 +369,7 @@ function apoyo(
       : [];
   const texto = [
     bonus.length ? `Únela a un VTuber propio: ${bonus.join(", ")}.` : "",
+    ...(resto.textoExtra ? [resto.textoExtra] : []),
     ...efectos.map(textoDeEfecto),
     ...habilidades.map((h) => h.texto),
   ]
@@ -366,7 +387,7 @@ function apoyo(
     facciones: [],
     palabrasClave: [],
     objetivo: "ninguno",
-    ...resto,
+    ...def,
     efectos,
     habilidades,
     texto,
@@ -394,7 +415,8 @@ export const CARTAS_DE_APOYO: DefCarta[] = [
   }),
   apoyo("SUP-H1", "hechizo", "Clip viral", 2, "normal", { efectos: [{ tipo: "robar", n: 2 }] }),
   apoyo("SUP-H2", "hechizo", "Superchat", 1, "rara", { efectos: [{ tipo: "viewers", n: 3 }] }),
-  apoyo("SUP-H3", "hechizo", "Raid entrante", 2, "normal", {
+  apoyo("SUP-H3", "hechizo", "Ataque de trolls", 2, "normal", {
+    palabrasClave: ["clipped"],
     objetivo: "vtuber_rival",
     efectos: [{ tipo: "danar", n: 3, alcance: "objetivo" }],
   }),
@@ -403,18 +425,40 @@ export const CARTAS_DE_APOYO: DefCarta[] = [
     efectos: [{ tipo: "destruir", maxAtaque: 4, alcance: "objetivo" }],
   }),
   apoyo("SUP-H5", "hechizo", "Pausa para hidratarse", 1, "normal", {
+    palabrasClave: ["clipped"],
     objetivo: "vtuber_propio",
     efectos: [
       { tipo: "defensa", n: 2, alcance: "objetivo" },
       { tipo: "salud", n: 1, alcance: "objetivo" },
     ],
   }),
-  apoyo("SUP-H6", "hechizo", "Donación sorpresa", 2, "normal", { efectos: [{ tipo: "curar_jugador", n: 5 }] }),
-  apoyo("SUP-H7", "hechizo", "Hype train", 3, "rara", {
+  apoyo("SUP-H6", "hechizo", "Donación sorpresa", 2, "normal", {
+    palabrasClave: ["donacion"],
+    valoresClave: { donacion: 5 },
+    textoExtra: "Recupera 5 PV.",
+  }),
+  apoyo("SUP-H7", "hechizo", "Tren del hype", 3, "rara", {
+    palabrasClave: ["hype_train"],
     efectos: [{ tipo: "ataque_temporal", n: 2, alcance: "todos_propios" }],
   }),
   apoyo("SUP-H8", "hechizo", "Corte de luz", 5, "legendaria", {
     efectos: [{ tipo: "danar", n: 2, alcance: "todos_rivales" }],
+  }),
+  apoyo("SUP-H9", "hechizo", "Ola de resubs", 2, "rara", {
+    palabrasClave: ["resub"],
+    valoresClave: { resub: 4 },
+    efectos: [{ tipo: "robar", n: 1 }],
+    textoExtra: "Devuelve 4 cartas del Hiatus al mazo.",
+  }),
+  apoyo("SUP-H10", "hechizo", "Mensaje con donación", 1, "normal", {
+    palabrasClave: ["clipped", "donacion"],
+    valoresClave: { donacion: 3 },
+    objetivo: "vtuber_propio",
+    textoExtra: "Cura 3 de Salud a un VTuber propio.",
+  }),
+  apoyo("SUP-H11", "hechizo", "Clip destacado", 3, "epica", {
+    palabrasClave: ["vod"],
+    efectos: [{ tipo: "robar", n: 2 }],
   }),
 ];
 

@@ -180,8 +180,8 @@ describe("combate", () => {
     expect(e.jugadores[1].pv).toBe(REGLAS_POR_DEFECTO.pvInicial - 4);
   });
 
-  it("un VTuber recién jugado está en preparación salvo con En directo", () => {
-    const rapida = vt("R", 1, 1, 2, 1, { palabrasClave: ["en_directo"] });
+  it("un VTuber recién jugado está en preparación salvo con Debut", () => {
+    const rapida = vt("R", 1, 1, 2, 1, { palabrasClave: ["debut"] });
     let e = empezar(partida([BASICA, rapida], [...Array(20).fill("B"), ...Array(20).fill("R")]));
     const carta = e.jugadores[0].mano[0];
     e = hacer(e, { tipo: "jugar", jugador: 0, uid: carta.uid });

@@ -14,7 +14,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { armarMazo, CARTAS_DE_APOYO, cartaDeFicha, type FichaTcg } from "@/lib/tcg/cartas";
 import { decidirAccion } from "@/lib/tcg/ia";
-import { accionesLegales, aplicarAccion, buscarEnMesa, crearPartida, defDe } from "@/lib/tcg/motor";
+import { accionesLegales, aplicarAccion, bloqueoObligatorio, buscarEnMesa, cartasConVod, costeEfectivo, crearPartida, defDe, motivoParaNoJugar } from "@/lib/tcg/motor";
+import { explicaciones, PALABRAS_CLAVE } from "@/lib/tcg/palabras-clave";
 import type { Accion, DefCarta, Estado, Evento, JugadorId } from "@/lib/tcg/tipos";
 import { textoPara } from "@/lib/tcg/vista";
 
@@ -107,15 +108,28 @@ function VistaCarta({ def, estado, uid }: { def: DefCarta; estado: Estado; uid: 
       void cargarImagen(def.imagen).then((img) => img && setCargadas((n) => n + 1));
     }
   });
+  const claves = explicaciones(def);
   return (
-    <canvas
-      ref={ref}
-      width={ANCHO * 1.5}
-      height={ALTO * 1.5}
-      className="h-auto w-[min(270px,38vw)] drop-shadow-[0_20px_40px_rgba(0,0,0,0.7)]"
-      aria-label={`${def.nombre}: ${def.texto}`}
-      role="img"
-    />
+    <div className="flex items-start gap-3">
+      <canvas
+        ref={ref}
+        width={ANCHO * 1.5}
+        height={ALTO * 1.5}
+        className="h-auto w-[min(270px,38vw)] drop-shadow-[0_20px_40px_rgba(0,0,0,0.7)]"
+        aria-label={`${def.nombre}: ${def.texto}`}
+        role="img"
+      />
+      {claves.length ? (
+        <dl className="mt-2 flex w-56 flex-col gap-2 rounded-xl bg-[#120b24]/90 p-3 text-xs leading-snug text-[#c9bdf5] shadow-[inset_0_0_0_1px_rgba(201,189,245,0.18)] backdrop-blur">
+          {claves.map((c) => (
+            <div key={c.titulo}>
+              <dt className="font-bold text-[#f3efff]">{c.titulo}</dt>
+              <dd>{c.efecto}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+    </div>
   );
 }
 
@@ -387,6 +401,9 @@ export function Partida({ fichas, mazoPropio, online, alSalir }: PropsPartida) {
   const bloqueo = estado?.pendiente?.tipo === "bloqueo" && estado.pendiente.defensor === 0 ? estado.pendiente : null;
   const atacante = bloqueo && estado ? buscarEnMesa(estado, bloqueo.atacante) : null;
   const miTurno = estado?.fase === "juego" && estado.activo === 0 && !estado.pendiente;
+  const obligado = Boolean(bloqueo && estado && bloqueoObligatorio(estado, 0, bloqueo.atacante));
+  const conClipped = Boolean(bloqueo && estado?.jugadores[0].mano.some((c) => !motivoParaNoJugar(estado, 0, c.uid)));
+  const vods = miTurno && estado ? cartasConVod(estado, 0).filter((c) => defDe(estado, c.def).objetivo === "ninguno") : [];
   const yo = estado?.jugadores[0];
   // Solo queda terminar el turno: el botón late para decirlo.
   const sinJugadas = miTurno && estado ? accionesLegales(estado, 0).every((a) => a.tipo === "terminar_turno" || a.tipo === "rendirse") : false;
@@ -452,6 +469,28 @@ export function Partida({ fichas, mazoPropio, online, alSalir }: PropsPartida) {
             </div>
           ) : null}
 
+          {vods.length ? (
+            <div className="pointer-events-auto absolute bottom-24 left-3 flex flex-col gap-1.5 sm:bottom-28 sm:left-4">
+              {vods.map((c) => {
+                const d = defDe(estado, c.def);
+                const coste = costeEfectivo(estado, 0, d);
+                const puede = !motivoParaNoJugar(estado, 0, c.uid);
+                return (
+                  <button
+                    key={c.uid}
+                    type="button"
+                    disabled={!puede}
+                    onClick={() => aplicar({ tipo: "jugar", jugador: 0, uid: c.uid })}
+                    title={PALABRAS_CLAVE.vod.efecto}
+                    className="rounded-xl bg-[#24163f]/90 px-3 py-2 text-left text-xs shadow-[inset_0_0_0_1px_rgba(255,210,122,0.5)] backdrop-blur hover:bg-[#3a2a5e] disabled:opacity-45"
+                  >
+                    <span className="font-bold text-[#ffd27a]">VOD</span> · {d.nombre} ({coste})
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+
           {registro ? (
             <ol className="pointer-events-auto absolute right-3 top-40 max-h-[40vh] w-72 max-w-[calc(100vw-1.5rem)] sm:top-16 overflow-y-auto rounded-xl border border-white/10 bg-[#120b24]/90 p-3 text-xs text-slate-300 backdrop-blur sm:right-4">
               {estado.registro.slice(-14).map((linea, i) => (
@@ -479,9 +518,14 @@ export function Partida({ fichas, mazoPropio, online, alSalir }: PropsPartida) {
               <p className="text-sm">
                 <strong className="text-[#ff5c8a]">{defDe(estado, atacante.v.def).nombre}</strong> te ataca. Toca un VTuber marcado para bloquear.
               </p>
-              <button type="button" onClick={() => aplicar({ tipo: "bloquear", jugador: 0, uid: null })} className="min-h-11 rounded-full bg-[#ffd27a] px-5 text-sm font-bold text-[#120b24] hover:bg-[#ffe2a6]">
-                No bloquear
-              </button>
+              {conClipped ? <p className="text-xs text-[#c9bdf5]">Antes puedes responder: arrastra una carta con Clipped (las que brillan).</p> : null}
+              {obligado ? (
+                <p className="text-xs font-semibold text-[#ffd27a]">Callout: tienes que bloquear.</p>
+              ) : (
+                <button type="button" onClick={() => aplicar({ tipo: "bloquear", jugador: 0, uid: null })} className="min-h-11 rounded-full bg-[#ffd27a] px-5 text-sm font-bold text-[#120b24] hover:bg-[#ffe2a6]">
+                  No bloquear
+                </button>
+              )}
             </div>
           ) : null}
 
@@ -599,12 +643,21 @@ function Ayuda({ estado, cerrar }: { estado: Estado; cerrar: () => void }) {
             <strong className="text-[#4ff0c8]">Viewers</strong>: empiezan en {r.viewersIniciales} y suben +1 cada turno tuyo, sin límite. Pagas el Coste de cada carta con ellos.
           </li>
           <li>Stats del VTuber (arriba a la izquierda): Salud, Ataque y Defensa. La Defensa es un escudo: el daño la vacía antes de tocar la Salud.</li>
-          <li>Un VTuber recién jugado no ataca ese turno (salvo «En directo»). Arrástralo hacia el rival para atacar: el rival decide si bloquea.</li>
+          <li>Un VTuber recién jugado no ataca ese turno (salvo con Debut). Arrástralo hacia el rival para atacar: el rival decide si bloquea.</li>
           <li>Sin bloqueo, el Ataque va a los PV del rival. Con bloqueo, los dos se golpean a la vez.</li>
           <li>Armas se unen a un VTuber propio; Escenarios dan efectos continuos (uno por jugador); Hechizos se resuelven y van al Hiatus.</li>
           <li>Habilidades «Facción N+» solo funcionan con N VTubers de esa facción en tu mesa. Las «1 vez por turno» se activan tocando al VTuber (brillo lila).</li>
           <li>Mesa: hasta {r.mesaMaxima} VTubers. Mano: al final del turno se descarta hasta {r.manoMaxima}.</li>
         </ul>
+        <h3 className="mb-2 mt-5 font-bold text-slate-100">Palabras clave</h3>
+        <dl className="grid gap-2">
+          {Object.values(PALABRAS_CLAVE).map((p) => (
+            <div key={p.nombre}>
+              <dt className="inline font-bold text-slate-100">{p.nombre}{p.numero ? " N" : ""}: </dt>
+              <dd className="inline">{p.efecto}</dd>
+            </div>
+          ))}
+        </dl>
         <button type="button" onClick={cerrar} className="mt-5 min-h-11 rounded-full bg-[#4ff0c8] px-5 font-bold text-[#120b24] hover:bg-[#8ff6dc]">
           Entendido
         </button>

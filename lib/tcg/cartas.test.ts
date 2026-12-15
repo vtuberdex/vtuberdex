@@ -77,11 +77,13 @@ describe("carta desde ficha", () => {
     expect(cuenta[8] / 2000).toBeLessThan(0.08); // objetivo 4 %
   });
 
-  it("los stats impresos respetan el presupuesto 2 × Coste + 5", () => {
+  it("los stats impresos respetan el presupuesto 2 × Coste + 5 (−1 por habilidad o palabra clave fuerte)", () => {
+    const clavesFuertes = ["debut", "shadowban", "raid", "callout"];
     for (let i = 0; i < 200; i++) {
       const c = cartaDeFicha(ficha(`f-${i}`));
       const fuerte = c.habilidades.some((h) => h.requisito.tipo === "faccion" && h.requisito.n === 3);
-      expect(c.salud + c.ataque + c.defensa).toBe(2 * c.coste + 5 - (fuerte ? 1 : 0));
+      const clave = c.palabrasClave.some((p) => clavesFuertes.includes(p));
+      expect(c.salud + c.ataque + c.defensa).toBe(2 * c.coste + 5 - (fuerte ? 1 : 0) - (clave ? 1 : 0));
     }
   });
 

@@ -13,11 +13,14 @@
  *    recarga hasta el contador y se gasta en el Coste. Las habilidades no cuestan Viewers.
  *  - Defensa = escudo: el daño la baja primero y el sobrante pasa a la Salud (propuesta).
  *  - Ataque sin bloqueo → PV del rival. El RIVAL decide si bloquea (máx. 1 bloqueo por VTuber y turno).
- *  - Un VTuber recién jugado está «En preparación» (no ataca) salvo «En directo».
+ *  - Un VTuber recién jugado está «En preparación» (no ataca) salvo con Debut.
+ *  - Palabras clave (Debut, Shadowban, Mod Shield, Callout, Hype Train, Raid, VOD, Clipped, Donación,
+ *    Resub): qué hace cada una está en `palabras-clave.ts`; aquí, dónde se aplica.
  *  - Gana quien deja al rival en 0 PV o le hace robar de un mazo vacío. Empate si ambos llegan a 0.
  *  - Diferencia digital (para fluidez, como en otros TCG digitales): la fase principal y el combate
  *    no van separados; se puede atacar y jugar cartas en cualquier orden dentro del turno.
  */
+import { tiene, valorClave } from "./palabras-clave";
 import { reglasCon, type Reglas } from "./reglas";
 import type {
   Accion,
@@ -83,6 +86,8 @@ function jugadorVacio(pv: number): Jugador {
     mulligans: 0,
     manoAceptada: false,
     turnosJugados: 0,
+    jugadasTurno: 0,
+    vodUsados: [],
   };
 }
 
@@ -276,8 +281,42 @@ export function puedeAtacar(e: Estado, uid: string): boolean {
   );
 }
 
-export function bloqueadoresPosibles(e: Estado, j: JugadorId): VtuberEnMesa[] {
-  return e.jugadores[j].mesa.filter((v) => !v.agotado && !v.bloqueoUsado);
+/**
+ * Quién puede bloquear. Con `atacante`, aplica Shadowban (solo bloquean los que tienen Mod Shield).
+ */
+export function bloqueadoresPosibles(e: Estado, j: JugadorId, atacante?: string): VtuberEnMesa[] {
+  const libres = e.jugadores[j].mesa.filter((v) => !v.agotado && !v.bloqueoUsado);
+  const at = atacante ? buscarEnMesa(e, atacante) : null;
+  if (at && tiene(defDe(e, at.v.def), "shadowban")) {
+    return libres.filter((v) => tiene(defDe(e, v.def), "mod_shield"));
+  }
+  return libres;
+}
+
+/** Callout: el defensor no puede dejar pasar el ataque si tiene con qué bloquear. */
+export function bloqueoObligatorio(e: Estado, j: JugadorId, atacante: string): boolean {
+  const at = buscarEnMesa(e, atacante);
+  return Boolean(at && tiene(defDe(e, at.v.def), "callout") && bloqueadoresPosibles(e, j, atacante).length > 0);
+}
+
+/** Coste a pagar ahora (Hype Train lo baja en 1 desde la segunda carta del turno o con 3+ VTubers). */
+export function costeEfectivo(e: Estado, j: JugadorId, def: DefCarta): number {
+  const jug = e.jugadores[j];
+  if (tiene(def, "hype_train") && (jug.jugadasTurno >= 1 || jug.mesa.length >= 3)) {
+    return Math.max(0, def.coste - 1);
+  }
+  return def.coste;
+}
+
+/** Cartas del Hiatus que se pueden volver a jugar con VOD (una vez por partida cada una). */
+export function cartasConVod(e: Estado, j: JugadorId): CartaEnJuego[] {
+  const jug = e.jugadores[j];
+  return jug.hiatus.filter((c) => tiene(defDe(e, c.def), "vod") && !jug.vodUsados.includes(c.uid));
+}
+
+/** Clipped: el defensor puede jugarla mientras decide el bloqueo. */
+export function enVentanaDeRespuesta(e: Estado, j: JugadorId): boolean {
+  return e.fase === "juego" && e.pendiente?.tipo === "bloqueo" && e.pendiente.defensor === j;
 }
 
 /** Objetivos válidos de una carta de la mano (vacío si no pide objetivo). */
@@ -301,20 +340,22 @@ export function motivoParaNoJugar(e: Estado, j: JugadorId, uid: string): string 
   if (e.fase !== "juego") {
     return "La partida no está en juego.";
   }
-  if (e.pendiente) {
-    return "Hay que resolver un bloqueo primero.";
-  }
-  if (e.activo !== j) {
-    return "No es tu turno.";
-  }
   const jug = e.jugadores[j];
-  const carta = jug.mano.find((c) => c.uid === uid);
+  const carta = jug.mano.find((c) => c.uid === uid) ?? cartasConVod(e, j).find((c) => c.uid === uid);
   if (!carta) {
     return "Esa carta no está en tu mano.";
   }
   const def = defDe(e, carta.def);
-  if (def.coste > jug.viewers) {
-    return `Necesitas ${def.coste} Viewers (tienes ${jug.viewers}).`;
+  const respuesta = enVentanaDeRespuesta(e, j) && tiene(def, "clipped") && jug.mano.includes(carta);
+  if (e.pendiente && !respuesta) {
+    return enVentanaDeRespuesta(e, j) ? "Ahora solo puedes jugar cartas con Clipped." : "Hay que resolver un bloqueo primero.";
+  }
+  if (e.activo !== j && !respuesta) {
+    return "No es tu turno.";
+  }
+  const coste = costeEfectivo(e, j, def);
+  if (coste > jug.viewers) {
+    return `Necesitas ${coste} Viewers (tienes ${jug.viewers}).`;
   }
   if (def.tipo === "vtuber" && jug.mesa.length >= e.reglas.mesaMaxima) {
     return `Tu mesa ya tiene ${e.reglas.mesaMaxima} VTubers.`;
@@ -388,9 +429,12 @@ export function calcularDano(
   return { aDefensa, aSalud, sobrante: sobrantePasa ? resto - aSalud : 0 };
 }
 
-function danarVtuber(e: Estado, v: VtuberEnMesa, n: number, ev: Evento[]): Dano {
+/** `deEfecto`: daño de una carta (no de combate). Con Mod Shield ese daño no gasta la Defensa. */
+function danarVtuber(e: Estado, v: VtuberEnMesa, n: number, ev: Evento[], deEfecto = false): Dano {
   const d = calcularDano(v.defensa, v.salud, n, e.reglas.sobrantePasaASalud);
-  v.defensa -= d.aDefensa;
+  if (!(deEfecto && tiene(defDe(e, v.def), "mod_shield"))) {
+    v.defensa -= d.aDefensa;
+  }
   v.salud -= d.aSalud;
   ev.push({ tipo: "dano_vtuber", uid: v.uid, aDefensa: d.aDefensa, aSalud: d.aSalud });
   return d;
@@ -474,7 +518,7 @@ function resolverEfectos(e: Estado, efectos: Efecto[], ctx: Contexto, ev: Evento
         break;
       case "danar":
         for (const v of objetivosDeAlcance(e, ef.alcance, ctx)) {
-          danarVtuber(e, v, ef.n, ev);
+          danarVtuber(e, v, ef.n, ev, true);
         }
         break;
       case "ataque_temporal":
@@ -587,6 +631,7 @@ function iniciarTurno(e: Estado, j: JugadorId, ev: Evento[]) {
   jug.contadorViewers =
     jug.turnosJugados === 1 ? e.reglas.viewersIniciales : jug.contadorViewers + 1;
   jug.viewers = jug.contadorViewers;
+  jug.jugadasTurno = 0;
   for (const v of jug.mesa) {
     v.agotado = false;
     v.enPreparacion = false;
@@ -637,7 +682,7 @@ function nuevoVtuber(uid: string, def: DefCarta): VtuberEnMesa {
     defensa: def.defensa,
     ataqueTemporal: 0,
     agotado: false,
-    enPreparacion: !def.palabrasClave.includes("en_directo"),
+    enPreparacion: !tiene(def, "debut"),
     bloqueoUsado: false,
     arma: null,
     armaDef: null,
@@ -663,15 +708,165 @@ function resolverAtaque(e: Estado, atacanteUid: string, bloqueadorUid: string | 
     if (b) {
       b.v.bloqueoUsado = true;
       const atkB = ataqueEfectivo(e, bloqueadorUid);
-      const dB = danarVtuber(e, b.v, atk, ev);
+      danarVtuber(e, b.v, atk, ev);
       danarVtuber(e, en.v, atkB, ev);
       anotar(e, `${defDe(e, b.v.def).nombre} bloquea a ${defA.nombre}.`);
-      if (defA.palabrasClave.includes("raid") && dB.sobrante > 0) {
-        danarJugador(e, rival(j), dB.sobrante, ev);
-      }
     }
   }
   comprobarMuertes(e, ev);
+}
+
+function jugadasDe(e: Estado, j: JugadorId, c: CartaEnJuego): Accion[] {
+  const def = defDe(e, c.def);
+  if (def.objetivo === "ninguno") {
+    return [{ tipo: "jugar", jugador: j, uid: c.uid }];
+  }
+  return objetivosDe(e, j, def).map((o) => ({ tipo: "jugar" as const, jugador: j, uid: c.uid, objetivo: o }));
+}
+
+/** Donación N: cura a un VTuber propio (hasta su Salud impresa + arma) o, sin objetivo, los PV. */
+function donar(e: Estado, j: JugadorId, n: number, objetivo: string | undefined, ev: Evento[]) {
+  const en = objetivo ? buscarEnMesa(e, objetivo) : null;
+  if (en && en.jugador === j) {
+    const tope = defDe(e, en.v.def).salud + (en.v.armaDef ? defDe(e, en.v.armaDef).salud : 0);
+    const cura = Math.max(0, Math.min(n, tope - en.v.salud));
+    if (cura > 0) {
+      en.v.salud += cura;
+      ev.push({ tipo: "mejora", uid: en.v.uid, stat: "salud", n: cura });
+    }
+    return;
+  }
+  const jug = e.jugadores[j];
+  const antes = jug.pv;
+  jug.pv = Math.min(e.reglas.pvInicial, jug.pv + n);
+  if (jug.pv > antes) {
+    ev.push({ tipo: "curar_jugador", jugador: j, n: jug.pv - antes });
+  }
+}
+
+/** Resub N: N cartas al azar del Hiatus vuelven al mazo, que se baraja. */
+function resub(e: Estado, j: JugadorId, n: number, ev: Evento[]) {
+  const jug = e.jugadores[j];
+  let movidas = 0;
+  for (let i = 0; i < n && jug.hiatus.length; i++) {
+    const idx = Math.floor(azar(e) * jug.hiatus.length);
+    const [carta] = jug.hiatus.splice(idx, 1);
+    jug.vodUsados = jug.vodUsados.filter((u) => u !== carta.uid);
+    jug.mazo.push(carta);
+    movidas += 1;
+  }
+  if (movidas) {
+    barajar(e, jug.mazo);
+    anotar(e, `${nombreJugador(j)}: Resub, ${movidas} carta${movidas === 1 ? "" : "s"} del Hiatus al mazo.`);
+    ev.push({ tipo: "aviso", texto: `Resub ${movidas}` });
+  }
+}
+
+/** Raid N: trae un VTuber de Coste ≤ N (y ≤ Viewers que queden) de la mano o, si no, del mazo. */
+function raid(e: Estado, j: JugadorId, n: number, ev: Evento[]) {
+  const jug = e.jugadores[j];
+  if (jug.mesa.length >= e.reglas.mesaMaxima) {
+    return;
+  }
+  const tope = Math.min(n, jug.viewers);
+  const apto = (c: CartaEnJuego) => {
+    const d = defDe(e, c.def);
+    return d.tipo === "vtuber" && d.coste <= tope;
+  };
+  const mejor = (lista: CartaEnJuego[]) =>
+    lista.filter(apto).sort((a, b) => defDe(e, b.def).coste - defDe(e, a.def).coste)[0];
+  const deMano = mejor(jug.mano);
+  const carta = deMano ?? mejor(jug.mazo);
+  if (!carta) {
+    return;
+  }
+  const origen = deMano ? jug.mano : jug.mazo;
+  origen.splice(origen.indexOf(carta), 1);
+  const def = defDe(e, carta.def);
+  jug.viewers -= def.coste;
+  jug.mesa.push(nuevoVtuber(carta.uid, def));
+  ev.push({ tipo: "jugar", jugador: j, uid: carta.uid });
+  anotar(e, `${nombreJugador(j)}: Raid trae a ${def.nombre} (${def.coste}).`);
+  // El VTuber que llega por Raid dispara su «al entrar», pero no encadena otro Raid.
+  dispararHabilidades(e, j, carta.uid, def, "al_entrar", ev);
+}
+
+/** Palabras clave que se resuelven al jugar la carta (tras pagarla y ponerla en juego). */
+function clavesAlJugar(e: Estado, j: JugadorId, def: DefCarta, objetivo: string | undefined, ev: Evento[]) {
+  if (tiene(def, "donacion")) {
+    donar(e, j, valorClave(def, "donacion", 2), objetivo, ev);
+  }
+  if (tiene(def, "resub")) {
+    resub(e, j, valorClave(def, "resub", 2), ev);
+  }
+  if (tiene(def, "raid") && def.tipo === "vtuber") {
+    raid(e, j, valorClave(def, "raid", 2), ev);
+  }
+}
+
+/** Jugar una carta de la mano (o del Hiatus con VOD). Devuelve el error o null. */
+function jugarCarta(e: Estado, j: JugadorId, accion: Extract<Accion, { tipo: "jugar" }>, ev: Evento[]): string | null {
+  const jug = e.jugadores[j];
+  const motivo = motivoParaNoJugar(e, j, accion.uid);
+  if (motivo) {
+    return motivo;
+  }
+  const enMano = jug.mano.findIndex((c) => c.uid === accion.uid);
+  const origen = enMano >= 0 ? jug.mano : jug.hiatus;
+  const idx = enMano >= 0 ? enMano : jug.hiatus.findIndex((c) => c.uid === accion.uid);
+  const carta = origen[idx];
+  const def = defDe(e, carta.def);
+  if (def.objetivo !== "ninguno") {
+    if (!accion.objetivo || !objetivosDe(e, j, def).includes(accion.objetivo)) {
+      return "Elige un objetivo válido.";
+    }
+  }
+  const coste = costeEfectivo(e, j, def);
+  origen.splice(idx, 1);
+  if (origen === jug.hiatus) {
+    jug.vodUsados.push(carta.uid);
+  }
+  jug.viewers -= coste;
+  jug.jugadasTurno += 1;
+  ev.push({ tipo: "jugar", jugador: j, uid: carta.uid, objetivo: accion.objetivo });
+  const como = origen === jug.hiatus ? " desde el Hiatus (VOD)" : e.activo !== j ? " en respuesta (Clipped)" : "";
+  anotar(e, `${nombreJugador(j)}: juega ${def.nombre} (${coste})${como}.`);
+  if (def.tipo === "vtuber") {
+    jug.mesa.push(nuevoVtuber(carta.uid, def));
+    dispararHabilidades(e, j, carta.uid, def, "al_entrar", ev);
+    clavesAlJugar(e, j, def, accion.objetivo, ev);
+    comprobarMuertes(e, ev);
+  } else if (def.tipo === "arma") {
+    const v = jug.mesa.find((x) => x.uid === accion.objetivo) as VtuberEnMesa;
+    v.arma = carta.uid;
+    v.armaDef = def.codigo;
+    v.salud += def.salud;
+    v.ataque += def.ataque;
+    v.defensa += def.defensa;
+    for (const stat of ["salud", "ataque", "defensa"] as const) {
+      if (def[stat]) {
+        ev.push({ tipo: "mejora", uid: v.uid, stat, n: def[stat] });
+      }
+    }
+    resolverEfectos(e, def.efectos, { jugador: j, fuente: v.uid, objetivo: v.uid }, ev);
+    clavesAlJugar(e, j, def, accion.objetivo, ev);
+  } else if (def.tipo === "escenario") {
+    if (jug.escenario) {
+      jug.hiatus.push(jug.escenario);
+      ev.push({ tipo: "hiatus", jugador: j, uid: jug.escenario.uid });
+    }
+    jug.escenario = carta;
+    resolverEfectos(e, def.efectos, { jugador: j, fuente: null }, ev);
+    dispararHabilidades(e, j, null, def, "al_entrar", ev);
+    clavesAlJugar(e, j, def, accion.objetivo, ev);
+  } else {
+    resolverEfectos(e, def.efectos, { jugador: j, fuente: null, objetivo: accion.objetivo }, ev);
+    clavesAlJugar(e, j, def, accion.objetivo, ev);
+    jug.hiatus.push(carta);
+    ev.push({ tipo: "hiatus", jugador: j, uid: carta.uid });
+    comprobarMuertes(e, ev);
+  }
+  return null;
 }
 
 // --- acciones -----------------------------------------------------------------------------
@@ -725,16 +920,31 @@ export function aplicarAccion(original: Estado, accion: Accion): Resultado {
   }
 
   if (e.pendiente?.tipo === "bloqueo") {
+    const atacante = e.pendiente.atacante;
+    if (accion.tipo === "jugar" && j === e.pendiente.defensor) {
+      // Clipped: respuesta antes de bloquear. Si el atacante cae, el ataque se pierde.
+      const error = jugarCarta(e, j, accion, ev);
+      if (error) {
+        return fallo(original, error);
+      }
+      if (!buscarEnMesa(e, atacante) && e.fase === "juego") {
+        e.pendiente = null;
+        anotar(e, "El ataque se corta: el atacante ya no está.");
+      }
+      return { estado: e, eventos: ev };
+    }
     if (accion.tipo !== "bloquear" || j !== e.pendiente.defensor) {
       return fallo(original, "Falta decidir el bloqueo.");
     }
     if (accion.uid) {
-      const ok = bloqueadoresPosibles(e, j).some((v) => v.uid === accion.uid);
+      const ok = bloqueadoresPosibles(e, j, atacante).some((v) => v.uid === accion.uid);
       if (!ok) {
         return fallo(original, "Ese VTuber no puede bloquear.");
       }
+    } else if (bloqueoObligatorio(e, j, atacante)) {
+      return fallo(original, "Callout: tienes que bloquear.");
     }
-    resolverAtaque(e, e.pendiente.atacante, accion.uid, ev);
+    resolverAtaque(e, atacante, accion.uid, ev);
     return { estado: e, eventos: ev };
   }
 
@@ -744,58 +954,8 @@ export function aplicarAccion(original: Estado, accion: Accion): Resultado {
 
   switch (accion.tipo) {
     case "jugar": {
-      const motivo = motivoParaNoJugar(e, j, accion.uid);
-      if (motivo) {
-        return fallo(original, motivo);
-      }
-      const idx = jug.mano.findIndex((c) => c.uid === accion.uid);
-      const carta = jug.mano[idx];
-      const def = defDe(e, carta.def);
-      if (def.objetivo !== "ninguno") {
-        if (!accion.objetivo || !objetivosDe(e, j, def).includes(accion.objetivo)) {
-          return fallo(original, "Elige un objetivo válido.");
-        }
-      }
-      jug.mano.splice(idx, 1);
-      jug.viewers -= def.coste;
-      ev.push({ tipo: "jugar", jugador: j, uid: carta.uid, objetivo: accion.objetivo });
-      anotar(e, `${nombreJugador(j)}: juega ${def.nombre} (${def.coste}).`);
-      if (def.tipo === "vtuber") {
-        jug.mesa.push(nuevoVtuber(carta.uid, def));
-        dispararHabilidades(e, j, carta.uid, def, "al_entrar", ev);
-        comprobarMuertes(e, ev);
-      } else if (def.tipo === "arma") {
-        const v = jug.mesa.find((x) => x.uid === accion.objetivo) as VtuberEnMesa;
-        v.arma = carta.uid;
-        v.armaDef = def.codigo;
-        v.salud += def.salud;
-        v.ataque += def.ataque;
-        v.defensa += def.defensa;
-        for (const stat of ["salud", "ataque", "defensa"] as const) {
-          if (def[stat]) {
-            ev.push({ tipo: "mejora", uid: v.uid, stat, n: def[stat] });
-          }
-        }
-        resolverEfectos(e, def.efectos, { jugador: j, fuente: v.uid, objetivo: v.uid }, ev);
-      } else if (def.tipo === "escenario") {
-        if (jug.escenario) {
-          jug.hiatus.push(jug.escenario);
-          ev.push({ tipo: "hiatus", jugador: j, uid: jug.escenario.uid });
-        }
-        jug.escenario = carta;
-        resolverEfectos(e, def.efectos, { jugador: j, fuente: null }, ev);
-        dispararHabilidades(e, j, null, def, "al_entrar", ev);
-      } else {
-        resolverEfectos(
-          e,
-          def.efectos,
-          { jugador: j, fuente: null, objetivo: accion.objetivo },
-          ev,
-        );
-        jug.hiatus.push(carta);
-        ev.push({ tipo: "hiatus", jugador: j, uid: carta.uid });
-      }
-      return { estado: e, eventos: ev };
+      const error = jugarCarta(e, j, accion, ev);
+      return error ? fallo(original, error) : { estado: e, eventos: ev };
     }
     case "habilidad": {
       const v = jug.mesa.find((x) => x.uid === accion.uid);
@@ -826,7 +986,7 @@ export function aplicarAccion(original: Estado, accion: Accion): Resultado {
       const v = jug.mesa.find((x) => x.uid === accion.uid) as VtuberEnMesa;
       v.agotado = true;
       ev.push({ tipo: "ataque", jugador: j, atacante: v.uid });
-      if (bloqueadoresPosibles(e, rival(j)).length > 0) {
+      if (bloqueadoresPosibles(e, rival(j), v.uid).length > 0) {
         e.pendiente = { tipo: "bloqueo", atacante: v.uid, defensor: rival(j) };
       } else {
         resolverAtaque(e, v.uid, null, ev);
@@ -861,27 +1021,29 @@ export function accionesLegales(e: Estado, j: JugadorId): Accion[] {
     if (e.pendiente.defensor !== j) {
       return [];
     }
+    const atacante = e.pendiente.atacante;
+    const respuestas: Accion[] = [];
+    for (const c of jug.mano) {
+      if (!tiene(defDe(e, c.def), "clipped") || motivoParaNoJugar(e, j, c.uid)) {
+        continue;
+      }
+      respuestas.push(...jugadasDe(e, j, c));
+    }
     return [
-      { tipo: "bloquear", jugador: j, uid: null },
-      ...bloqueadoresPosibles(e, j).map((v) => ({ tipo: "bloquear" as const, jugador: j, uid: v.uid })),
+      ...(bloqueoObligatorio(e, j, atacante) ? [] : [{ tipo: "bloquear" as const, jugador: j, uid: null }]),
+      ...bloqueadoresPosibles(e, j, atacante).map((v) => ({ tipo: "bloquear" as const, jugador: j, uid: v.uid })),
+      ...respuestas,
     ];
   }
   if (e.activo !== j) {
     return [];
   }
   const lista: Accion[] = [];
-  for (const c of jug.mano) {
+  for (const c of [...jug.mano, ...cartasConVod(e, j)]) {
     if (motivoParaNoJugar(e, j, c.uid)) {
       continue;
     }
-    const def = defDe(e, c.def);
-    if (def.objetivo === "ninguno") {
-      lista.push({ tipo: "jugar", jugador: j, uid: c.uid });
-    } else {
-      for (const o of objetivosDe(e, j, def)) {
-        lista.push({ tipo: "jugar", jugador: j, uid: c.uid, objetivo: o });
-      }
-    }
+    lista.push(...jugadasDe(e, j, c));
   }
   for (const v of jug.mesa) {
     defDe(e, v.def).habilidades.forEach((h, i) => {

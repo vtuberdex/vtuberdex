@@ -8,17 +8,19 @@ import {
   accionesLegales,
   ataqueEfectivo,
   bloqueadoresPosibles,
+  bloqueoObligatorio,
   buscarEnMesa,
   defDe,
   rival,
 } from "./motor";
+import { tiene, valorClave } from "./palabras-clave";
 import type { Accion, DefCarta, Estado, JugadorId, VtuberEnMesa } from "./tipos";
 
 const aguante = (v: VtuberEnMesa) => v.salud + v.defensa;
 
 function puntuarJugada(e: Estado, j: JugadorId, a: Extract<Accion, { tipo: "jugar" }>): number {
   const jug = e.jugadores[j];
-  const carta = jug.mano.find((c) => c.uid === a.uid);
+  const carta = jug.mano.find((c) => c.uid === a.uid) ?? jug.hiatus.find((c) => c.uid === a.uid);
   if (!carta) {
     return -1;
   }
@@ -46,6 +48,13 @@ function puntuarHechizo(
 ): number {
   const jug = e.jugadores[j];
   let total = 0;
+  if (tiene(def, "donacion")) {
+    const n = valorClave(def, "donacion", 2);
+    total += objetivo ? (objetivo.salud < defDe(e, objetivo.def).salud ? 8 : -5) : jug.pv <= e.reglas.pvInicial - n ? 9 : -5;
+  }
+  if (tiene(def, "resub")) {
+    total += jug.mazo.length < 15 && jug.hiatus.length ? 6 : 1;
+  }
   for (const ef of def.efectos) {
     switch (ef.tipo) {
       case "danar":
@@ -94,7 +103,7 @@ function decidirBloqueo(e: Estado, j: JugadorId, atacanteUid: string): Accion {
   const atk = ataqueEfectivo(e, atacanteUid);
   const pv = e.jugadores[j].pv;
   let mejor: { uid: string; puntos: number } | null = null;
-  for (const b of bloqueadoresPosibles(e, j)) {
+  for (const b of bloqueadoresPosibles(e, j, atacanteUid)) {
     const sobrevive = aguante(b) > atk;
     const mata = at ? ataqueEfectivo(e, b.uid) >= aguante(at) : false;
     let puntos = (sobrevive ? 6 : -4) + (mata ? 6 : 0);
@@ -110,7 +119,8 @@ function decidirBloqueo(e: Estado, j: JugadorId, atacanteUid: string): Accion {
       mejor = { uid: b.uid, puntos };
     }
   }
-  return { tipo: "bloquear", jugador: j, uid: mejor && mejor.puntos >= 5 ? mejor.uid : null };
+  const obligado = bloqueoObligatorio(e, j, atacanteUid);
+  return { tipo: "bloquear", jugador: j, uid: mejor && (mejor.puntos >= 5 || obligado) ? mejor.uid : null };
 }
 
 function convieneAtacar(e: Estado, j: JugadorId, uid: string): boolean {
@@ -119,7 +129,7 @@ function convieneAtacar(e: Estado, j: JugadorId, uid: string): boolean {
     return false;
   }
   const r = rival(j);
-  const bloqueadores = bloqueadoresPosibles(e, r);
+  const bloqueadores = bloqueadoresPosibles(e, r, uid);
   if (!bloqueadores.length || e.jugadores[r].pv <= 10) {
     return true;
   }
@@ -138,6 +148,14 @@ export function decidirAccion(e: Estado, j: JugadorId): Accion | null {
     return legales.find((a) => a.tipo === (quiere ? "mulligan" : "aceptar_mano")) ?? legales[0];
   }
   if (e.pendiente?.tipo === "bloqueo") {
+    // Clipped: si una respuesta vale la pena (p. ej. tumbar al atacante), se juega antes de bloquear.
+    const respuesta = legales
+      .filter((a): a is Extract<Accion, { tipo: "jugar" }> => a.tipo === "jugar")
+      .map((a) => ({ a, puntos: puntuarJugada(e, j, a) }))
+      .sort((x, y) => y.puntos - x.puntos)[0];
+    if (respuesta && respuesta.puntos >= 10) {
+      return respuesta.a;
+    }
     return decidirBloqueo(e, j, e.pendiente.atacante);
   }
 

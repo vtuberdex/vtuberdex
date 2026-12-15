@@ -16,7 +16,18 @@ export type Activador =
   | "continua"
   | "al_hiatus"
   | "inicio_turno";
-export type PalabraClave = "en_directo" | "raid";
+/** Palabras clave (ver `palabras-clave.ts`, donde está qué hace cada una). */
+export type PalabraClave =
+  | "debut"
+  | "shadowban"
+  | "mod_shield"
+  | "callout"
+  | "hype_train"
+  | "raid"
+  | "vod"
+  | "clipped"
+  | "donacion"
+  | "resub";
 export type JugadorId = 0 | 1;
 
 /** A quién toca un efecto sin objetivo elegido. */
@@ -76,6 +87,8 @@ export type DefCarta = {
   facciones: string[];
   habilidades: Habilidad[];
   palabrasClave: PalabraClave[];
+  /** El número de las palabras clave que lo llevan: Donación 3, Resub 2, Raid 2. */
+  valoresClave?: Partial<Record<PalabraClave, number>>;
   objetivo: Objetivo;
   /** Solo hechizos/armas/escenarios: efectos al resolverse (los VTubers usan habilidades). */
   efectos: Efecto[];
@@ -124,6 +137,10 @@ export type Jugador = {
   mulligans: number;
   manoAceptada: boolean;
   turnosJugados: number;
+  /** Cartas jugadas en el turno en curso (Hype Train). */
+  jugadasTurno: number;
+  /** Cartas que ya volvieron del Hiatus con VOD (una vez por partida cada una). */
+  vodUsados: string[];
 };
 
 export type Pendiente =
