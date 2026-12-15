@@ -41,13 +41,62 @@ export type EstadoUi = {
   encima: string | null;
 };
 
-export const ZONAS = {
+/**
+ * Dos disposiciones de la mesa. La ANCHA (escritorio y móvil apaisado) pone Escenario, Hiatus y
+ * mazo a los costados. En VERTICAL (móvil de pie) los costados no caben a un tamaño legible, así que
+ * van en una fila entre tu mesa y tu mano (y la del rival, en espejo), la mesa se estrecha y la mano
+ * se agranda solapando las cartas: la cámara puede acercarse el doble y las cartas se leen.
+ */
+export type Zonas = {
+  vertical: boolean;
+  mano: readonly [number, number];
+  mesa: readonly [number, number];
+  /** Distancia entre VTubers en la mesa. */
+  pasoMesa: number;
+  escenario: { x: number; z: readonly [number, number] };
+  mazo: { x: number; z: readonly [number, number] };
+  hiatus: { x: number; z: readonly [number, number] };
+  /** Media anchura y media altura de cada consola (el marco iluminado de la mesa). */
+  consola: { ancho: number; alto: number };
+  escalaMano: number;
+  escalaManoRival: number;
+  /** Anchura máxima de la mano propia y separación máxima entre sus cartas. */
+  anchoMano: number;
+  pasoManoMax: number;
+};
+
+export const ZONAS_ANCHAS: Zonas = {
+  vertical: false,
   mano: [4.05, -4.55],
   mesa: [1.45, -1.45],
+  pasoMesa: 1.32,
   escenario: { x: -5.7, z: [1.5, -1.5] },
   mazo: { x: 5.9, z: [2.6, -2.6] },
   hiatus: { x: 4.55, z: [1.45, -1.45] },
-} as const;
+  consola: { ancho: 3.75, alto: 1.25 },
+  escalaMano: 1,
+  escalaManoRival: 0.8,
+  anchoMano: 7.6,
+  pasoManoMax: 1.05,
+};
+
+export const ZONAS_VERTICALES: Zonas = {
+  vertical: true,
+  mano: [4.55, -4.35],
+  mesa: [1.0, -1.0],
+  pasoMesa: 1.1,
+  escenario: { x: -2.2, z: [2.85, -2.85] },
+  mazo: { x: 2.3, z: [2.85, -2.85] },
+  hiatus: { x: 1.0, z: [2.85, -2.85] },
+  consola: { ancho: 2.85, alto: 0.88 },
+  escalaMano: 1.2,
+  escalaManoRival: 0.55,
+  anchoMano: 5.0,
+  pasoManoMax: 1.0,
+};
+
+/** Compatibilidad: la disposición ancha. */
+export const ZONAS = ZONAS_ANCHAS;
 
 export const COLORES = {
   jugable: "#4ff0c8",
@@ -59,7 +108,7 @@ export const COLORES = {
 
 const lado = (j: JugadorId) => (j === 0 ? 0 : 1);
 
-export function disponer(e: Estado, ui: EstadoUi): Puesto[] {
+export function disponer(e: Estado, ui: EstadoUi, Z: Zonas = ZONAS_ANCHAS): Puesto[] {
   const puestos: Puesto[] = [];
   const miTurno = e.fase === "juego" && e.activo === 0 && !e.pendiente;
   const bloqueando = e.pendiente?.tipo === "bloqueo" && e.pendiente.defensor === 0;
@@ -81,7 +130,7 @@ export function disponer(e: Estado, ui: EstadoUi): Puesto[] {
 
     // Mano
     const n = jug.mano.length;
-    const paso = Math.min(1.05, 7.6 / Math.max(1, n));
+    const paso = j === 0 ? Math.min(Z.pasoManoMax, Z.anchoMano / Math.max(1, n)) : Math.min(1.05, 7.6 / Math.max(1, n)) * (Z.vertical ? 0.55 : 1);
     jug.mano.forEach((c, i) => {
       const x = (i - (n - 1) / 2) * paso;
       if (j === 0) {
@@ -91,12 +140,12 @@ export function disponer(e: Estado, ui: EstadoUi): Puesto[] {
         puestos.push({
           uid: c.uid,
           def: c.def,
-          x: x * (encima ? 1 : 1),
+          x,
           y: 1.1 + i * 0.012 + (encima ? 0.55 : 0),
-          z: ZONAS.mano[0] + Math.abs(x) * 0.04 - (encima ? 0.55 : 0),
+          z: Z.mano[0] + Math.abs(x) * 0.04 - (encima ? (Z.vertical ? 0.4 : 0.55) : 0),
           inclinacion: 1.0,
           giro: encima ? 0 : -x * 0.045,
-          escala: encima ? 1.3 : 1,
+          escala: Z.escalaMano * (encima ? (Z.vertical ? 1.12 : 1.3) : 1),
           dorso: false,
           zona: "mano",
           dueno: 0,
@@ -109,10 +158,10 @@ export function disponer(e: Estado, ui: EstadoUi): Puesto[] {
           def: c.def,
           x: x * 0.8,
           y: 0.35 + i * 0.01,
-          z: ZONAS.mano[1] - Math.abs(x) * 0.03,
+          z: Z.mano[1] - Math.abs(x) * 0.03,
           inclinacion: 0.35,
           giro: x * 0.04,
-          escala: 0.8,
+          escala: Z.escalaManoRival,
           dorso: true,
           zona: "mano",
           dueno: 1,
@@ -125,8 +174,8 @@ export function disponer(e: Estado, ui: EstadoUi): Puesto[] {
     // Mesa
     const m = jug.mesa.length;
     jug.mesa.forEach((v, i) => {
-      const x = (i - (m - 1) / 2) * 1.32;
-      const z = ZONAS.mesa[s];
+      const x = (i - (m - 1) / 2) * Z.pasoMesa;
+      const z = Z.mesa[s];
       let halo: string | null = null;
       if (j === 0 && miTurno) {
         const def = defDe(e, v.def);
@@ -186,9 +235,9 @@ export function disponer(e: Estado, ui: EstadoUi): Puesto[] {
       puestos.push({
         uid: jug.escenario.uid,
         def: jug.escenario.def,
-        x: ZONAS.escenario.x,
+        x: Z.escenario.x,
         y: 0.02,
-        z: ZONAS.escenario.z[s],
+        z: Z.escenario.z[s],
         inclinacion: 0,
         giro: 0,
         escala: 0.9,
@@ -205,9 +254,9 @@ export function disponer(e: Estado, ui: EstadoUi): Puesto[] {
       puestos.push({
         uid: tope.uid,
         def: tope.def,
-        x: ZONAS.hiatus.x,
+        x: Z.hiatus.x,
         y: 0.01 + jug.hiatus.length * 0.004,
-        z: ZONAS.hiatus.z[s],
+        z: Z.hiatus.z[s],
         inclinacion: 0,
         giro: j === 0 ? 0.08 : -0.08,
         escala: 0.72,

@@ -10,6 +10,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { Paso } from "@/lib/tcg/guia";
+import { PASOS_TUTORIAL, type PasoTutorial } from "@/lib/tcg/tutorial";
 import type { Estado, JugadorId } from "@/lib/tcg/tipos";
 
 export const ESTILOS_HUD = `
@@ -22,6 +23,14 @@ export const ESTILOS_HUD = `
 @keyframes entrar{0%{opacity:0;transform:translateY(14px) scale(.97)}100%{opacity:1;transform:none}}
 @keyframes sacudir{0%,100%{transform:translateX(0)}20%{transform:translateX(-8px)}40%{transform:translateX(7px)}60%{transform:translateX(-5px)}80%{transform:translateX(3px)}}
 @keyframes latido{0%,100%{box-shadow:0 0 0 0 var(--c),0 10px 30px rgba(0,0,0,.45)}50%{box-shadow:0 0 0 8px transparent,0 10px 30px rgba(0,0,0,.45)}}
+@keyframes foco{0%,100%{box-shadow:0 0 0 2px #ffd27a,0 0 0 6px rgba(255,210,122,.35),0 0 28px rgba(255,210,122,.45)}50%{box-shadow:0 0 0 2px #ffd27a,0 0 0 14px rgba(255,210,122,0),0 0 40px rgba(255,210,122,.7)}}
+.tcg-foco{animation:foco 1.4s ease-in-out infinite}
+@keyframes trazo{0%{opacity:0;letter-spacing:.3em}100%{opacity:1;letter-spacing:normal}}
+@keyframes velo{0%{opacity:0}100%{opacity:1}}
+@keyframes girar{0%{opacity:0;transform:rotateY(80deg) scale(.6)}100%{opacity:1;transform:none}}
+@keyframes caer{0%{opacity:0;transform:translateY(-14px) scale(.92)}100%{opacity:1;transform:none}}
+@keyframes pildora{0%{opacity:0;transform:scale(.6)}100%{opacity:1;transform:none}}
+@keyframes icono{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
 @keyframes alarma{0%,100%{opacity:.55}50%{opacity:1}}
 @keyframes puntos{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
 .tcg-puntos::after{content:"";display:inline-block;width:1.2em;text-align:left;animation:puntos 1.2s steps(1) infinite}
@@ -281,26 +290,27 @@ export function IndicadorTurno({ estado, paso, jugadaRival }: { estado: Estado; 
   const color = atacado ? COLOR.coral : mio ? COLOR.menta : COLOR.coral;
   const titulo = atacado ? "¡Te atacan!" : mio ? "Tu turno" : "Turno del rival";
   return (
-    <div className="pointer-events-none absolute left-1/2 top-3 flex -translate-x-1/2 flex-col items-center gap-1 sm:top-4" aria-live="polite">
+    <div className="flex flex-col items-center gap-1" aria-live="polite">
       <div
-        className="tcg-anim flex items-center gap-2.5 rounded-full py-1.5 pl-3 pr-4 backdrop-blur-md"
+        key={titulo}
+        className="tcg-anim flex items-center gap-2.5 rounded-full py-1.5 pl-3 pr-4 backdrop-blur-md transition-shadow duration-500"
         style={
           {
             background: `linear-gradient(90deg, ${COLOR.tinta}f0, ${COLOR.ciruela}f0)`,
             boxShadow: `inset 0 0 0 2px ${color}`,
             "--c": `${color}88`,
-            animation: mio || atacado ? "latido 1.8s ease-in-out infinite" : undefined,
+            animation: `pildora .5s cubic-bezier(.2,1.4,.4,1)${mio || atacado ? ", latido 1.8s ease-in-out .5s infinite" : ""}`,
           } as React.CSSProperties
         }
       >
         <span className="tcg-anim h-2.5 w-2.5 rounded-full" style={{ background: color, animation: "vivo 1.2s ease-in-out infinite" }} aria-hidden="true" />
-        <span className="font-[family-name:var(--font-knewave)] text-lg leading-none sm:text-2xl" style={{ color }}>
+        <span className="font-[family-name:var(--font-knewave)] text-base leading-none sm:text-2xl" style={{ color }}>
           {titulo}
         </span>
         <span className="font-[family-name:var(--font-saira)] text-sm font-semibold text-white/60">T{estado.turno}</span>
       </div>
       {!mio && !atacado ? (
-        <span className="max-w-[80vw] truncate rounded-full bg-[#120b24]/85 px-3 py-1 text-xs text-[#f3efff] backdrop-blur sm:text-sm">
+        <span key={jugadaRival ?? "-"} className="tcg-anim max-w-full truncate rounded-full bg-[#120b24]/85 px-3 py-1 text-xs text-[#f3efff] backdrop-blur [animation:entrar_.3s_ease-out] sm:text-sm">
           {jugadaRival ?? <span className="tcg-puntos">Pensando</span>}
         </span>
       ) : null}
@@ -319,7 +329,10 @@ const ICONO_PASO: Record<Paso["tipo"], string> = {
   fin: "★",
 };
 
-/** Qué hacer ahora, siempre a la vista en tu turno, justo encima de tu mano. */
+/**
+ * Qué hacer ahora, siempre a la vista en tu turno. Va en la pila de arriba, bajo el indicador de
+ * turno: así nunca tapa tu mesa ni tu mano (mad: «la alerta tapa todo»).
+ */
 export function GuiaJugada({ paso }: { paso: Paso }) {
   if (!["jugar", "atacar", "habilidad", "terminar"].includes(paso.tipo)) {
     return null;
@@ -327,28 +340,31 @@ export function GuiaJugada({ paso }: { paso: Paso }) {
   const terminar = paso.tipo === "terminar";
   return (
     <div
-      key={paso.tipo}
+      key={paso.texto}
       role="status"
-      className="tcg-anim pointer-events-none absolute bottom-[31%] left-1/2 flex w-max max-w-[92vw] -translate-x-1/2 items-center gap-3 rounded-2xl px-4 py-2.5 backdrop-blur-md sm:bottom-[33%] [@media(max-height:500px)]:bottom-[36%] [@media(max-height:500px)]:py-1.5"
+      className="tcg-anim pointer-events-none flex w-max max-w-full items-center gap-2.5 rounded-2xl py-1.5 [@media(max-height:500px)]:max-w-[34vw] pl-1.5 pr-3.5 backdrop-blur-md sm:max-w-[560px] sm:gap-3 sm:py-2 sm:pl-2 sm:pr-4"
       style={{
         background: `${COLOR.tinta}e8`,
         boxShadow: `inset 0 0 0 1.5px ${terminar ? COLOR.foco : COLOR.menta}, 0 10px 30px rgba(0,0,0,.45)`,
-        animation: "entrar .35s cubic-bezier(.2,.8,.2,1)",
+        animation: "caer .45s cubic-bezier(.2,1.3,.4,1)",
       }}
     >
       <span
-        className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-base font-bold"
-        style={{ background: terminar ? COLOR.foco : COLOR.menta, color: COLOR.tinta }}
+        className="tcg-anim grid h-7 w-7 shrink-0 place-items-center rounded-full text-sm font-bold sm:h-8 sm:w-8 sm:text-base"
+        style={{ background: terminar ? COLOR.foco : COLOR.menta, color: COLOR.tinta, animation: "icono 1.6s ease-in-out .4s infinite" }}
         aria-hidden="true"
       >
         {ICONO_PASO[paso.tipo]}
       </span>
-      <span className="text-sm font-semibold text-[#f3efff] sm:text-base">{paso.texto}</span>
+      <span className="text-[13px] font-semibold leading-snug text-[#f3efff] sm:text-base">{paso.texto}</span>
     </div>
   );
 }
 
-/** Te atacan: aviso grande con quién, cuánto daño y qué puedes hacer. */
+/**
+ * Te atacan. Viñeta coral pulsando en los bordes (no tapa nada) y una tarjeta COMPACTA en la pila
+ * de arriba con quién, cuánto daño y qué hacer: la mesa queda libre para tocar al bloqueador.
+ */
 export function AlertaAtaque({
   paso,
   atacante,
@@ -361,55 +377,60 @@ export function AlertaAtaque({
   alNoBloquear: () => void;
 }) {
   return (
-    <>
-      <div
-        className="tcg-anim pointer-events-none absolute inset-0"
-        style={{
-          background: `radial-gradient(ellipse at center, transparent 50%, ${COLOR.coral}66 100%)`,
-          animation: "alarma 1.1s ease-in-out infinite",
-        }}
-        aria-hidden="true"
-      />
-      <div
-        role="alertdialog"
-        aria-label="Te atacan"
-        className="tcg-anim pointer-events-auto absolute left-1/2 top-[42%] flex w-[min(560px,92vw)] -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-3 rounded-3xl px-6 py-5 text-center backdrop-blur-md"
-        style={{
-          background: `linear-gradient(180deg, ${COLOR.ciruela}f5, ${COLOR.tinta}f5)`,
-          boxShadow: `inset 0 0 0 2px ${COLOR.coral}, 0 20px 60px rgba(0,0,0,.6)`,
-          animation: "sacudir .45s ease-out",
-        }}
+    <div
+      role="alertdialog"
+      aria-label="Te atacan"
+      className="tcg-anim pointer-events-auto flex w-[520px] max-w-full items-center gap-3 [@media(max-height:500px)]:w-[56vw] [@media(max-height:500px)]:gap-2 [@media(max-height:500px)]:py-1.5 rounded-2xl py-2 pl-2 pr-2.5 backdrop-blur-md sm:gap-4 sm:py-2.5 sm:pl-2.5"
+      style={{
+        background: `linear-gradient(90deg, ${COLOR.coral}2a, ${COLOR.tinta}f2 40%)`,
+        boxShadow: `inset 0 0 0 2px ${COLOR.coral}, 0 14px 40px rgba(0,0,0,.55)`,
+        animation: "caer .4s cubic-bezier(.2,1.3,.4,1), sacudir .45s ease-out .4s",
+      }}
+    >
+      <span
+        className="tcg-anim grid h-12 w-12 shrink-0 place-items-center rounded-xl font-[family-name:var(--font-saira)] text-2xl [@media(max-height:500px)]:h-10 [@media(max-height:500px)]:w-10 [@media(max-height:500px)]:text-xl font-extrabold leading-none text-[#120b24] sm:h-14 sm:w-14 sm:text-3xl"
+        style={{ background: COLOR.coral, animation: "icono 1s ease-in-out infinite" }}
+        aria-label={`${paso.dano} de daño`}
       >
-        <p className="font-[family-name:var(--font-knewave)] text-4xl text-[#ff5c8a] sm:text-5xl">¡Te atacan!</p>
-        <p className="text-base text-[#f3efff] sm:text-lg">
-          <strong>{atacante}</strong> viene con{" "}
-          <span className="font-[family-name:var(--font-saira)] text-2xl font-extrabold text-[#ff5c8a]">{paso.dano}</span> de daño.
+        −{paso.dano}
+      </span>
+      <div className="min-w-0 flex-1 text-left leading-snug">
+        <p className="truncate text-sm text-[#f3efff] sm:text-base [@media(max-height:500px)]:text-xs">
+          <strong>{atacante}</strong> te ataca
         </p>
-        <ul className="flex flex-col gap-1.5 text-left text-sm text-[#c9bdf5] sm:text-base">
-          <li>
-            <span className="mr-2 inline-block rounded-md bg-[#ffd27a] px-1.5 text-xs font-bold text-[#120b24]">Bloquear</span>
-            Toca uno de tus VTubers con borde dorado.
-          </li>
-          {conClipped ? (
-            <li>
-              <span className="mr-2 inline-block rounded-md bg-[#4ff0c8] px-1.5 text-xs font-bold text-[#120b24]">Responder</span>
-              Antes puedes arrastrar una carta con Clipped (las que brillan).
-            </li>
+        <p className="text-xs text-[#c9bdf5] sm:text-sm [@media(max-height:500px)]:text-[11px]">
+          {paso.obligado ? (
+            <span className="font-semibold text-[#ffd27a]">Callout: tienes que bloquear. </span>
           ) : null}
-        </ul>
-        {paso.obligado ? (
-          <p className="text-sm font-semibold text-[#ffd27a]">Callout: estás obligado a bloquear.</p>
-        ) : (
-          <button
-            type="button"
-            onClick={alNoBloquear}
-            className="min-h-11 rounded-full px-5 text-sm font-semibold text-[#f3efff] shadow-[inset_0_0_0_1.5px_rgba(255,92,138,0.7)] hover:bg-[#ff5c8a]/15 focus-visible:outline-2 focus-visible:outline-white"
-          >
-            No bloquear (pierdes {paso.dano} PV)
-          </button>
-        )}
+          Toca un VTuber tuyo con <span className="font-semibold text-[#ffd27a]">borde dorado</span> para bloquear
+          {conClipped ? <>, o arrastra una carta <span className="font-semibold text-[#4ff0c8]">Clipped</span></> : null}.
+        </p>
       </div>
-    </>
+      {paso.obligado ? null : (
+        <button
+          type="button"
+          onClick={alNoBloquear}
+          className="min-h-11 shrink-0 rounded-xl px-3 text-xs font-semibold leading-tight text-[#f3efff] shadow-[inset_0_0_0_1.5px_rgba(255,92,138,0.7)] transition hover:bg-[#ff5c8a]/15 active:scale-95 focus-visible:outline-2 focus-visible:outline-white sm:text-sm"
+        >
+          No bloquear
+          <span className="block text-[10px] font-normal text-white/60 sm:text-xs">pierdes {paso.dano} PV</span>
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Bordes de la pantalla latiendo en coral mientras te atacan (no captura toques). */
+export function VinetaAlarma() {
+  return (
+    <div
+      className="tcg-anim pointer-events-none absolute inset-0"
+      style={{
+        background: `radial-gradient(ellipse at center, transparent 55%, ${COLOR.coral}55 100%)`,
+        animation: "alarma 1.1s ease-in-out infinite",
+      }}
+      aria-hidden="true"
+    />
   );
 }
 
@@ -420,17 +441,17 @@ export function Aviso({ texto, clave, tono = "error" }: { texto: string; clave: 
     <div
       key={clave}
       role="alert"
-      className="tcg-anim pointer-events-none absolute left-1/2 top-24 z-10 flex max-w-[92vw] -translate-x-1/2 items-center gap-3 rounded-2xl px-5 py-3 sm:top-28"
+      className="tcg-anim pointer-events-none z-10 flex max-w-full items-center gap-2.5 [@media(max-height:500px)]:max-w-[34vw] rounded-2xl py-2 pl-2 pr-4 sm:gap-3"
       style={{
         background: `${COLOR.tinta}f2`,
         boxShadow: `inset 0 0 0 2px ${color}, 0 14px 40px rgba(0,0,0,.55)`,
-        animation: tono === "error" ? "sacudir .45s ease-out" : "entrar .3s ease-out",
+        animation: tono === "error" ? "caer .35s cubic-bezier(.2,1.3,.4,1), sacudir .45s ease-out .3s" : "caer .35s cubic-bezier(.2,1.3,.4,1)",
       }}
     >
       <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-lg font-black" style={{ background: color, color: COLOR.tinta }} aria-hidden="true">
         {tono === "error" ? "!" : "✓"}
       </span>
-      <span className="text-base font-semibold text-[#f3efff]">{texto}</span>
+      <span className="text-sm font-semibold text-[#f3efff] sm:text-base">{texto}</span>
     </div>
   );
 }
@@ -467,6 +488,18 @@ export function BotonIcono({
 }
 
 export const ICONOS = {
+  opciones: (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor" aria-hidden="true">
+      <circle cx="5" cy="12" r="2" />
+      <circle cx="12" cy="12" r="2" />
+      <circle cx="19" cy="12" r="2" />
+    </svg>
+  ),
+  cerrar: (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+      <path d="M6 6l12 12M18 6L6 18" />
+    </svg>
+  ),
   menu: (
     <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
       <path d="M4 7h16M4 12h16M4 17h10" />
@@ -501,3 +534,53 @@ export const ICONOS = {
     </svg>
   ),
 };
+
+/**
+ * Tarjeta del tutorial de la primera partida: va en la pila de arriba (como la guía, que sustituye),
+ * con su progreso en puntos. «Siguiente» solo en los pasos que explican; los demás se completan
+ * haciendo lo que piden. Entra cayendo con rebote y el título se escribe con el mismo trazo del banner.
+ */
+export function TarjetaTutorial({ paso, alSiguiente, alSaltar }: { paso: PasoTutorial; alSiguiente: () => void; alSaltar: () => void }) {
+  const indice = PASOS_TUTORIAL.findIndex((p) => p.id === paso.id);
+  const ultimo = paso.id === "fin";
+  return (
+    <div
+      key={paso.id}
+      role="dialog"
+      aria-label={`Tutorial: ${paso.titulo}`}
+      className="tcg-anim pointer-events-auto flex w-[440px] max-w-full flex-col gap-2 rounded-2xl p-3 text-left backdrop-blur-md [@media(max-height:500px)]:w-[54vw] [@media(max-height:500px)]:gap-1 [@media(max-height:500px)]:p-2"
+      style={{
+        background: `linear-gradient(160deg, ${COLOR.ciruela}f2, ${COLOR.tinta}f2)`,
+        boxShadow: `inset 0 0 0 1.5px ${COLOR.foco}, 0 14px 40px rgba(0,0,0,.55)`,
+        animation: "caer .5s cubic-bezier(.2,1.3,.4,1)",
+      }}
+    >
+      <div className="flex items-center gap-2">
+        <span className="rounded-md bg-[#ffd27a] px-1.5 py-px text-[10px] font-bold text-[#120b24]">Tutorial</span>
+        <span className="flex gap-1" aria-label={`Paso ${indice + 1} de ${PASOS_TUTORIAL.length}`}>
+          {PASOS_TUTORIAL.map((p, i) => (
+            <span
+              key={p.id}
+              className="h-1.5 rounded-full transition-all duration-500"
+              style={{ width: i === indice ? 16 : 6, background: i <= indice ? COLOR.foco : "rgba(201,189,245,.3)" }}
+            />
+          ))}
+        </span>
+        <button type="button" onClick={alSaltar} className="ml-auto min-h-8 rounded-full px-2 text-xs text-white/60 hover:text-white">
+          Saltar
+        </button>
+      </div>
+      <p className="tcg-anim font-[family-name:var(--font-knewave)] text-xl leading-none text-[#ffd27a] [animation:trazo_.6s_ease-out_both] sm:text-2xl [@media(max-height:500px)]:text-base">{paso.titulo}</p>
+      <p className="text-[13px] leading-snug text-[#f3efff] sm:text-sm [@media(max-height:500px)]:text-xs">{paso.texto}</p>
+      {!paso.hecho ? (
+        <button
+          type="button"
+          onClick={ultimo ? alSaltar : alSiguiente}
+          className="min-h-10 self-end rounded-full bg-[#ffd27a] px-4 text-sm font-bold [@media(max-height:500px)]:min-h-8 [@media(max-height:500px)]:text-xs text-[#120b24] transition hover:brightness-110 active:scale-95"
+        >
+          {ultimo ? "¡A jugar!" : "Siguiente"}
+        </button>
+      ) : null}
+    </div>
+  );
+}
