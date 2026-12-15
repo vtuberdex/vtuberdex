@@ -107,8 +107,14 @@ CREATE TABLE IF NOT EXISTS vtuber (
 
 CREATE INDEX IF NOT EXISTS idx_vtuber_dex   ON vtuber (dex_number);
 CREATE INDEX IF NOT EXISTS idx_vtuber_slug  ON vtuber (slug);
-CREATE INDEX IF NOT EXISTS idx_vtuber_score ON vtuber (power_score DESC);
+-- Orden «poder»: `power_score DESC, dex_number` es el ORDER BY completo, así que la página sale
+-- recorriendo el índice sin ordenar en memoria (con solo `power_score` el desempate por dex iba a un
+-- B-tree temporal). Sustituye a `idx_vtuber_score`, que la migración `2026-12-indices-catalogo` suelta.
+CREATE INDEX IF NOT EXISTS idx_vtuber_power ON vtuber (power_score DESC, dex_number);
 CREATE INDEX IF NOT EXISTS idx_vtuber_theme ON vtuber (theme_color);
+-- Orden A-Z (`sort=name`): sin índice, SQLite armaba la carta de las 785 fichas (seis subconsultas
+-- cada una) y las ordenaba en un B-tree temporal para quedarse con 24. Con él lee en orden y para.
+CREATE INDEX IF NOT EXISTS idx_vtuber_search_name ON vtuber (search_name);
 
 -- --- puentes ----------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS vtuber_country (
@@ -137,6 +143,13 @@ CREATE TABLE IF NOT EXISTS vtuber_faction (
   position   INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (vtuber_id, faction_id)
 );
+
+-- Orden dentro de cada ficha: la carta lista sus países, grupos, artistas y facciones con
+-- `WHERE vtuber_id = ? ORDER BY position`, y la clave primaria (vtuber_id, <otro>_id) no da ese orden:
+-- eran cinco B-trees temporales POR CARTA. Estos índices lo dan ya ordenado y cubren la consulta.
+CREATE INDEX IF NOT EXISTS idx_vtuber_country_orden ON vtuber_country (vtuber_id, position, country_id);
+CREATE INDEX IF NOT EXISTS idx_vtuber_tag_orden ON vtuber_tag (vtuber_id, position, tag_id);
+CREATE INDEX IF NOT EXISTS idx_vtuber_faction_orden ON vtuber_faction (vtuber_id, position, faction_id);
 
 -- Alias de URL: el slug anterior de una ficha cuyo slug se cambió (ver mutations.mjs).
 CREATE TABLE IF NOT EXISTS slug_alias (
