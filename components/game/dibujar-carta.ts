@@ -13,7 +13,7 @@
  * de esas propuestas; el fondo del arte se tiñe con el color de la ficha (regla 8 del repo).
  */
 import { cardPalette, mixHex } from "@/lib/color";
-import { lineaDeClaves } from "@/lib/tcg/palabras-clave";
+import { etiquetaClave, lineaDeClaves } from "@/lib/tcg/palabras-clave";
 import type { DefCarta, Rareza } from "@/lib/tcg/tipos";
 
 import { tonoDeArte, tonoDeSlug } from "./tono-de-arte";
@@ -98,6 +98,8 @@ export type Vivo = {
   defensa: number;
   /** Para colorear: rojo si bajó del impreso, verde si subió. */
   base?: { salud: number; ataque: number; defensa: number };
+  /** En mesa: ya atacó este turno, o acaba de entrar y aún no puede atacar. */
+  reposo?: "agotado" | "preparando" | null;
 };
 
 export type Imagenes = {
@@ -199,27 +201,27 @@ function dibujarStat(
   color: string,
   forma: (ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number) => void,
 ) {
-  const cx = 40;
+  const cx = 44;
   ctx.save();
   ctx.shadowColor = "rgba(0,0,0,0.6)";
   ctx.shadowBlur = 8;
-  ctx.fillStyle = "rgba(8,10,18,0.86)";
+  ctx.fillStyle = "rgba(8,10,18,0.9)";
   ctx.beginPath();
-  ctx.arc(cx, y, 22, 0, Math.PI * 2);
+  ctx.arc(cx, y, 27, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
   ctx.strokeStyle = color;
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.arc(cx, y, 22, 0, Math.PI * 2);
+  ctx.arc(cx, y, 27, 0, Math.PI * 2);
   ctx.stroke();
-  ctx.globalAlpha = 0.35;
+  ctx.globalAlpha = 0.3;
   ctx.fillStyle = color;
-  forma(ctx, cx, y, 15);
+  forma(ctx, cx, y, 18);
   ctx.fill();
   ctx.globalAlpha = 1;
   ctx.fillStyle = valor < base ? "#fca5a5" : valor > base ? "#86efac" : "#ffffff";
-  ctx.font = "900 27px system-ui, sans-serif";
+  ctx.font = "900 34px system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.lineWidth = 4;
@@ -328,6 +330,7 @@ export function dibujarCarta(
   imagenes: Imagenes = {},
   vivo?: Vivo,
   escala = 1,
+  modo: "completa" | "mesa" = "completa",
 ) {
   const m = MARCOS[def.rareza];
   const tema = colorValido(def.color, m.acento);
@@ -409,6 +412,13 @@ export function dibujarCarta(
   } else {
     iconoDeTipo(ctx, def.tipo, ANCHO / 2 + 18, ay + 150, m.tinta);
   }
+  if (modo === "mesa" && def.tipo === "vtuber") {
+    capaDeMesa(ctx, def, m, vivo, ax, ay, aw, ah);
+    ctx.restore(); // clip interior
+    brilloDeMarco(ctx, m);
+    ctx.restore();
+    return;
+  }
   // Sombras para leer encima de cualquier arte: banda izquierda (nombre) y pie (caja).
   const izq = ctx.createLinearGradient(ax, 0, ax + 96, 0);
   izq.addColorStop(0, "rgba(0,0,0,0.55)");
@@ -423,8 +433,8 @@ export function dibujarCarta(
   ctx.fillRect(ax, cajaY - 60, aw, ALTO - cajaY + 60);
 
   // Stats (solo VTuber): columna arriba a la izquierda, Salud / Ataque / Defensa.
-  const yStats = ay + 30;
-  const pasoStats = 52;
+  const yStats = ay + 34;
+  const pasoStats = 62;
   if (def.tipo === "vtuber") {
     const v = vivo ?? { salud: def.salud, ataque: def.ataque, defensa: def.defensa };
     const base = vivo?.base ?? { salud: def.salud, ataque: def.ataque, defensa: def.defensa };
@@ -434,24 +444,24 @@ export function dibujarCarta(
   }
 
   // Coste con icono de Viewers
-  const cx = ANCHO - 48;
-  const cy = ay + 34;
+  const cx = ANCHO - 50;
+  const cy = ay + 38;
   ctx.save();
   ctx.shadowColor = m.brillo ?? "rgba(0,0,0,0.6)";
   ctx.shadowBlur = 12;
   ctx.fillStyle = "#0b1020";
   ctx.beginPath();
-  ctx.arc(cx, cy, 28, 0, Math.PI * 2);
+  ctx.arc(cx, cy, 32, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
   ctx.strokeStyle = "#5eead4";
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.arc(cx, cy, 28, 0, Math.PI * 2);
+  ctx.arc(cx, cy, 32, 0, Math.PI * 2);
   ctx.stroke();
-  dibujarIconoViewers(ctx, cx - 9, cy - 22, 18, "#5eead4");
+  dibujarIconoViewers(ctx, cx - 9, cy - 26, 18, "#5eead4");
   ctx.fillStyle = "#ffffff";
-  ctx.font = "900 26px system-ui, sans-serif";
+  ctx.font = "900 32px system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(String(def.coste), cx, cy + 9);
@@ -459,7 +469,7 @@ export function dibujarCarta(
   // Emblemas de facción bajo el Coste
   (imagenes.emblemas ?? []).forEach((img, i) => {
     const ex = cx;
-    const ey = cy + 62 + i * 52;
+    const ey = cy + 68 + i * 52;
     ctx.fillStyle = "rgba(8,10,18,0.85)";
     ctx.beginPath();
     ctx.arc(ex, ey, 21, 0, Math.PI * 2);
@@ -553,7 +563,11 @@ export function dibujarCarta(
   ctx.fillStyle = m.acento;
   ctx.fillText(`${def.codigo}  ✦ ${m.nombre.toUpperCase()}`, caja.x + caja.w - 2, piey);
   ctx.restore(); // clip interior
+  brilloDeMarco(ctx, m);
+  ctx.restore();
+}
 
+function brilloDeMarco(ctx: CanvasRenderingContext2D, m: Marco) {
   if (m.brillo) {
     ctx.save();
     rectRedondo(ctx, 2, 2, ANCHO - 4, ALTO - 4, 21);
@@ -564,7 +578,147 @@ export function dibujarCarta(
     ctx.stroke();
     ctx.restore();
   }
-  ctx.restore();
+}
+
+/**
+ * Cara de MESA de un VTuber (mad: «que todo sea legible»). En la mesa la carta se ve a 60-120 px
+ * de ancho: el texto de la caja no se puede leer ahí, así que se cambia por lo que importa para
+ * jugar, en GRANDE: nombre horizontal, palabras clave como fichas y los tres stats en una fila
+ * (Ataque · Defensa · Salud) con cifras de ~50 px. El texto completo sigue a un toque (ampliada).
+ */
+function capaDeMesa(
+  ctx: CanvasRenderingContext2D,
+  def: DefCarta,
+  m: Marco,
+  vivo: Vivo | undefined,
+  ax: number,
+  ay: number,
+  aw: number,
+  ah: number,
+) {
+  const sombra = ctx.createLinearGradient(0, ay + ah * 0.38, 0, ay + ah);
+  sombra.addColorStop(0, "rgba(0,0,0,0)");
+  sombra.addColorStop(0.45, "rgba(6,4,16,0.72)");
+  sombra.addColorStop(1, "rgba(6,4,16,0.96)");
+  ctx.fillStyle = sombra;
+  ctx.fillRect(ax, ay + ah * 0.38, aw, ah * 0.62);
+
+  // Stats en fila: Ataque (izq.), Defensa (centro), Salud (der.).
+  const v = vivo ?? { salud: def.salud, ataque: def.ataque, defensa: def.defensa };
+  const base = vivo?.base ?? { salud: def.salud, ataque: def.ataque, defensa: def.defensa };
+  const yStats = ay + ah - 66;
+  const fila = [
+    { clave: "ataque", x: ax + 62, color: "#f59e0b", forma: espada },
+    { clave: "defensa", x: ANCHO / 2, color: "#38bdf8", forma: escudo },
+    { clave: "salud", x: ax + aw - 62, color: "#f43f5e", forma: corazon },
+  ] as const;
+  for (const st of fila) {
+    const valor = v[st.clave];
+    const r = 54;
+    ctx.save();
+    ctx.shadowColor = "rgba(0,0,0,0.7)";
+    ctx.shadowBlur = 14;
+    ctx.fillStyle = "#0b0716";
+    ctx.beginPath();
+    ctx.arc(st.x, yStats, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    const anillo = ctx.createLinearGradient(st.x, yStats - r, st.x, yStats + r);
+    anillo.addColorStop(0, st.color);
+    anillo.addColorStop(1, mixHex(st.color, "#000000", 0.45));
+    ctx.strokeStyle = anillo;
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.arc(st.x, yStats, r - 3.5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = 0.28;
+    ctx.fillStyle = st.color;
+    st.forma(ctx, st.x, yStats, 32);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = valor < base[st.clave] ? "#ff8a9c" : valor > base[st.clave] ? "#7dffb0" : "#ffffff";
+    ctx.font = "900 66px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 7;
+    ctx.strokeStyle = "rgba(0,0,0,0.85)";
+    ctx.strokeText(String(valor), st.x, yStats + 3);
+    ctx.fillText(String(valor), st.x, yStats + 3);
+  }
+
+  // Nombre horizontal, grande, sobre los stats.
+  const yNombre = yStats - 84;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  const px = textoAjustado(ctx, def.nombre, aw - 36, m.fuenteTitulo, 44, 22);
+  ctx.font = fuente(m.fuenteTitulo, px);
+  let nombre = def.nombre;
+  while (nombre.length > 4 && ctx.measureText(nombre).width > aw - 36) {
+    nombre = `${nombre.slice(0, -2)}…`;
+  }
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 7;
+  ctx.strokeStyle = "rgba(0,0,0,0.9)";
+  ctx.strokeText(nombre, ANCHO / 2, yNombre);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText(nombre, ANCHO / 2, yNombre);
+
+  // Palabras clave como fichas (máx. 2 y «+N»), encima del nombre.
+  const claves = def.palabrasClave.map((p) => etiquetaClave(def, p));
+  if (claves.length) {
+    const visibles = claves.slice(0, 2);
+    if (claves.length > 2) {
+      visibles.push(`+${claves.length - 2}`);
+    }
+    ctx.font = "800 26px system-ui, sans-serif";
+    const anchos = visibles.map((t) => ctx.measureText(t).width + 26);
+    const total = anchos.reduce((a, b) => a + b, 0) + (visibles.length - 1) * 8;
+    let x = ANCHO / 2 - Math.min(total, aw - 20) / 2;
+    const yChip = yNombre - 50;
+    visibles.forEach((t, i) => {
+      ctx.fillStyle = m.acento;
+      rectRedondo(ctx, x, yChip - 19, anchos[i], 38, 19);
+      ctx.fill();
+      ctx.fillStyle = "#120b24";
+      ctx.textAlign = "left";
+      ctx.fillText(t, x + 13, yChip + 1);
+      x += anchos[i] + 8;
+    });
+  }
+
+  // Reposo: velo oscuro y una ficha que dice por qué no puede atacar.
+  if (vivo?.reposo) {
+    ctx.fillStyle = "rgba(10,6,22,0.42)";
+    ctx.fillRect(ax, ay, aw, ah);
+    const texto = vivo.reposo === "agotado" ? "Ya atacó" : "Llegando…";
+    ctx.font = "800 28px system-ui, sans-serif";
+    const w = ctx.measureText(texto).width + 34;
+    ctx.fillStyle = "rgba(10,6,22,0.88)";
+    rectRedondo(ctx, ANCHO / 2 - w / 2, ay + 22, w, 44, 22);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(201,189,245,0.6)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = "#c9bdf5";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(texto, ANCHO / 2, ay + 45);
+  }
+
+  // Habilidad activable: estrella lila arriba a la derecha.
+  if (def.habilidades.some((h) => h.activador === "una_vez_por_turno")) {
+    const cx = ax + aw - 34;
+    const cy = ay + 34;
+    ctx.fillStyle = "#b9a5ff";
+    ctx.beginPath();
+    ctx.arc(cx, cy, 24, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#120b24";
+    ctx.font = "900 30px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("✦", cx, cy + 2);
+  }
 }
 
 /** Dorso propio del TCG: monograma VTD sobre anillos de señal. */
