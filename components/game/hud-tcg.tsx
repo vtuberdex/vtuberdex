@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from "react";
 
 import type { Paso } from "@/lib/tcg/guia";
 import { PASOS_TUTORIAL, type PasoTutorial } from "@/lib/tcg/tutorial";
+import { PISTAS, type ControlMusica } from "./musica";
 import type { Estado, JugadorId } from "@/lib/tcg/tipos";
 
 export const ESTILOS_HUD = `
@@ -32,6 +33,7 @@ export const ESTILOS_HUD = `
 @keyframes girar{0%{opacity:0;transform:rotateY(80deg) scale(.6)}100%{opacity:1;transform:none}}
 @keyframes caer{0%{opacity:0;transform:translateY(-14px) scale(.92)}100%{opacity:1;transform:none}}
 @keyframes pildora{0%{opacity:0;transform:scale(.6)}100%{opacity:1;transform:none}}
+@keyframes eq{0%,100%{transform:scaleY(.25)}50%{transform:scaleY(1)}}
 @keyframes icono{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
 @keyframes alarma{0%,100%{opacity:.55}50%{opacity:1}}
 @keyframes puntos{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
@@ -578,6 +580,13 @@ export const ICONOS = {
       <path d="M4 7h16M4 12h16M4 17h10" />
     </svg>
   ),
+  musica: (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M9 18V5.5l11-2V16" />
+      <circle cx="6.5" cy="18" r="2.5" />
+      <circle cx="17.5" cy="16" r="2.5" />
+    </svg>
+  ),
   sonido: (
     <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" />
@@ -684,6 +693,100 @@ export function Confeti() {
           />
         );
       })}
+    </div>
+  );
+}
+
+/** Tres barras de ecualizador que bailan mientras suena la música (quietas si no). */
+function Ecualizador({ activo }: { activo: boolean }) {
+  return (
+    <span className="flex h-4 items-end gap-[3px]" aria-hidden="true">
+      {[0.9, 0.6, 1.1].map((dur, i) => (
+        <span
+          key={i}
+          className="tcg-anim h-full w-[3px] origin-bottom rounded-full"
+          style={{
+            background: COLOR_VIEWERS,
+            transform: activo ? undefined : "scaleY(.25)",
+            animation: activo ? `eq ${dur}s ease-in-out ${i * 0.15}s infinite` : "none",
+          }}
+        />
+      ))}
+    </span>
+  );
+}
+
+/**
+ * Control de la música de fondo: qué suena, pausa, siguiente pista y volumen. El silencio general
+ * del juego (altavoz) manda sobre todo; aquí solo se ve y se avisa.
+ */
+export function PanelMusica({ musica, mudo, alCerrar }: { musica: ControlMusica; mudo: boolean; alCerrar: () => void }) {
+  const n = PISTAS.indexOf(musica.pista) + 1;
+  const estado = mudo ? "Sonido silenciado" : musica.pausada ? "En pausa" : musica.sonando ? "Sonando" : "Toca la mesa para empezar";
+  return (
+    <div
+      role="dialog"
+      aria-label="Música de fondo"
+      className="tcg-anim pointer-events-auto flex w-[264px] flex-col gap-2.5 rounded-2xl p-3 backdrop-blur-md"
+      style={{
+        background: `linear-gradient(160deg, ${COLOR.ciruela}f2, ${COLOR.tinta}f2)`,
+        boxShadow: `inset 0 0 0 1px ${COLOR_VIEWERS}66, 0 14px 40px rgba(0,0,0,.55)`,
+        animation: "caer .3s cubic-bezier(.2,1.3,.4,1)",
+      }}
+    >
+      <div className="flex items-center gap-2">
+        <Ecualizador activo={musica.sonando} />
+        <span className="text-xs font-semibold text-white/70">{estado}</span>
+        <button type="button" onClick={alCerrar} aria-label="Cerrar música" className="ml-auto flex h-7 w-7 items-center justify-center rounded-full text-white/60 hover:bg-white/10 hover:text-white">
+          {ICONOS.cerrar}
+        </button>
+      </div>
+      <div className="flex flex-col gap-0.5">
+        <span key={musica.pista.archivo} className="tcg-anim truncate font-[family-name:var(--font-saira)] text-lg font-extrabold leading-tight text-white" style={{ animation: "caer .4s ease-out" }}>
+          {musica.pista.titulo}
+        </span>
+        <span className="text-xs text-white/55">
+          {musica.pista.autor} · pista {n} de {PISTAS.length}
+        </span>
+      </div>
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={musica.alternar}
+          aria-label={musica.pausada ? "Reanudar música" : "Pausar música"}
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition hover:brightness-110 active:scale-95"
+          style={{ background: COLOR_VIEWERS, color: COLOR.tinta }}
+        >
+          {musica.pausada ? (
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" /></svg>
+          ) : (
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor" aria-hidden="true"><rect x="6.5" y="5" width="4" height="14" rx="1" /><rect x="13.5" y="5" width="4" height="14" rx="1" /></svg>
+          )}
+        </button>
+        <button
+          type="button"
+          onClick={musica.saltar}
+          aria-label="Siguiente pista"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/80 shadow-[inset_0_0_0_1px_rgba(201,189,245,.3)] transition hover:bg-white/10 active:scale-95"
+        >
+          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor" aria-hidden="true"><path d="M5 5.5v13l9-6.5z" /><rect x="15.5" y="5.5" width="3" height="13" rx="1" /></svg>
+        </button>
+        <label className="flex min-w-0 flex-1 items-center gap-2">
+          <span className="sr-only">Volumen de la música</span>
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={1}
+            value={Math.round(musica.volumen * 100)}
+            onChange={(ev) => musica.fijarVolumen(Number(ev.target.value) / 100)}
+            className="h-1.5 w-full cursor-pointer"
+            style={{ accentColor: COLOR_VIEWERS }}
+          />
+          <span className="w-8 text-right font-[family-name:var(--font-saira)] text-xs tabular-nums text-white/60">{Math.round(musica.volumen * 100)}</span>
+        </label>
+      </div>
+      {mudo ? <p className="text-[11px] leading-snug text-[#ffd27a]">El altavoz de arriba silencia todo el juego: actívalo para oír la música.</p> : null}
     </div>
   );
 }
