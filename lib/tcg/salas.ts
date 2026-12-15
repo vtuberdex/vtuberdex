@@ -11,7 +11,7 @@
  * algún día hay varias instancias, esto pasa a una tabla (Turso) con la misma interfaz. Una sala se
  * borra a las 2 h sin movimiento y hay un tope de salas vivas para que nadie llene la memoria.
  */
-import { randomBytes, timingSafeEqual } from "node:crypto";
+import { randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 
 import { aplicarAccion, crearPartida } from "./motor";
 import type { Accion, DefCarta, Estado, Evento, JugadorId } from "./tipos";
@@ -42,9 +42,9 @@ const almacen: Almacen = ((globalThis as unknown as { __vtdSalas?: Almacen }).__
 
 const LETRAS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
+/** `randomInt` reparte sin sesgo (un byte % 31 favorecería las primeras letras). */
 function codigoNuevo(): string {
-  const bytes = randomBytes(6);
-  return [...bytes].map((b) => LETRAS[b % LETRAS.length]).join("");
+  return Array.from({ length: 6 }, () => LETRAS[randomInt(LETRAS.length)]).join("");
 }
 
 const tokenNuevo = () => randomBytes(24).toString("base64url");
@@ -134,7 +134,9 @@ export function unirseASala(
   codigo: string,
   mazo: MazoDeSala,
   ahora = Date.now(),
-  semilla = randomBytes(4).readUInt32LE(0),
+  // Semilla del barajado: no es un secreto criptográfico (nunca sale del servidor: `vistaDe` la borra)
+  // y el motor la mezcla con sumas (mulberry32), que CodeQL marca como «sesgo» si viene de crypto.
+  semilla = Math.floor(Math.random() * 2 ** 31),
 ): { codigo: string; token: string } {
   const s = sala(codigo);
   if (s.tokens[1]) {
