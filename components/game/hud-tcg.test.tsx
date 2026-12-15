@@ -36,7 +36,7 @@ describe("HUD de la partida", () => {
     expect(screen.getByText("Tu turno")).toBeTruthy();
     rerender(<BannerTurno estado={{ ...base, fase: "juego", turno: 2, activo: 1 }} />);
     expect(screen.getByText("Turno del rival")).toBeTruthy();
-    act(() => vi.advanceTimersByTime(2000));
+    act(() => vi.advanceTimersByTime(2500));
     expect(screen.queryByText("Turno del rival")).toBeNull();
   });
 

@@ -14,14 +14,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { armarMazo, CARTAS_DE_APOYO, cartaDeFicha, type FichaTcg } from "@/lib/tcg/cartas";
 import { decidirAccion } from "@/lib/tcg/ia";
-import { accionesLegales, aplicarAccion, bloqueoObligatorio, buscarEnMesa, cartasConVod, costeEfectivo, crearPartida, defDe, motivoParaNoJugar } from "@/lib/tcg/motor";
+import { accionesLegales, aplicarAccion, buscarEnMesa, cartasConVod, costeEfectivo, crearPartida, defDe, motivoParaNoJugar } from "@/lib/tcg/motor";
 import { explicaciones, PALABRAS_CLAVE } from "@/lib/tcg/palabras-clave";
 import type { Accion, DefCarta, Estado, Evento, JugadorId } from "@/lib/tcg/tipos";
 import { textoPara } from "@/lib/tcg/vista";
 
 import { ALTO, ANCHO, dibujarCarta } from "./dibujar-carta";
-import { BannerTurno, BotonIcono, BotonTurno, ESTILOS_HUD, ICONOS, PanelJugador, VinetaDano } from "./hud-tcg";
-import { cargarImagen, imagenLista } from "./imagenes";
+import { siguientePaso, ultimaJugadaRival } from "@/lib/tcg/guia";
+
+import { AlertaAtaque, Aviso, BannerTurno, BotonIcono, BotonTurno, ESTILOS_HUD, GuiaJugada, ICONOS, IndicadorTurno, PanelJugador, VinetaDano } from "./hud-tcg";
+import { imagenesDeCarta } from "./imagenes";
 import type { MesaTres } from "./mesa-3d";
 import { fijarSilencio, silenciado, sonarEventos } from "./sonidos";
 
@@ -101,12 +103,8 @@ function VistaCarta({ def, estado, uid }: { def: DefCarta; estado: Estado; uid: 
           base: { salud: def.salud, ataque: def.ataque, defensa: def.defensa },
         }
       : undefined;
-    const arte = imagenLista(def.imagen);
-    const emblemas = (def.emblemas ?? []).map((e) => imagenLista(e.icono));
-    dibujarCarta(c.getContext("2d") as CanvasRenderingContext2D, def, { arte, emblemas }, vivo, c.width / ANCHO);
-    if (!arte && def.imagen) {
-      void cargarImagen(def.imagen).then((img) => img && setCargadas((n) => n + 1));
-    }
+    const imgs = imagenesDeCarta(def, () => setCargadas((n) => n + 1));
+    dibujarCarta(c.getContext("2d") as CanvasRenderingContext2D, def, imgs, vivo, c.width / ANCHO);
   });
   const claves = explicaciones(def);
   return (
@@ -142,7 +140,15 @@ type PropsPartida = {
 
 export function Partida({ fichas, mazoPropio, online, alSalir }: PropsPartida) {
   const [estado, setEstado] = useState<Estado | null>(null);
-  const [aviso, setAviso] = useState<string | null>(null);
+  const [aviso, setAvisoCrudo] = useState<string | null>(null);
+  const [avisoClave, setAvisoClave] = useState(0);
+  // Cada aviso lleva su clave: el mismo error dos veces vuelve a sacudirse (si no, React no lo repinta).
+  const setAviso = useCallback((t: string | null) => {
+    setAvisoCrudo(t);
+    if (t) {
+      setAvisoClave((k) => k + 1);
+    }
+  }, []);
   const [encima, setEncima] = useState<string | null>(null);
   const [golpes, setGolpes] = useState<[{ n: number; clave: number } | null, { n: number; clave: number } | null]>([null, null]);
   const [ayuda, setAyuda] = useState(false);
@@ -228,7 +234,7 @@ export function Partida({ fichas, mazoPropio, online, alSalir }: PropsPartida) {
       vivo = false;
       clearTimeout(t);
     };
-  }, [online, recibir]);
+  }, [online, recibir, setAviso]);
 
   useEffect(() => {
     estadoRef.current = estado;
@@ -276,7 +282,7 @@ export function Partida({ fichas, mazoPropio, online, alSalir }: PropsPartida) {
     eventosPendientes.current.push(...r.eventos);
     estadoRef.current = r.estado;
     setEstado(r.estado);
-  }, [online, recibir]);
+  }, [online, recibir, setAviso]);
 
   // Monta la mesa 3D una vez (three.js en un chunk aparte).
   useEffect(() => {
@@ -367,9 +373,9 @@ export function Partida({ fichas, mazoPropio, online, alSalir }: PropsPartida) {
     if (!aviso) {
       return;
     }
-    const t = setTimeout(() => setAviso(null), 2600);
+    const t = setTimeout(() => setAviso(null), 3800);
     return () => clearTimeout(t);
-  }, [aviso]);
+  }, [aviso, avisoClave, setAviso]);
 
   const vista = useMemo(() => {
     if (!estado || !encima) {
@@ -401,7 +407,7 @@ export function Partida({ fichas, mazoPropio, online, alSalir }: PropsPartida) {
   const bloqueo = estado?.pendiente?.tipo === "bloqueo" && estado.pendiente.defensor === 0 ? estado.pendiente : null;
   const atacante = bloqueo && estado ? buscarEnMesa(estado, bloqueo.atacante) : null;
   const miTurno = estado?.fase === "juego" && estado.activo === 0 && !estado.pendiente;
-  const obligado = Boolean(bloqueo && estado && bloqueoObligatorio(estado, 0, bloqueo.atacante));
+  const paso = estado ? siguientePaso(estado, 0) : null;
   const conClipped = Boolean(bloqueo && estado?.jugadores[0].mano.some((c) => !motivoParaNoJugar(estado, 0, c.uid)));
   const vods = miTurno && estado ? cartasConVod(estado, 0).filter((c) => defDe(estado, c.def).objetivo === "ninguno") : [];
   const yo = estado?.jugadores[0];
@@ -424,6 +430,7 @@ export function Partida({ fichas, mazoPropio, online, alSalir }: PropsPartida) {
         <>
           <VinetaDano golpe={golpes[0]} />
           <BannerTurno estado={estado} />
+          {paso ? <IndicadorTurno estado={estado} paso={paso} jugadaRival={ultimaJugadaRival(estado)} /> : null}
           <div className="pointer-events-none absolute left-2 top-2 origin-top-left scale-[0.8] sm:left-4 sm:top-4 sm:scale-100 [@media(max-height:500px)]:scale-[0.72]">
             <PanelJugador estado={estado} j={1} golpe={golpes[1]} nombre={online ? "Rival" : "Rival (IA)"} />
           </div>
@@ -507,26 +514,15 @@ export function Partida({ fichas, mazoPropio, online, alSalir }: PropsPartida) {
             </div>
           ) : null}
 
-          {miTurno && yo && yo.turnosJugados <= 2 && !vista ? (
-            <p className="pointer-events-none absolute bottom-[34%] left-1/2 hidden -translate-x-1/2 rounded-full sm:block [@media(max-height:500px)]:hidden bg-[#120b24]/75 px-4 py-2 text-center text-xs text-slate-300">
-              Arrastra una carta brillante a la mesa. Arrastra un VTuber listo hacia el rival para atacar.
-            </p>
-          ) : null}
+          {paso && !vista ? <GuiaJugada paso={paso} /> : null}
 
-          {bloqueo && atacante ? (
-            <div className="pointer-events-auto absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-2 rounded-2xl border border-[#ffd27a]/40 bg-[#120b24]/90 px-5 py-3 text-center backdrop-blur">
-              <p className="text-sm">
-                <strong className="text-[#ff5c8a]">{defDe(estado, atacante.v.def).nombre}</strong> te ataca. Toca un VTuber marcado para bloquear.
-              </p>
-              {conClipped ? <p className="text-xs text-[#c9bdf5]">Antes puedes responder: arrastra una carta con Clipped (las que brillan).</p> : null}
-              {obligado ? (
-                <p className="text-xs font-semibold text-[#ffd27a]">Callout: tienes que bloquear.</p>
-              ) : (
-                <button type="button" onClick={() => aplicar({ tipo: "bloquear", jugador: 0, uid: null })} className="min-h-11 rounded-full bg-[#ffd27a] px-5 text-sm font-bold text-[#120b24] hover:bg-[#ffe2a6]">
-                  No bloquear
-                </button>
-              )}
-            </div>
+          {bloqueo && atacante && paso?.tipo === "bloquear" ? (
+            <AlertaAtaque
+              paso={paso}
+              atacante={defDe(estado, atacante.v.def).nombre}
+              conClipped={conClipped}
+              alNoBloquear={() => aplicar({ tipo: "bloquear", jugador: 0, uid: null })}
+            />
           ) : null}
 
           {estado.fase === "mulligan" && yo && !yo.manoAceptada ? (
@@ -580,11 +576,7 @@ export function Partida({ fichas, mazoPropio, online, alSalir }: PropsPartida) {
             </div>
           ) : null}
 
-          {aviso ? (
-            <div role="status" className="pointer-events-none absolute left-1/2 top-4 -translate-x-1/2 rounded-full bg-[#ff5c8a]/95 px-4 py-2 text-sm font-semibold text-white shadow-lg">
-              {aviso}
-            </div>
-          ) : null}
+          {aviso ? <Aviso texto={aviso} clave={avisoClave} tono={aviso === "Enlace copiado" ? "ok" : "error"} /> : null}
 
           {ayuda ? <Ayuda estado={estado} cerrar={() => setAyuda(false)} /> : null}
         </>

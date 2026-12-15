@@ -9,6 +9,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 
+import type { Paso } from "@/lib/tcg/guia";
 import type { Estado, JugadorId } from "@/lib/tcg/tipos";
 
 export const ESTILOS_HUD = `
@@ -19,6 +20,11 @@ export const ESTILOS_HUD = `
 @keyframes vineta{0%{opacity:.95}100%{opacity:0}}
 @keyframes orbe{0%,100%{box-shadow:0 0 0 0 rgba(79,240,200,.55),0 0 36px rgba(79,240,200,.45)}50%{box-shadow:0 0 0 10px rgba(79,240,200,0),0 0 52px rgba(79,240,200,.7)}}
 @keyframes entrar{0%{opacity:0;transform:translateY(14px) scale(.97)}100%{opacity:1;transform:none}}
+@keyframes sacudir{0%,100%{transform:translateX(0)}20%{transform:translateX(-8px)}40%{transform:translateX(7px)}60%{transform:translateX(-5px)}80%{transform:translateX(3px)}}
+@keyframes latido{0%,100%{box-shadow:0 0 0 0 var(--c),0 10px 30px rgba(0,0,0,.45)}50%{box-shadow:0 0 0 8px transparent,0 10px 30px rgba(0,0,0,.45)}}
+@keyframes alarma{0%,100%{opacity:.55}50%{opacity:1}}
+@keyframes puntos{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
+.tcg-puntos::after{content:"";display:inline-block;width:1.2em;text-align:left;animation:puntos 1.2s steps(1) infinite}
 @media (prefers-reduced-motion: reduce){
   .tcg-anim{animation-duration:1ms!important;animation-iteration-count:1!important}
   .tcg-banda{animation:letras 1.6s ease-out forwards!important;transform:none!important}
@@ -177,6 +183,7 @@ export function PanelJugador({
 /** Banda que cruza la pantalla al cambiar de turno. */
 export function BannerTurno({ estado }: { estado: Estado }) {
   const [banda, setBanda] = useState<{ texto: string; mio: boolean; clave: number } | null>(null);
+  const viewers = estado.jugadores[0].viewers;
   const previo = useRef<string | null>(null);
   const clave = estado.fase === "juego" ? `${estado.turno}-${estado.activo}` : null;
   useEffect(() => {
@@ -186,7 +193,7 @@ export function BannerTurno({ estado }: { estado: Estado }) {
     previo.current = clave;
     const mio = estado.activo === 0;
     setBanda({ texto: mio ? "Tu turno" : "Turno del rival", mio, clave: Date.now() });
-    const t = setTimeout(() => setBanda(null), 1700);
+    const t = setTimeout(() => setBanda(null), 2300);
     return () => clearTimeout(t);
   }, [clave, estado.activo]);
   if (!banda) {
@@ -196,18 +203,21 @@ export function BannerTurno({ estado }: { estado: Estado }) {
   return (
     <div key={banda.clave} className="pointer-events-none absolute inset-x-0 top-[38%] flex justify-center overflow-hidden py-6" aria-live="polite">
       <div
-        className="tcg-anim tcg-banda flex w-[120%] justify-center py-3"
+        className="tcg-anim tcg-banda flex w-[120%] flex-col items-center py-4"
         style={{
-          animation: "banda 1.6s cubic-bezier(.7,0,.3,1) forwards",
+          animation: "banda 2.2s cubic-bezier(.7,0,.3,1) forwards",
           background: `linear-gradient(90deg, transparent, ${COLOR.tinta}e6 18%, ${COLOR.ciruela}f2 50%, ${COLOR.tinta}e6 82%, transparent)`,
           boxShadow: `inset 0 2px 0 ${color}, inset 0 -2px 0 ${color}`,
         }}
       >
         <span
-          className="tcg-anim font-[family-name:var(--font-knewave)] text-4xl sm:text-6xl"
-          style={{ color, animation: "letras 1.6s ease-out forwards", textShadow: `0 0 24px ${color}99` }}
+          className="tcg-anim font-[family-name:var(--font-knewave)] text-5xl sm:text-7xl"
+          style={{ color, animation: "letras 2.2s ease-out forwards", textShadow: `0 0 24px ${color}99` }}
         >
           {banda.texto}
+        </span>
+        <span className="tcg-anim mt-1 text-sm text-[#f3efff] sm:text-base" style={{ animation: "letras 2.2s ease-out forwards" }}>
+          {banda.mio ? `Tienes ${viewers} Viewers para jugar cartas` : "Mira lo que juega; si te ataca, decides si bloqueas"}
         </span>
       </div>
     </div>
@@ -255,6 +265,173 @@ export function BotonTurno({ miTurno, rivalJuega, sinJugadas, alPulsar }: { miTu
       <span className="text-[11px] font-bold sm:text-xs">{miTurno ? "Terminar" : rivalJuega ? "Rival" : "Espera"}</span>
       <span className="text-[11px] font-bold sm:text-xs">{miTurno ? "turno" : rivalJuega ? "jugando…" : "…"}</span>
     </button>
+  );
+}
+
+/**
+ * Indicador FIJO de turno, arriba al centro: de quién es el turno y qué está pasando. El banner
+ * que cruza la pantalla dura dos segundos; esto se queda para quien no lo vio.
+ */
+export function IndicadorTurno({ estado, paso, jugadaRival }: { estado: Estado; paso: Paso; jugadaRival: string | null }) {
+  if (estado.fase !== "juego") {
+    return null;
+  }
+  const atacado = paso.tipo === "bloquear";
+  const mio = estado.activo === 0 && !estado.pendiente;
+  const color = atacado ? COLOR.coral : mio ? COLOR.menta : COLOR.coral;
+  const titulo = atacado ? "¡Te atacan!" : mio ? "Tu turno" : "Turno del rival";
+  return (
+    <div className="pointer-events-none absolute left-1/2 top-3 flex -translate-x-1/2 flex-col items-center gap-1 sm:top-4" aria-live="polite">
+      <div
+        className="tcg-anim flex items-center gap-2.5 rounded-full py-1.5 pl-3 pr-4 backdrop-blur-md"
+        style={
+          {
+            background: `linear-gradient(90deg, ${COLOR.tinta}f0, ${COLOR.ciruela}f0)`,
+            boxShadow: `inset 0 0 0 2px ${color}`,
+            "--c": `${color}88`,
+            animation: mio || atacado ? "latido 1.8s ease-in-out infinite" : undefined,
+          } as React.CSSProperties
+        }
+      >
+        <span className="tcg-anim h-2.5 w-2.5 rounded-full" style={{ background: color, animation: "vivo 1.2s ease-in-out infinite" }} aria-hidden="true" />
+        <span className="font-[family-name:var(--font-knewave)] text-lg leading-none sm:text-2xl" style={{ color }}>
+          {titulo}
+        </span>
+        <span className="font-[family-name:var(--font-saira)] text-sm font-semibold text-white/60">T{estado.turno}</span>
+      </div>
+      {!mio && !atacado ? (
+        <span className="max-w-[80vw] truncate rounded-full bg-[#120b24]/85 px-3 py-1 text-xs text-[#f3efff] backdrop-blur sm:text-sm">
+          {jugadaRival ?? <span className="tcg-puntos">Pensando</span>}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+const ICONO_PASO: Record<Paso["tipo"], string> = {
+  mulligan: "↻",
+  jugar: "↑",
+  atacar: "⚔",
+  habilidad: "✦",
+  terminar: "✓",
+  bloquear: "!",
+  esperar: "…",
+  fin: "★",
+};
+
+/** Qué hacer ahora, siempre a la vista en tu turno, justo encima de tu mano. */
+export function GuiaJugada({ paso }: { paso: Paso }) {
+  if (!["jugar", "atacar", "habilidad", "terminar"].includes(paso.tipo)) {
+    return null;
+  }
+  const terminar = paso.tipo === "terminar";
+  return (
+    <div
+      key={paso.tipo}
+      role="status"
+      className="tcg-anim pointer-events-none absolute bottom-[31%] left-1/2 flex w-max max-w-[92vw] -translate-x-1/2 items-center gap-3 rounded-2xl px-4 py-2.5 backdrop-blur-md sm:bottom-[33%] [@media(max-height:500px)]:bottom-[36%] [@media(max-height:500px)]:py-1.5"
+      style={{
+        background: `${COLOR.tinta}e8`,
+        boxShadow: `inset 0 0 0 1.5px ${terminar ? COLOR.foco : COLOR.menta}, 0 10px 30px rgba(0,0,0,.45)`,
+        animation: "entrar .35s cubic-bezier(.2,.8,.2,1)",
+      }}
+    >
+      <span
+        className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-base font-bold"
+        style={{ background: terminar ? COLOR.foco : COLOR.menta, color: COLOR.tinta }}
+        aria-hidden="true"
+      >
+        {ICONO_PASO[paso.tipo]}
+      </span>
+      <span className="text-sm font-semibold text-[#f3efff] sm:text-base">{paso.texto}</span>
+    </div>
+  );
+}
+
+/** Te atacan: aviso grande con quién, cuánto daño y qué puedes hacer. */
+export function AlertaAtaque({
+  paso,
+  atacante,
+  conClipped,
+  alNoBloquear,
+}: {
+  paso: Extract<Paso, { tipo: "bloquear" }>;
+  atacante: string;
+  conClipped: boolean;
+  alNoBloquear: () => void;
+}) {
+  return (
+    <>
+      <div
+        className="tcg-anim pointer-events-none absolute inset-0"
+        style={{
+          background: `radial-gradient(ellipse at center, transparent 50%, ${COLOR.coral}66 100%)`,
+          animation: "alarma 1.1s ease-in-out infinite",
+        }}
+        aria-hidden="true"
+      />
+      <div
+        role="alertdialog"
+        aria-label="Te atacan"
+        className="tcg-anim pointer-events-auto absolute left-1/2 top-[42%] flex w-[min(560px,92vw)] -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-3 rounded-3xl px-6 py-5 text-center backdrop-blur-md"
+        style={{
+          background: `linear-gradient(180deg, ${COLOR.ciruela}f5, ${COLOR.tinta}f5)`,
+          boxShadow: `inset 0 0 0 2px ${COLOR.coral}, 0 20px 60px rgba(0,0,0,.6)`,
+          animation: "sacudir .45s ease-out",
+        }}
+      >
+        <p className="font-[family-name:var(--font-knewave)] text-4xl text-[#ff5c8a] sm:text-5xl">¡Te atacan!</p>
+        <p className="text-base text-[#f3efff] sm:text-lg">
+          <strong>{atacante}</strong> viene con{" "}
+          <span className="font-[family-name:var(--font-saira)] text-2xl font-extrabold text-[#ff5c8a]">{paso.dano}</span> de daño.
+        </p>
+        <ul className="flex flex-col gap-1.5 text-left text-sm text-[#c9bdf5] sm:text-base">
+          <li>
+            <span className="mr-2 inline-block rounded-md bg-[#ffd27a] px-1.5 text-xs font-bold text-[#120b24]">Bloquear</span>
+            Toca uno de tus VTubers con borde dorado.
+          </li>
+          {conClipped ? (
+            <li>
+              <span className="mr-2 inline-block rounded-md bg-[#4ff0c8] px-1.5 text-xs font-bold text-[#120b24]">Responder</span>
+              Antes puedes arrastrar una carta con Clipped (las que brillan).
+            </li>
+          ) : null}
+        </ul>
+        {paso.obligado ? (
+          <p className="text-sm font-semibold text-[#ffd27a]">Callout: estás obligado a bloquear.</p>
+        ) : (
+          <button
+            type="button"
+            onClick={alNoBloquear}
+            className="min-h-11 rounded-full px-5 text-sm font-semibold text-[#f3efff] shadow-[inset_0_0_0_1.5px_rgba(255,92,138,0.7)] hover:bg-[#ff5c8a]/15 focus-visible:outline-2 focus-visible:outline-white"
+          >
+            No bloquear (pierdes {paso.dano} PV)
+          </button>
+        )}
+      </div>
+    </>
+  );
+}
+
+/** Aviso de error o confirmación: grande, arriba al centro, con su motivo. */
+export function Aviso({ texto, clave, tono = "error" }: { texto: string; clave: number; tono?: "error" | "ok" }) {
+  const color = tono === "error" ? COLOR.coral : COLOR.menta;
+  return (
+    <div
+      key={clave}
+      role="alert"
+      className="tcg-anim pointer-events-none absolute left-1/2 top-24 z-10 flex max-w-[92vw] -translate-x-1/2 items-center gap-3 rounded-2xl px-5 py-3 sm:top-28"
+      style={{
+        background: `${COLOR.tinta}f2`,
+        boxShadow: `inset 0 0 0 2px ${color}, 0 14px 40px rgba(0,0,0,.55)`,
+        animation: tono === "error" ? "sacudir .45s ease-out" : "entrar .3s ease-out",
+      }}
+    >
+      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-lg font-black" style={{ background: color, color: COLOR.tinta }} aria-hidden="true">
+        {tono === "error" ? "!" : "✓"}
+      </span>
+      <span className="text-base font-semibold text-[#f3efff]">{texto}</span>
+    </div>
   );
 }
 
