@@ -158,16 +158,7 @@ export function PanelJugador({
           {nombre}
           {activo ? <span className="rounded-sm bg-white/10 px-1 py-px text-[10px] font-medium text-white/80">en turno</span> : null}
         </span>
-        <span
-          className="flex items-center gap-1.5 leading-none"
-          title="Viewers disponibles de tu contador"
-          aria-label={`${jug.viewers} de ${jug.contadorViewers} viewers`}
-        >
-          <span className="tcg-anim h-2 w-2 rounded-full" style={{ background: COLOR.coral, animation: "vivo 1.6s ease-in-out infinite" }} aria-hidden="true" />
-          <IconoViewers className="h-4 w-4 text-white/80" />
-          <span className="font-[family-name:var(--font-saira)] text-lg font-extrabold tabular-nums text-white">{jug.viewers}</span>
-          <span className="font-[family-name:var(--font-saira)] text-xs font-semibold tabular-nums text-white/45">/ {jug.contadorViewers}</span>
-        </span>
+        <ContadorViewers viewers={jug.viewers} contador={jug.contadorViewers} propio={j === 0} activo={activo} />
         <span className="flex gap-1">
           <Ficha icono={<IconoMazo />} n={jug.mazo.length} titulo="Mazo" />
           <Ficha icono={<IconoMano />} n={jug.mano.length} titulo="Mano" />
@@ -188,6 +179,81 @@ export function PanelJugador({
         </span>
       ) : null}
     </div>
+  );
+}
+
+/** Color propio de los Viewers: violeta «en vivo», distinto del menta (tú) y el coral (rival). */
+export const COLOR_VIEWERS = "#b98cff";
+
+/**
+ * Contador de Viewers bien visible: chip «EN VIVO» con el ojo, la cifra grande y una fila de
+ * puntos (uno por Viewer del contador; llenos los que aún puedes gastar). La cifra rebota al
+ * cambiar y salta «+1» cuando el contador crece al empezar tu turno.
+ */
+export function ContadorViewers({ viewers, contador, propio, activo }: { viewers: number; contador: number; propio: boolean; activo: boolean }) {
+  const previo = useRef(contador);
+  const [sube, setSube] = useState<{ n: number; clave: number } | null>(null);
+  useEffect(() => {
+    if (contador > previo.current) {
+      setSube({ n: contador - previo.current, clave: Date.now() });
+    }
+    previo.current = contador;
+  }, [contador]);
+  const puntos = Math.min(contador, 10);
+  const vivo = activo && viewers > 0;
+  return (
+    <span
+      className="relative flex items-center gap-2 rounded-xl py-1 pl-1 pr-2.5 leading-none transition-[box-shadow,background-color] duration-500"
+      style={{
+        background: vivo ? `${COLOR_VIEWERS}2e` : "rgba(255,255,255,0.06)",
+        boxShadow: vivo ? `inset 0 0 0 1.5px ${COLOR_VIEWERS}, 0 0 18px ${COLOR_VIEWERS}55` : `inset 0 0 0 1px ${COLOR_VIEWERS}40`,
+      }}
+      title={propio ? "Tus Viewers: la energía para pagar cartas. Sube 1 cada turno." : "Viewers del rival"}
+      aria-label={`${viewers} de ${contador} viewers`}
+    >
+      <span
+        className="flex h-8 w-8 items-center justify-center rounded-lg sm:h-9 sm:w-9"
+        style={{ background: COLOR_VIEWERS, color: COLOR.tinta }}
+        aria-hidden="true"
+      >
+        <IconoViewers className="h-5 w-5 sm:h-6 sm:w-6" />
+      </span>
+      <span className="flex flex-col gap-1">
+        <span className="flex items-baseline gap-1">
+          <span
+            key={viewers}
+            className="tcg-anim inline-block font-[family-name:var(--font-saira)] text-2xl font-extrabold tabular-nums text-white sm:text-[28px]"
+            style={{ animation: "pildora .35s cubic-bezier(.2,1.6,.4,1)", textShadow: `0 0 14px ${COLOR_VIEWERS}` }}
+          >
+            {viewers}
+          </span>
+          <span className="font-[family-name:var(--font-saira)] text-sm font-semibold tabular-nums text-white/50">/{contador}</span>
+          <span className={`${propio ? "flex" : "hidden sm:flex"} ml-1 items-center gap-1 text-[11px] font-bold`} style={{ color: COLOR_VIEWERS }}>
+            <span className="tcg-anim h-1.5 w-1.5 rounded-full" style={{ background: COLOR.coral, animation: "vivo 1.6s ease-in-out infinite" }} />
+            Viewers
+          </span>
+        </span>
+        <span className="flex gap-[3px]" aria-hidden="true">
+          {Array.from({ length: puntos }, (_, i) => (
+            <span
+              key={i}
+              className="h-1.5 w-2.5 rounded-full transition-all duration-300"
+              style={{ background: i < viewers ? COLOR_VIEWERS : "transparent", boxShadow: `inset 0 0 0 1px ${COLOR_VIEWERS}99` }}
+            />
+          ))}
+          {contador > 10 ? <span className="text-[9px] leading-none text-white/50">+{contador - 10}</span> : null}
+        </span>
+      </span>
+      {sube ? (
+        <span
+          key={sube.clave}
+          className="tcg-anim pointer-events-none absolute -top-3 right-0 font-[family-name:var(--font-saira)] text-lg font-extrabold"
+          style={{ animation: "golpe 1.3s ease-out forwards", color: COLOR_VIEWERS, textShadow: "0 2px 0 rgba(0,0,0,.6)" }}
+        >
+          +{sube.n}
+        </span>
+      ) : null}
+    </span>
   );
 }
 

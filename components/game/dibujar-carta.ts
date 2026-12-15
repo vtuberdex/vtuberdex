@@ -454,12 +454,13 @@ export function dibujarCarta(
   ctx.arc(cx, cy, 32, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
-  ctx.strokeStyle = "#5eead4";
+  // Mismo violeta que el contador de Viewers del HUD: el Coste se paga con ese contador.
+  ctx.strokeStyle = "#b98cff";
   ctx.lineWidth = 4;
   ctx.beginPath();
   ctx.arc(cx, cy, 32, 0, Math.PI * 2);
   ctx.stroke();
-  dibujarIconoViewers(ctx, cx - 9, cy - 26, 18, "#5eead4");
+  dibujarIconoViewers(ctx, cx - 9, cy - 26, 18, "#b98cff");
   ctx.fillStyle = "#ffffff";
   ctx.font = "900 32px system-ui, sans-serif";
   ctx.textAlign = "center";
