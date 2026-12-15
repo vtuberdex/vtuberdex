@@ -71,6 +71,13 @@ export function siguientePaso(e: Estado, j: JugadorId = 0): Paso {
   if (legales.some((a) => a.tipo === "habilidad")) {
     return { tipo: "habilidad", texto: "Toca un VTuber con brillo lila para usar su habilidad." };
   }
+  const jug = e.jugadores[j];
+  if (jug.mano.length && jug.mano.every((c) => defDe(e, c.def).coste > jug.viewers)) {
+    return {
+      tipo: "terminar",
+      texto: `Con ${jug.viewers} ${jug.viewers === 1 ? "Viewer" : "Viewers"} no pagas ninguna carta: pulsa «Terminar turno» y tendrás más.`,
+    };
+  }
   return { tipo: "terminar", texto: "Ya no te quedan jugadas: pulsa «Terminar turno»." };
 }
 
