@@ -101,6 +101,7 @@ import {
   crearHabilidadRuta,
   editarHabilidadRuta,
   eliminarHabilidadRuta,
+  fichaTcgRuta,
   listarTcgRuta,
 } from "./tcg-rutas.js";
 
@@ -710,6 +711,9 @@ const GET_FIJAS = new Map([
 function getConParametros(request, partes) {
   if (coincide(partes, ["vtubers", "*"])) {
     return detalleVtuber(partes[1]);
+  }
+  if (coincide(partes, ["tcg", "ficha", "*"])) {
+    return fichaTcgRuta(partes[2]);
   }
   if (coincide(partes, ["solicitudes", "*", "vista-previa"])) {
     return vistaPreviaRuta(request, partes[1]);

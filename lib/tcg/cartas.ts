@@ -185,7 +185,8 @@ export function textoDeEfecto(ef: Efecto): string {
     case "recuperar_del_hiatus":
       return "Devuelve a tu mano el último VTuber de la facción que llegó a tu Hiatus.";
     case "aura_ataque":
-      return `${mayus(ALCANCE_TEXTO[ef.alcance])} tienen +${ef.n} Ataque.`;
+      // Singular para los alcances de UN VTuber («Este VTuber tiene»), plural para los de varios.
+      return `${mayus(ALCANCE_TEXTO[ef.alcance])} ${/propio$|aleatorio$|objetivo$/.test(ef.alcance) ? "tiene" : "tienen"} +${ef.n} Ataque.`;
   }
 }
 
@@ -309,6 +310,9 @@ function claveDe(ficha: FichaTcg, coste: number, pesos: readonly number[]): { p:
   return null;
 }
 
+/** «dark-angels» → «Dark Angels»: nombre legible de una facción que la ficha no trae (no es suya). */
+const etiquetaDeSlug = (slug: string) => slug.split("-").map(mayus).join(" ");
+
 /** Las habilidades del mantenedor con su texto impreso, o `null` si la carta usa la generada. */
 function habilidadesAsignadas(ficha: FichaTcg): Habilidad[] | null {
   const lista = ficha.tcg?.habilidades;
@@ -318,7 +322,8 @@ function habilidadesAsignadas(ficha: FichaTcg): Habilidad[] | null {
   return lista.map((base) => {
     const etiqueta =
       base.requisito.tipo === "faccion"
-        ? ficha.facciones.find((f) => f.slug === (base.requisito as { faccion: string }).faccion)?.label
+        ? (ficha.facciones.find((f) => f.slug === (base.requisito as { faccion: string }).faccion)?.label ??
+          etiquetaDeSlug((base.requisito as { faccion: string }).faccion))
         : undefined;
     return { ...base, texto: textoDeHabilidad(base, etiqueta) };
   });
@@ -433,68 +438,113 @@ function habilidadApoyo(nombre: string, activador: Habilidad["activador"], efect
   return { ...base, texto: textoDeHabilidad(base) };
 }
 
-export const CARTAS_DE_APOYO: DefCarta[] = [
-  apoyo("SUP-A1", "arma", "Micrófono de condensador", 1, "normal", { ataque: 1, objetivo: "vtuber_propio" }),
-  apoyo("SUP-A2", "arma", "Auriculares cerrados", 2, "normal", { defensa: 2, salud: 1, objetivo: "vtuber_propio" }),
-  apoyo("SUP-A3", "arma", "Teclado mecánico", 2, "rara", { ataque: 2, objetivo: "vtuber_propio" }),
-  apoyo("SUP-A4", "arma", "Rig de captura facial", 4, "epica", { salud: 1, ataque: 2, defensa: 2, objetivo: "vtuber_propio" }),
-  apoyo("SUP-E1", "escenario", "Escenario de concierto", 3, "epica", {
+type BaseApoyo = [string, DefCarta["tipo"], string, number, Rareza, Partial<DefCarta> & { textoExtra?: string }];
+
+/** Las cartas de apoyo tal como se diseñaron; `cartasDeApoyo` les aplica lo asignado en el mantenedor. */
+const APOYO_BASE: BaseApoyo[] = [
+  ["SUP-A1", "arma", "Micrófono de condensador", 1, "normal", { ataque: 1, objetivo: "vtuber_propio" }],
+  ["SUP-A2", "arma", "Auriculares cerrados", 2, "normal", { defensa: 2, salud: 1, objetivo: "vtuber_propio" }],
+  ["SUP-A3", "arma", "Teclado mecánico", 2, "rara", { ataque: 2, objetivo: "vtuber_propio" }],
+  ["SUP-A4", "arma", "Rig de captura facial", 4, "epica", { salud: 1, ataque: 2, defensa: 2, objetivo: "vtuber_propio" }],
+  ["SUP-E1", "escenario", "Escenario de concierto", 3, "epica", {
     habilidades: [habilidadApoyo("Luces y humo", "continua", [{ tipo: "aura_ataque", n: 1, alcance: "todos_propios" }])],
-  }),
-  apoyo("SUP-E2", "escenario", "Estudio acogedor", 2, "rara", {
+  }],
+  ["SUP-E2", "escenario", "Estudio acogedor", 2, "rara", {
     habilidades: [habilidadApoyo("Rincón seguro", "inicio_turno", [{ tipo: "defensa", n: 1, alcance: "propio_aleatorio" }])],
-  }),
-  apoyo("SUP-E3", "escenario", "Sala de colab", 4, "legendaria", {
+  }],
+  ["SUP-E3", "escenario", "Sala de colab", 4, "legendaria", {
     habilidades: [habilidadApoyo("Invitados", "inicio_turno", [{ tipo: "robar", n: 1 }])],
-  }),
-  apoyo("SUP-H1", "hechizo", "Clip viral", 2, "normal", { efectos: [{ tipo: "robar", n: 2 }] }),
-  apoyo("SUP-H2", "hechizo", "Superchat", 1, "rara", { efectos: [{ tipo: "viewers", n: 3 }] }),
-  apoyo("SUP-H3", "hechizo", "Ataque de trolls", 2, "normal", {
+  }],
+  ["SUP-H1", "hechizo", "Clip viral", 2, "normal", { efectos: [{ tipo: "robar", n: 2 }] }],
+  ["SUP-H2", "hechizo", "Superchat", 1, "rara", { efectos: [{ tipo: "viewers", n: 3 }] }],
+  ["SUP-H3", "hechizo", "Ataque de trolls", 2, "normal", {
     palabrasClave: ["clipped"],
     objetivo: "vtuber_rival",
     efectos: [{ tipo: "danar", n: 3, alcance: "objetivo" }],
-  }),
-  apoyo("SUP-H4", "hechizo", "Baneo temporal", 4, "epica", {
+  }],
+  ["SUP-H4", "hechizo", "Baneo temporal", 4, "epica", {
     objetivo: "vtuber_rival",
     efectos: [{ tipo: "destruir", maxAtaque: 4, alcance: "objetivo" }],
-  }),
-  apoyo("SUP-H5", "hechizo", "Pausa para hidratarse", 1, "normal", {
+  }],
+  ["SUP-H5", "hechizo", "Pausa para hidratarse", 1, "normal", {
     palabrasClave: ["clipped"],
     objetivo: "vtuber_propio",
     efectos: [
       { tipo: "defensa", n: 2, alcance: "objetivo" },
       { tipo: "salud", n: 1, alcance: "objetivo" },
     ],
-  }),
-  apoyo("SUP-H6", "hechizo", "Donación sorpresa", 2, "normal", {
+  }],
+  ["SUP-H6", "hechizo", "Donación sorpresa", 2, "normal", {
     palabrasClave: ["donacion"],
     valoresClave: { donacion: 5 },
     textoExtra: "Recupera 5 PV.",
-  }),
-  apoyo("SUP-H7", "hechizo", "Tren del hype", 3, "rara", {
+  }],
+  ["SUP-H7", "hechizo", "Tren del hype", 3, "rara", {
     palabrasClave: ["hype_train"],
     efectos: [{ tipo: "ataque_temporal", n: 2, alcance: "todos_propios" }],
-  }),
-  apoyo("SUP-H8", "hechizo", "Corte de luz", 5, "legendaria", {
+  }],
+  ["SUP-H8", "hechizo", "Corte de luz", 5, "legendaria", {
     efectos: [{ tipo: "danar", n: 2, alcance: "todos_rivales" }],
-  }),
-  apoyo("SUP-H9", "hechizo", "Ola de resubs", 2, "rara", {
+  }],
+  ["SUP-H9", "hechizo", "Ola de resubs", 2, "rara", {
     palabrasClave: ["resub"],
     valoresClave: { resub: 4 },
     efectos: [{ tipo: "robar", n: 1 }],
     textoExtra: "Devuelve 4 cartas del Hiatus al mazo.",
-  }),
-  apoyo("SUP-H10", "hechizo", "Mensaje con donación", 1, "normal", {
+  }],
+  ["SUP-H10", "hechizo", "Mensaje con donación", 1, "normal", {
     palabrasClave: ["clipped", "donacion"],
     valoresClave: { donacion: 3 },
     objetivo: "vtuber_propio",
     textoExtra: "Cura 3 de Salud a un VTuber propio.",
-  }),
-  apoyo("SUP-H11", "hechizo", "Clip destacado", 3, "epica", {
+  }],
+  ["SUP-H11", "hechizo", "Clip destacado", 3, "epica", {
     palabrasClave: ["vod"],
     efectos: [{ tipo: "robar", n: 2 }],
-  }),
+  }],
 ];
+
+/**
+ * Lo asignado en el mantenedor a una carta de apoyo (clave: su código en minúsculas, `sup-h1`).
+ * Las habilidades solo cuentan en los Escenarios: el motor no dispara habilidades de Armas ni
+ * Hechizos (esos resuelven `efectos`). Cambiar las palabras clave quita el texto extra que las
+ * explicaba («Recupera 5 PV.»), que dejaría de ser cierto.
+ */
+function conAsignacion(
+  tipo: DefCarta["tipo"],
+  resto: BaseApoyo[5],
+  a: AsignacionTcg | null | undefined,
+): BaseApoyo[5] {
+  if (!a) {
+    return resto;
+  }
+  const salida = { ...resto };
+  if (a.habilidades && tipo === "escenario") {
+    salida.habilidades = a.habilidades.map((h) => ({
+      ...h,
+      texto: textoDeHabilidad(h, h.requisito.tipo === "faccion" ? etiquetaDeSlug(h.requisito.faccion) : undefined),
+    }));
+  }
+  if (a.claves) {
+    salida.palabrasClave = a.claves.map((c) => c.id);
+    const conNumero = a.claves.filter((c) => c.n);
+    salida.valoresClave = conNumero.length ? Object.fromEntries(conNumero.map((c) => [c.id, c.n])) : undefined;
+    delete salida.textoExtra;
+  }
+  return salida;
+}
+
+/** Clave de una carta de apoyo en `tcg_asignacion` (la de un VTuber es su slug). */
+export const claveDeApoyo = (codigo: string) => codigo.toLowerCase();
+
+/** Las cartas de apoyo con lo asignado en el mantenedor (sin argumento: las de diseño). */
+export function cartasDeApoyo(asignaciones?: Record<string, AsignacionTcg | null> | null): DefCarta[] {
+  return APOYO_BASE.map(([codigo, tipo, nombre, coste, rareza, resto]) =>
+    apoyo(codigo, tipo, nombre, coste, rareza, conAsignacion(tipo, resto, asignaciones?.[claveDeApoyo(codigo)])),
+  );
+}
+
+export const CARTAS_DE_APOYO: DefCarta[] = cartasDeApoyo();
 
 // --- mazos --------------------------------------------------------------------------------
 

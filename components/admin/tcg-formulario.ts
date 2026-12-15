@@ -6,7 +6,7 @@
  */
 import { TIPOS_DE_EFECTO } from "@/shared/tcg-habilidades.mjs";
 import type { HabilidadTcgAdmin } from "@/lib/api";
-import { textoDeHabilidad } from "@/lib/tcg/cartas";
+import { textoDeHabilidad, type AsignacionTcg } from "@/lib/tcg/cartas";
 import type { Habilidad } from "@/lib/tcg/tipos";
 
 export type EfectoBorrador = HabilidadTcgAdmin["efectos"][number];
@@ -73,4 +73,32 @@ export function usosPorHabilidad(asignaciones: { habilidades: number[] | null }[
     }
   }
   return usos;
+}
+
+/** Las habilidades marcadas (ids) y las claves elegidas, como las recibe `cartaDeFicha` / `cartasDeApoyo`. */
+export function asignacionResuelta(
+  ids: number[] | null,
+  claves: { id: string; n?: number }[] | null,
+  habilidades: HabilidadTcgAdmin[],
+): AsignacionTcg {
+  const porId = new Map(habilidades.map((h) => [h.id, h]));
+  return {
+    habilidades:
+      ids === null
+        ? null
+        : ids
+            .map((id) => porId.get(id))
+            .filter((h): h is HabilidadTcgAdmin => Boolean(h))
+            .map((h) => borradorDe(h) as unknown as Omit<Habilidad, "texto">),
+    claves: claves as AsignacionTcg["claves"],
+  };
+}
+
+/**
+ * Habilidades de Facción que nunca se cumplirían en esta carta: piden una facción que el VTuber no
+ * tiene. No es un error (con otros VTubers de esa facción en mesa SÍ se activa), pero casi siempre
+ * es una equivocación al asignar, así que se avisa.
+ */
+export function faccionAjena(h: Pick<HabilidadTcgAdmin, "requisito">, faccionesDeLaFicha: string[]): boolean {
+  return h.requisito.tipo === "faccion" && !faccionesDeLaFicha.includes(h.requisito.faccion);
 }

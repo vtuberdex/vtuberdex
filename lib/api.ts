@@ -20,6 +20,7 @@ import type {
 } from "@/lib/types";
 import { searchParamsToQuery } from "@/lib/query";
 import { asegurarSesion } from "@/lib/sesion-cliente";
+import type { FichaTcg } from "@/lib/tcg/cartas";
 
 /**
  * Base de la API.
@@ -931,6 +932,12 @@ export const api = {
       method: id ? "PATCH" : "POST",
       headers: bearer(token),
       body: JSON.stringify(habilidad),
+    });
+  },
+  /** La ficha como la ve el juego (para la vista previa de la carta). Sin Next (Express local) da 404. */
+  fichaTcg(token: string, slug: string) {
+    return request<{ ficha: FichaTcg | null }>(`/api/admin/tcg/ficha/${encodeURIComponent(slug)}`, {
+      headers: bearer(token),
     });
   },
   eliminarHabilidadTcg(token: string, id: number) {

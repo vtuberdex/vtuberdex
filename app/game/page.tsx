@@ -14,7 +14,7 @@ import { JuegoTcg } from "@/components/game/menu-tcg";
 import { redDeLaPeticion } from "@/lib/anti-scraping.mjs";
 import type { FichaTcg } from "@/lib/tcg/cartas";
 
-import { cargarFichasTcg } from "./_servidor/fichas";
+import { cargarApoyoTcg, cargarFichasTcg } from "./_servidor/fichas";
 
 export const dynamic = "force-dynamic";
 
@@ -36,5 +36,6 @@ export default async function GamePage() {
   } catch (error) {
     console.error(`[game] sin fichas para la partida: ${(error as Error).message}`);
   }
-  return <JuegoTcg fichas={datos.fichas} esperaS={datos.esperaS} />;
+  const apoyo = await cargarApoyoTcg();
+  return <JuegoTcg fichas={datos.fichas} esperaS={datos.esperaS} apoyo={apoyo} />;
 }

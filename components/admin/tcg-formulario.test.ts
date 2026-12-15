@@ -3,7 +3,14 @@ import { describe, expect, it } from "vitest";
 
 import { validarHabilidad } from "@/shared/tcg-habilidades.mjs";
 
-import { BORRADOR_VACIO, efectoDeTipo, usosPorHabilidad, vistaPrevia } from "./tcg-formulario";
+import {
+  BORRADOR_VACIO,
+  asignacionResuelta,
+  efectoDeTipo,
+  faccionAjena,
+  usosPorHabilidad,
+  vistaPrevia,
+} from "./tcg-formulario";
 
 describe("formulario de habilidades TCG", () => {
   it("el borrador vacío ya es una habilidad válida salvo por el nombre", () => {
@@ -38,5 +45,20 @@ describe("formulario de habilidades TCG", () => {
     const usos = usosPorHabilidad([{ habilidades: [1, 2] }, { habilidades: [2] }, { habilidades: null }]);
     expect(usos.get(1)).toBe(1);
     expect(usos.get(2)).toBe(2);
+  });
+
+  it("avisa de una habilidad de facción que el VTuber no tiene (Indie nunca)", () => {
+    const deFaccion = { requisito: { tipo: "faccion" as const, faccion: "abyssal", n: 2 } };
+    expect(faccionAjena(deFaccion, ["netherbane"])).toBe(true);
+    expect(faccionAjena(deFaccion, ["abyssal"])).toBe(false);
+    expect(faccionAjena({ requisito: { tipo: "indie" } }, [])).toBe(false);
+  });
+
+  it("resuelve los ids marcados en habilidades, en orden y sin las que ya no existen", () => {
+    const h = (id: number, nombre: string) => ({ ...BORRADOR_VACIO, id, nombre, actualizado: "" });
+    const r = asignacionResuelta([2, 9, 1], null, [h(1, "Uno"), h(2, "Dos")]);
+    expect(r.habilidades?.map((x) => x.nombre)).toEqual(["Dos", "Uno"]);
+    expect(r.claves).toBeNull();
+    expect(asignacionResuelta(null, [], []).habilidades).toBeNull();
   });
 });

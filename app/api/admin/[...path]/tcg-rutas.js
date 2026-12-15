@@ -17,6 +17,8 @@ import {
   listarTcg,
 } from "../../../../server/src/tcg-habilidades.mjs";
 
+import { cargarFichasTcg } from "../../../game/_servidor/fichas";
+
 import { respuestaInterna } from "./respuestas.js";
 
 async function responder(trabajo, contexto) {
@@ -82,4 +84,19 @@ export async function asignarRuta(request, slug, usuario) {
     async (e) => ({ asignacion: await asignarACarta(e, slug, cuerpo, usuario.username) }),
     "asignar",
   );
+}
+
+/**
+ * `GET /api/admin/tcg/ficha/:slug` — la ficha tal como la ve el juego (`FichaTcg`), para que el mantenedor
+ * dibuje la carta con lo que se está asignando y avise si una habilidad pide una facción que no tiene.
+ * No gasta el cupo anti-scraping (es para visitantes). `ficha: null` si no entra al juego (sin personaje, baja).
+ */
+export async function fichaTcgRuta(slug) {
+  try {
+    const r = await cargarFichasTcg(null, { tipo: "slugs", slugs: [String(slug).slice(0, 120)] });
+    return NextResponse.json({ ficha: r.fichas[0] ?? null });
+  } catch (error) {
+    console.error("[admin] habilidades TCG: ficha", error);
+    return respuestaInterna("tcg_no_disponible", 503);
+  }
 }
