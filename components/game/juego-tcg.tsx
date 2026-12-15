@@ -16,10 +16,45 @@ import { armarMazo, CARTAS_DE_APOYO, cartaDeFicha, type FichaTcg } from "@/lib/t
 import { decidirAccion } from "@/lib/tcg/ia";
 import { aplicarAccion, buscarEnMesa, crearPartida, defDe } from "@/lib/tcg/motor";
 import type { Accion, DefCarta, Estado, Evento, JugadorId } from "@/lib/tcg/tipos";
+import { textoPara } from "@/lib/tcg/vista";
 
 import { ALTO, ANCHO, dibujarCarta } from "./dibujar-carta";
 import { cargarImagen, imagenLista } from "./imagenes";
 import type { MesaTres } from "./mesa-3d";
+import { fijarSilencio, silenciado, sonarEventos } from "./sonidos";
+
+/** Mazo propio ya resuelto (del constructor). */
+export type MazoPropio = { defs: DefCarta[]; codigos: string[] };
+/** Partida online: la sala y el token de quien juega. */
+export type Online = { codigo: string; token: string };
+
+/** Respuesta de la sala (ver `lib/tcg/salas.ts`). */
+type VistaSala = {
+  version: number;
+  estado: Estado | null;
+  eventos: Evento[];
+  rivalConectado: boolean;
+  rivalUnido: boolean;
+  error?: string;
+  detail?: string;
+};
+
+export async function pedirSala(online: Online, desde: number, accion?: unknown): Promise<VistaSala> {
+  const url = `/api/game/salas/${encodeURIComponent(online.codigo)}${accion ? "/accion" : `?desde=${desde}`}`;
+  const r = await fetch(url, {
+    method: accion ? "POST" : "GET",
+    headers: { "x-sala-token": online.token, ...(accion ? { "content-type": "application/json" } : {}) },
+    body: accion ? JSON.stringify({ accion, desde }) : undefined,
+    cache: "no-store",
+  });
+  const datos = (await r.json().catch(() => ({}))) as VistaSala;
+  if (!r.ok) {
+    throw new Error(datos.detail ?? "Se perdió la conexión con la sala.");
+  }
+  return datos;
+}
+
+const SONDEO_MS = 1000;
 
 const PAUSA_IA_MS = 750;
 
@@ -38,17 +73,21 @@ function generador(semilla: number) {
   return () => (s = (s * 16807) % 2147483647) / 2147483647;
 }
 
-function partidaNueva(fichas: FichaTcg[], semilla: number): Estado {
+function partidaNueva(fichas: FichaTcg[], semilla: number, mazoPropio: MazoPropio | null): Estado {
   const azar = generador(semilla);
   const cartas = fichas.map(cartaDeFicha);
-  // Mezcla y reparte las fichas de la página entre los dos mazos.
+  // Mezcla y reparte las fichas de la página entre los dos mazos (o todas para la IA si traes el tuyo).
   const orden = [...cartas].sort(() => azar() - 0.5);
   const mitad = Math.ceil(orden.length / 2);
   const mias = orden.slice(0, mitad);
-  const suyas = orden.slice(mitad).length ? orden.slice(mitad) : mias;
+  const suyas = mazoPropio ? orden.slice(0, 12) : orden.slice(mitad).length ? orden.slice(mitad) : mias;
+  const defs = new Map<string, DefCarta>();
+  for (const d of [...cartas, ...CARTAS_DE_APOYO, ...(mazoPropio?.defs ?? [])]) {
+    defs.set(d.codigo, d);
+  }
   return crearPartida({
-    defs: [...cartas, ...CARTAS_DE_APOYO],
-    mazos: [armarMazo(mias, CARTAS_DE_APOYO, azar), armarMazo(suyas, CARTAS_DE_APOYO, azar)],
+    defs: [...defs.values()],
+    mazos: [mazoPropio ? [...mazoPropio.codigos] : armarMazo(mias, CARTAS_DE_APOYO, azar), armarMazo(suyas, CARTAS_DE_APOYO, azar)],
     semilla,
   }).estado;
 }
@@ -93,10 +132,12 @@ function PanelJugador({
   estado,
   j,
   golpe,
+  rival = "Rival (IA)",
 }: {
   estado: Estado;
   j: JugadorId;
   golpe: { n: number; clave: number } | null;
+  rival?: string;
 }) {
   const jug = estado.jugadores[j];
   const activo = estado.fase === "juego" && estado.activo === j;
@@ -108,7 +149,7 @@ function PanelJugador({
       }`}
     >
       <div className="flex flex-col leading-tight">
-        <span className="text-[11px] uppercase tracking-widest text-slate-400">{j === 0 ? "Tú" : "Rival (IA)"}</span>
+        <span className="text-[11px] uppercase tracking-widest text-slate-400">{j === 0 ? "Tú" : rival}</span>
         <span className="flex items-center gap-1 text-xl font-black text-rose-300 sm:text-2xl" aria-label={`${pv} PV`}>
           <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor" aria-hidden="true">
             <path d="M12 21s-7.5-4.6-9.6-9.3C.9 8.2 3.2 4.5 6.9 4.5c2.2 0 3.7 1.2 5.1 3 1.4-1.8 2.9-3 5.1-3 3.7 0 6 3.7 4.5 7.2C19.5 16.4 12 21 12 21z" />
@@ -141,7 +182,14 @@ function PanelJugador({
   );
 }
 
-export function JuegoTcg({ fichas, esperaS }: { fichas: FichaTcg[]; esperaS: number | null }) {
+type PropsPartida = {
+  fichas: FichaTcg[];
+  mazoPropio: MazoPropio | null;
+  online: Online | null;
+  alSalir: () => void;
+};
+
+export function Partida({ fichas, mazoPropio, online, alSalir }: PropsPartida) {
   const [estado, setEstado] = useState<Estado | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [encima, setEncima] = useState<string | null>(null);
@@ -153,30 +201,108 @@ export function JuegoTcg({ fichas, esperaS }: { fichas: FichaTcg[]; esperaS: num
   const mesa = useRef<MesaTres | null>(null);
   const estadoRef = useRef<Estado | null>(null);
   const eventosPendientes = useRef<Evento[]>([]);
+  const version = useRef(0);
+  const [rivalConectado, setRivalConectado] = useState(true);
+  const [mudo, setMudo] = useState(false);
 
-  const suficientes = fichas.length >= 4;
+  const suficientes = online ? true : fichas.length >= 4;
+
+  useEffect(() => {
+    setMudo(silenciado());
+  }, []);
 
   const nueva = useCallback(() => {
+    if (online) {
+      return;
+    }
     const semilla = Math.floor(Math.random() * 2 ** 31);
-    const e = partidaNueva(fichas, semilla);
+    const e = partidaNueva(fichas, semilla, mazoPropio);
     eventosPendientes.current = [];
     setGolpes([null, null]);
     setEstado(e);
-  }, [fichas]);
+  }, [fichas, mazoPropio, online]);
 
   useEffect(() => {
-    if (suficientes) {
+    if (suficientes && !online) {
       nueva();
     }
-  }, [nueva, suficientes]);
+  }, [nueva, suficientes, online]);
+
+  /** Aplica lo que respondió la sala si es más nuevo que lo que ya se ve. */
+  const recibir = useCallback((v: VistaSala) => {
+    setRivalConectado(v.rivalConectado);
+    if (!v.estado || v.version <= version.current) {
+      return;
+    }
+    version.current = v.version;
+    for (const ev of v.eventos) {
+      if (ev.tipo === "dano_jugador" || ev.tipo === "curar_jugador") {
+        const n = ev.tipo === "dano_jugador" ? -ev.n : ev.n;
+        setGolpes((g) => {
+          const copia: typeof g = [...g];
+          copia[ev.jugador] = { n, clave: Date.now() + Math.random() };
+          return copia;
+        });
+      }
+    }
+    eventosPendientes.current.push(...v.eventos);
+    estadoRef.current = v.estado;
+    setEstado(v.estado);
+  }, []);
+
+  // Online: se pregunta a la sala cada segundo (la jugada propia responde al instante).
+  useEffect(() => {
+    if (!online) {
+      return;
+    }
+    let vivo = true;
+    let t: ReturnType<typeof setTimeout>;
+    const sondear = async () => {
+      try {
+        const v = await pedirSala(online, version.current);
+        if (vivo) {
+          recibir(v);
+        }
+      } catch (error) {
+        if (vivo) {
+          setAviso((error as Error).message);
+        }
+      }
+      if (vivo) {
+        t = setTimeout(sondear, SONDEO_MS);
+      }
+    };
+    void sondear();
+    return () => {
+      vivo = false;
+      clearTimeout(t);
+    };
+  }, [online, recibir]);
 
   useEffect(() => {
     estadoRef.current = estado;
   }, [estado]);
 
-  const aplicar = useCallback((accion: Accion) => {
+  const aplicar = useCallback((accion: Accion | { tipo: "reclamar"; jugador: JugadorId }) => {
     const actual = estadoRef.current;
     if (!actual) {
+      return;
+    }
+    if (online) {
+      if (accion.jugador !== 0) {
+        return;
+      }
+      pedirSala(online, version.current, accion)
+        .then((v) => {
+          if (v.error) {
+            setAviso(v.error);
+          }
+          recibir(v);
+        })
+        .catch((error: Error) => setAviso(error.message));
+      return;
+    }
+    if (accion.tipo === "reclamar") {
       return;
     }
     const r = aplicarAccion(actual, accion);
@@ -199,7 +325,7 @@ export function JuegoTcg({ fichas, esperaS }: { fichas: FichaTcg[]; esperaS: num
     eventosPendientes.current.push(...r.eventos);
     estadoRef.current = r.estado;
     setEstado(r.estado);
-  }, []);
+  }, [online, recibir]);
 
   // Monta la mesa 3D una vez (three.js en un chunk aparte).
   useEffect(() => {
@@ -256,12 +382,13 @@ export function JuegoTcg({ fichas, esperaS }: { fichas: FichaTcg[]; esperaS: num
       const eventos = eventosPendientes.current;
       eventosPendientes.current = [];
       mesa.current.actualizar(estado, eventos);
+      sonarEventos(eventos, 0);
     }
   }, [estado]);
 
   // La IA juega cuando le toca (mulligan, su turno o un bloqueo).
   useEffect(() => {
-    if (!estado || estado.fase === "fin") {
+    if (!estado || estado.fase === "fin" || online) {
       return;
     }
     const leToca =
@@ -283,7 +410,7 @@ export function JuegoTcg({ fichas, esperaS }: { fichas: FichaTcg[]; esperaS: num
       }
     }, estado.fase === "mulligan" ? 300 : PAUSA_IA_MS);
     return () => clearTimeout(t);
-  }, [estado, aplicar]);
+  }, [estado, aplicar, online]);
 
   useEffect(() => {
     if (!aviso) {
@@ -311,16 +438,6 @@ export function JuegoTcg({ fichas, esperaS }: { fichas: FichaTcg[]; esperaS: num
     return c ? { def: defDe(estado, c.def), uid: c.uid } : null;
   }, [estado, encima]);
 
-  if (esperaS) {
-    return (
-      <Pantalla>
-        <h1 className="text-2xl font-black">Mucho movimiento por ahora</h1>
-        <p className="max-w-md text-slate-300">
-          Tu red ya vio muchas fichas en poco tiempo. Vuelve a intentarlo en unos {Math.ceil(esperaS / 60)} minutos.
-        </p>
-      </Pantalla>
-    );
-  }
   if (!suficientes) {
     return (
       <Pantalla>
@@ -350,16 +467,27 @@ export function JuegoTcg({ fichas, esperaS }: { fichas: FichaTcg[]; esperaS: num
       {estado ? (
         <>
           <div className="pointer-events-none absolute left-3 top-3 flex flex-col gap-2 sm:left-4 sm:top-4">
-            <PanelJugador estado={estado} j={1} golpe={golpes[1]} />
+            <PanelJugador estado={estado} j={1} golpe={golpes[1]} rival={online ? "Rival" : "Rival (IA)"} />
           </div>
           <div className="pointer-events-none absolute bottom-3 left-3 sm:bottom-4 sm:left-4">
             <PanelJugador estado={estado} j={0} golpe={golpes[0]} />
           </div>
 
           <div className="pointer-events-auto absolute right-3 top-3 flex flex-col items-end gap-1.5 sm:right-4 sm:top-4 sm:flex-row sm:gap-2">
-            <Link href="/" className="rounded-full border border-white/15 bg-slate-950/70 px-3 py-1.5 text-xs font-semibold sm:py-2 hover:bg-slate-800">
-              VTuberDex
-            </Link>
+            <button type="button" onClick={alSalir} className="rounded-full border border-white/15 bg-slate-950/70 px-3 py-1.5 text-xs font-semibold sm:py-2 hover:bg-slate-800">
+              Menú
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                fijarSilencio(!mudo);
+                setMudo(!mudo);
+              }}
+              aria-pressed={mudo}
+              className="rounded-full border border-white/15 bg-slate-950/70 px-3 py-1.5 text-xs font-semibold sm:py-2 hover:bg-slate-800"
+            >
+              {mudo ? "Sonido: no" : "Sonido: sí"}
+            </button>
             <button type="button" onClick={() => setRegistro((v) => !v)} className="rounded-full border border-white/15 bg-slate-950/70 px-3 py-1.5 text-xs font-semibold sm:py-2 hover:bg-slate-800" aria-expanded={registro}>
               Registro
             </button>
@@ -390,7 +518,7 @@ export function JuegoTcg({ fichas, esperaS }: { fichas: FichaTcg[]; esperaS: num
             <ol className="pointer-events-auto absolute right-3 top-40 max-h-[40vh] w-72 max-w-[calc(100vw-1.5rem)] sm:top-16 overflow-y-auto rounded-xl border border-white/10 bg-slate-950/85 p-3 text-xs text-slate-300 backdrop-blur sm:right-4">
               {estado.registro.slice(-14).map((linea, i) => (
                 <li key={`${i}-${linea}`} className="border-b border-white/5 py-1 last:border-0">
-                  {linea}
+                  {textoPara(linea)}
                 </li>
               ))}
             </ol>
@@ -446,16 +574,27 @@ export function JuegoTcg({ fichas, esperaS }: { fichas: FichaTcg[]; esperaS: num
                 <h2 className={`text-4xl font-black ${estado.ganador === 0 ? "text-teal-300" : estado.ganador === 1 ? "text-rose-300" : "text-slate-200"}`}>
                   {estado.ganador === 0 ? "¡Ganaste el directo!" : estado.ganador === 1 ? "Fin del directo" : "Empate"}
                 </h2>
-                <p className="text-slate-300">{estado.motivoFin}</p>
-                <div className="flex gap-2">
-                  <button type="button" onClick={nueva} className="min-h-11 rounded-full bg-teal-400 px-5 font-bold text-slate-950 hover:bg-teal-300">
-                    Revancha
-                  </button>
-                  <button type="button" onClick={() => window.location.reload()} className="min-h-11 rounded-full border border-white/25 px-5 font-semibold hover:bg-slate-800">
-                    Otras VTubers
+                <p className="text-slate-300">{estado.motivoFin ? textoPara(estado.motivoFin) : null}</p>
+                <div className="flex flex-wrap justify-center gap-2">
+                  {online ? null : (
+                    <button type="button" onClick={nueva} className="min-h-11 rounded-full bg-teal-400 px-5 font-bold text-slate-950 hover:bg-teal-300">
+                      Revancha
+                    </button>
+                  )}
+                  <button type="button" onClick={alSalir} className="min-h-11 rounded-full border border-white/25 px-5 font-semibold hover:bg-slate-800">
+                    Volver al menú
                   </button>
                 </div>
               </div>
+            </div>
+          ) : null}
+
+          {online && !rivalConectado && estado.fase !== "fin" ? (
+            <div className="pointer-events-auto absolute left-1/2 top-16 flex -translate-x-1/2 items-center gap-3 rounded-full border border-amber-300/40 bg-slate-950/90 px-4 py-2 text-sm">
+              <span>Tu rival se desconectó.</span>
+              <button type="button" onClick={() => aplicar({ tipo: "reclamar", jugador: 0 })} className="rounded-full bg-amber-300 px-3 py-1 font-bold text-slate-950">
+                Reclamar victoria
+              </button>
             </div>
           ) : null}
 
@@ -467,6 +606,31 @@ export function JuegoTcg({ fichas, esperaS }: { fichas: FichaTcg[]; esperaS: num
 
           {ayuda ? <Ayuda estado={estado} cerrar={() => setAyuda(false)} /> : null}
         </>
+      ) : null}
+
+      {online && !estado ? (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-black/70 p-6 text-center backdrop-blur-sm">
+          <p className="text-sm uppercase tracking-widest text-slate-400">Sala online</p>
+          <p className="font-mono text-5xl font-black tracking-[0.2em] text-teal-300">{online.codigo}</p>
+          <p className="max-w-sm text-slate-300">Pásale este código a tu rival (o el enlace). La partida empieza cuando entre.</p>
+          <div className="flex flex-wrap justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                const enlace = `${window.location.origin}/game?sala=${online.codigo}`;
+                void navigator.clipboard?.writeText(enlace).then(() => setAviso("Enlace copiado"));
+              }}
+              className="min-h-11 rounded-full bg-teal-400 px-5 font-bold text-slate-950 hover:bg-teal-300"
+            >
+              Copiar enlace
+            </button>
+            <button type="button" onClick={alSalir} className="min-h-11 rounded-full border border-white/25 px-5 font-semibold hover:bg-slate-800">
+              Cancelar
+            </button>
+          </div>
+          <p className="animate-pulse text-sm text-slate-400">Esperando rival…</p>
+          {aviso ? <p className="text-sm text-amber-300">{aviso}</p> : null}
+        </div>
       ) : null}
     </div>
   );
