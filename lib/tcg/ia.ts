@@ -7,8 +7,6 @@
 import {
   accionesLegales,
   ataqueEfectivo,
-  bloqueadoresPosibles,
-  bloqueoObligatorio,
   buscarEnMesa,
   defDe,
   rival,
@@ -98,43 +96,42 @@ function puntuarHechizo(
   return total;
 }
 
-function decidirBloqueo(e: Estado, j: JugadorId, atacanteUid: string): Accion {
-  const at = buscarEnMesa(e, atacanteUid)?.v;
-  const atk = ataqueEfectivo(e, atacanteUid);
-  const pv = e.jugadores[j].pv;
-  let mejor: { uid: string; puntos: number } | null = null;
-  for (const b of bloqueadoresPosibles(e, j, atacanteUid)) {
-    const sobrevive = aguante(b) > atk;
-    const mata = at ? ataqueEfectivo(e, b.uid) >= aguante(at) : false;
-    let puntos = (sobrevive ? 6 : -4) + (mata ? 6 : 0);
-    if (!sobrevive && mata && at && defDe(e, at.def).coste >= defDe(e, b.def).coste) {
-      puntos += 3; // cambio favorable
-    }
-    if (pv - atk <= 0) {
-      puntos += 50; // sin bloqueo se pierde
-    } else if (pv - atk <= 6) {
-      puntos += 5;
-    }
-    if (!mejor || puntos > mejor.puntos) {
-      mejor = { uid: b.uid, puntos };
-    }
+/**
+ * Puntos de un ataque: a los PV vale su daño (y todo si remata); contra un VTuber, tumbarlo vale
+ * su Ataque y Coste, y sobrevivir suma. Un cambio desfavorable (muere el atacante sin tumbar, o
+ * cambia caro por barato) resta. La IA solo ataca con puntos > 0.
+ */
+function puntuarAtaque(e: Estado, j: JugadorId, a: Extract<Accion, { tipo: "atacar" }>): number {
+  const at = buscarEnMesa(e, a.uid)?.v;
+  if (!at) {
+    return -1;
   }
-  const obligado = bloqueoObligatorio(e, j, atacanteUid);
-  return { tipo: "bloquear", jugador: j, uid: mejor && (mejor.puntos >= 5 || obligado) ? mejor.uid : null };
+  const atk = ataqueEfectivo(e, at.uid);
+  if (!a.objetivo) {
+    return e.jugadores[rival(j)].pv <= atk ? 1000 : 3 + atk;
+  }
+  const ob = buscarEnMesa(e, a.objetivo)?.v;
+  if (!ob) {
+    return -1;
+  }
+  const vuelta = ataqueEfectivo(e, ob.uid);
+  const mata = atk >= aguante(ob);
+  const muere = vuelta >= aguante(at);
+  const costeAt = defDe(e, at.def).coste;
+  const costeOb = defDe(e, ob.def).coste;
+  if (mata) {
+    return muere ? (costeOb >= costeAt ? 2 + costeOb : -1) : 8 + vuelta + costeOb;
+  }
+  return muere ? -6 : atk > ob.defensa ? 1 : -1; // lo desgasta sin perder nada
 }
 
-function convieneAtacar(e: Estado, j: JugadorId, uid: string): boolean {
-  const en = buscarEnMesa(e, uid);
-  if (!en) {
-    return false;
-  }
-  const r = rival(j);
-  const bloqueadores = bloqueadoresPosibles(e, r, uid);
-  if (!bloqueadores.length || e.jugadores[r].pv <= 10) {
-    return true;
-  }
-  const peor = Math.max(...bloqueadores.map((b) => ataqueEfectivo(e, b.uid)));
-  return aguante(en.v) > peor || defDe(e, en.v.def).coste <= 3;
+/** Clipped: si una respuesta vale la pena (p. ej. tumbar al atacante), se juega; si no, pasa. */
+function decidirRespuesta(e: Estado, j: JugadorId, legales: Accion[]): Accion {
+  const respuesta = legales
+    .filter((a): a is Extract<Accion, { tipo: "jugar" }> => a.tipo === "jugar")
+    .map((a) => ({ a, puntos: puntuarJugada(e, j, a) }))
+    .sort((x, y) => y.puntos - x.puntos)[0];
+  return respuesta && respuesta.puntos >= 10 ? respuesta.a : { tipo: "pasar", jugador: j };
 }
 
 export function decidirAccion(e: Estado, j: JugadorId): Accion | null {
@@ -147,16 +144,8 @@ export function decidirAccion(e: Estado, j: JugadorId): Accion | null {
     const quiere = e.jugadores[j].mulligans === 0 && baratas < 2;
     return legales.find((a) => a.tipo === (quiere ? "mulligan" : "aceptar_mano")) ?? legales[0];
   }
-  if (e.pendiente?.tipo === "bloqueo") {
-    // Clipped: si una respuesta vale la pena (p. ej. tumbar al atacante), se juega antes de bloquear.
-    const respuesta = legales
-      .filter((a): a is Extract<Accion, { tipo: "jugar" }> => a.tipo === "jugar")
-      .map((a) => ({ a, puntos: puntuarJugada(e, j, a) }))
-      .sort((x, y) => y.puntos - x.puntos)[0];
-    if (respuesta && respuesta.puntos >= 10) {
-      return respuesta.a;
-    }
-    return decidirBloqueo(e, j, e.pendiente.atacante);
+  if (e.pendiente?.tipo === "respuesta") {
+    return decidirRespuesta(e, j, legales);
   }
 
   let mejor: { a: Accion; puntos: number } | null = null;
@@ -176,9 +165,18 @@ export function decidirAccion(e: Estado, j: JugadorId): Accion | null {
   if (habilidad) {
     return habilidad;
   }
-  const ataque = legales.find((a) => a.tipo === "atacar" && convieneAtacar(e, j, a.uid));
+  let ataque: { a: Accion; puntos: number } | null = null;
+  for (const a of legales) {
+    if (a.tipo !== "atacar") {
+      continue;
+    }
+    const puntos = puntuarAtaque(e, j, a);
+    if (puntos > 0 && (!ataque || puntos > ataque.puntos)) {
+      ataque = { a, puntos };
+    }
+  }
   if (ataque) {
-    return ataque;
+    return ataque.a;
   }
   return { tipo: "terminar_turno", jugador: j };
 }

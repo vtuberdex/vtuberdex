@@ -122,7 +122,6 @@ export type VtuberEnMesa = {
   ataqueTemporal: number;
   agotado: boolean;
   enPreparacion: boolean;
-  bloqueoUsado: boolean;
   arma: string | null; // uid del arma unida
   armaDef: string | null;
   habilidadesUsadas: number[]; // índices de «1 vez por turno» ya usadas este turno
@@ -148,7 +147,8 @@ export type Jugador = {
 
 export type Pendiente =
   | { tipo: "mulligan" }
-  | { tipo: "bloqueo"; atacante: string; defensor: JugadorId }
+  /** Ataque declarado; el defensor puede responder con Clipped o dejarlo pasar. `objetivo` null = PV. */
+  | { tipo: "respuesta"; atacante: string; objetivo: string | null; defensor: JugadorId }
   | null;
 
 export type Fase = "mulligan" | "juego" | "fin";
@@ -158,8 +158,9 @@ export type Evento =
   | { tipo: "descartar"; jugador: JugadorId; uid: string }
   | { tipo: "jugar"; jugador: JugadorId; uid: string; objetivo?: string }
   | { tipo: "habilidad"; jugador: JugadorId; uid: string; nombre: string }
-  | { tipo: "ataque"; jugador: JugadorId; atacante: string }
-  | { tipo: "bloqueo"; jugador: JugadorId; bloqueador: string | null; atacante: string }
+  | { tipo: "ataque"; jugador: JugadorId; atacante: string; objetivo: string | null }
+  | { tipo: "golpe_directo"; jugador: JugadorId; atacante: string }
+  | { tipo: "choque"; jugador: JugadorId; atacante: string; objetivo: string }
   | { tipo: "dano_vtuber"; uid: string; aDefensa: number; aSalud: number }
   | { tipo: "dano_jugador"; jugador: JugadorId; n: number }
   | { tipo: "curar_jugador"; jugador: JugadorId; n: number }
@@ -191,8 +192,10 @@ export type Accion =
   | { tipo: "aceptar_mano"; jugador: JugadorId }
   | { tipo: "jugar"; jugador: JugadorId; uid: string; objetivo?: string }
   | { tipo: "habilidad"; jugador: JugadorId; uid: string; indice: number }
-  | { tipo: "atacar"; jugador: JugadorId; uid: string }
-  | { tipo: "bloquear"; jugador: JugadorId; uid: string | null }
+  /** Sin `objetivo` va a los PV del rival; con él, choque contra ese VTuber rival (ver `blancosDeAtaque`). */
+  | { tipo: "atacar"; jugador: JugadorId; uid: string; objetivo?: string }
+  /** El defensor deja que el ataque se resuelva (no juega Clipped). */
+  | { tipo: "pasar"; jugador: JugadorId }
   | { tipo: "terminar_turno"; jugador: JugadorId }
   | { tipo: "rendirse"; jugador: JugadorId };
 

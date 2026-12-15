@@ -1,6 +1,7 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
 import { describe, expect, it } from "vitest";
 
+import { CARTAS_DE_APOYO } from "./cartas";
 import { siguientePaso, ultimaJugadaRival } from "./guia";
 import { aplicarAccion, crearPartida } from "./motor";
 import type { Accion, DefCarta, Estado, JugadorId } from "./tipos";
@@ -49,7 +50,6 @@ function enMesa(e: Estado, j: JugadorId, codigo = "B") {
     ataqueTemporal: 0,
     agotado: false,
     enPreparacion: false,
-    bloqueoUsado: false,
     arma: null,
     armaDef: null,
     habilidadesUsadas: [],
@@ -81,7 +81,7 @@ describe("guía de la partida", () => {
     expect(siguientePaso(e).tipo).toBe("terminar");
   });
 
-  it("en el turno rival espera, y si te atacan dice con cuánto y cómo bloquear", () => {
+  it("en el turno rival espera, y si te atacan con una Clipped en mano dice a qué y con cuánto", () => {
     let e = partida();
     e = hacer(hacer(e, { tipo: "aceptar_mano", jugador: 0 }), { tipo: "aceptar_mano", jugador: 1 });
     e = hacer(e, { tipo: "terminar_turno", jugador: 0 });
@@ -91,11 +91,15 @@ describe("guía de la partida", () => {
     expect(ultimaJugadaRival(e)).toMatch(/B/);
 
     const atacante = enMesa(e, 1);
-    enMesa(e, 0);
-    e = hacer(e, { tipo: "atacar", jugador: 1, uid: atacante });
+    const mio = enMesa(e, 0);
+    const clip = CARTAS_DE_APOYO.find((c) => c.codigo === "SUP-H3") as DefCarta;
+    e.defs[clip.codigo] = clip;
+    e.jugadores[0].mano.push({ uid: "clip", def: clip.codigo, dueno: 0 });
+    e.jugadores[0].viewers = 5;
+    e = hacer(e, { tipo: "atacar", jugador: 1, uid: atacante, objetivo: mio });
     const paso = siguientePaso(e);
-    expect(paso).toMatchObject({ tipo: "bloquear", dano: 2, obligado: false });
-    expect(paso.texto).toContain("te ataca con 2");
+    expect(paso).toMatchObject({ tipo: "responder", dano: 2, blanco: "B" });
+    expect(paso.texto).toContain("ataca a tu B con 2");
     // El rival, mientras tanto, espera tu decisión.
     expect(siguientePaso(e, 1).tipo).toBe("esperar");
   });

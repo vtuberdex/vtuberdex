@@ -85,15 +85,15 @@ export const PASOS_TUTORIAL: PasoTutorial[] = [
   {
     id: "bloquear",
     titulo: "¡Te atacan!",
-    texto: "El ataque va a tus PV. Toca un VTuber con marco dorado para que reciba el golpe en tu lugar (pelean carta contra carta), o deja pasar el golpe. Los que atacaron en tu turno no pueden bloquear.",
+    texto: "Quien ataca elige el blanco. Mientras tengas VTubers con marco de metal (los que no atacaron), el rival tiene que pegarles a ellos antes que a tus PV. Con una carta Clipped puedes responder antes del golpe.",
     foco: "mesa",
-    cuando: (e) => e.pendiente?.tipo === "bloqueo" && e.pendiente.defensor === 0,
+    cuando: (e) => e.pendiente?.tipo === "respuesta" && e.pendiente.defensor === 0,
     hecho: (e) => !e.pendiente,
   },
   {
     id: "atacar",
     titulo: "Ataca",
-    texto: "Arrastra tu VTuber hacia el lado del rival: los ataques van a sus PV. El rival puede poner delante un VTuber con marco de metal (carta reforzada) para bloquear; entonces pelean las dos cartas.",
+    texto: "Arrastra tu VTuber y suéltalo sobre un VTuber rival: pelean y los dos se golpean. Los del marco de metal (cartas reforzadas) protegen a su dueño: hay que vencerlos primero. Sin ellos, puedes soltarlo en su lado para ir directo a sus PV.",
     foco: "mesa",
     cuando: (e) => miTurnoLibre(e) && e.jugadores[0].mesa.some((v) => puedeAtacar(e, v.uid)),
     hecho: (e) => e.jugadores[0].mesa.some((v) => v.agotado),

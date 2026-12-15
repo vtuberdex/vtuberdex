@@ -438,8 +438,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
         try {
           mesa.current = new MesaTres(contenedor.current, {
             jugar: (uid, objetivo) => aplicar({ tipo: "jugar", jugador: 0, uid, objetivo }),
-            atacar: (uid) => aplicar({ tipo: "atacar", jugador: 0, uid }),
-            bloquear: (uid) => aplicar({ tipo: "bloquear", jugador: 0, uid }),
+            atacar: (uid, objetivo) => aplicar(objetivo ? { tipo: "atacar", jugador: 0, uid, objetivo } : { tipo: "atacar", jugador: 0, uid }),
             habilidad: (uid) => {
               const e = estadoRef.current;
               const v = e?.jugadores[0].mesa.find((x) => x.uid === uid);
@@ -473,7 +472,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
                 for (const jug of e.jugadores) {
                   for (const c of jug.mazo.filter((x) => defDe(e, x.def).tipo === "vtuber").slice(0, 4)) {
                     const d = defDe(e, c.def);
-                    jug.mesa.push({ uid: c.uid, def: c.def, salud: d.salud, ataque: d.ataque, defensa: d.defensa, ataqueTemporal: 0, agotado: false, enPreparacion: false, bloqueoUsado: false, arma: null, armaDef: null, habilidadesUsadas: [] });
+                    jug.mesa.push({ uid: c.uid, def: c.def, salud: d.salud, ataque: d.ataque, defensa: d.defensa, ataqueTemporal: 0, agotado: false, enPreparacion: false, arma: null, armaDef: null, habilidadesUsadas: [] });
                     jug.mazo = jug.mazo.filter((x) => x.uid !== c.uid);
                   }
                 }
@@ -505,7 +504,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
     }
   }, [estado]);
 
-  // La IA juega cuando le toca (mulligan, su turno o un bloqueo).
+  // La IA juega cuando le toca (mulligan, su turno o su respuesta a un ataque).
   useEffect(() => {
     if (!estado || estado.fase === "fin" || online) {
       return;
@@ -513,7 +512,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
     const leToca =
       (estado.fase === "mulligan" && !estado.jugadores[1].manoAceptada) ||
       (estado.fase === "juego" &&
-        ((estado.pendiente?.tipo === "bloqueo" && estado.pendiente.defensor === 1) ||
+        ((estado.pendiente?.tipo === "respuesta" && estado.pendiente.defensor === 1) ||
           (!estado.pendiente && estado.activo === 1)));
     if (!leToca) {
       return;
@@ -551,7 +550,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
     );
   }
 
-  const bloqueo = estado?.pendiente?.tipo === "bloqueo" && estado.pendiente.defensor === 0 ? estado.pendiente : null;
+  const bloqueo = estado?.pendiente?.tipo === "respuesta" && estado.pendiente.defensor === 0 ? estado.pendiente : null;
   const atacante = bloqueo && estado ? buscarEnMesa(estado, bloqueo.atacante) : null;
   const miTurno = estado?.fase === "juego" && estado.activo === 0 && !estado.pendiente;
   const paso = estado ? siguientePaso(estado, 0) : null;
@@ -582,16 +581,16 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
         <>
           <VinetaDano golpe={golpes[0]} />
           <BannerTurno estado={estado} />
-          {bloqueo && paso?.tipo === "bloquear" ? <VinetaAlarma /> : null}
+          {bloqueo && paso?.tipo === "responder" ? <VinetaAlarma /> : null}
           {/* Pila de avisos arriba al centro: turno, qué hacer, ataque y errores. Nunca tapa la mesa propia ni la mano. */}
           <div className="pointer-events-none absolute left-1/2 top-[66px] z-10 flex w-max max-w-[96vw] -translate-x-1/2 flex-col items-center gap-1.5 sm:top-[76px] sm:max-w-[min(560px,56vw)] [@media(max-height:500px)]:left-2 [@media(max-height:500px)]:top-[74px] [@media(max-height:500px)]:max-w-[60vw] [@media(max-height:500px)]:translate-x-0 [@media(max-height:500px)]:items-start">
             {paso ? <IndicadorTurno estado={estado} paso={paso} jugadaRival={ultimaJugadaRival(estado)} /> : null}
-            {bloqueo && atacante && paso?.tipo === "bloquear" ? (
+            {bloqueo && atacante && paso?.tipo === "responder" ? (
               <AlertaAtaque
                 paso={paso}
                 atacante={defDe(estado, atacante.v.def).nombre}
                 conClipped={conClipped}
-                alNoBloquear={() => aplicar({ tipo: "bloquear", jugador: 0, uid: null })}
+                alPasar={() => aplicar({ tipo: "pasar", jugador: 0 })}
               />
             ) : null}
             {pasoTuto ? (
@@ -600,7 +599,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
                 alSaltar={cerrarTutorial}
                 alSiguiente={() => setTutorial((h) => (h ? new Set([...h, pasoTuto.id]) : h))}
               />
-            ) : paso && paso.tipo !== "bloquear" && !inspeccion ? (
+            ) : paso && paso.tipo !== "responder" && !inspeccion ? (
               <GuiaJugada paso={paso} />
             ) : null}
             {aviso ? <Aviso texto={aviso} clave={avisoClave} tono={aviso === "Enlace copiado" ? "ok" : "error"} /> : null}
@@ -839,8 +838,8 @@ function Ayuda({ estado, cerrar, repetirTutorial }: { estado: Estado; cerrar: ()
           <li>
             Stats del VTuber: <strong className="text-[#f43f5e]">♥ Vida</strong>, <strong className="text-[#f59e0b]">Ataque</strong> (espada) y <strong className="text-[#38bdf8]">Defensa</strong> (escudo). En la mesa, la Vida es la barra roja de abajo: si llega a 0, el VTuber va al Hiatus. La Defensa se gasta antes que la Vida.
           </li>
-          <li>Un VTuber recién jugado no ataca ese turno (salvo con Debut). Arrástralo hacia el lado del rival: <strong>los ataques siempre van a los PV del rival</strong>, nunca a una carta que elijas tú.</li>
-          <li>Quien recibe el ataque puede bloquear con un VTuber suyo de marco de metal (cartas reforzadas que protegen a su dueño; se doran cuando te atacan). Entonces el golpe va a esa carta y las dos se golpean a la vez. Un VTuber que atacó en su turno no puede bloquear hasta su próximo turno.</li>
+          <li>Un VTuber recién jugado no ataca ese turno (salvo con Debut). <strong>Quien ataca elige el blanco</strong>: arrastra tu VTuber y suéltalo sobre un VTuber rival (los dos se golpean a la vez) o en su lado para ir a sus PV.</li>
+          <li><strong>Bloqueantes</strong>: los VTubers con marco de metal (los que no atacaron en su turno) protegen a su dueño. Mientras el rival tenga alguno, solo puedes atacar a esos; cuando no le queda ninguno, eliges cualquier carta o sus PV. Shadowban y Callout cambian esta regla.</li>
           <li>Armas se unen a un VTuber propio; Escenarios dan efectos continuos (uno por jugador); Hechizos se resuelven y van al Hiatus.</li>
           <li>Habilidades «Facción N+» solo funcionan con N VTubers de esa facción en tu mesa. Las «1 vez por turno» se activan tocando al VTuber (brillo lila).</li>
           <li>Mesa: hasta {r.mesaMaxima} VTubers. Mano: al final del turno se descarta hasta {r.manoMaxima}.</li>

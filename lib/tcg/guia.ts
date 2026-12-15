@@ -8,7 +8,7 @@
  * (jugar → atacar → habilidad → terminar), y la vista la muestra siempre en tu turno.
  * Puro: lo prueba `guia.test.ts` sin DOM.
  */
-import { accionesLegales, bloqueoObligatorio, buscarEnMesa, ataqueEfectivo, defDe } from "./motor";
+import { accionesLegales, ataqueEfectivo, bloqueantes, buscarEnMesa, defDe } from "./motor";
 import { textoPara } from "./vista";
 import type { Estado, JugadorId } from "./tipos";
 
@@ -18,7 +18,7 @@ export type Paso =
   | { tipo: "atacar"; texto: string; n: number }
   | { tipo: "habilidad"; texto: string }
   | { tipo: "terminar"; texto: string }
-  | { tipo: "bloquear"; texto: string; dano: number; obligado: boolean }
+  | { tipo: "responder"; texto: string; dano: number; blanco: string | null }
   | { tipo: "esperar"; texto: string }
   | { tipo: "fin"; texto: string };
 
@@ -31,21 +31,20 @@ export function siguientePaso(e: Estado, j: JugadorId = 0): Paso {
       ? { tipo: "esperar", texto: "Esperando a que tu rival elija su mano." }
       : { tipo: "mulligan", texto: "Mira tu mano: acéptala o cámbiala por una nueva con una carta menos." };
   }
-  if (e.pendiente?.tipo === "bloqueo") {
+  if (e.pendiente?.tipo === "respuesta") {
     if (e.pendiente.defensor !== j) {
-      return { tipo: "esperar", texto: "Tu rival decide si bloquea tu ataque." };
+      return { tipo: "esperar", texto: "Tu rival puede responder a tu ataque con una carta Clipped." };
     }
     const at = buscarEnMesa(e, e.pendiente.atacante);
     const dano = at ? ataqueEfectivo(e, at.v.uid) : 0;
-    const obligado = bloqueoObligatorio(e, j, e.pendiente.atacante);
     const nombre = at ? defDe(e, at.v.def).nombre : "Un VTuber";
+    const ob = e.pendiente.objetivo ? buscarEnMesa(e, e.pendiente.objetivo) : null;
+    const blanco = ob ? defDe(e, ob.v.def).nombre : null;
     return {
-      tipo: "bloquear",
+      tipo: "responder",
       dano,
-      obligado,
-      texto: obligado
-        ? `${nombre} te reta (Callout): toca un VTuber tuyo con marco dorado.`
-        : `${nombre} te ataca con ${dano}: va a tus PV. Toca un VTuber con marco dorado para que reciba el golpe, o pierde ${dano} PV.`,
+      blanco,
+      texto: `${nombre} ataca ${blanco ? `a tu ${blanco}` : "a tus PV"} con ${dano}. Puedes responder con una carta Clipped o dejarlo pasar.`,
     };
   }
   if (e.activo !== j) {
@@ -60,12 +59,19 @@ export function siguientePaso(e: Estado, j: JugadorId = 0): Paso {
       texto: "Arrastra a tu mesa una carta que brilla",
     };
   }
-  const atacar = legales.filter((a) => a.tipo === "atacar").length;
+  const atacar = new Set(legales.flatMap((a) => (a.tipo === "atacar" ? [a.uid] : []))).size;
   if (atacar) {
+    const r = j === 0 ? 1 : 0;
+    const muro = bloqueantes(e, r).length > 0;
+    const hayCartas = e.jugadores[r].mesa.length > 0;
     return {
       tipo: "atacar",
       n: atacar,
-      texto: "Arrastra un VTuber que brilla hacia el lado del rival: atacas a sus PV",
+      texto: muro
+        ? "Arrastra un VTuber que brilla sobre un VTuber rival con marco de metal: hay que vencerlos antes de ir a sus PV"
+        : hayCartas
+          ? "Arrastra un VTuber que brilla: suéltalo sobre una carta rival o en su lado para ir a sus PV"
+          : "Arrastra un VTuber que brilla hacia el lado del rival: atacas a sus PV",
     };
   }
   if (legales.some((a) => a.tipo === "habilidad")) {
