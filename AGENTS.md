@@ -1713,8 +1713,9 @@ Copias versionadas en `infra/` (la fuente viva está en `/etc/nginx` y `/etc/fai
   Loopback y VPN están exentos (`$vtd_limitar`; en fail2ban, `ignoreip` incluye la IP pública de la propia VPS: probar la trampa desde aquí contra la IP pública SIN esa excepción baneó al servidor): **probar desde 127.0.0.1 no ejercita nada**; usa `curl --resolve vtuberdex.com:443:<IP pública>`.
 - fail2ban `vtuberdex-scraping`: 40 respuestas 403/429 sobre esas rutas en 10 min → ban 1 h (creciente). El filtro NO lleva fecha
   ni `\[`: fail2ban la recorta antes de aplicar la regex.
-- **Presupuesto de fichas distintas por red** (`lib/anti-scraping.mjs`, llamado desde `/api/vtubers` y `/api/vtubers/[slug]`): 300 fichas
-  distintas por hora y 600 por día (el catálogo son 785: una red sola no lo completa en 24 h) → 429 `demasiadas_fichas` con `Retry-After`.
+- **Presupuesto de fichas distintas por red** (`lib/anti-scraping.mjs`, llamado desde `/api/vtubers` y `/api/vtubers/[slug]`): 600 fichas
+  distintas por hora y 750 por día (el catálogo son 785: una red sola no lo completa en 24 h; el diario nunca debe llegar al tamaño del
+  catálogo) → 429 `demasiadas_fichas` con `Retry-After`. Se subieron desde 300/600 cuando el libro pasó a 12 o 16 cartas por página.
   Repetir una ficha no gasta cupo. La red sale de `X-Real-IP` (nginx lo sobrescribe; el primer valor de `X-Forwarded-For` lo escribe el
   cliente). `perPage` público topado a 24. Memoria de la instancia: un reinicio lo borra. Si subes el tamaño de página del libro, súbelo.
 - **Sesión de visitante con prueba de trabajo** (`lib/sesion-visitante.mjs`, `app/api/sesion`, cliente en `lib/sesion-cliente.ts`):
