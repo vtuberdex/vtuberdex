@@ -16,6 +16,8 @@ import { cardPalette, mixHex } from "@/lib/color";
 import { lineaDeClaves } from "@/lib/tcg/palabras-clave";
 import type { DefCarta, Rareza } from "@/lib/tcg/tipos";
 
+import { tonoDeArte, tonoDeSlug } from "./tono-de-arte";
+
 export const ANCHO = 360;
 export const ALTO = 504;
 
@@ -374,7 +376,9 @@ export function dibujarCarta(
   if (def.tipo === "vtuber" && def.slug) {
     // El fondo ASIGNADO en la ficha, igual que su carta del catálogo (capa-superficie.ts): degradado
     // de su color secundario hacia su color de tema y, si la ficha tiene imagen de fondo, encima.
-    const { accent, secondary } = cardPalette(def.color ?? null, def.colorSecundario ?? null);
+    // Sin colores en la ficha: tono predominante de su arte (o, sin arte, uno estable por slug).
+    const propio = def.color && /^#?[0-9a-f]{3,6}$/i.test(def.color) ? def.color : (tonoDeArte(imagenes.arte) ?? tonoDeSlug(def.slug));
+    const { accent, secondary } = cardPalette(propio, def.color ? (def.colorSecundario ?? null) : null);
     g.addColorStop(0, mixHex(secondary, accent, MEZCLA_ACENTO));
     g.addColorStop(1, mixHex(secondary, FONDO_PROFUNDO, MEZCLA_ACENTO));
   } else {
