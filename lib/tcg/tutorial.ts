@@ -69,8 +69,8 @@ export const PASOS_TUTORIAL: PasoTutorial[] = [
   },
   {
     id: "stats",
-    titulo: "Salud, Ataque y Defensa",
-    texto: "Los tres números de la izquierda. La Defensa es un escudo: el daño la vacía antes de tocar la Salud.",
+    titulo: "Vida, Ataque y Defensa",
+    texto: "En la mesa, la barra roja con el corazón es la VIDA del VTuber: si llega a 0, se va al Hiatus. La espada es su Ataque y el escudo su Defensa, que se gasta antes que la Vida.",
     foco: "mesa",
     cuando: (e) => e.jugadores[0].mesa.length > 0,
   },
@@ -85,7 +85,7 @@ export const PASOS_TUTORIAL: PasoTutorial[] = [
   {
     id: "bloquear",
     titulo: "¡Te atacan!",
-    texto: "Toca uno de tus VTubers con borde dorado para bloquear, o deja pasar el golpe y pierde PV.",
+    texto: "El ataque va a tus PV. Toca un VTuber con marco dorado para que reciba el golpe en tu lugar (pelean carta contra carta), o deja pasar el golpe. Los que atacaron en tu turno no pueden bloquear.",
     foco: "mesa",
     cuando: (e) => e.pendiente?.tipo === "bloqueo" && e.pendiente.defensor === 0,
     hecho: (e) => !e.pendiente,
@@ -93,7 +93,7 @@ export const PASOS_TUTORIAL: PasoTutorial[] = [
   {
     id: "atacar",
     titulo: "Ataca",
-    texto: "Tu VTuber ya puede atacar: arrástralo hacia el lado del rival. Él decide si bloquea.",
+    texto: "Arrastra tu VTuber hacia el lado del rival: los ataques van a sus PV. El rival puede poner delante un VTuber con marco de metal (carta reforzada) para bloquear; entonces pelean las dos cartas.",
     foco: "mesa",
     cuando: (e) => miTurnoLibre(e) && e.jugadores[0].mesa.some((v) => puedeAtacar(e, v.uid)),
     hecho: (e) => e.jugadores[0].mesa.some((v) => v.agotado),

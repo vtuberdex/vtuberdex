@@ -14,7 +14,7 @@
  */
 import * as THREE from "three";
 
-import { defDe } from "@/lib/tcg/motor";
+import { ataqueEfectivo, bloqueadoresPosibles, defDe } from "@/lib/tcg/motor";
 import type { Estado, Evento } from "@/lib/tcg/tipos";
 
 import { ALTO, ANCHO, dibujarCarta, dibujarDorso } from "./dibujar-carta";
@@ -171,6 +171,9 @@ export class MesaTres {
   private texDorso: THREE.CanvasTexture;
   private mazos: THREE.Mesh[] = [];
   private flecha: THREE.Group;
+  /** Rótulo que dice a QUIÉN va el ataque («Rival: −3 PV si no bloquea»). */
+  private rotulo: THREE.Sprite;
+  private textoRotulo = "";
   private flotantes: Flotante[] = [];
   private chispas: Chispas[] = [];
   /** Sacudida de cámara (golpe directo a los PV): marca de inicio y fuerza. */
@@ -238,6 +241,17 @@ export class MesaTres {
 
     this.flecha = this.crearFlecha();
     this.escena.add(this.flecha);
+    this.rotulo = new THREE.Sprite(
+      new THREE.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false }),
+    );
+    this.rotulo.visible = false;
+    // three ordena primero por el renderOrder del GRUPO: suelto (grupo 0) se pintaba antes que la
+    // flecha (grupo 10) y los galones le pasaban por encima del texto.
+    const capaRotulo = new THREE.Group();
+    capaRotulo.renderOrder = 100;
+    this.rotulo.renderOrder = 100;
+    capaRotulo.add(this.rotulo);
+    this.escena.add(capaRotulo);
 
     const el = this.renderer.domElement;
     el.addEventListener("pointerdown", this.alPulsar);
@@ -301,6 +315,58 @@ export class MesaTres {
     grupo.visible = false;
     grupo.renderOrder = 10;
     return grupo;
+  }
+
+  /**
+   * Adónde llega un ataque directo: el fondo de la fila de cartas de ese jugador, cruzando su mesa
+   * (mad: «que la flecha llegue hasta el otro lado de la mesa donde están las cartas del rival»).
+   */
+  private puntoDeJugador(j: 0 | 1): THREE.Vector3 {
+    const fondo = ALTO_CARTA * 0.62;
+    return new THREE.Vector3(0, 0, j === 0 ? this.zonas.mesa[0] + fondo : this.zonas.mesa[1] - fondo);
+  }
+
+  /**
+   * Muestra (o esconde, con texto vacío) el rótulo de la flecha sobre `pos`. Solo se redibuja el
+   * lienzo cuando cambia el texto: se llama en cada cuadro.
+   */
+  private fijarRotulo(texto: string, color: string, pos?: THREE.Vector3) {
+    if (!texto || !pos) {
+      this.rotulo.visible = false;
+      return;
+    }
+    const clave = `${texto}|${color}`;
+    if (clave !== this.textoRotulo) {
+      this.textoRotulo = clave;
+      const c = document.createElement("canvas");
+      c.width = 1024;
+      c.height = 160;
+      const ctx = c.getContext("2d") as CanvasRenderingContext2D;
+      ctx.font = "800 58px system-ui, sans-serif";
+      const w = Math.min(1016, ctx.measureText(texto).width + 80);
+      const x = (1024 - w) / 2;
+      ctx.fillStyle = "#120b24";
+      ctx.beginPath();
+      ctx.roundRect(x, 18, w, 124, 62);
+      ctx.fill();
+      ctx.lineWidth = 8;
+      ctx.strokeStyle = color;
+      ctx.stroke();
+      ctx.fillStyle = "#ffffff";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(texto, 512, 84);
+      const vieja = this.rotulo.material.map;
+      this.rotulo.material.map = new THREE.CanvasTexture(c);
+      this.rotulo.material.map.colorSpace = THREE.SRGBColorSpace;
+      this.rotulo.material.needsUpdate = true;
+      vieja?.dispose();
+    }
+    const vertical = this.zonas === ZONAS_VERTICALES;
+    const k = vertical ? 0.72 : 0.8;
+    this.rotulo.scale.set(5.6 * k, 0.875 * k, 1);
+    this.rotulo.position.set(0, 1.2, pos.z);
+    this.rotulo.visible = true;
   }
 
   /** Coloca los galones a lo largo de una curva desde `desde` hasta `hasta`, fluyendo con el tiempo. */
@@ -484,6 +550,7 @@ export class MesaTres {
           defensa: v.defensa,
           base: { salud: def.salud, ataque: def.ataque, defensa: def.defensa },
           reposo: e.activo !== o.puesto.dueno ? null : v.agotado ? "agotado" : v.enPreparacion ? "preparando" : null,
+          bloqueo: this.estadoDeBloqueo(o.puesto.dueno, v.uid),
         };
       }
     }
@@ -491,7 +558,7 @@ export class MesaTres {
     const fondo = imagenLista(def.fondo);
     const emblemas = (def.emblemas ?? []).map((em) => imagenLista(em.icono));
     const modo = o.puesto.zona === "mesa" ? "mesa" : "completa";
-    const clave = `${modo}|${def.codigo}|${vivo ? `${vivo.salud}/${vivo.ataque}/${vivo.defensa}/${vivo.reposo ?? ""}` : "-"}|${arte ? 1 : 0}${fondo ? 1 : 0}|${emblemas.map((x) => (x ? 1 : 0)).join("")}`;
+    const clave = `${modo}|${def.codigo}|${vivo ? `${vivo.salud}/${vivo.ataque}/${vivo.defensa}/${vivo.reposo ?? ""}/${vivo.bloqueo ?? ""}` : "-"}|${arte ? 1 : 0}${fondo ? 1 : 0}|${emblemas.map((x) => (x ? 1 : 0)).join("")}`;
     if (clave === o.clave) {
       return;
     }
@@ -499,6 +566,28 @@ export class MesaTres {
     const ctx = o.lienzo.getContext("2d") as CanvasRenderingContext2D;
     dibujarCarta(ctx, def, imagenesDeCarta(def, () => this.repintarTodo()), vivo, ESCALA_TEXTURA, modo);
     o.textura.needsUpdate = true;
+  }
+
+  /**
+   * Qué dice la carta sobre bloquear. Mientras te atacan: «Puede bloquear» o «No puede bloquear».
+   * El resto del tiempo, en el lado que NO juega, un marco de metal marca a quien podrá bloquear el
+   * próximo ataque (un VTuber que atacó o ya bloqueó no puede).
+   */
+  private estadoDeBloqueo(dueno: 0 | 1, uid: string): "elegible" | "no" | "listo" | "sin" | null {
+    const e = this.estado;
+    if (!e || e.fase !== "juego") {
+      return null;
+    }
+    if (e.pendiente?.tipo === "bloqueo") {
+      if (e.pendiente.defensor !== dueno) {
+        return null;
+      }
+      return bloqueadoresPosibles(e, dueno, e.pendiente.atacante).some((v) => v.uid === uid) ? "elegible" : "no";
+    }
+    if (e.activo === dueno) {
+      return null;
+    }
+    return bloqueadoresPosibles(e, dueno).some((v) => v.uid === uid) ? "listo" : "sin";
   }
 
   private repintarTodo() {
@@ -989,28 +1078,55 @@ export class MesaTres {
     const mat = (this.flecha.getObjectByName("punta") as THREE.Mesh).material as THREE.MeshBasicMaterial;
     let desdeO: ObjCarta | undefined;
     let hasta: THREE.Vector3;
-    if (a && a.tipo === "ataque" && a.movio) {
+    let rotulo = "";
+    let colorRotulo: string = COLORES.atacante;
+    if (a && a.tipo === "ataque" && a.movio && e) {
+      // mad: «no se entiende cuándo se ataca a la carta o al dueño». Un ataque SIEMPRE va al rival;
+      // el rival decide si pone un VTuber delante. Así que, en cuanto soltar ya atacaría, la flecha
+      // salta al lado del rival (no a la carta que tengas debajo) y lo dice con palabras.
       desdeO = this.cartas.get(a.uid);
-      hasta = a.punto.clone();
+      const n = ataqueEfectivo(e, a.uid);
+      if (a.punto.z < 0.2) {
+        hasta = this.puntoDeJugador(1);
+        rotulo = `Atacas al rival: −${n} PV si no bloquea`;
+      } else {
+        hasta = a.punto.clone();
+        rotulo = "Arrastra hasta el lado del rival";
+        colorRotulo = PALETA.bruma;
+      }
       mat.opacity = 0.9;
     } else if (e?.pendiente?.tipo === "bloqueo") {
       // Ataque en curso: la flecha va del atacante a los PV de quien defiende (o al VTuber que
       // está a punto de bloquear, si lo señalas), latiendo mientras se decide.
       desdeO = this.cartas.get(e.pendiente.atacante);
       const def = e.pendiente.defensor;
+      const n = ataqueEfectivo(e, e.pendiente.atacante);
       const apuntado = this.ui.encima ? this.cartas.get(this.ui.encima) : undefined;
-      hasta =
-        apuntado && apuntado.puesto.zona === "mesa" && apuntado.puesto.dueno === def
-          ? apuntado.grupo.position.clone()
-          : new THREE.Vector3(0, 0, def === 0 ? this.zonas.mesa[0] + this.zonas.consola.alto + 0.15 : this.zonas.mesa[1] - this.zonas.consola.alto - 0.15);
+      const bloquea =
+        apuntado &&
+        apuntado.puesto.zona === "mesa" &&
+        apuntado.puesto.dueno === def &&
+        bloqueadoresPosibles(e, def, e.pendiente.atacante).some((v) => v.uid === apuntado.uid);
+      if (bloquea && apuntado) {
+        hasta = apuntado.grupo.position.clone();
+      } else {
+        hasta = this.puntoDeJugador(def);
+      }
+      // Cuando te atacan a ti, lo explica el aviso de arriba: un rótulo en la mesa taparía justo las
+      // cartas con las que tienes que bloquear.
+      if (def === 1) {
+        rotulo = `Al rival: −${n} PV si no bloquea`;
+      }
       mat.opacity = this.calma ? 0.8 : 0.55 + 0.4 * (0.5 + 0.5 * Math.sin(performance.now() / 160));
     } else {
       this.flecha.visible = false;
+      this.fijarRotulo("", "");
       return;
     }
     const o = desdeO;
     if (!o) {
       this.flecha.visible = false;
+      this.fijarRotulo("", "");
       return;
     }
     const desde = o.grupo.position.clone().setY(0.4);
@@ -1019,10 +1135,13 @@ export class MesaTres {
     const largo = dir.length();
     if (largo < 0.2) {
       this.flecha.visible = false;
+      this.fijarRotulo("", "");
       return;
     }
     this.flecha.visible = true;
     this.trazarArco(desde, hasta);
+    // El rótulo va a medio camino del arco: junto al objetivo tapaba la mano o el indicador de turno.
+    this.fijarRotulo(rotulo, colorRotulo, desde.clone().lerp(hasta, 0.42));
   }
 
   // --- entrada ----------------------------------------------------------------------------

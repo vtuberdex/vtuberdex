@@ -470,14 +470,14 @@ export function AlertaAtaque({
         −{paso.dano}
       </span>
       <div className="min-w-0 flex-1 text-left leading-snug">
-        <p className="truncate text-sm text-[#f3efff] sm:text-base [@media(max-height:500px)]:text-xs">
-          <strong>{atacante}</strong> te ataca
+        <p className="line-clamp-2 text-sm text-[#f3efff] sm:text-base [@media(max-height:500px)]:text-xs">
+          <strong>{atacante}</strong> ataca a tus PV
         </p>
         <p className="text-xs text-[#c9bdf5] sm:text-sm [@media(max-height:500px)]:text-[11px]">
           {paso.obligado ? (
             <span className="font-semibold text-[#ffd27a]">Callout: tienes que bloquear. </span>
           ) : null}
-          Toca un VTuber tuyo con <span className="font-semibold text-[#ffd27a]">borde dorado</span> para bloquear
+          Toca un VTuber tuyo con <span className="font-semibold text-[#ffd27a]">marco dorado</span> para que reciba el golpe en tu lugar
           {conClipped ? <>, o arrastra una carta <span className="font-semibold text-[#4ff0c8]">Clipped</span></> : null}.
         </p>
       </div>

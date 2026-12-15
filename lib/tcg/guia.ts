@@ -44,8 +44,8 @@ export function siguientePaso(e: Estado, j: JugadorId = 0): Paso {
       dano,
       obligado,
       texto: obligado
-        ? `${nombre} te reta (Callout): toca uno de tus VTubers con borde dorado para bloquear.`
-        : `${nombre} te ataca con ${dano}. Toca un VTuber con borde dorado para bloquear, o recibe el daño.`,
+        ? `${nombre} te reta (Callout): toca un VTuber tuyo con marco dorado.`
+        : `${nombre} te ataca con ${dano}: va a tus PV. Toca un VTuber con marco dorado para que reciba el golpe, o pierde ${dano} PV.`,
     };
   }
   if (e.activo !== j) {
@@ -65,7 +65,7 @@ export function siguientePaso(e: Estado, j: JugadorId = 0): Paso {
     return {
       tipo: "atacar",
       n: atacar,
-      texto: "Arrastra un VTuber que brilla hacia el rival para atacar",
+      texto: "Arrastra un VTuber que brilla hacia el lado del rival: atacas a sus PV",
     };
   }
   if (legales.some((a) => a.tipo === "habilidad")) {
