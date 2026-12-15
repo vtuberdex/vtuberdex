@@ -13,10 +13,22 @@
  *    aquí arriba para ajustarlas sin tocar la lógica.
  */
 import { BONOS_DE_FACCION } from "@/shared/atributos.mjs";
+import { esBlackLabel } from "@/shared/premium.mjs";
 
 import type { DefCarta, Efecto, Habilidad, PalabraClave, Rareza, Requisito } from "./tipos";
 
 /** Lo que el servidor manda de cada ficha (nada de datos personales ni texto largo). */
+/**
+ * Si una ficha del catálogo puede ser carta del juego. Quedan fuera:
+ *  - las que no tienen arte de personaje;
+ *  - las de baja (grado 1 o slug `deteriorada-*`);
+ *  - las Black Label: es el grado de los VTubers fallecidos y mad pidió sacarlas del juego (2026-12-15).
+ * Se aplica en el servidor al cargar fichas, así que no llegan a la IA, al constructor ni a las salas.
+ */
+export function fichaJugable(f: { slug: string; grado: string | null; conImagen: boolean }): boolean {
+  return f.conImagen && !f.slug.startsWith("deteriorada-") && f.grado !== "1" && !esBlackLabel(f.grado);
+}
+
 export type FichaTcg = {
   slug: string;
   nombre: string;

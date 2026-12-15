@@ -5,13 +5,14 @@
  * Lo comparten la página `/game`, la API del constructor de mazos y las salas online: UNA forma de
  * pasar de fila del catálogo a `FichaTcg`, así que una VTuber es la misma carta en todas partes.
  * Cada consulta gasta el MISMO cupo de fichas por red que el libro (`gastarFichas`): el juego no
- * abre una puerta al scraping. Las fichas de baja (grado 1, `deteriorada-*`) no entran al juego.
+ * abre una puerta al scraping. Las fichas de baja (grado 1, `deteriorada-*`) no entran al juego, ni
+ * las Black Label: es el grado de los VTubers fallecidos y mad pidió sacarlas del juego (2026-12-15).
  */
 import { gastarFichas } from "@/lib/anti-scraping.mjs";
 import { dbConDiario } from "@/lib/diario.mjs";
 import { aplicarReemplazosALista } from "@/lib/ediciones.mjs";
 import { ejecutorDeSolicitudes } from "@/lib/solicitudes.mjs";
-import { CARTAS_DE_APOYO, claveDeApoyo, type AsignacionTcg, type FichaTcg } from "@/lib/tcg/cartas";
+import { CARTAS_DE_APOYO, claveDeApoyo, fichaJugable, type AsignacionTcg, type FichaTcg } from "@/lib/tcg/cartas";
 import { urlDelLibro } from "@/lib/variante-libro.mjs";
 import { searchVtubers } from "@/server/src/search.mjs";
 import { asignacionesParaJuego } from "@/server/src/tcg-habilidades.mjs";
@@ -36,7 +37,7 @@ export type PedidoFichas =
 
 export type RespuestaFichas = { fichas: FichaTcg[]; total: number; esperaS: number | null };
 
-const valida = (c: Item) => Boolean(c.images.character) && !c.slug.startsWith("deteriorada-") && c.premium?.grade !== "1";
+const valida = (c: Item) => fichaJugable({ slug: c.slug, grado: c.premium?.grade ?? null, conImagen: Boolean(c.images.character) });
 
 /**
  * `red` en `null` = el mantenedor (vista previa de una carta): no gasta el cupo anti-scraping, que es

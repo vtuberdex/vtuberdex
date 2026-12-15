@@ -13,6 +13,7 @@ import { useEffect, useMemo, useState } from "react";
 import { cartasDeApoyo, type AsignacionTcg, type FichaTcg } from "@/lib/tcg/cartas";
 import { CLAVE_MAZO, leerMazo, mazoDesdeGuardado, problemasDelMazo, totalDe, type MazoGuardado } from "@/lib/tcg/mazo-guardado";
 import { asegurarSesion } from "@/lib/sesion-cliente";
+import { REGLAS_POR_DEFECTO } from "@/lib/tcg/reglas";
 import type { DefCarta } from "@/lib/tcg/tipos";
 
 import { Partida, type MazoPropio, type Online } from "./juego-tcg";
@@ -28,7 +29,11 @@ async function cargarMazoPropio(m: MazoGuardado, apoyos: DefCarta[]): Promise<Ma
   if (!r.ok || !datos.fichas) {
     throw new Error(r.status === 429 ? "Tu red vio muchas fichas en poco tiempo. Prueba en unos minutos." : "No se pudo cargar tu mazo.");
   }
-  const { defs, codigos } = mazoDesdeGuardado(m, datos.fichas, apoyos);
+  const { defs, codigos, faltan } = mazoDesdeGuardado(m, datos.fichas, apoyos);
+  // Cartas que salieron del juego (p. ej. Black Label): si el mazo queda corto, hay que rehacerlo.
+  if (faltan && codigos.length < REGLAS_POR_DEFECTO.mazoMinimo) {
+    throw new Error(`A tu mazo le faltan ${faltan} cartas que ya no están en el juego. Complétalo en el constructor.`);
+  }
   return { defs, codigos };
 }
 
