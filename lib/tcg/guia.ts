@@ -57,7 +57,7 @@ export function siguientePaso(e: Estado, j: JugadorId = 0): Paso {
     return {
       tipo: "jugar",
       n: jugar.size,
-      texto: `Arrastra una carta que brilla a tu mesa (${jugar.size === 1 ? "tienes 1 que puedes pagar" : `tienes ${jugar.size} que puedes pagar`}).`,
+      texto: "Arrastra a tu mesa una carta que brilla",
     };
   }
   const atacar = legales.filter((a) => a.tipo === "atacar").length;
@@ -65,7 +65,7 @@ export function siguientePaso(e: Estado, j: JugadorId = 0): Paso {
     return {
       tipo: "atacar",
       n: atacar,
-      texto: `Arrastra un VTuber que brilla hacia el lado rival para atacar (${atacar === 1 ? "1 listo" : `${atacar} listos`}).`,
+      texto: "Arrastra un VTuber que brilla hacia el rival para atacar",
     };
   }
   if (legales.some((a) => a.tipo === "habilidad")) {

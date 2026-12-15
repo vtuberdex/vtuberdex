@@ -23,7 +23,7 @@ import { ALTO, ANCHO, dibujarCarta } from "./dibujar-carta";
 import { siguientePaso, ultimaJugadaRival } from "@/lib/tcg/guia";
 import { avanzarTutorial, CLAVE_TUTORIAL, pasoTutorial } from "@/lib/tcg/tutorial";
 
-import { AlertaAtaque, Aviso, BannerTurno, BotonIcono, BotonTurno, ESTILOS_HUD, GuiaJugada, ICONOS, IndicadorTurno, PanelJugador, TarjetaTutorial, VinetaAlarma, VinetaDano } from "./hud-tcg";
+import { AlertaAtaque, Aviso, BannerTurno, BotonIcono, BotonTurno, ESTILOS_HUD, GuiaJugada, ICONOS, IndicadorTurno, PanelJugador, Confeti, TarjetaTutorial, VinetaAlarma, VinetaDano } from "./hud-tcg";
 import { imagenesDeCarta } from "./imagenes";
 import type { MesaTres } from "./mesa-3d";
 import { fijarSilencio, silenciado, sonarEventos } from "./sonidos";
@@ -570,7 +570,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
           <BannerTurno estado={estado} />
           {bloqueo && paso?.tipo === "bloquear" ? <VinetaAlarma /> : null}
           {/* Pila de avisos arriba al centro: turno, qué hacer, ataque y errores. Nunca tapa la mesa propia ni la mano. */}
-          <div className="pointer-events-none absolute left-1/2 top-[66px] z-10 flex w-max max-w-[96vw] -translate-x-1/2 flex-col items-center gap-1.5 sm:top-4 sm:max-w-[min(560px,56vw)] [@media(max-height:500px)]:left-2 [@media(max-height:500px)]:top-[74px] [@media(max-height:500px)]:max-w-[60vw] [@media(max-height:500px)]:translate-x-0 [@media(max-height:500px)]:items-start">
+          <div className="pointer-events-none absolute left-1/2 top-[66px] z-10 flex w-max max-w-[96vw] -translate-x-1/2 flex-col items-center gap-1.5 sm:top-[76px] sm:max-w-[min(560px,56vw)] [@media(max-height:500px)]:left-2 [@media(max-height:500px)]:top-[74px] [@media(max-height:500px)]:max-w-[60vw] [@media(max-height:500px)]:translate-x-0 [@media(max-height:500px)]:items-start">
             {paso ? <IndicadorTurno estado={estado} paso={paso} jugadaRival={ultimaJugadaRival(estado)} /> : null}
             {bloqueo && atacante && paso?.tipo === "bloquear" ? (
               <AlertaAtaque
@@ -687,9 +687,10 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
 
 
           {estado.fase === "mulligan" && yo && !yo.manoAceptada ? (
-            <div className="pointer-events-auto absolute bottom-[34%] left-1/2 flex -translate-x-1/2 flex-col items-center gap-3 rounded-2xl border border-[#c9bdf5]/20 bg-[#120b24]/90 px-6 py-4 text-center backdrop-blur">
+            <div className="tcg-anim pointer-events-auto absolute bottom-[34%] left-1/2 flex w-[min(440px,92vw)] -translate-x-1/2 flex-col items-center gap-3 rounded-3xl bg-[#120b24]/92 px-5 py-4 text-center shadow-[inset_0_0_0_1.5px_rgba(79,240,200,0.6),0_20px_50px_rgba(0,0,0,0.55)] backdrop-blur-md [animation:caer_.45s_cubic-bezier(.2,1.3,.4,1)] [@media(max-height:500px)]:bottom-[38%] [@media(max-height:500px)]:gap-2 [@media(max-height:500px)]:py-2.5">
+              <p className="font-[family-name:var(--font-knewave)] text-2xl leading-none text-[#4ff0c8] sm:text-3xl [@media(max-height:500px)]:text-xl">Tu mano inicial</p>
               <p className="text-sm text-slate-200">
-                {estado.primero === 0 ? "Empiezas tú (no robas en tu primer turno)." : "Empieza el rival."} ¿Te quedas con esta mano?
+                {estado.primero === 0 ? "Empiezas tú (no robas en tu primer turno)." : "Empieza el rival."} ¿Te quedas con estas cartas?
               </p>
               <div className="flex gap-2">
                 <button
@@ -708,9 +709,10 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
           ) : null}
 
           {estado.fase === "fin" ? (
-            <div className="pointer-events-auto absolute inset-0 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-              <div className="tcg-anim flex flex-col items-center gap-4 rounded-3xl border border-[#c9bdf5]/20 bg-[#120b24]/92 px-10 py-8 text-center [animation:entrar_.5s_cubic-bezier(.2,.8,.2,1)]">
-                <h2 className={`font-[family-name:var(--font-knewave)] text-5xl ${estado.ganador === 0 ? "text-[#4ff0c8]" : estado.ganador === 1 ? "text-[#ff5c8a]" : "text-slate-200"}`}>
+            <div className="tcg-anim pointer-events-auto absolute inset-0 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm [animation:velo_.4s_ease-out]">
+              {estado.ganador === 0 ? <Confeti /> : null}
+              <div className="tcg-anim relative flex flex-col items-center gap-4 rounded-3xl bg-[#120b24]/92 px-8 py-7 text-center shadow-[inset_0_0_0_1.5px_rgba(201,189,245,0.25),0_30px_80px_rgba(0,0,0,0.6)] [animation:caer_.55s_cubic-bezier(.2,1.3,.4,1)] sm:px-10 sm:py-8">
+                <h2 className={`tcg-anim font-[family-name:var(--font-knewave)] text-4xl [animation:coronar_.7s_cubic-bezier(.2,1.3,.4,1)_.15s_both] sm:text-5xl ${estado.ganador === 0 ? "text-[#4ff0c8]" : estado.ganador === 1 ? "text-[#ff5c8a]" : "text-slate-200"}`}>
                   {estado.ganador === 0 ? "¡Ganaste el directo!" : estado.ganador === 1 ? "Fin del directo" : "Empate"}
                 </h2>
                 <p className="text-slate-300">{estado.motivoFin ? textoPara(estado.motivoFin) : null}</p>
