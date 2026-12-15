@@ -10,6 +10,8 @@ import { useI18n } from "@/lib/i18n";
 
 export function AppFooter() {
   const { t } = useI18n();
+  // Etiqueta o commit del build (`lib/version-build.mjs`, inyectada en next.config). Vacía en desarrollo.
+  const version = process.env.NEXT_PUBLIC_VTUBERDEX_VERSION;
   return (
     <footer className="mt-12 border-t border-dex-line/80">
       {/*
@@ -32,7 +34,8 @@ export function AppFooter() {
       {/*
         Aviso visible de derechos (términos, cláusula 18). Es de línea fija (leading-4) y corto a propósito:
         1 línea en escritorio y 2 en celular. `--binder-chrome` (globals.css) reserva la altura del pie;
-        si lo alargas, mídelo de nuevo o el libro empujará la paginación fuera de la pantalla.
+        si lo alargas, mídelo de nuevo o el libro empujará la paginación fuera de la pantalla. La versión
+        (« · v1.2.87») son unos 10 caracteres y cabe en esas mismas líneas.
       */}
       <p className="footer-derechos mx-auto w-full max-w-[1600px] px-4 py-6 text-[11px] leading-4 text-dex-muted sm:px-6 lg:px-8">
         {t("pie.derechos")}{" "}
@@ -42,6 +45,12 @@ export function AppFooter() {
         >
           {t("pie.derechosVer")}
         </Link>
+        {version ? (
+          <span className="pie-version" data-version={version}>
+            {" · "}
+            {version}
+          </span>
+        ) : null}
       </p>
     </footer>
   );
