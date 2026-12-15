@@ -61,6 +61,15 @@ void main() {
 }
 `;
 
+const colorDeRareza = (r: string | undefined) =>
+  r === "legendaria" ? "#fde68a" : r === "epica" ? "#f0abfc" : r === "rara" ? "#93c5fd" : "#fbbf24";
+
+const holoDe = (def: { rareza: string } | null) =>
+  def?.rareza === "legendaria" ? 0.32 : def?.rareza === "epica" ? 0.1 : 0;
+
+/** Ráfaga de partículas (al jugar una carta, al irse al Hiatus). Un `Points` por ráfaga, vida corta. */
+type Chispas = { puntos: THREE.Points; vel: Float32Array; t0: number; vida: number };
+
 type ObjCarta = {
   uid: string;
   def: string;
@@ -92,6 +101,10 @@ export class MesaTres {
   private mazos: THREE.Mesh[] = [];
   private flecha: THREE.Group;
   private flotantes: Flotante[] = [];
+  private chispas: Chispas[] = [];
+  /** Sacudida de cámara (golpe directo a los PV): marca de inicio y fuerza. */
+  private sacudida: { t0: number; fuerza: number } | null = null;
+  private baseCamara = new THREE.Vector3();
   private raycaster = new THREE.Raycaster();
   private puntero = new THREE.Vector2();
   private estado: Estado | null = null;
@@ -271,6 +284,7 @@ export class MesaTres {
     const angulo = vertical ? THREE.MathUtils.degToRad(72) : Math.atan2(10.2, 6.4);
     this.camara.position.set(0, distancia * Math.sin(angulo), 0.95 + distancia * Math.cos(angulo));
     this.camara.lookAt(0, 0, 0.95);
+    this.baseCamara.copy(this.camara.position);
     this.camara.updateProjectionMatrix();
   }
 
@@ -284,7 +298,7 @@ export class MesaTres {
     textura.colorSpace = THREE.SRGBColorSpace;
     textura.anisotropy = 4;
     const def = this.estado ? defDe(this.estado, p.def) : null;
-    const holo = def?.rareza === "legendaria" ? 0.32 : def?.rareza === "epica" ? 0.1 : 0;
+    const holo = holoDe(def);
     const frente = new THREE.Mesh(
       this.geoCarta,
       new THREE.ShaderMaterial({
@@ -429,6 +443,11 @@ export class MesaTres {
         this.cartas.set(p.uid, o);
       }
       o.puesto = p;
+      if (o.def !== p.def) {
+        // Una carta oculta (mano del rival en PvP) se revela al jugarse.
+        o.def = p.def;
+        o.frente.material.uniforms.uHolo.value = holoDe(this.estado ? defDe(this.estado, p.def) : null);
+      }
       o.saliendo = null;
       o.grupo.visible = true;
       this.repintar(o);
@@ -479,6 +498,25 @@ export class MesaTres {
         }
         break;
       }
+      case "hiatus": {
+        const o = this.cartas.get(ev.uid);
+        if (o) {
+          const def = this.estado ? defDe(this.estado, o.def) : null;
+          this.estallar(o.grupo.position, colorDeRareza(def?.rareza), 70, 2.6);
+        }
+        break;
+      }
+      case "jugar": {
+        const p = this.cartas.get(ev.uid)?.puesto;
+        if (p) {
+          this.estallar(new THREE.Vector3(p.x, p.y, p.z), "#5eead4", 36, 1.4);
+        }
+        break;
+      }
+      case "dano_jugador": {
+        this.sacudida = { t0: ahora, fuerza: Math.min(0.35, 0.06 + ev.n * 0.03) };
+        break;
+      }
       case "habilidad": {
         const o = this.cartas.get(ev.uid);
         if (o) {
@@ -490,6 +528,31 @@ export class MesaTres {
       default:
         break;
     }
+  }
+
+  private estallar(pos: THREE.Vector3, color: string, n: number, fuerza: number) {
+    const posiciones = new Float32Array(n * 3);
+    const vel = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      posiciones.set([pos.x, pos.y + 0.2, pos.z], i * 3);
+      const ang = Math.random() * Math.PI * 2;
+      const r = (0.4 + Math.random() * 0.6) * fuerza;
+      vel.set([Math.cos(ang) * r, 1.5 + Math.random() * 2.5, Math.sin(ang) * r], i * 3);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(posiciones, 3));
+    const mat = new THREE.PointsMaterial({
+      color,
+      size: 0.16,
+      transparent: true,
+      opacity: 1,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const puntos = new THREE.Points(geo, mat);
+    puntos.renderOrder = 15;
+    this.escena.add(puntos);
+    this.chispas.push({ puntos, vel, t0: performance.now(), vida: 900 });
   }
 
   private flotar(pos: THREE.Vector3, texto: string, color: string, escala = 0.8) {
@@ -601,6 +664,35 @@ export class MesaTres {
       }
       f.sprite.position.copy(f.base).add(new THREE.Vector3(0, edad * 0.9, 0));
       f.sprite.material.opacity = 1 - Math.pow(edad, 2);
+    }
+    for (let i = this.chispas.length - 1; i >= 0; i--) {
+      const c = this.chispas[i];
+      const edad = (ahora - c.t0) / c.vida;
+      if (edad >= 1) {
+        this.escena.remove(c.puntos);
+        c.puntos.geometry.dispose();
+        (c.puntos.material as THREE.PointsMaterial).dispose();
+        this.chispas.splice(i, 1);
+        continue;
+      }
+      const pos = c.puntos.geometry.getAttribute("position") as THREE.BufferAttribute;
+      for (let j = 0; j < pos.count; j++) {
+        c.vel[j * 3 + 1] -= 6 * dt;
+        pos.setXYZ(j, pos.getX(j) + c.vel[j * 3] * dt, Math.max(0.02, pos.getY(j) + c.vel[j * 3 + 1] * dt), pos.getZ(j) + c.vel[j * 3 + 2] * dt);
+      }
+      pos.needsUpdate = true;
+      (c.puntos.material as THREE.PointsMaterial).opacity = 1 - edad * edad;
+    }
+    if (this.sacudida) {
+      const f = (ahora - this.sacudida.t0) / 380;
+      this.camara.position.copy(this.baseCamara);
+      if (f >= 1) {
+        this.sacudida = null;
+      } else {
+        const a = this.sacudida.fuerza * (1 - f);
+        this.camara.position.x += Math.sin(f * 55) * a;
+        this.camara.position.y += Math.cos(f * 47) * a * 0.6;
+      }
     }
     this.actualizarFlecha();
     this.renderer.render(this.escena, this.camara);
