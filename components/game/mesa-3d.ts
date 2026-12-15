@@ -33,6 +33,8 @@ export type Callbacks = {
 };
 
 const ESCALA_TEXTURA = 1.25;
+/** Galones del arco de ataque. */
+const GALONES = 12;
 const ANCHO_CARTA = 1;
 const ALTO_CARTA = 1.4;
 
@@ -109,7 +111,7 @@ type ObjCarta = {
   destello: number | null;
 };
 
-type Flotante = { sprite: THREE.Sprite; t0: number; base: THREE.Vector3 };
+type Flotante = { sprite: THREE.Sprite; t0: number; base: THREE.Vector3; escala: THREE.Vector2; golpe: boolean };
 
 /** Onda expansiva sobre la mesa (carta que aterriza, golpe que entra). */
 type Onda = { malla: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>; t0: number; vida: number; radio: number };
@@ -221,24 +223,84 @@ export class MesaTres {
 
   // --- escena fija ------------------------------------------------------------------------
 
+  /**
+   * Flecha de ataque: un ARCO de galones que fluyen hacia el objetivo (no una barra plana), con
+   * una punta grande y una diana que late donde cae. Comparten un material, así la opacidad y el
+   * color se cambian en un sitio.
+   */
   private crearFlecha(): THREE.Group {
     const grupo = new THREE.Group();
-    const mat = new THREE.MeshBasicMaterial({ color: COLORES.atacante, transparent: true, opacity: 0.9, depthTest: false });
-    const tallo = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
-    tallo.rotation.x = -Math.PI / 2;
-    tallo.name = "tallo";
+    const mat = new THREE.MeshBasicMaterial({
+      color: COLORES.atacante,
+      transparent: true,
+      opacity: 0.95,
+      depthTest: false,
+      side: THREE.DoubleSide,
+    });
+    const galon = new THREE.Shape();
+    galon.moveTo(0, 0.16);
+    galon.lineTo(-0.22, -0.08);
+    galon.lineTo(-0.12, -0.08);
+    galon.lineTo(0, 0.04);
+    galon.lineTo(0.12, -0.08);
+    galon.lineTo(0.22, -0.08);
+    galon.closePath();
+    const geoGalon = new THREE.ShapeGeometry(galon);
+    for (let i = 0; i < GALONES; i++) {
+      const m = new THREE.Mesh(geoGalon, mat);
+      m.name = `galon${i}`;
+      m.renderOrder = 11;
+      grupo.add(m);
+    }
     const forma = new THREE.Shape();
-    forma.moveTo(0, 0.35);
-    forma.lineTo(-0.28, -0.1);
-    forma.lineTo(0.28, -0.1);
+    forma.moveTo(0, 0.42);
+    forma.lineTo(-0.34, -0.12);
+    forma.lineTo(0, 0.02);
+    forma.lineTo(0.34, -0.12);
     forma.closePath();
     const punta = new THREE.Mesh(new THREE.ShapeGeometry(forma), mat);
-    punta.rotation.x = -Math.PI / 2;
     punta.name = "punta";
-    grupo.add(tallo, punta);
+    punta.renderOrder = 12;
+    const diana = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.52, 48), mat);
+    diana.name = "diana";
+    diana.rotation.x = -Math.PI / 2;
+    diana.renderOrder = 11;
+    grupo.add(punta, diana);
     grupo.visible = false;
     grupo.renderOrder = 10;
     return grupo;
+  }
+
+  /** Coloca los galones a lo largo de una curva desde `desde` hasta `hasta`, fluyendo con el tiempo. */
+  private trazarArco(desde: THREE.Vector3, hasta: THREE.Vector3) {
+    const largo = desde.distanceTo(hasta);
+    const medio = desde.clone().lerp(hasta, 0.5);
+    medio.y += Math.min(1.4, 0.25 + largo * 0.2);
+    const curva = new THREE.QuadraticBezierCurve3(desde, medio, hasta);
+    const fase = this.calma ? 0 : (performance.now() / 420) % 1;
+    const tangente = new THREE.Vector3();
+    const orientar = (obj: THREE.Object3D, t: number) => {
+      curva.getTangent(t, tangente);
+      // Galón tumbado mirando hacia donde avanza la curva (con su inclinación).
+      obj.rotation.set(0, 0, 0);
+      obj.lookAt(obj.position.clone().add(tangente));
+      obj.rotateX(Math.PI / 2);
+    };
+    for (let i = 0; i < GALONES; i++) {
+      const g = this.flecha.getObjectByName(`galon${i}`) as THREE.Mesh;
+      const t = Math.min(0.9, ((i + fase) / GALONES) * 0.92);
+      curva.getPoint(t, g.position);
+      orientar(g, t);
+      const k = 0.7 + t * 0.7;
+      g.scale.set(k, k, k);
+    }
+    const punta = this.flecha.getObjectByName("punta") as THREE.Mesh;
+    curva.getPoint(0.94, punta.position);
+    orientar(punta, 0.94);
+    const diana = this.flecha.getObjectByName("diana") as THREE.Mesh;
+    diana.position.set(hasta.x, 0.05, hasta.z);
+    const latido = this.calma ? 1 : 1 + 0.12 * Math.sin(performance.now() / 140);
+    diana.scale.setScalar(latido);
   }
 
   private redimensionar() {
@@ -387,19 +449,21 @@ export class MesaTres {
           ataque: v.ataque + v.ataqueTemporal,
           defensa: v.defensa,
           base: { salud: def.salud, ataque: def.ataque, defensa: def.defensa },
+          reposo: e.activo !== o.puesto.dueno ? null : v.agotado ? "agotado" : v.enPreparacion ? "preparando" : null,
         };
       }
     }
     const arte = imagenLista(def.imagen);
     const fondo = imagenLista(def.fondo);
     const emblemas = (def.emblemas ?? []).map((em) => imagenLista(em.icono));
-    const clave = `${def.codigo}|${vivo ? `${vivo.salud}/${vivo.ataque}/${vivo.defensa}` : "-"}|${arte ? 1 : 0}${fondo ? 1 : 0}|${emblemas.map((x) => (x ? 1 : 0)).join("")}`;
+    const modo = o.puesto.zona === "mesa" ? "mesa" : "completa";
+    const clave = `${modo}|${def.codigo}|${vivo ? `${vivo.salud}/${vivo.ataque}/${vivo.defensa}/${vivo.reposo ?? ""}` : "-"}|${arte ? 1 : 0}${fondo ? 1 : 0}|${emblemas.map((x) => (x ? 1 : 0)).join("")}`;
     if (clave === o.clave) {
       return;
     }
     o.clave = clave;
     const ctx = o.lienzo.getContext("2d") as CanvasRenderingContext2D;
-    dibujarCarta(ctx, def, imagenesDeCarta(def, () => this.repintarTodo()), vivo, ESCALA_TEXTURA);
+    dibujarCarta(ctx, def, imagenesDeCarta(def, () => this.repintarTodo()), vivo, ESCALA_TEXTURA, modo);
     o.textura.needsUpdate = true;
   }
 
@@ -528,7 +592,9 @@ export class MesaTres {
         if (!this.calma) {
           this.sacudida = { t0: ahora, fuerza: Math.min(0.35, 0.06 + ev.n * 0.03) };
         }
-        this.onda(new THREE.Vector3(0, 0, ev.jugador === 0 ? 3.4 : -3.4), PALETA.coral, 3.2, 700, 0);
+        const lugar = new THREE.Vector3(0, 0, ev.jugador === 0 ? this.zonas.mesa[0] + 1.6 : this.zonas.mesa[1] - 1.6);
+        this.onda(lugar, PALETA.coral, 3.2, 700, 0);
+        this.flotar(lugar, `−${ev.n}`, PALETA.coral, 1.15);
         break;
       }
       case "habilidad": {
@@ -608,29 +674,60 @@ export class MesaTres {
     this.ondas.push({ malla, t0: performance.now() + retraso, vida, radio });
   }
 
+  /**
+   * Número o rótulo que salta sobre una carta. Las cifras cortas (−3, +2) van sobre una estrella
+   * de impacto y entran con rebote (escala 0.3 → 1.25 → 1): se leen de un vistazo, como en los TCG
+   * digitales. Los rótulos largos (nombre de habilidad) entran sin estrella.
+   */
   private flotar(pos: THREE.Vector3, texto: string, color: string, escala = 0.8) {
+    const golpe = texto.length <= 7;
     const c = document.createElement("canvas");
     c.width = 512;
-    c.height = 128;
+    c.height = golpe ? 256 : 128;
     const ctx = c.getContext("2d") as CanvasRenderingContext2D;
-    ctx.font = "800 64px \"Saira Condensed\", system-ui, sans-serif";
+    const cx = 256;
+    const cy = c.height / 2;
+    if (golpe) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.beginPath();
+      const puntas = 12;
+      for (let i = 0; i <= puntas * 2; i++) {
+        const r = i % 2 === 0 ? 118 : 84;
+        const a = (i / (puntas * 2)) * Math.PI * 2 - Math.PI / 2;
+        ctx.lineTo(Math.cos(a) * r * 1.35, Math.sin(a) * r);
+      }
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 30;
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.lineWidth = 8;
+      ctx.strokeStyle = "rgba(18,11,36,0.9)";
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.font = golpe ? "900 120px \"Saira Condensed\", system-ui, sans-serif" : "800 64px \"Saira Condensed\", system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.lineWidth = 10;
-    ctx.strokeStyle = "rgba(0,0,0,0.85)";
+    ctx.lineJoin = "round";
+    ctx.lineWidth = golpe ? 14 : 10;
+    ctx.strokeStyle = "rgba(10,6,22,0.95)";
     const t = texto.length > 22 ? `${texto.slice(0, 21)}…` : texto;
-    ctx.strokeText(t, 256, 64);
-    ctx.fillStyle = color;
-    ctx.fillText(t, 256, 64);
+    ctx.strokeText(t, cx, cy + 6);
+    ctx.fillStyle = golpe ? "#ffffff" : color;
+    ctx.fillText(t, cx, cy + 6);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
-    sprite.scale.set(2 * escala * 2, 0.5 * escala * 2, 1);
+    const tam = golpe ? new THREE.Vector2(2.3 * escala, 1.15 * escala) : new THREE.Vector2(4 * escala, escala);
+    sprite.scale.set(tam.x * 0.3, tam.y * 0.3, 1);
     sprite.renderOrder = 20;
     const base = pos.clone().add(new THREE.Vector3(0, 1.2, 0));
     sprite.position.copy(base);
     this.escena.add(sprite);
-    this.flotantes.push({ sprite, t0: performance.now(), base });
+    this.flotantes.push({ sprite, t0: performance.now(), base, escala: tam, golpe });
   }
 
   // --- bucle ------------------------------------------------------------------------------
@@ -720,7 +817,7 @@ export class MesaTres {
     }
     for (let i = this.flotantes.length - 1; i >= 0; i--) {
       const f = this.flotantes[i];
-      const edad = (ahora - f.t0) / 1100;
+      const edad = (ahora - f.t0) / (f.golpe ? 1300 : 1100);
       if (edad >= 1) {
         this.escena.remove(f.sprite);
         f.sprite.material.map?.dispose();
@@ -728,8 +825,15 @@ export class MesaTres {
         this.flotantes.splice(i, 1);
         continue;
       }
-      f.sprite.position.copy(f.base).add(new THREE.Vector3(0, edad * 0.9, 0));
-      f.sprite.material.opacity = 1 - Math.pow(edad, 2);
+      // Rebote de entrada (0 → 18 %), quieto para leerse y luego sube y se apaga.
+      const entrada = Math.min(1, edad / 0.18);
+      const c1 = 2.4;
+      const x = entrada - 1;
+      const k = this.calma ? 1 : 0.3 + 0.7 * (1 + (c1 + 1) * x * x * x + c1 * x * x);
+      f.sprite.scale.set(f.escala.x * k, f.escala.y * k, 1);
+      const sube = Math.max(0, edad - 0.45) / 0.55;
+      f.sprite.position.copy(f.base).add(new THREE.Vector3(0, sube * 0.8, 0));
+      f.sprite.material.opacity = 1 - Math.pow(sube, 2);
     }
     for (let i = this.chispas.length - 1; i >= 0; i--) {
       const c = this.chispas[i];
@@ -806,7 +910,7 @@ export class MesaTres {
   private actualizarFlecha() {
     const a = this.arrastre;
     const e = this.estado;
-    const mat = (this.flecha.getObjectByName("tallo") as THREE.Mesh).material as THREE.MeshBasicMaterial;
+    const mat = (this.flecha.getObjectByName("punta") as THREE.Mesh).material as THREE.MeshBasicMaterial;
     let desdeO: ObjCarta | undefined;
     let hasta: THREE.Vector3;
     if (a && a.tipo === "ataque" && a.movio) {
@@ -822,13 +926,12 @@ export class MesaTres {
       hasta =
         apuntado && apuntado.puesto.zona === "mesa" && apuntado.puesto.dueno === def
           ? apuntado.grupo.position.clone()
-          : new THREE.Vector3(0, 0, def === 0 ? this.zonas.mesa[0] + this.zonas.consola.alto + 0.5 : this.zonas.mesa[1] - this.zonas.consola.alto - 0.5);
+          : new THREE.Vector3(0, 0, def === 0 ? this.zonas.mesa[0] + this.zonas.consola.alto + 0.15 : this.zonas.mesa[1] - this.zonas.consola.alto - 0.15);
       mat.opacity = this.calma ? 0.8 : 0.55 + 0.4 * (0.5 + 0.5 * Math.sin(performance.now() / 160));
     } else {
       this.flecha.visible = false;
       return;
     }
-    (this.flecha.getObjectByName("punta") as THREE.Mesh).material = mat;
     const o = desdeO;
     if (!o) {
       this.flecha.visible = false;
@@ -843,14 +946,7 @@ export class MesaTres {
       return;
     }
     this.flecha.visible = true;
-    const angulo = Math.atan2(dir.x, dir.z);
-    const tallo = this.flecha.getObjectByName("tallo") as THREE.Mesh;
-    const punta = this.flecha.getObjectByName("punta") as THREE.Mesh;
-    tallo.scale.set(0.16, Math.max(0.01, largo - 0.3), 1);
-    tallo.position.copy(desde.clone().addScaledVector(dir, (largo - 0.3) / (2 * largo)));
-    tallo.rotation.set(-Math.PI / 2, 0, angulo + Math.PI);
-    punta.position.copy(hasta.clone().addScaledVector(dir.normalize(), -0.25));
-    punta.rotation.set(-Math.PI / 2, 0, angulo + Math.PI);
+    this.trazarArco(desde, hasta);
   }
 
   // --- entrada ----------------------------------------------------------------------------
