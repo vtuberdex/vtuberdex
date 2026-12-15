@@ -100,6 +100,12 @@ export type Vivo = {
   base?: { salud: number; ataque: number; defensa: number };
   /** En mesa: ya atacó este turno, o acaba de entrar y aún no puede atacar. */
   reposo?: "agotado" | "preparando" | null;
+  /**
+   * Bloqueo (mad: «no se entiende qué cartas defienden o bloquean»):
+   * `elegible` = te atacan y esta puede bloquear; `no` = te atacan y esta no puede;
+   * `listo`/`sin` = fuera de ese momento, si podrá bloquear el próximo ataque o no.
+   */
+  bloqueo?: "elegible" | "no" | "listo" | "sin" | null;
 };
 
 export type Imagenes = {
@@ -215,11 +221,6 @@ function dibujarStat(
   ctx.beginPath();
   ctx.arc(cx, y, 27, 0, Math.PI * 2);
   ctx.stroke();
-  ctx.globalAlpha = 0.3;
-  ctx.fillStyle = color;
-  forma(ctx, cx, y, 18);
-  ctx.fill();
-  ctx.globalAlpha = 1;
   ctx.fillStyle = valor < base ? "#fca5a5" : valor > base ? "#86efac" : "#ffffff";
   ctx.font = "900 34px system-ui, sans-serif";
   ctx.textAlign = "center";
@@ -228,6 +229,29 @@ function dibujarStat(
   ctx.strokeStyle = "rgba(0,0,0,0.75)";
   ctx.strokeText(String(valor), cx, y + 1);
   ctx.fillText(String(valor), cx, y + 1);
+  // Icono sólido pegado al círculo (corazón = Vida, espada = Ataque, escudo = Defensa): con el
+  // icono a 30 % de opacidad detrás de la cifra nadie sabía cuál era cada número.
+  iconoDeStat(ctx, cx + 25, y - 19, 12, color, forma);
+}
+
+/** Icono de stat sólido con borde oscuro, para que se lea sobre cualquier arte. */
+function iconoDeStat(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  color: string,
+  forma: (ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number) => void,
+) {
+  ctx.save();
+  forma(ctx, x, y, r);
+  ctx.lineJoin = "round";
+  ctx.lineWidth = Math.max(3, r * 0.35);
+  ctx.strokeStyle = "rgba(6,4,16,0.95)";
+  ctx.stroke();
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.restore();
 }
 
 function partirTexto(ctx: CanvasRenderingContext2D, texto: string, ancho: number): string[] {
@@ -604,52 +628,98 @@ function capaDeMesa(
   ctx.fillStyle = sombra;
   ctx.fillRect(ax, ay + ah * 0.38, aw, ah * 0.62);
 
-  // Stats en fila: Ataque (izq.), Defensa (centro), Salud (der.).
+  // Abajo, de lo más importante a lo menos (mad: «no se entiende cuál es la vida de la carta»):
+  // la VIDA es una barra roja a lo ancho con un corazón y la cifra, imposible de confundir; encima,
+  // Ataque (espada) y Defensa (escudo) como fichas con su icono sólido y la palabra.
   const v = vivo ?? { salud: def.salud, ataque: def.ataque, defensa: def.defensa };
   const base = vivo?.base ?? { salud: def.salud, ataque: def.ataque, defensa: def.defensa };
-  const yStats = ay + ah - 66;
-  const fila = [
-    { clave: "ataque", x: ax + 62, color: "#f59e0b", forma: espada },
-    { clave: "defensa", x: ANCHO / 2, color: "#38bdf8", forma: escudo },
-    { clave: "salud", x: ax + aw - 62, color: "#f43f5e", forma: corazon },
+  const colorCifra = (clave: "salud" | "ataque" | "defensa") =>
+    v[clave] < base[clave] ? "#ffb3c0" : v[clave] > base[clave] ? "#9dffc4" : "#ffffff";
+
+  const barra = { x: ax + 10, y: ay + ah - 96, w: aw - 20, h: 86 };
+  ctx.save();
+  ctx.shadowColor = "rgba(0,0,0,0.7)";
+  ctx.shadowBlur = 12;
+  ctx.fillStyle = "#12060c";
+  rectRedondo(ctx, barra.x, barra.y, barra.w, barra.h, 43);
+  ctx.fill();
+  ctx.restore();
+  const maxVida = Math.max(base.salud, v.salud, 1);
+  const lleno = Math.max(0, Math.min(1, v.salud / maxVida));
+  const inicioBarra = barra.x + 84;
+  const anchoBarra = barra.x + barra.w - 8 - inicioBarra;
+  ctx.fillStyle = "rgba(244,63,94,0.18)";
+  rectRedondo(ctx, inicioBarra, barra.y + 16, anchoBarra, barra.h - 32, 27);
+  ctx.fill();
+  if (lleno > 0) {
+    const g = ctx.createLinearGradient(0, barra.y, 0, barra.y + barra.h);
+    g.addColorStop(0, "#ff6b86");
+    g.addColorStop(1, "#c81e45");
+    ctx.fillStyle = g;
+    rectRedondo(ctx, inicioBarra, barra.y + 16, Math.max(54, anchoBarra * lleno), barra.h - 32, 27);
+    ctx.fill();
+  }
+  ctx.strokeStyle = "#f43f5e";
+  ctx.lineWidth = 5;
+  rectRedondo(ctx, barra.x, barra.y, barra.w, barra.h, 43);
+  ctx.stroke();
+  // Corazón grande con la cifra de Vida dentro.
+  const corX = barra.x + 46;
+  const corY = barra.y + barra.h / 2 + 2;
+  corazon(ctx, corX, corY, 52);
+  ctx.fillStyle = "#f43f5e";
+  ctx.fill();
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = "#12060c";
+  ctx.stroke();
+  ctx.font = "900 60px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = "rgba(0,0,0,0.85)";
+  ctx.strokeText(String(v.salud), corX, corY - 4);
+  ctx.fillStyle = colorCifra("salud");
+  ctx.fillText(String(v.salud), corX, corY - 4);
+  ctx.font = "900 40px system-ui, sans-serif";
+  ctx.textAlign = "left";
+  ctx.lineWidth = 5;
+  ctx.strokeText("VIDA", inicioBarra + 16, barra.y + barra.h / 2 + 1);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText("VIDA", inicioBarra + 16, barra.y + barra.h / 2 + 1);
+
+  // Ataque y Defensa: dos fichas sobre la barra.
+  const yFichas = barra.y - 82;
+  const anchoFicha = (barra.w - 12) / 2;
+  const fichas = [
+    { clave: "ataque", x: barra.x, color: "#f59e0b", forma: espada },
+    { clave: "defensa", x: barra.x + anchoFicha + 12, color: "#38bdf8", forma: escudo },
   ] as const;
-  for (const st of fila) {
-    const valor = v[st.clave];
-    const r = 54;
+  for (const f of fichas) {
     ctx.save();
     ctx.shadowColor = "rgba(0,0,0,0.7)";
-    ctx.shadowBlur = 14;
+    ctx.shadowBlur = 10;
     ctx.fillStyle = "#0b0716";
-    ctx.beginPath();
-    ctx.arc(st.x, yStats, r, 0, Math.PI * 2);
+    rectRedondo(ctx, f.x, yFichas, anchoFicha, 72, 36);
     ctx.fill();
     ctx.restore();
-    const anillo = ctx.createLinearGradient(st.x, yStats - r, st.x, yStats + r);
-    anillo.addColorStop(0, st.color);
-    anillo.addColorStop(1, mixHex(st.color, "#000000", 0.45));
-    ctx.strokeStyle = anillo;
-    ctx.lineWidth = 7;
-    ctx.beginPath();
-    ctx.arc(st.x, yStats, r - 3.5, 0, Math.PI * 2);
+    ctx.strokeStyle = f.color;
+    ctx.lineWidth = 5;
+    rectRedondo(ctx, f.x, yFichas, anchoFicha, 72, 36);
     ctx.stroke();
-    ctx.globalAlpha = 0.28;
-    ctx.fillStyle = st.color;
-    st.forma(ctx, st.x, yStats, 32);
-    ctx.fill();
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = valor < base[st.clave] ? "#ff8a9c" : valor > base[st.clave] ? "#7dffb0" : "#ffffff";
-    ctx.font = "900 66px system-ui, sans-serif";
+    iconoDeStat(ctx, f.x + 40, yFichas + 36, 24, f.color, f.forma);
+    ctx.font = "900 62px system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.lineJoin = "round";
-    ctx.lineWidth = 7;
+    ctx.lineWidth = 6;
     ctx.strokeStyle = "rgba(0,0,0,0.85)";
-    ctx.strokeText(String(valor), st.x, yStats + 3);
-    ctx.fillText(String(valor), st.x, yStats + 3);
+    ctx.strokeText(String(v[f.clave]), f.x + anchoFicha / 2 + 24, yFichas + 39);
+    ctx.fillStyle = colorCifra(f.clave);
+    ctx.fillText(String(v[f.clave]), f.x + anchoFicha / 2 + 24, yFichas + 39);
   }
 
   // Nombre horizontal, grande, sobre los stats.
-  const yNombre = yStats - 84;
+  const yNombre = yFichas - 36;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   const px = textoAjustado(ctx, def.nombre, aw - 36, m.fuenteTitulo, 44, 22);
@@ -707,6 +777,37 @@ function capaDeMesa(
     ctx.fillText(texto, ANCHO / 2, ay + 45);
   }
 
+  // Bloqueo: quién puede ponerse delante de un ataque.
+  if (vivo?.bloqueo === "no") {
+    ctx.fillStyle = "rgba(10,6,22,0.55)";
+    ctx.fillRect(ax, ay, aw, ah);
+    fichaSuperior(ctx, "No bloquea", "rgba(10,6,22,0.9)", "#c9bdf5", "rgba(201,189,245,0.6)", ay);
+  } else if (vivo?.bloqueo === "elegible") {
+    fichaSuperior(ctx, "Bloquear", "#ffd27a", "#120b24", "#120b24", ay, escudo);
+  } else if (vivo?.bloqueo === "listo" || vivo?.bloqueo === "sin") {
+    // Insignia pequeña arriba a la izquierda: escudo azul (bloqueará) o tachado (no podrá).
+    const cx = ax + 46;
+    const cy = ay + 46;
+    ctx.fillStyle = "rgba(10,6,22,0.9)";
+    ctx.beginPath();
+    ctx.arc(cx, cy, 38, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = vivo.bloqueo === "listo" ? "#38bdf8" : "#6b6385";
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    iconoDeStat(ctx, cx, cy, 24, vivo.bloqueo === "listo" ? "#38bdf8" : "#6b6385", escudo);
+    if (vivo.bloqueo === "sin") {
+      ctx.strokeStyle = "#ff5c8a";
+      ctx.lineWidth = 7;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(cx - 24, cy + 24);
+      ctx.lineTo(cx + 24, cy - 24);
+      ctx.stroke();
+      ctx.lineCap = "butt";
+    }
+  }
+
   // Habilidad activable: estrella lila arriba a la derecha.
   if (def.habilidades.some((h) => h.activador === "una_vez_por_turno")) {
     const cx = ax + aw - 34;
@@ -720,6 +821,37 @@ function capaDeMesa(
     ctx.textAlign = "center";
     ctx.fillText("✦", cx, cy + 2);
   }
+}
+
+/** Ficha de texto centrada arriba de la cara de mesa (reposo, bloqueo), con icono opcional. */
+function fichaSuperior(
+  ctx: CanvasRenderingContext2D,
+  texto: string,
+  fondo: string,
+  tinta: string,
+  borde: string,
+  ay: number,
+  icono?: (ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number) => void,
+) {
+  ctx.font = "900 38px system-ui, sans-serif";
+  const extra = icono ? 44 : 0;
+  const w = Math.min(ANCHO - 16, ctx.measureText(texto).width + 40 + extra);
+  const x = ANCHO / 2 - w / 2;
+  ctx.fillStyle = fondo;
+  rectRedondo(ctx, x, ay + 16, w, 64, 32);
+  ctx.fill();
+  ctx.strokeStyle = borde;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  if (icono) {
+    icono(ctx, x + 36, ay + 48, 18);
+    ctx.fillStyle = tinta;
+    ctx.fill();
+  }
+  ctx.fillStyle = tinta;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(texto, ANCHO / 2 + extra / 2, ay + 50);
 }
 
 /** Dorso propio del TCG: monograma VTD sobre anillos de señal. */
