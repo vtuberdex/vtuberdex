@@ -23,7 +23,8 @@ import { ALTO, ANCHO, dibujarCarta } from "./dibujar-carta";
 import { siguientePaso, ultimaJugadaRival } from "@/lib/tcg/guia";
 import { asegurarManoJugable, avanzarTutorial, CLAVE_TUTORIAL, pasoTutorial } from "@/lib/tcg/tutorial";
 
-import { AlertaAtaque, Aviso, BannerTurno, BotonIcono, BotonTurno, ESTILOS_HUD, GuiaJugada, ICONOS, IndicadorTurno, PanelJugador, Confeti, TarjetaTutorial, VinetaAlarma, VinetaDano } from "./hud-tcg";
+import { AlertaAtaque, Aviso, BannerTurno, BotonIcono, BotonTurno, ESTILOS_HUD, GuiaJugada, ICONOS, IndicadorTurno, PanelJugador, PanelMusica, Confeti, TarjetaTutorial, VinetaAlarma, VinetaDano } from "./hud-tcg";
+import { useMusica } from "./musica";
 import { imagenesDeCarta } from "./imagenes";
 import type { MesaTres } from "./mesa-3d";
 import { fijarSilencio, silenciado, sonarEventos } from "./sonidos";
@@ -303,6 +304,9 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
   useEffect(() => {
     setMudo(silenciado());
   }, []);
+  // Música de fondo en bucle (arranca con el primer toque; el altavoz la silencia con todo lo demás).
+  const musica = useMusica(mudo);
+  const [panelMusica, setPanelMusica] = useState(false);
 
   const nueva = useCallback(() => {
     if (online) {
@@ -632,6 +636,9 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
             >
               {mudo ? ICONOS.mudo : ICONOS.sonido}
             </BotonIcono>
+            <BotonIcono etiqueta="Música" activo={panelMusica} onClick={() => setPanelMusica((v) => !v)}>
+              {ICONOS.musica}
+            </BotonIcono>
             <BotonIcono etiqueta="Registro de jugadas" activo={registro} onClick={() => setRegistro((v) => !v)}>
               {ICONOS.registro}
             </BotonIcono>
@@ -645,6 +652,12 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
             ) : null}
             </div>
           </div>
+
+          {panelMusica ? (
+            <div className="pointer-events-none absolute right-2 top-14 z-30 sm:right-4 sm:top-16">
+              <PanelMusica musica={musica} mudo={mudo} alCerrar={() => setPanelMusica(false)} />
+            </div>
+          ) : null}
 
           {estado.fase === "juego" ? (
             <div className={`${pasoTuto?.foco === "boton" ? "tcg-foco rounded-full " : ""}pointer-events-auto absolute bottom-2 right-2 sm:bottom-auto sm:right-6 sm:top-1/2 sm:-translate-y-1/2`}>

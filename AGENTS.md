@@ -261,6 +261,9 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   jugador 1, sin la mano rival ni el orden de los mazos). El cliente sondea cada 1 s, sin WebSockets. Sala inactiva 2 h = se borra.
 - **Mazos** (`/game/mazo`): se guardan en `localStorage` por slug/código (`mazo-guardado.ts`) y el servidor los revalida al crear o
   unirse a una sala. Sonidos sintetizados con Web Audio (`sonidos.ts`), sin archivos.
+- **Música de fondo** (`components/game/musica.ts`): 5 pistas sin copyright en `public/game/musica/` (créditos en su `CREDITS.md`;
+  `public/` está ignorado salvo `public/game/`), MP3 96 kbps con volumen igualado, en bucle, `preload="none"` (cada pista se baja al
+  sonar), arranca con el primer gesto y la silencia el altavoz general. Volumen y pausa propios en `localStorage`.
 - **Palabras clave** (lista de Ritcher Code, 2026-12-15): nombre y explicación viven UNA vez en `lib/tcg/palabras-clave.ts`.
   En la carta va solo el nombre en negrita sobre la habilidad (`lineaDeClaves`); la explicación, en la ayuda y junto a la
   carta ampliada. Clipped = jugar al defender, antes de decidir el bloqueo (la única ventana de respuesta del motor).
