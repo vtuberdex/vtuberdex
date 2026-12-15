@@ -19,6 +19,7 @@ import type { Estado, Evento } from "@/lib/tcg/tipos";
 
 import { ALTO, ANCHO, dibujarCarta, dibujarDorso } from "./dibujar-carta";
 import { COLORES, disponer, ZONAS, type EstadoUi, type Puesto } from "./disposicion";
+import { crearEscenario, PALETA, texturaHalo, texturaSombra, type Escenario } from "./escenario-3d";
 import { cargarImagen, imagenLista } from "./imagenes";
 
 export type Callbacks = {
@@ -48,14 +49,32 @@ uniform float uHolo;
 uniform float uTiempo;
 uniform float uFase;
 uniform float uRealce;
+uniform float uDisolver;
 varying vec2 vUv;
+float ruido(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  float a = fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5453);
+  float b = fract(sin(dot(i + vec2(1.0, 0.0), vec2(127.1, 311.7))) * 43758.5453);
+  float c = fract(sin(dot(i + vec2(0.0, 1.0), vec2(127.1, 311.7))) * 43758.5453);
+  float d = fract(sin(dot(i + vec2(1.0, 1.0), vec2(127.1, 311.7))) * 43758.5453);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
 void main() {
   vec4 base = texture2D(map, vUv);
   if (base.a < 0.5) discard;
+  // Disolución al ir al Hiatus: se quema de abajo arriba con un borde dorado.
+  float n = ruido(vUv * 9.0) * 0.6 + ruido(vUv * 23.0) * 0.4;
+  float umbral = uDisolver * 1.25 - 0.1;
+  float campo = n * 0.55 + (1.0 - vUv.y) * 0.45;
+  if (uDisolver > 0.0 && campo < umbral) discard;
+  float borde = uDisolver > 0.0 ? smoothstep(0.08, 0.0, campo - umbral) : 0.0;
   float banda = sin((vUv.x * 1.3 + vUv.y * 0.9) * 5.0 - uTiempo * 1.2 + uFase) * 0.5 + 0.5;
   banda = pow(banda, 8.0);
   vec3 iri = 0.5 + 0.5 * cos(6.2831 * (vec3(0.0, 0.33, 0.67) + vUv.x * 0.8 + vUv.y * 0.6 + uTiempo * 0.12));
   vec3 color = base.rgb + iri * banda * uHolo + vec3(uRealce);
+  color = mix(color, vec3(1.0, 0.82, 0.48) * 2.2, borde);
   gl_FragColor = vec4(color, 1.0);
   #include <colorspace_fragment>
 }
@@ -77,6 +96,7 @@ type ObjCarta = {
   frente: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   dorso: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   halo: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  sombra: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   lienzo: HTMLCanvasElement;
   textura: THREE.CanvasTexture;
   clave: string;
@@ -89,6 +109,12 @@ type ObjCarta = {
 
 type Flotante = { sprite: THREE.Sprite; t0: number; base: THREE.Vector3 };
 
+/** Onda expansiva sobre la mesa (carta que aterriza, golpe que entra). */
+type Onda = { malla: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>; t0: number; vida: number; radio: number };
+
+const reducirMovimiento = () =>
+  typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+
 export class MesaTres {
   private renderer: THREE.WebGLRenderer;
   private escena = new THREE.Scene();
@@ -96,7 +122,15 @@ export class MesaTres {
   private reloj = new THREE.Timer();
   private cartas = new Map<string, ObjCarta>();
   private geoCarta = new THREE.PlaneGeometry(ANCHO_CARTA, ALTO_CARTA);
-  private geoHalo = new THREE.PlaneGeometry(ANCHO_CARTA + 0.2, ALTO_CARTA + 0.2);
+  private geoHalo = new THREE.PlaneGeometry(ANCHO_CARTA * 1.36, ALTO_CARTA * 1.33);
+  private geoSombra = new THREE.PlaneGeometry(ANCHO_CARTA * 1.5, ALTO_CARTA * 1.4);
+  private geoOnda = new THREE.RingGeometry(0.86, 1, 64);
+  private texHalo = texturaHalo();
+  private texSombra = texturaSombra();
+  private escenario: Escenario = crearEscenario();
+  private ondas: Onda[] = [];
+  private fantasmas: { malla: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>; t0: number }[] = [];
+  private calma = reducirMovimiento();
   private texDorso: THREE.CanvasTexture;
   private mazos: THREE.Mesh[] = [];
   private flecha: THREE.Group;
@@ -127,8 +161,9 @@ export class MesaTres {
     this.renderer.domElement.style.display = "block";
     contenedor.appendChild(this.renderer.domElement);
 
-    this.escena.background = new THREE.Color("#05060c");
-    this.escena.add(this.crearMesa());
+    this.escena.background = new THREE.Color(PALETA.tinta);
+    this.escena.fog = new THREE.Fog(PALETA.tinta, 18, 34);
+    this.escena.add(this.escenario.grupo);
 
     const lienzoDorso = document.createElement("canvas");
     lienzoDorso.width = ANCHO * ESCALA_TEXTURA;
@@ -142,12 +177,12 @@ export class MesaTres {
       const mazo = new THREE.Mesh(
         new THREE.BoxGeometry(ANCHO_CARTA * 0.8, 1, ALTO_CARTA * 0.8),
         [
-          new THREE.MeshBasicMaterial({ color: "#1b2033" }),
-          new THREE.MeshBasicMaterial({ color: "#1b2033" }),
+          new THREE.MeshBasicMaterial({ color: "#3a2a5e" }),
+          new THREE.MeshBasicMaterial({ color: "#3a2a5e" }),
           new THREE.MeshBasicMaterial({ map: this.texDorso, transparent: true, alphaTest: 0.5 }),
-          new THREE.MeshBasicMaterial({ color: "#0b0d16" }),
-          new THREE.MeshBasicMaterial({ color: "#262c44" }),
-          new THREE.MeshBasicMaterial({ color: "#262c44" }),
+          new THREE.MeshBasicMaterial({ color: PALETA.tinta }),
+          new THREE.MeshBasicMaterial({ color: "#4a3874" }),
+          new THREE.MeshBasicMaterial({ color: "#4a3874" }),
         ],
       );
       mazo.position.set(ZONAS.mazo.x, 0, z);
@@ -173,79 +208,6 @@ export class MesaTres {
   }
 
   // --- escena fija ------------------------------------------------------------------------
-
-  private crearMesa(): THREE.Mesh {
-    const w = 2048;
-    const h = 1400;
-    const c = document.createElement("canvas");
-    c.width = w;
-    c.height = h;
-    const ctx = c.getContext("2d") as CanvasRenderingContext2D;
-    const g = ctx.createRadialGradient(w / 2, h / 2, 50, w / 2, h / 2, w * 0.7);
-    g.addColorStop(0, "#1a2140");
-    g.addColorStop(0.6, "#0d1124");
-    g.addColorStop(1, "#05060c");
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, w, h);
-    // rejilla tenue de «escenario de directo»
-    ctx.strokeStyle = "rgba(94,234,212,0.05)";
-    ctx.lineWidth = 2;
-    for (let x = 0; x < w; x += 64) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, h);
-      ctx.stroke();
-    }
-    for (let y = 0; y < h; y += 64) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(w, y);
-      ctx.stroke();
-    }
-    // línea central y zonas de mesa (5 casillas por lado)
-    const aPx = (x: number) => w / 2 + (x / 18) * w;
-    const aPz = (z: number) => h / 2 + (z / 12.3) * h;
-    const linea = ctx.createLinearGradient(0, 0, w, 0);
-    linea.addColorStop(0, "rgba(167,139,250,0)");
-    linea.addColorStop(0.5, "rgba(167,139,250,0.55)");
-    linea.addColorStop(1, "rgba(167,139,250,0)");
-    ctx.fillStyle = linea;
-    ctx.fillRect(0, h / 2 - 2, w, 4);
-    for (const [z, color] of [[ZONAS.mesa[0], "rgba(94,234,212,0.16)"], [ZONAS.mesa[1], "rgba(240,171,252,0.16)"]] as const) {
-      for (let i = 0; i < 5; i++) {
-        const x = (i - 2) * 1.32;
-        const x0 = aPx(x - 0.55);
-        const y0 = aPz(z - 0.75);
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 4;
-        ctx.setLineDash([18, 12]);
-        ctx.strokeRect(x0, y0, aPx(x + 0.55) - x0, aPz(z + 0.75) - y0);
-      }
-    }
-    ctx.setLineDash([]);
-    ctx.font = "700 34px system-ui, sans-serif";
-    ctx.fillStyle = "rgba(234,242,255,0.22)";
-    ctx.textAlign = "center";
-    for (const [x, z, t] of [
-      [ZONAS.escenario.x, ZONAS.escenario.z[0], "ESCENARIO"],
-      [ZONAS.escenario.x, ZONAS.escenario.z[1], "ESCENARIO"],
-      [ZONAS.hiatus.x, ZONAS.hiatus.z[0], "HIATUS"],
-      [ZONAS.hiatus.x, ZONAS.hiatus.z[1], "HIATUS"],
-    ] as const) {
-      ctx.strokeStyle = "rgba(234,242,255,0.12)";
-      ctx.lineWidth = 3;
-      const x0 = aPx(x - 0.5);
-      const y0 = aPz(z - 0.7);
-      ctx.strokeRect(x0, y0, aPx(x + 0.5) - x0, aPz(z + 0.7) - y0);
-      ctx.fillText(t, aPx(x), aPz(z) + 12);
-    }
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 8;
-    const mesa = new THREE.Mesh(new THREE.PlaneGeometry(18, 12.3), new THREE.MeshBasicMaterial({ map: tex }));
-    mesa.rotation.x = -Math.PI / 2;
-    return mesa;
-  }
 
   private crearFlecha(): THREE.Group {
     const grupo = new THREE.Group();
@@ -310,6 +272,7 @@ export class MesaTres {
           uTiempo: { value: 0 },
           uFase: { value: Math.random() * 6 },
           uRealce: { value: 0 },
+          uDisolver: { value: 0 },
         },
       }),
     );
@@ -321,6 +284,7 @@ export class MesaTres {
     const halo = new THREE.Mesh(
       this.geoHalo,
       new THREE.MeshBasicMaterial({
+        map: this.texHalo,
         color: "#ffffff",
         transparent: true,
         opacity: 0,
@@ -329,6 +293,14 @@ export class MesaTres {
       }),
     );
     halo.position.z = -0.004;
+    const sombra = new THREE.Mesh(
+      this.geoSombra,
+      new THREE.MeshBasicMaterial({ map: this.texSombra, transparent: true, opacity: 0.5, depthWrite: false }),
+    );
+    sombra.rotation.x = -Math.PI / 2;
+    sombra.position.set(desde.x, 0.012, desde.z);
+    sombra.renderOrder = 1;
+    this.escena.add(sombra);
     const interior = new THREE.Group();
     interior.add(halo, frente, dorso);
     interior.rotation.x = -Math.PI / 2;
@@ -345,6 +317,7 @@ export class MesaTres {
       frente,
       dorso,
       halo,
+      sombra,
       lienzo,
       textura,
       clave: "",
@@ -401,10 +374,6 @@ export class MesaTres {
     for (const o of this.cartas.values()) {
       this.repintar(o);
     }
-  }
-
-  private posicionDeHiatus(dueno: 0 | 1) {
-    return new THREE.Vector3(ZONAS.hiatus.x, 0.05, ZONAS.hiatus.z[dueno]);
   }
 
   /** Recibe el estado nuevo y los eventos que lo produjeron. */
@@ -485,7 +454,10 @@ export class MesaTres {
           o.temblor = ahora;
           const total = ev.aDefensa + ev.aSalud;
           if (total > 0) {
-            this.flotar(o.grupo.position, `−${total}`, ev.aSalud ? "#fb7185" : "#7dd3fc");
+            this.onda(o.grupo.position, ev.aSalud ? PALETA.coral : "#7dd3fc", 1.1, 450, 120);
+          }
+          if (total > 0) {
+            this.flotar(o.grupo.position, `−${total}`, ev.aSalud ? PALETA.coral : "#7dd3fc");
           }
         }
         break;
@@ -494,7 +466,7 @@ export class MesaTres {
         const o = this.cartas.get(ev.uid);
         if (o) {
           const nombre = ev.stat === "ataque" ? "ATQ" : ev.stat === "defensa" ? "DEF" : "SAL";
-          this.flotar(o.grupo.position, `+${ev.n} ${nombre}`, "#86efac");
+          this.flotar(o.grupo.position, `+${ev.n} ${nombre}`, PALETA.menta);
         }
         break;
       }
@@ -503,25 +475,31 @@ export class MesaTres {
         if (o) {
           const def = this.estado ? defDe(this.estado, o.def) : null;
           this.estallar(o.grupo.position, colorDeRareza(def?.rareza), 70, 2.6);
+          this.quemar(o);
         }
         break;
       }
       case "jugar": {
         const p = this.cartas.get(ev.uid)?.puesto;
         if (p) {
-          this.estallar(new THREE.Vector3(p.x, p.y, p.z), "#5eead4", 36, 1.4);
+          const punto = new THREE.Vector3(p.x, 0, p.z);
+          this.estallar(punto, PALETA.menta, 36, 1.4);
+          this.onda(punto, PALETA.menta, 1.5, 600, 160);
         }
         break;
       }
       case "dano_jugador": {
-        this.sacudida = { t0: ahora, fuerza: Math.min(0.35, 0.06 + ev.n * 0.03) };
+        if (!this.calma) {
+          this.sacudida = { t0: ahora, fuerza: Math.min(0.35, 0.06 + ev.n * 0.03) };
+        }
+        this.onda(new THREE.Vector3(0, 0, ev.jugador === 0 ? 3.4 : -3.4), PALETA.coral, 3.2, 700, 0);
         break;
       }
       case "habilidad": {
         const o = this.cartas.get(ev.uid);
         if (o) {
           o.destello = ahora;
-          this.flotar(o.grupo.position, ev.nombre, "#c4b5fd", 0.55);
+          this.flotar(o.grupo.position, ev.nombre, PALETA.bruma, 0.55);
         }
         break;
       }
@@ -555,12 +533,51 @@ export class MesaTres {
     this.chispas.push({ puntos, vel, t0: performance.now(), vida: 900 });
   }
 
+  /**
+   * Hiatus: un doble de la carta se quema donde estaba y la carta real aparece ya en la pila,
+   * así la disolución se ve en su sitio y la pila queda bien sin otro viaje por la mesa.
+   */
+  private quemar(o: ObjCarta) {
+    o.frente.updateWorldMatrix(true, false);
+    const material = o.frente.material.clone();
+    material.uniforms.map.value = o.textura;
+    material.uniforms.uDisolver.value = 0.001;
+    const malla = new THREE.Mesh(this.geoCarta, material);
+    o.frente.matrixWorld.decompose(malla.position, malla.quaternion, malla.scale);
+    malla.position.y += 0.05;
+    this.escena.add(malla);
+    this.fantasmas.push({ malla, t0: performance.now() });
+    const p = o.puesto;
+    o.grupo.position.set(p.x, p.y, p.z);
+    o.grupo.scale.setScalar(p.escala * 0.6);
+  }
+
+  /** Anillo que se expande sobre la mesa; `retraso` en ms para que coincida con el aterrizaje. */
+  private onda(pos: THREE.Vector3, color: string, radio: number, vida: number, retraso: number) {
+    const malla = new THREE.Mesh(
+      this.geoOnda,
+      new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    malla.rotation.x = -Math.PI / 2;
+    malla.position.set(pos.x, 0.03, pos.z);
+    malla.renderOrder = 2;
+    malla.visible = false;
+    this.escena.add(malla);
+    this.ondas.push({ malla, t0: performance.now() + retraso, vida, radio });
+  }
+
   private flotar(pos: THREE.Vector3, texto: string, color: string, escala = 0.8) {
     const c = document.createElement("canvas");
     c.width = 512;
     c.height = 128;
     const ctx = c.getContext("2d") as CanvasRenderingContext2D;
-    ctx.font = "900 64px system-ui, sans-serif";
+    ctx.font = "800 64px \"Saira Condensed\", system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.lineWidth = 10;
@@ -597,13 +614,19 @@ export class MesaTres {
       const destino = new THREE.Vector3(p.x, p.y, p.z);
       let escala = p.escala;
       if (o.saliendo !== null) {
-        destino.copy(this.posicionDeHiatus(p.dueno));
-        escala = 0.6;
-        const edad = ahora - o.saliendo;
-        if (edad > 700) {
+        // Se queda donde estaba, sube un poco y se quema (shader de disolución).
+        const edad = (ahora - o.saliendo) / (this.calma ? 350 : 850);
+        if (edad >= 1) {
           this.quitar(o);
           continue;
         }
+        destino.copy(o.grupo.position);
+        destino.y = Math.max(destino.y, 0.15) + dt * 0.8;
+        o.frente.material.uniforms.uDisolver.value = edad;
+        o.dorso.visible = edad < 0.4;
+      } else if (p.zona === "mano" && p.dueno === 0 && !this.calma) {
+        // La mano respira: un vaivén leve, desfasado por carta.
+        destino.y += Math.sin(t * 1.7 + p.x * 1.3) * 0.035;
       }
       if (this.arrastre?.tipo === "mano" && this.arrastre.uid === o.uid && this.arrastre.movio) {
         destino.copy(this.arrastre.punto).add(new THREE.Vector3(0, 0.9, 0));
@@ -649,6 +672,13 @@ export class MesaTres {
         o.halo.material.color.set(color);
       }
       o.halo.material.opacity = THREE.MathUtils.lerp(o.halo.material.opacity, opacidad, k * 2);
+      // Sombra: se separa y aclara cuanto más alta va la carta.
+      const altura = Math.max(0, o.grupo.position.y);
+      o.sombra.position.set(o.grupo.position.x, 0.012, o.grupo.position.z + altura * 0.12);
+      o.sombra.rotation.z = -o.grupo.rotation.y;
+      o.sombra.scale.setScalar(o.grupo.scale.x * (1 + altura * 0.22));
+      o.sombra.material.opacity =
+        (o.saliendo !== null ? 0 : 0.62) * THREE.MathUtils.clamp(1 - altura / 3.2, 0.15, 1);
       o.frente.material.uniforms.uTiempo.value = t;
       o.frente.material.uniforms.uRealce.value = this.ui.encima === o.uid ? 0.06 : 0;
     }
@@ -683,6 +713,34 @@ export class MesaTres {
       pos.needsUpdate = true;
       (c.puntos.material as THREE.PointsMaterial).opacity = 1 - edad * edad;
     }
+    for (let i = this.ondas.length - 1; i >= 0; i--) {
+      const w = this.ondas[i];
+      const edad = (ahora - w.t0) / w.vida;
+      if (edad >= 1) {
+        this.escena.remove(w.malla);
+        w.malla.material.dispose();
+        this.ondas.splice(i, 1);
+        continue;
+      }
+      w.malla.visible = edad >= 0;
+      const f = Math.max(0, edad);
+      w.malla.scale.setScalar(0.2 + w.radio * (1 - Math.pow(1 - f, 3)));
+      w.malla.material.opacity = (1 - f) * 0.85;
+    }
+    for (let i = this.fantasmas.length - 1; i >= 0; i--) {
+      const g = this.fantasmas[i];
+      const f = (ahora - g.t0) / (this.calma ? 350 : 900);
+      if (f >= 1) {
+        this.escena.remove(g.malla);
+        g.malla.material.dispose();
+        this.fantasmas.splice(i, 1);
+        continue;
+      }
+      g.malla.material.uniforms.uDisolver.value = Math.max(0.001, f);
+      g.malla.material.uniforms.uTiempo.value = t;
+      g.malla.position.y += dt * 0.5;
+    }
+    this.escenario.animar(t, dt, this.estado?.activo === 1 ? -1 : 1);
     if (this.sacudida) {
       const f = (ahora - this.sacudida.t0) / 380;
       this.camara.position.copy(this.baseCamara);
@@ -704,6 +762,8 @@ export class MesaTres {
     o.frente.material.dispose();
     o.dorso.material.dispose();
     o.halo.material.dispose();
+    this.escena.remove(o.sombra);
+    o.sombra.material.dispose();
     this.cartas.delete(o.uid);
   }
 
@@ -890,6 +950,17 @@ export class MesaTres {
     this.texDorso.dispose();
     this.geoCarta.dispose();
     this.geoHalo.dispose();
+    this.geoSombra.dispose();
+    this.geoOnda.dispose();
+    this.texHalo.dispose();
+    this.texSombra.dispose();
+    for (const g of this.fantasmas) {
+      g.malla.material.dispose();
+    }
+    for (const w of this.ondas) {
+      w.malla.material.dispose();
+    }
+    this.escenario.destruir();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }

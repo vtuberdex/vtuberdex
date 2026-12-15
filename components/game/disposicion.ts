@@ -50,11 +50,11 @@ export const ZONAS = {
 } as const;
 
 export const COLORES = {
-  jugable: "#34d399",
-  objetivo: "#fbbf24",
-  bloqueo: "#fbbf24",
-  atacante: "#f43f5e",
-  habilidad: "#a78bfa",
+  jugable: "#4ff0c8",
+  objetivo: "#ffd27a",
+  bloqueo: "#ffd27a",
+  atacante: "#ff5c8a",
+  habilidad: "#b9a5ff",
 };
 
 const lado = (j: JugadorId) => (j === 0 ? 0 : 1);
