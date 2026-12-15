@@ -35,6 +35,7 @@ function vt(codigo: string, coste: number, salud: number, ataque: number, defens
 }
 
 const BASICA = vt("B", 1, 2, 2, 1);
+const CLIP = CARTAS_DE_APOYO.find((c) => c.codigo === "SUP-H3") as DefCarta;
 const ARMA: DefCarta = { ...vt("ARMA", 1, 0, 2, 0), tipo: "arma", objetivo: "vtuber_propio" };
 
 function partida(defs: DefCarta[] = [BASICA], mazo: string[] = Array(40).fill("B"), semilla = 7): Estado {
@@ -65,7 +66,6 @@ function enMesa(e: Estado, j: JugadorId, def: DefCarta, cambios: Partial<VtuberE
     ataqueTemporal: 0,
     agotado: false,
     enPreparacion: false,
-    bloqueoUsado: false,
     arma: null,
     armaDef: null,
     habilidadesUsadas: [],
@@ -147,32 +147,46 @@ describe("combate", () => {
     let e = empezar(partida());
     const a = enMesa(e, 0, vt("ATK", 3, 5, 3, 3));
     const b = enMesa(e, 1, vt("DEF", 3, 5, 2, 3));
-    e = hacer(e, { tipo: "atacar", jugador: 0, uid: a });
-    expect(e.pendiente).toEqual({ tipo: "bloqueo", atacante: a, defensor: 1 });
-    e = hacer(e, { tipo: "bloquear", jugador: 1, uid: b });
+    e = hacer(e, { tipo: "atacar", jugador: 0, uid: a, objetivo: b });
+    expect(e.pendiente).toBeNull(); // el defensor no elige nada
     const [at] = e.jugadores[0].mesa;
     const [bl] = e.jugadores[1].mesa;
     expect([at.salud, at.defensa]).toEqual([5, 1]);
     expect([bl.salud, bl.defensa]).toEqual([5, 0]);
-    // Segundo choque (dos turnos después): el bloqueador ya no tiene escudo.
+    // Segundo choque (dos turnos después): el defensor ya no tiene escudo.
     e = hacer(e, { tipo: "terminar_turno", jugador: 0 });
     e = hacer(e, { tipo: "terminar_turno", jugador: 1 });
-    e = hacer(e, { tipo: "atacar", jugador: 0, uid: a });
-    e = hacer(e, { tipo: "bloquear", jugador: 1, uid: b });
+    e = hacer(e, { tipo: "atacar", jugador: 0, uid: a, objetivo: b });
     expect(e.jugadores[1].mesa[0].salud).toBe(2);
   });
 
-  it("sin bloqueo el daño va a los PV del rival", () => {
+  it("con bloqueantes rivales solo se les puede atacar a ellos", () => {
+    const e = empezar(partida());
+    const a = enMesa(e, 0, vt("ATK", 3, 5, 4, 1));
+    const libre = enMesa(e, 1, vt("DEF", 3, 5, 2, 3));
+    const agotado = enMesa(e, 1, vt("AGO", 1, 2, 1, 0), { agotado: true });
+    expect(aplicarAccion(e, { tipo: "atacar", jugador: 0, uid: a }).error).toMatch(/bloqueantes/);
+    expect(aplicarAccion(e, { tipo: "atacar", jugador: 0, uid: a, objetivo: agotado }).error).toMatch(/bloqueantes/);
+    const r = aplicarAccion(e, { tipo: "atacar", jugador: 0, uid: a, objetivo: libre });
+    expect(r.error).toBeUndefined();
+    expect(r.estado.jugadores[1].pv).toBe(REGLAS_POR_DEFECTO.pvInicial);
+  });
+
+  it("sin bloqueantes se elige cualquier VTuber rival o los PV", () => {
     let e = empezar(partida());
     const a = enMesa(e, 0, vt("ATK", 3, 5, 4, 1));
-    enMesa(e, 1, vt("DEF", 3, 5, 2, 3));
+    const agotado = enMesa(e, 1, vt("AGO", 1, 2, 1, 0), { agotado: true });
+    const blancos = accionesLegales(e, 0).filter((x) => x.tipo === "atacar" && x.uid === a);
+    expect(blancos).toEqual([
+      { tipo: "atacar", jugador: 0, uid: a, objetivo: agotado },
+      { tipo: "atacar", jugador: 0, uid: a },
+    ]);
     e = hacer(e, { tipo: "atacar", jugador: 0, uid: a });
-    e = hacer(e, { tipo: "bloquear", jugador: 1, uid: null });
     expect(e.jugadores[1].pv).toBe(REGLAS_POR_DEFECTO.pvInicial - 4);
     expect(e.jugadores[0].mesa[0].agotado).toBe(true);
   });
 
-  it("sin bloqueadores posibles el ataque se resuelve directo", () => {
+  it("sin VTubers rivales el ataque va directo a los PV", () => {
     let e = empezar(partida());
     const a = enMesa(e, 0, vt("ATK", 3, 5, 4, 1));
     e = hacer(e, { tipo: "atacar", jugador: 0, uid: a });
@@ -194,22 +208,49 @@ describe("combate", () => {
     let e = empezar(partida([BASICA, ARMA]));
     const a = enMesa(e, 0, vt("ATK", 3, 5, 6, 0));
     const b = enMesa(e, 1, vt("DEF", 3, 2, 1, 1), { arma: "x1", armaDef: "ARMA" });
-    e = hacer(e, { tipo: "atacar", jugador: 0, uid: a });
-    e = hacer(e, { tipo: "bloquear", jugador: 1, uid: b });
+    e = hacer(e, { tipo: "atacar", jugador: 0, uid: a, objetivo: b });
     expect(e.jugadores[1].mesa).toHaveLength(0);
     expect(e.jugadores[1].hiatus.map((c) => c.uid)).toEqual([b, "x1"]);
   });
 
-  it("cada VTuber bloquea una vez por turno", () => {
+  it("atacar a un VTuber rival: choque sin bloqueo y sin tocar los PV", () => {
+    let e = empezar(partida());
+    const a = enMesa(e, 0, vt("ATK", 3, 5, 4, 1));
+    const b = enMesa(e, 1, vt("DEF", 3, 3, 2, 1));
+    e = hacer(e, { tipo: "atacar", jugador: 0, uid: a, objetivo: b });
+    expect(e.pendiente).toBeNull();
+    expect(e.jugadores[1].pv).toBe(REGLAS_POR_DEFECTO.pvInicial);
+    expect(e.jugadores[1].mesa).toHaveLength(0); // 4 de daño contra 1 DEF + 3 Salud
+    expect(e.jugadores[1].hiatus.map((c) => c.uid)).toEqual([b]);
+    const [at] = e.jugadores[0].mesa;
+    expect([at.salud, at.defensa, at.agotado]).toEqual([4, 0, true]); // devuelve 2
+  });
+
+  it("el blanco de un ataque tiene que ser un VTuber de la mesa rival", () => {
+    const e = empezar(partida());
+    const a = enMesa(e, 0, vt("ATK", 3, 5, 4, 1));
+    const propio = enMesa(e, 0, vt("OTRO", 1, 2, 1, 1));
+    enMesa(e, 1, vt("DEF", 3, 3, 2, 1), { agotado: true });
+    expect(aplicarAccion(e, { tipo: "atacar", jugador: 0, uid: a, objetivo: propio }).error).toBeTruthy();
+  });
+
+  it("la IA ataca a una carta rival cuando la tumba y sobrevive", () => {
+    const e = empezar(partida());
+    enMesa(e, 0, vt("ATK", 3, 6, 5, 2));
+    const b = enMesa(e, 1, vt("DEF", 3, 3, 3, 1));
+    e.activo = 0;
+    e.jugadores[0].mano = [];
+    const a = decidirAccion(e, 0);
+    expect(a).toMatchObject({ tipo: "atacar", objetivo: b });
+  });
+
+  it("un bloqueante sigue protegiendo aunque ya lo hayan atacado ese turno", () => {
     let e = empezar(partida());
     const a1 = enMesa(e, 0, vt("A1", 1, 9, 1, 0));
     const a2 = enMesa(e, 0, vt("A2", 1, 9, 1, 0));
     const b = enMesa(e, 1, vt("BB", 1, 9, 1, 9));
-    e = hacer(e, { tipo: "atacar", jugador: 0, uid: a1 });
-    e = hacer(e, { tipo: "bloquear", jugador: 1, uid: b });
-    e = hacer(e, { tipo: "atacar", jugador: 0, uid: a2 });
-    expect(e.pendiente).toBeNull(); // ya no hay bloqueadores: va directo
-    expect(e.jugadores[1].pv).toBe(REGLAS_POR_DEFECTO.pvInicial - 1);
+    e = hacer(e, { tipo: "atacar", jugador: 0, uid: a1, objetivo: b });
+    expect(aplicarAccion(e, { tipo: "atacar", jugador: 0, uid: a2 }).error).toMatch(/bloqueantes/);
   });
 });
 
@@ -295,13 +336,17 @@ describe("límites y victoria", () => {
     expect(aplicarAccion(e, { tipo: "terminar_turno", jugador: 1 }).error).toMatch(/terminó/);
   });
 
-  it("no deja actuar fuera de turno ni saltarse un bloqueo", () => {
-    let e = empezar(partida());
+  it("no deja actuar fuera de turno ni saltarse la respuesta del rival", () => {
+    let e = empezar(partida([BASICA, CLIP]));
     expect(aplicarAccion(e, { tipo: "terminar_turno", jugador: 1 }).error).toMatch(/turno/);
     const a = enMesa(e, 0, vt("ATK", 3, 5, 4, 1));
-    enMesa(e, 1, BASICA);
+    e.jugadores[1].mano.push({ uid: "clip", def: CLIP.codigo, dueno: 1 });
+    e.jugadores[1].viewers = 5;
     e = hacer(e, { tipo: "atacar", jugador: 0, uid: a });
-    expect(aplicarAccion(e, { tipo: "terminar_turno", jugador: 0 }).error).toMatch(/bloqueo/);
+    expect(e.pendiente).toEqual({ tipo: "respuesta", atacante: a, objetivo: null, defensor: 1 });
+    expect(aplicarAccion(e, { tipo: "terminar_turno", jugador: 0 }).error).toMatch(/responda/);
+    e = hacer(e, { tipo: "pasar", jugador: 1 });
+    expect(e.jugadores[1].pv).toBe(REGLAS_POR_DEFECTO.pvInicial - 4);
   });
 });
 
@@ -342,7 +387,7 @@ describe("partida completa entre dos IA", () => {
             ? e.jugadores[0].manoAceptada
               ? 1
               : 0
-            : e.pendiente?.tipo === "bloqueo"
+            : e.pendiente?.tipo === "respuesta"
               ? e.pendiente.defensor
               : e.activo;
         const a = decidirAccion(e, quien);

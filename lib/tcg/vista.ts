@@ -57,7 +57,7 @@ export function rotar(e: Estado): Estado {
   r.activo = otro(r.activo);
   r.primero = otro(r.primero);
   r.ganador = r.ganador === null ? null : otro(r.ganador);
-  if (r.pendiente?.tipo === "bloqueo") {
+  if (r.pendiente?.tipo === "respuesta") {
     r.pendiente = { ...r.pendiente, defensor: otro(r.pendiente.defensor) };
   }
   r.registro = r.registro.map(rotarTexto);

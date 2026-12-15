@@ -184,10 +184,8 @@ export function sonarEventos(eventos: Evento[], yo: JugadorId = 0) {
       case "ataque":
         clases.add(ev.jugador === yo ? "ataque" : "alarma");
         break;
-      case "bloqueo":
-        if (ev.bloqueador) {
-          clases.add("bloqueo");
-        }
+      case "choque":
+        clases.add("bloqueo");
         break;
       case "dano_vtuber":
         clases.add(ev.aSalud >= 3 ? "golpeFuerte" : ev.aSalud > 0 ? "golpe" : "escudo");
@@ -246,7 +244,7 @@ export function patronDeVibracion(eventos: Evento[], yo: JugadorId): number[] | 
       patron ??= [70, 40, 110];
     } else if (ev.tipo === "ataque" && ev.jugador !== yo) {
       patron ??= [25, 40, 25];
-    } else if (ev.tipo === "bloqueo" && ev.bloqueador) {
+    } else if (ev.tipo === "choque") {
       patron ??= [35];
     }
   }

@@ -4,9 +4,10 @@
  * pintada en un lienzo 2D (`dibujar-carta.ts`), y la interacción por raycasting:
  *
  *  - Arrastrar una carta de la mano a la mesa la juega; si pide objetivo, se suelta sobre él.
- *  - Arrastrar un VTuber propio hacia el lado rival declara el ataque (flecha roja).
+ *  - Arrastrar un VTuber propio: quien ataca elige el blanco. Soltarlo sobre un VTuber rival lo
+ *    ataca (choque); en el lado rival va a los PV, solo si el rival no tiene bloqueantes.
  *  - Tocar un VTuber propio con una habilidad «1 vez por turno» la activa.
- *  - Con un bloqueo pendiente, tocar un VTuber propio marcado bloquea con él.
+ *  - Los bloqueantes (VTubers sin agotar del lado que no juega) llevan marco de metal.
  *
  * La escena NO decide reglas: pregunta al motor (`disposicion.ts` marca qué se puede hacer) y
  * avisa a React con callbacks; React aplica la acción y vuelve a llamar a `actualizar`.
@@ -14,7 +15,7 @@
  */
 import * as THREE from "three";
 
-import { ataqueEfectivo, bloqueadoresPosibles, defDe } from "@/lib/tcg/motor";
+import { ataqueEfectivo, blancosDeAtaque, bloqueantes, defDe, rival as rivalDe } from "@/lib/tcg/motor";
 import type { Estado, Evento } from "@/lib/tcg/tipos";
 
 import { ALTO, ANCHO, dibujarCarta, dibujarDorso } from "./dibujar-carta";
@@ -24,8 +25,8 @@ import { imagenesDeCarta, imagenLista } from "./imagenes";
 
 export type Callbacks = {
   jugar(uid: string, objetivo?: string): void;
-  atacar(uid: string): void;
-  bloquear(uid: string): void;
+  /** Sin `objetivo`, a los PV del rival; con él, contra ese VTuber rival. */
+  atacar(uid: string, objetivo?: string): void;
   habilidad(uid: string): void;
   encima(uid: string | null): void;
   /** Mantener pulsada una carta (o tocarla en táctil si no tiene otra acción): verla ampliada. */
@@ -342,7 +343,13 @@ export class MesaTres {
       c.width = 1024;
       c.height = 160;
       const ctx = c.getContext("2d") as CanvasRenderingContext2D;
-      ctx.font = "800 58px system-ui, sans-serif";
+      // Encoge la letra si el texto no cabe (nunca se corta).
+      let tam = 58;
+      ctx.font = `800 ${tam}px system-ui, sans-serif`;
+      while (tam > 34 && ctx.measureText(texto).width > 936) {
+        tam -= 2;
+        ctx.font = `800 ${tam}px system-ui, sans-serif`;
+      }
       const w = Math.min(1016, ctx.measureText(texto).width + 80);
       const x = (1024 - w) / 2;
       ctx.fillStyle = "#120b24";
@@ -569,25 +576,24 @@ export class MesaTres {
   }
 
   /**
-   * Qué dice la carta sobre bloquear. Mientras te atacan: «Puede bloquear» o «No puede bloquear».
-   * El resto del tiempo, en el lado que NO juega, un marco de metal marca a quien podrá bloquear el
-   * próximo ataque (un VTuber que atacó o ya bloqueó no puede).
+   * Marco de metal: en el lado que NO juega, los bloqueantes (VTubers sin agotar) que protegen a
+   * su dueño. Mientras arrastras un ataque, los que puedes golpear se doran.
    */
   private estadoDeBloqueo(dueno: 0 | 1, uid: string): "elegible" | "no" | "listo" | "sin" | null {
     const e = this.estado;
     if (!e || e.fase !== "juego") {
       return null;
     }
-    if (e.pendiente?.tipo === "bloqueo") {
-      if (e.pendiente.defensor !== dueno) {
-        return null;
-      }
-      return bloqueadoresPosibles(e, dueno, e.pendiente.atacante).some((v) => v.uid === uid) ? "elegible" : "no";
-    }
-    if (e.activo === dueno) {
+    const atacante = e.pendiente?.tipo === "respuesta" ? e.pendiente.atacante : this.ui.arrastrando;
+    const activo = e.pendiente?.tipo === "respuesta" ? rivalDe(e.pendiente.defensor) : e.activo;
+    if (activo === dueno) {
       return null;
     }
-    return bloqueadoresPosibles(e, dueno).some((v) => v.uid === uid) ? "listo" : "sin";
+    if (!bloqueantes(e, dueno).some((v) => v.uid === uid)) {
+      return "sin";
+    }
+    const enMesaPropia = atacante ? e.jugadores[activo].mesa.some((v) => v.uid === atacante) : false;
+    return enMesaPropia && atacante && blancosDeAtaque(e, atacante).includes(uid) ? "elegible" : "listo";
   }
 
   private repintarTodo() {
@@ -664,20 +670,25 @@ export class MesaTres {
         }
         break;
       }
-      case "bloqueo": {
+      case "golpe_directo": {
+        // Ataque a los PV: embiste hacia el fondo del lado rival.
         const o = this.cartas.get(ev.atacante);
-        const b = ev.bloqueador ? this.cartas.get(ev.bloqueador) : null;
         if (o) {
-          const destino = b ? b.grupo.position.clone() : new THREE.Vector3(0, 0, ev.jugador === 0 ? 4 : -4);
+          const destino = this.puntoDeJugador(ev.jugador === 0 ? 1 : 0);
           o.embestida = { t0: ahora, dir: destino.sub(o.grupo.position).multiplyScalar(0.6) };
         }
-        if (b) {
-          // El bloqueador levanta el escudo: destello dorado, onda y rótulo.
-          b.colorDestello = PALETA.foco;
+        break;
+      }
+      case "choque": {
+        // Ataque a una carta: el atacante embiste contra ella y salta el rótulo.
+        const o = this.cartas.get(ev.atacante);
+        const b = this.cartas.get(ev.objetivo);
+        if (o && b) {
+          o.embestida = { t0: ahora, dir: b.grupo.position.clone().sub(o.grupo.position).multiplyScalar(0.6) };
+          b.colorDestello = PALETA.coral;
           b.destello = ahora + 180;
-          b.aterrizaje = ahora + 180;
-          this.onda(b.grupo.position, PALETA.foco, 1.6, 520, 200);
-          this.flotar(b.grupo.position, "¡Bloqueo!", PALETA.foco, 0.6);
+          this.onda(b.grupo.position, PALETA.coral, 1.6, 520, 200);
+          this.flotar(b.grupo.position, "¡Choque!", PALETA.coral, 0.6);
         }
         break;
       }
@@ -1072,6 +1083,16 @@ export class MesaTres {
     this.cartas.delete(o.uid);
   }
 
+  /** VTuber rival bajo el puntero que este atacante puede elegir como blanco. */
+  private blancoBajoPuntero(atacante: string): ObjCarta | null {
+    const e = this.estado;
+    const o = this.ui.encima ? this.cartas.get(this.ui.encima) : undefined;
+    if (!e || !o || o.puesto.zona !== "mesa" || o.puesto.dueno !== 1) {
+      return null;
+    }
+    return blancosDeAtaque(e, atacante).includes(o.uid) ? o : null;
+  }
+
   private actualizarFlecha() {
     const a = this.arrastre;
     const e = this.estado;
@@ -1081,41 +1102,34 @@ export class MesaTres {
     let rotulo = "";
     let colorRotulo: string = COLORES.atacante;
     if (a && a.tipo === "ataque" && a.movio && e) {
-      // mad: «no se entiende cuándo se ataca a la carta o al dueño». Un ataque SIEMPRE va al rival;
-      // el rival decide si pone un VTuber delante. Así que, en cuanto soltar ya atacaría, la flecha
-      // salta al lado del rival (no a la carta que tengas debajo) y lo dice con palabras.
+      // mad: quien ataca elige el blanco. Sobre una carta rival válida, la flecha se engancha a
+      // ella; en el lado rival, a sus PV solo si no le quedan bloqueantes (marco de metal).
       desdeO = this.cartas.get(a.uid);
       const n = ataqueEfectivo(e, a.uid);
-      if (a.punto.z < 0.2) {
+      const blancos = blancosDeAtaque(e, a.uid);
+      const blanco = this.blancoBajoPuntero(a.uid);
+      if (blanco) {
+        hasta = blanco.grupo.position.clone();
+        const vuelta = ataqueEfectivo(e, blanco.uid);
+        rotulo = vuelta > 0 ? `Pelean: le haces ${n}, te devuelve ${vuelta}` : `Pelean: le haces ${n}`;
+      } else if (a.punto.z < 0.2 && blancos.includes(null)) {
         hasta = this.puntoDeJugador(1);
-        rotulo = `Atacas al rival: −${n} PV si no bloquea`;
+        rotulo = `Atacas a sus PV: −${n}`;
       } else {
         hasta = a.punto.clone();
-        rotulo = "Arrastra hasta el lado del rival";
+        rotulo = blancos.includes(null) ? "Suelta sobre una carta rival o en su lado" : "Suéltalo sobre una carta dorada";
         colorRotulo = PALETA.bruma;
       }
       mat.opacity = 0.9;
-    } else if (e?.pendiente?.tipo === "bloqueo") {
-      // Ataque en curso: la flecha va del atacante a los PV de quien defiende (o al VTuber que
-      // está a punto de bloquear, si lo señalas), latiendo mientras se decide.
+    } else if (e?.pendiente?.tipo === "respuesta") {
+      // Ataque declarado, a la espera de una posible Clipped: la flecha ya apunta a su blanco.
       desdeO = this.cartas.get(e.pendiente.atacante);
       const def = e.pendiente.defensor;
       const n = ataqueEfectivo(e, e.pendiente.atacante);
-      const apuntado = this.ui.encima ? this.cartas.get(this.ui.encima) : undefined;
-      const bloquea =
-        apuntado &&
-        apuntado.puesto.zona === "mesa" &&
-        apuntado.puesto.dueno === def &&
-        bloqueadoresPosibles(e, def, e.pendiente.atacante).some((v) => v.uid === apuntado.uid);
-      if (bloquea && apuntado) {
-        hasta = apuntado.grupo.position.clone();
-      } else {
-        hasta = this.puntoDeJugador(def);
-      }
-      // Cuando te atacan a ti, lo explica el aviso de arriba: un rótulo en la mesa taparía justo las
-      // cartas con las que tienes que bloquear.
-      if (def === 1) {
-        rotulo = `Al rival: −${n} PV si no bloquea`;
+      const blanco = e.pendiente.objetivo ? this.cartas.get(e.pendiente.objetivo) : undefined;
+      hasta = blanco ? blanco.grupo.position.clone() : this.puntoDeJugador(def);
+      if (def === 1 && !blanco) {
+        rotulo = `Al rival: −${n} PV`;
       }
       mat.opacity = this.calma ? 0.8 : 0.55 + 0.4 * (0.5 + 0.5 * Math.sin(performance.now() / 160));
     } else {
@@ -1211,13 +1225,13 @@ export class MesaTres {
       a.punto = this.puntoEnMesa(a.tipo === "mano" ? 0.6 : 0);
       if (!a.movio && a.inicio.distanceTo(new THREE.Vector2(ev.clientX, ev.clientY)) > 8) {
         a.movio = true;
-        if (a.tipo === "mano") {
+        if (a.tipo === "mano" || a.tipo === "ataque") {
           this.ui.arrastrando = a.uid;
           this.sincronizar();
         }
       }
     }
-    const o = this.cartaBajoPuntero(a?.tipo === "mano" ? a.uid : undefined);
+    const o = this.cartaBajoPuntero(a && a.tipo !== "toque" ? a.uid : undefined);
     const uid = o?.uid ?? null;
     if (uid !== this.ui.encima) {
       this.ui.encima = uid;
@@ -1264,18 +1278,17 @@ export class MesaTres {
         }
       }
     } else if (a.tipo === "ataque" && a.movio) {
+      const blanco = this.blancoBajoPuntero(a.uid);
       const punto = this.puntoEnMesa(0);
-      if (punto.z < 0.2) {
+      if (blanco) {
+        this.cb.atacar(a.uid, blanco.uid);
+      } else if (punto.z < 0.2 && blancosDeAtaque(e, a.uid).includes(null)) {
         this.cb.atacar(a.uid);
       }
     } else if (!a.movio) {
       const o = this.cartas.get(a.uid);
-      if (o && o.puesto.dueno === 0 && o.puesto.zona === "mesa") {
-        if (e.pendiente?.tipo === "bloqueo") {
-          this.cb.bloquear(a.uid);
-        } else {
-          this.cb.habilidad(a.uid);
-        }
+      if (o && o.puesto.dueno === 0 && o.puesto.zona === "mesa" && !e.pendiente) {
+        this.cb.habilidad(a.uid);
       } else if (o && a.tactil) {
         // En táctil, tocar una carta sin otra acción (mano, rival, Hiatus, Escenario) la amplía.
         this.cb.inspeccionar(a.uid);

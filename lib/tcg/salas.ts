@@ -236,7 +236,7 @@ export function actuarEnSala(
   return vista(s, j, desde, ahora);
 }
 
-const TIPOS = new Set(["mulligan", "aceptar_mano", "jugar", "habilidad", "atacar", "bloquear", "terminar_turno", "rendirse", "reclamar"]);
+const TIPOS = new Set(["mulligan", "aceptar_mano", "jugar", "habilidad", "atacar", "pasar", "terminar_turno", "rendirse", "reclamar"]);
 const uid = (x: unknown) => typeof x === "string" && x.length <= 40;
 
 /** Reconstruye la acción con SOLO los campos que su tipo admite (nada extra llega al motor). */
@@ -260,13 +260,16 @@ export function accionValida(cruda: unknown): Accion | { tipo: "reclamar" } | nu
       }
       return { tipo: "habilidad", jugador: 0, uid: a.uid as string, indice: a.indice as number };
     case "atacar":
-      return uid(a.uid) ? { tipo: "atacar", jugador: 0, uid: a.uid as string } : null;
-    case "bloquear":
-      return a.uid === null || uid(a.uid) ? { tipo: "bloquear", jugador: 0, uid: a.uid as string | null } : null;
+      if (!uid(a.uid) || (a.objetivo !== undefined && !uid(a.objetivo))) {
+        return null;
+      }
+      return a.objetivo === undefined
+        ? { tipo: "atacar", jugador: 0, uid: a.uid as string }
+        : { tipo: "atacar", jugador: 0, uid: a.uid as string, objetivo: a.objetivo as string };
     case "reclamar":
       return { tipo: "reclamar" };
     default:
-      return { tipo: a.tipo as "mulligan" | "aceptar_mano" | "terminar_turno" | "rendirse", jugador: 0 };
+      return { tipo: a.tipo as "mulligan" | "aceptar_mano" | "pasar" | "terminar_turno" | "rendirse", jugador: 0 };
   }
 }
 

@@ -2,8 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import { CARTAS_DE_APOYO, cartaDeFicha, type FichaTcg } from "./cartas";
-import { decidirAccion } from "./ia";
-import { accionesLegales, aplicarAccion, costeEfectivo, crearPartida } from "./motor";
+import { accionesLegales, aplicarAccion, blancosDeAtaque, costeEfectivo, crearPartida } from "./motor";
 import { explicaciones, lineaDeClaves, PALABRAS_CLAVE } from "./palabras-clave";
 import type { Accion, DefCarta, Estado, JugadorId, VtuberEnMesa } from "./tipos";
 
@@ -58,7 +57,6 @@ function enMesa(e: Estado, j: JugadorId, def: DefCarta, cambios: Partial<VtuberE
     ataqueTemporal: 0,
     agotado: false,
     enPreparacion: false,
-    bloqueoUsado: false,
     arma: null,
     armaDef: null,
     habilidadesUsadas: [],
@@ -94,19 +92,17 @@ describe("palabras clave", () => {
     expect(accionesLegales(e, 0)).toContainEqual({ tipo: "atacar", jugador: 0, uid });
   });
 
-  it("Shadowban: solo lo bloquea quien tiene Mod Shield", () => {
+  it("Shadowban: ignora a los bloqueantes salvo a los que tienen Mod Shield", () => {
     let e = partida();
     const sombra = enMesa(e, 0, vt("S", 2, 3, 3, 1, { palabrasClave: ["shadowban"] }));
     enMesa(e, 1, BASICA);
     e = hacer(e, { tipo: "atacar", jugador: 0, uid: sombra });
-    expect(e.pendiente).toBeNull(); // nadie podía bloquear: entra directo
-    let f = partida();
+    expect(e.jugadores[1].pv).toBe(e.reglas.pvInicial - 3); // pasó por encima del bloqueante
+    const f = partida();
     const s2 = enMesa(f, 0, vt("S", 2, 3, 3, 1, { palabrasClave: ["shadowban"] }));
     const mod = enMesa(f, 1, vt("M", 2, 3, 1, 3, { palabrasClave: ["mod_shield"] }));
     enMesa(f, 1, BASICA);
-    f = hacer(f, { tipo: "atacar", jugador: 0, uid: s2 });
-    const bloqueos = accionesLegales(f, 1).filter((a) => a.tipo === "bloquear" && a.uid);
-    expect(bloqueos).toEqual([{ tipo: "bloquear", jugador: 1, uid: mod }]);
+    expect(blancosDeAtaque(f, s2)).toEqual([mod]);
   });
 
   it("Mod Shield: el daño de un efecto no le gasta la Defensa", () => {
@@ -121,14 +117,13 @@ describe("palabras clave", () => {
     expect(v.salud).toBe(3); // 3 de daño: 2 los para el escudo sin gastarse, 1 pasa
   });
 
-  it("Callout: el rival no puede dejar pasar el ataque si tiene bloqueador", () => {
-    let e = partida();
+  it("Callout: elige cualquier VTuber rival aunque haya bloqueantes, pero no los PV", () => {
+    const e = partida();
     const c = enMesa(e, 0, vt("C", 2, 3, 3, 1, { palabrasClave: ["callout"] }));
-    enMesa(e, 1, BASICA);
-    e = hacer(e, { tipo: "atacar", jugador: 0, uid: c });
-    expect(intentar(e, { tipo: "bloquear", jugador: 1, uid: null }).error).toMatch(/Callout/);
-    const ia = decidirAccion(e, 1);
-    expect(ia?.tipo === "bloquear" && ia.uid).toBeTruthy();
+    const muro = enMesa(e, 1, BASICA);
+    const cansado = enMesa(e, 1, BASICA, { agotado: true });
+    expect(blancosDeAtaque(e, c)).toEqual([muro, cansado]);
+    expect(intentar(e, { tipo: "atacar", jugador: 0, uid: c }).error).toMatch(/bloqueantes/);
   });
 
   it("Hype Train: cuesta 1 menos desde la segunda carta del turno", () => {
@@ -168,15 +163,15 @@ describe("palabras clave", () => {
     expect(intentar(e, { tipo: "jugar", jugador: 0, uid: "hv" }).error).toBeTruthy();
   });
 
-  it("Clipped: el defensor responde antes de bloquear y puede cortar el ataque", () => {
+  it("Clipped: el defensor responde antes del golpe y puede cortar el ataque", () => {
     const trolls = CARTAS_DE_APOYO.find((c) => c.codigo === "SUP-H3") as DefCarta;
     let e = partida([BASICA, trolls]);
     const atacante = enMesa(e, 0, vt("A", 2, 2, 3, 0));
-    enMesa(e, 1, BASICA);
+    const muro = enMesa(e, 1, BASICA);
     e.jugadores[1].viewers = 3;
     const uid = enMano(e, 1, trolls);
-    e = hacer(e, { tipo: "atacar", jugador: 0, uid: atacante });
-    expect(e.pendiente?.tipo).toBe("bloqueo");
+    e = hacer(e, { tipo: "atacar", jugador: 0, uid: atacante, objetivo: muro });
+    expect(e.pendiente?.tipo).toBe("respuesta");
     // Una carta sin Clipped no se puede jugar ahora.
     const normal = enMano(e, 1, BASICA);
     expect(intentar(e, { tipo: "jugar", jugador: 1, uid: normal }).error).toMatch(/Clipped/);

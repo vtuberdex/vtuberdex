@@ -14,12 +14,12 @@ export type InfoClave = { nombre: string; efecto: string; numero?: boolean };
 
 export const PALABRAS_CLAVE: Record<PalabraClave, InfoClave> = {
   debut: { nombre: "Debut", efecto: "Puede atacar el turno en que entra en juego." },
-  shadowban: { nombre: "Shadowban", efecto: "Solo lo pueden bloquear VTubers rivales con Mod Shield." },
+  shadowban: { nombre: "Shadowban", efecto: "Al atacar ignora a los bloqueantes rivales, salvo a los que tienen Mod Shield." },
   mod_shield: {
     nombre: "Mod Shield",
-    efecto: "Los efectos de cartas no le bajan la Defensa (el daño de combate sí). Puede bloquear a VTubers con Shadowban.",
+    efecto: "Los efectos de cartas no le bajan la Defensa (el daño de combate sí). Sigue protegiendo a su dueño ante VTubers con Shadowban.",
   },
-  callout: { nombre: "Callout", efecto: "Al atacar, el rival está obligado a bloquearlo si tiene con qué." },
+  callout: { nombre: "Callout", efecto: "Puede atacar a cualquier VTuber rival aunque haya bloqueantes (a los PV, solo cuando no los hay)." },
   hype_train: {
     nombre: "Hype Train",
     efecto: "Cuesta 1 Viewer menos si ya jugaste otra carta este turno o si tienes 3 o más VTubers en mesa.",
@@ -32,7 +32,7 @@ export const PALABRAS_CLAVE: Record<PalabraClave, InfoClave> = {
   vod: { nombre: "VOD", efecto: "Desde el Hiatus puedes volver a jugarla pagando su Coste, una vez por partida." },
   clipped: {
     nombre: "Clipped",
-    efecto: "Se puede jugar en respuesta durante el turno rival: cuando te atacan, antes de decidir el bloqueo.",
+    efecto: "Se puede jugar en respuesta durante el turno rival: cuando te atacan, antes de que llegue el golpe.",
   },
   donacion: {
     nombre: "Donación",

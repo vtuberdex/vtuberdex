@@ -8,7 +8,7 @@
  * hacia la cámara. Un VTuber «agotado» (ya atacó) se gira un poco de lado, como en la mesa real.
  */
 import {
-  bloqueadoresPosibles,
+  blancosDeAtaque,
   defDe,
   motivoParaNoJugar,
   objetivosDe,
@@ -35,7 +35,7 @@ export type Puesto = {
 };
 
 export type EstadoUi = {
-  /** Carta de la mano que se está arrastrando (para marcar objetivos). */
+  /** Carta de la mano (o VTuber atacante) que se está arrastrando, para marcar objetivos. */
   arrastrando: string | null;
   /** Carta bajo el puntero. */
   encima: string | null;
@@ -111,16 +111,16 @@ const lado = (j: JugadorId) => (j === 0 ? 0 : 1);
 export function disponer(e: Estado, ui: EstadoUi, Z: Zonas = ZONAS_ANCHAS): Puesto[] {
   const puestos: Puesto[] = [];
   const miTurno = e.fase === "juego" && e.activo === 0 && !e.pendiente;
-  const bloqueando = e.pendiente?.tipo === "bloqueo" && e.pendiente.defensor === 0;
-  const bloqueadores =
-    bloqueando && e.pendiente?.tipo === "bloqueo"
-      ? new Set(bloqueadoresPosibles(e, 0, e.pendiente.atacante).map((v) => v.uid))
-      : new Set<string>();
+  // Te atacan y puedes responder con Clipped.
+  const bloqueando = e.pendiente?.tipo === "respuesta" && e.pendiente.defensor === 0;
   let objetivos = new Set<string>();
   if (ui.arrastrando) {
     const carta = e.jugadores[0].mano.find((c) => c.uid === ui.arrastrando);
     if (carta) {
       objetivos = new Set(objetivosDe(e, 0, defDe(e, carta.def)));
+    } else if (puedeAtacar(e, ui.arrastrando)) {
+      // Arrastrando un ataque: los VTubers rivales se marcan como blancos posibles.
+      objetivos = new Set(blancosDeAtaque(e, ui.arrastrando).filter((b): b is string => b !== null));
     }
   }
 
@@ -188,11 +188,11 @@ export function disponer(e: Estado, ui: EstadoUi, Z: Zonas = ZONAS_ANCHAS): Pues
         );
         halo = puedeAtacar(e, v.uid) ? COLORES.jugable : habilidad ? COLORES.habilidad : null;
       }
-      if (bloqueadores.has(v.uid)) {
-        halo = COLORES.bloqueo;
-      }
-      if (e.pendiente?.tipo === "bloqueo" && e.pendiente.atacante === v.uid) {
+      if (e.pendiente?.tipo === "respuesta" && e.pendiente.atacante === v.uid) {
         halo = COLORES.atacante;
+      }
+      if (e.pendiente?.tipo === "respuesta" && e.pendiente.objetivo === v.uid) {
+        halo = COLORES.objetivo;
       }
       if (objetivos.has(v.uid)) {
         halo = COLORES.objetivo;

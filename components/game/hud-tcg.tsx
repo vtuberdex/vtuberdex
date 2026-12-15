@@ -296,7 +296,7 @@ export function BannerTurno({ estado }: { estado: Estado }) {
           {banda.texto}
         </span>
         <span className="tcg-anim mt-1 text-sm text-[#f3efff] sm:text-base" style={{ animation: "letras 2.2s ease-out forwards" }}>
-          {banda.mio ? `Tienes ${viewers} Viewers para jugar cartas` : "Mira lo que juega; si te ataca, decides si bloqueas"}
+          {banda.mio ? `Tienes ${viewers} Viewers para jugar cartas` : "Mira lo que juega: tus VTubers con marco de metal te protegen"}
         </span>
       </div>
     </div>
@@ -355,7 +355,7 @@ export function IndicadorTurno({ estado, paso, jugadaRival }: { estado: Estado; 
   if (estado.fase !== "juego") {
     return null;
   }
-  const atacado = paso.tipo === "bloquear";
+  const atacado = paso.tipo === "responder";
   const mio = estado.activo === 0 && !estado.pendiente;
   const color = atacado ? COLOR.coral : mio ? COLOR.menta : COLOR.coral;
   const titulo = atacado ? "¡Te atacan!" : mio ? "Tu turno" : "Turno del rival";
@@ -394,7 +394,7 @@ const ICONO_PASO: Record<Paso["tipo"], string> = {
   atacar: "⚔",
   habilidad: "✦",
   terminar: "✓",
-  bloquear: "!",
+  responder: "!",
   esperar: "…",
   fin: "★",
 };
@@ -438,18 +438,18 @@ export function GuiaJugada({ paso }: { paso: Paso }) {
 
 /**
  * Te atacan. Viñeta coral pulsando en los bordes (no tapa nada) y una tarjeta COMPACTA en la pila
- * de arriba con quién, cuánto daño y qué hacer: la mesa queda libre para tocar al bloqueador.
+ * de arriba con quién, a qué y cuánto daño. Solo sale si tienes una Clipped con la que responder.
  */
 export function AlertaAtaque({
   paso,
   atacante,
   conClipped,
-  alNoBloquear,
+  alPasar,
 }: {
-  paso: Extract<Paso, { tipo: "bloquear" }>;
+  paso: Extract<Paso, { tipo: "responder" }>;
   atacante: string;
   conClipped: boolean;
-  alNoBloquear: () => void;
+  alPasar: () => void;
 }) {
   return (
     <div
@@ -471,26 +471,28 @@ export function AlertaAtaque({
       </span>
       <div className="min-w-0 flex-1 text-left leading-snug">
         <p className="line-clamp-2 text-sm text-[#f3efff] sm:text-base [@media(max-height:500px)]:text-xs">
-          <strong>{atacante}</strong> ataca a tus PV
+          <strong>{atacante}</strong> ataca {paso.blanco ? <>a tu <strong>{paso.blanco}</strong></> : "a tus PV"}
         </p>
         <p className="text-xs text-[#c9bdf5] sm:text-sm [@media(max-height:500px)]:text-[11px]">
-          {paso.obligado ? (
-            <span className="font-semibold text-[#ffd27a]">Callout: tienes que bloquear. </span>
-          ) : null}
-          Toca un VTuber tuyo con <span className="font-semibold text-[#ffd27a]">marco dorado</span> para que reciba el golpe en tu lugar
-          {conClipped ? <>, o arrastra una carta <span className="font-semibold text-[#4ff0c8]">Clipped</span></> : null}.
+          {conClipped ? (
+            <>
+              Puedes responder antes del golpe: arrastra una carta <span className="font-semibold text-[#4ff0c8]">Clipped</span>.
+            </>
+          ) : (
+            "Ya no puedes responder."
+          )}
         </p>
       </div>
-      {paso.obligado ? null : (
-        <button
-          type="button"
-          onClick={alNoBloquear}
-          className="min-h-11 shrink-0 rounded-xl px-3 text-xs font-semibold leading-tight text-[#f3efff] shadow-[inset_0_0_0_1.5px_rgba(255,92,138,0.7)] transition hover:bg-[#ff5c8a]/15 active:scale-95 focus-visible:outline-2 focus-visible:outline-white sm:text-sm"
-        >
-          No bloquear
-          <span className="block text-[10px] font-normal text-white/60 sm:text-xs">pierdes {paso.dano} PV</span>
-        </button>
-      )}
+      <button
+        type="button"
+        onClick={alPasar}
+        className="min-h-11 shrink-0 rounded-xl px-3 text-xs font-semibold leading-tight text-[#f3efff] shadow-[inset_0_0_0_1.5px_rgba(255,92,138,0.7)] transition hover:bg-[#ff5c8a]/15 active:scale-95 focus-visible:outline-2 focus-visible:outline-white sm:text-sm"
+      >
+        Dejar pasar
+        <span className="block text-[10px] font-normal text-white/60 sm:text-xs">
+          {paso.blanco ? `recibe ${paso.dano}` : `pierdes ${paso.dano} PV`}
+        </span>
+      </button>
     </div>
   );
 }
@@ -563,6 +565,19 @@ export function BotonIcono({
 }
 
 export const ICONOS = {
+  tips: (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M9 18h6M10 21h4" />
+      <path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z" />
+    </svg>
+  ),
+  sinTips: (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M9 18h6M10 21h4" />
+      <path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z" />
+      <path d="M4 4l16 16" />
+    </svg>
+  ),
   opciones: (
     <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor" aria-hidden="true">
       <circle cx="5" cy="12" r="2" />
