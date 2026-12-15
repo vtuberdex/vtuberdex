@@ -10,7 +10,14 @@
  * La base NO va en `public/` (sería descargable por HTTP) sino en `deploy/data/`,
  * que solo entra en el bundle de las funciones.
  */
+import { versionDelBuild } from "./lib/version-build.mjs";
+
 const nextConfig = {
+  /**
+   * Versión desplegada (etiqueta v* o commit corto) congelada en el build: el pie la muestra para
+   * saber de un vistazo qué corre en producción. Ver `lib/version-build.mjs`.
+   */
+  env: { NEXT_PUBLIC_VTUBERDEX_VERSION: versionDelBuild() ?? "" },
   // Build autocontenido para servir con `node server.js` detrás de nginx
   // (scripts/release.sh). Es opt-in: Vercel empaqueta por su cuenta y no lo necesita.
   ...(process.env.VTUBERDEX_STANDALONE ? { output: "standalone" } : {}),
