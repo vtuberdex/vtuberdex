@@ -113,4 +113,21 @@ describe("pie", () => {
     expect(visibles).toEqual(["/v/archivo-completo", "/terminos#seguridad"]);
     expect(screen.getByText(/Prohibido el scraping/)).toBeInTheDocument();
   });
+
+  it("muestra la versión desplegada cuando el build la trae", () => {
+    process.env.NEXT_PUBLIC_VTUBERDEX_VERSION = "v1.2.87";
+    try {
+      const { container } = render(<AppFooter />);
+      expect(container.querySelector("[data-version]")?.textContent).toBe(
+        " · v1.2.87",
+      );
+    } finally {
+      delete process.env.NEXT_PUBLIC_VTUBERDEX_VERSION;
+    }
+  });
+
+  it("sin versión no muestra nada extra", () => {
+    const { container } = render(<AppFooter />);
+    expect(container.querySelector("[data-version]")).toBeNull();
+  });
 });
