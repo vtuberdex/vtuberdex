@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 
 import { FilterPanel } from "@/components/filter-panel";
 import { Pagination } from "@/components/pagination";
@@ -68,7 +69,74 @@ describe("SearchBar", () => {
     render(<SearchBar value="" onChange={vi.fn()} total={0} loading />);
     expect(screen.getByRole("status")).toHaveTextContent("Buscando…");
   });
+
+  it("no borra lo escrito cuando vuelve recortado el eco de la URL", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<BuscadorConUrl retrasoMs={0} onChange={onChange} />);
+    const input = screen.getByLabelText("Buscar VTuber");
+
+    await user.type(input, "el ");
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("el "));
+    await esperar(50); // la URL ya dice q=el
+    await user.type(input, "p");
+
+    expect(input).toHaveValue("el p");
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith("el p"));
+  });
+
+  it("no pisa lo que se escribe mientras la navegación anterior sigue en curso", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<BuscadorConUrl retrasoMs={500} onChange={onChange} />);
+    const input = screen.getByLabelText("Buscar VTuber");
+
+    await user.type(input, "c");
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("c"));
+    await user.type(input, "or");
+    await esperar(600); // llega el eco de «c» con «cor» ya escrito
+
+    expect(input).toHaveValue("cor");
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("cor"));
+    await esperar(600); // llega el eco de «cor»
+    expect(input).toHaveValue("cor");
+    expect(onChange.mock.calls.map(([q]) => q)).toEqual(["c", "cor"]);
+  });
+
+  it("sigue aceptando cambios externos (chip quitado, navegación atrás)", () => {
+    const { rerender } = render(
+      <SearchBar value="gku" onChange={vi.fn()} total={1} />,
+    );
+    rerender(<SearchBar value="" onChange={vi.fn()} total={785} />);
+    expect(screen.getByLabelText("Buscar VTuber")).toHaveValue("");
+  });
 });
+
+const esperar = (ms: number) =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+
+/**
+ * Imita al catálogo: `onChange` navega y la URL devuelve la búsqueda RECORTADA (`searchParamsToUrl`)
+ * y con retraso (la navegación pasa por el servidor).
+ */
+function BuscadorConUrl({
+  retrasoMs,
+  onChange,
+}: Readonly<{ retrasoMs: number; onChange: (q: string) => void }>) {
+  const [q, setQ] = useState("");
+  return (
+    <SearchBar
+      value={q}
+      total={1}
+      onChange={(valor) => {
+        onChange(valor);
+        setTimeout(() => setQ(valor.trim()), retrasoMs);
+      }}
+    />
+  );
+}
 
 describe("FilterPanel", () => {
   it("arranca con todos los grupos colapsados", () => {
