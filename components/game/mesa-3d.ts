@@ -109,7 +109,39 @@ type ObjCarta = {
   embestida: { t0: number; dir: THREE.Vector3 } | null;
   temblor: number | null;
   destello: number | null;
+  /** Color del destello (lila de habilidad, dorado de bloqueo). */
+  colorDestello: string;
+  /** Aterrizaje al jugarse: aplastamiento y rebote de escala. */
+  aterrizaje: number | null;
 };
+
+/**
+ * Curva de la embestida en tres tiempos: carga (retrocede y se alza), golpe (sale disparada)
+ * y retroceso (vuelve con un leve rebote). Devuelve avance (−0.2…1) y altura (0…1).
+ */
+export function curvaEmbestida(f: number): { avance: number; altura: number } {
+  if (f < 0.28) {
+    const k = f / 0.28;
+    const suave = k * k * (3 - 2 * k);
+    return { avance: -0.22 * suave, altura: 0.7 * suave };
+  }
+  if (f < 0.42) {
+    const k = (f - 0.28) / 0.14;
+    const rapido = 1 - Math.pow(1 - k, 3);
+    return { avance: -0.22 + 1.22 * rapido, altura: 0.7 - 0.45 * rapido };
+  }
+  const k = (f - 0.42) / 0.58;
+  const vuelta = 1 - Math.pow(1 - k, 3);
+  return { avance: (1 - vuelta) + Math.sin(k * Math.PI) * -0.06, altura: 0.25 * (1 - vuelta) };
+}
+
+/** Pulso de escala al aterrizar: se aplasta, rebota y se asienta (1 = escala normal). */
+export function pulsoAterrizaje(f: number): number {
+  if (f <= 0 || f >= 1) {
+    return 1;
+  }
+  return 1 + Math.sin(f * Math.PI * 2.5) * 0.14 * Math.pow(1 - f, 2);
+}
 
 type Flotante = { sprite: THREE.Sprite; t0: number; base: THREE.Vector3; escala: THREE.Vector2; golpe: boolean };
 
@@ -431,6 +463,8 @@ export class MesaTres {
       embestida: null,
       temblor: null,
       destello: null,
+      colorDestello: COLORES.habilidad,
+      aterrizaje: null,
     };
   }
 
@@ -536,6 +570,8 @@ export class MesaTres {
         if (o) {
           const dir = new THREE.Vector3(0, 0, ev.jugador === 0 ? -1 : 1);
           o.embestida = { t0: ahora, dir };
+          o.colorDestello = PALETA.coral;
+          o.destello = ahora;
         }
         break;
       }
@@ -545,6 +581,14 @@ export class MesaTres {
         if (o) {
           const destino = b ? b.grupo.position.clone() : new THREE.Vector3(0, 0, ev.jugador === 0 ? 4 : -4);
           o.embestida = { t0: ahora, dir: destino.sub(o.grupo.position).multiplyScalar(0.6) };
+        }
+        if (b) {
+          // El bloqueador levanta el escudo: destello dorado, onda y rótulo.
+          b.colorDestello = PALETA.foco;
+          b.destello = ahora + 180;
+          b.aterrizaje = ahora + 180;
+          this.onda(b.grupo.position, PALETA.foco, 1.6, 520, 200);
+          this.flotar(b.grupo.position, "¡Bloqueo!", PALETA.foco, 0.6);
         }
         break;
       }
@@ -585,6 +629,13 @@ export class MesaTres {
           const punto = new THREE.Vector3(p.x, 0, p.z);
           this.estallar(punto, PALETA.menta, 36, 1.4);
           this.onda(punto, PALETA.menta, 1.5, 600, 160);
+          const o = this.cartas.get(ev.uid);
+          if (o && p.zona === "mesa") {
+            o.aterrizaje = ahora + 160;
+            if (!this.calma && !this.sacudida) {
+              this.sacudida = { t0: ahora + 160, fuerza: 0.05 };
+            }
+          }
         }
         break;
       }
@@ -597,9 +648,16 @@ export class MesaTres {
         this.flotar(lugar, `−${ev.n}`, PALETA.coral, 1.15);
         break;
       }
+      case "turno": {
+        // Barrido del cambio de turno: una onda grande cruza el lado de quien empieza.
+        const z = ev.jugador === 0 ? this.zonas.mesa[0] + 0.6 : this.zonas.mesa[1] - 0.6;
+        this.onda(new THREE.Vector3(0, 0, z), ev.jugador === 0 ? PALETA.menta : PALETA.coral, 5.5, 900, 0);
+        break;
+      }
       case "habilidad": {
         const o = this.cartas.get(ev.uid);
         if (o) {
+          o.colorDestello = COLORES.habilidad;
           o.destello = ahora;
           this.flotar(o.grupo.position, ev.nombre, PALETA.bruma, 0.55);
         }
@@ -760,6 +818,9 @@ export class MesaTres {
       } else if (p.zona === "mano" && p.dueno === 0 && !this.calma) {
         // La mano respira: un vaivén leve, desfasado por carta.
         destino.y += Math.sin(t * 1.7 + p.x * 1.3) * 0.035;
+      } else if (p.zona === "mesa" && p.halo && !this.calma) {
+        // Listo para atacar: flota apenas sobre la mesa, impaciente.
+        destino.y += 0.08 + Math.sin(t * 3 + p.x) * 0.05;
       }
       if (this.arrastre?.tipo === "mano" && this.arrastre.uid === o.uid && this.arrastre.movio) {
         destino.copy(this.arrastre.punto).add(new THREE.Vector3(0, 0.9, 0));
@@ -767,12 +828,15 @@ export class MesaTres {
       }
       o.grupo.position.lerp(destino, k);
       if (o.embestida) {
-        const f = (ahora - o.embestida.t0) / 420;
+        const f = (ahora - o.embestida.t0) / (this.calma ? 300 : 560);
         if (f >= 1) {
           o.embestida = null;
         } else {
-          o.grupo.position.addScaledVector(o.embestida.dir, Math.sin(Math.PI * f) * 0.5);
-          o.grupo.position.y += Math.sin(Math.PI * f) * 0.6;
+          const c = curvaEmbestida(f);
+          o.grupo.position.addScaledVector(o.embestida.dir, c.avance * 0.55);
+          o.grupo.position.y += c.altura * 0.9;
+          // Se inclina hacia delante al golpear.
+          o.grupo.children[0].rotation.x += c.avance * 0.25 * Math.sign(o.embestida.dir.z || 1);
         }
       }
       if (o.temblor !== null) {
@@ -784,7 +848,19 @@ export class MesaTres {
         }
       }
       const s = THREE.MathUtils.lerp(o.grupo.scale.x, escala, k);
+      let pulso = 1;
+      if (o.aterrizaje !== null) {
+        const f = (ahora - o.aterrizaje) / 520;
+        if (f >= 1) {
+          o.aterrizaje = null;
+        } else if (!this.calma) {
+          pulso = pulsoAterrizaje(f);
+        }
+      }
       o.grupo.scale.setScalar(s);
+      if (pulso !== 1) {
+        o.grupo.scale.set(s * pulso, s, s * (2 - pulso));
+      }
       const interior = o.grupo.children[0];
       interior.rotation.x = THREE.MathUtils.lerp(interior.rotation.x, -Math.PI / 2 + p.inclinacion, k);
       interior.rotation.y = THREE.MathUtils.lerp(interior.rotation.y, p.dorso ? Math.PI : 0, k);
@@ -796,8 +872,8 @@ export class MesaTres {
         const f = (ahora - o.destello) / 700;
         if (f >= 1) {
           o.destello = null;
-        } else {
-          color = COLORES.habilidad;
+        } else if (f >= 0) {
+          color = o.colorDestello;
           opacidad = Math.max(opacidad, 1 - f);
         }
       }
@@ -886,7 +962,7 @@ export class MesaTres {
       this.camara.position.copy(this.baseCamara);
       if (f >= 1) {
         this.sacudida = null;
-      } else {
+      } else if (f >= 0) {
         const a = this.sacudida.fuerza * (1 - f);
         this.camara.position.x += Math.sin(f * 55) * a;
         this.camara.position.y += Math.cos(f * 47) * a * 0.6;
