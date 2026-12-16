@@ -273,6 +273,18 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   comprueba que cada tipo nace válido y redactado. Las elecciones del jugador (qué descartar, qué buscar) se resuelven solas con
   una regla fija que dice la carta. Estados y marcas de turno (`Marcas`) se descuentan en `cerrarTurno`. «Canje» = id `hechizo`.
   Arma legendaria = `portador` (slug): solo la equipa ese VTuber (`armaLegendariaDe`).
+- **Armas creadas y stats a mano** (mad, 2026-12-16). Pestaña «Habilidades TCG» del mantenedor:
+  · **Armas creadas** (`tcg_arma`, mismo ejecutor que `tcg_habilidad`; `validarArma` en `shared/tcg-habilidades.mjs`): entran como
+  cartas de apoyo `ARM-<id>` (`cargarApoyoTcg` → `ApoyoTcg { asignaciones, armas }` → `cartasDeApoyo`), así que salen en el
+  constructor, en los mazos al azar y en las salas sin tocar nada más. Bonus + efectos al equiparla + habilidades del catálogo que
+  usa QUIEN LA PORTA (`habilidadesDe` añade las del Arma detrás de las suyas; las «Al entrar» se disparan al equiparla) + portador
+  opcional. Un Arma con portador solo entra al azar si su VTuber está en el mazo, y el constructor avisa si falta.
+  · **Arte**: el navegador lo convierte a WebP 720×1008 (`normalizarImagenDeSolicitud`, como los formularios) y se guarda en la fila
+  (BLOB); lo sirve `GET /api/game/armas/:id/imagen?v=` desde el MISMO origen (una imagen ajena sin CORS ensucia la textura WebGL).
+  «Pegar URL» solo funciona con sitios que permiten CORS; si no, se baja y se sube como archivo.
+  · **Coste/stats a mano** (`tcg_asignacion.stats`, `{ coste?, salud?, ataque?, defensa? }`): solo los campos fijados mandan. En un
+  VTuber el Coste cambia la rareza pero NO vuelve a repartir los stats; en Canjes y Escenarios solo el Coste; en Armas, el bonus.
+  `avisosDeBalance` (`cartas.ts`) avisa si pasa el presupuesto/topes del Coste (VTuber) o Coste + 1 (+2 con portador) de bonus (Arma); no bloquea.
 
 ## Inscripción, baja y términos: formularios públicos con cola de revisión
 
