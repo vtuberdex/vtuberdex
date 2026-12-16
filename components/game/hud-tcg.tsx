@@ -9,6 +9,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 
+import { marcasVisibles } from "@/lib/tcg/motor";
 import type { Paso } from "@/lib/tcg/guia";
 import { PASOS_TUTORIAL, type PasoTutorial } from "@/lib/tcg/tutorial";
 import { PISTAS, type ControlMusica } from "./musica";
@@ -166,6 +167,16 @@ export function PanelJugador({
           <Ficha icono={<IconoMano />} n={jug.mano.length} titulo="Mano" />
           <Ficha icono={<IconoHiatus />} n={jug.hiatus.length} titulo="Hiatus" />
         </span>
+        {marcasVisibles(jug).length ? (
+          // Efectos que pesan sobre este jugador hasta el final de su turno (Impuesto, Ceguera, Restringir…).
+          <span className="flex max-w-[12rem] flex-wrap gap-1" aria-label="Efectos activos">
+            {marcasVisibles(jug).map((t) => (
+              <span key={t} className="rounded-full bg-[#96142f]/90 px-1.5 py-px text-[10px] font-bold leading-tight text-white">
+                {t}
+              </span>
+            ))}
+          </span>
+        ) : null}
       </div>
       {golpe ? (
         <span

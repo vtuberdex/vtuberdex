@@ -14,7 +14,7 @@
  */
 import { cardPalette, mixHex } from "@/lib/color";
 import { etiquetaClave, lineaDeClaves } from "@/lib/tcg/palabras-clave";
-import type { DefCarta, Rareza } from "@/lib/tcg/tipos";
+import { NOMBRE_TIPO, type DefCarta, type Rareza } from "@/lib/tcg/tipos";
 
 import { tonoDeArte, tonoDeSlug } from "./tono-de-arte";
 
@@ -106,6 +106,8 @@ export type Vivo = {
    * `listo`/`sin` = fuera de ese momento, si podrá bloquear el próximo ataque o no.
    */
   bloqueo?: "elegible" | "no" | "listo" | "sin" | null;
+  /** Estados visibles en mesa: «Sellada», «Parálisis», «Prestado», «Copia»… */
+  estados?: string[];
 };
 
 export type Imagenes = {
@@ -340,12 +342,8 @@ function iconoDeTipo(ctx: CanvasRenderingContext2D, tipo: DefCarta["tipo"], cx: 
   ctx.restore();
 }
 
-const TIPO_TEXTO: Record<DefCarta["tipo"], string> = {
-  vtuber: "VTuber",
-  arma: "Arma",
-  escenario: "Escenario",
-  hechizo: "Hechizo",
-};
+/** Lo que se lee en la carta: «Canje» para el id interno `hechizo` (ver `NOMBRE_TIPO`). */
+const TIPO_TEXTO: Record<DefCarta["tipo"], string> = { ...NOMBRE_TIPO, arma: "Arma" };
 
 /** Pinta la cara de una carta. `escala` multiplica la resolución (1 = 360×504). */
 export function dibujarCarta(
@@ -769,6 +767,26 @@ function capaDeMesa(
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(texto, ANCHO / 2, ay + 45);
+  }
+
+  // Estados (Sellada, Parálisis, Prestado…): fichas rojas bajo el borde superior del arte, para que
+  // se lea de un vistazo por qué ese VTuber no ataca o no es tuyo.
+  if (vivo?.estados?.length) {
+    ctx.font = "900 26px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    vivo.estados.slice(0, 3).forEach((t, i) => {
+      const w = ctx.measureText(t).width + 30;
+      const y = ay + (vivo.reposo ? 92 : 30) + i * 48;
+      ctx.fillStyle = t === "Prestado" || t.startsWith("Copia") ? "rgba(70,40,140,0.92)" : "rgba(150,20,48,0.92)";
+      rectRedondo(ctx, ANCHO / 2 - w / 2, y - 20, w, 40, 20);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,0.55)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = "#ffffff";
+      ctx.fillText(t, ANCHO / 2, y + 1);
+    });
   }
 
   // Bloqueo: quién puede ponerse delante de un ataque.
