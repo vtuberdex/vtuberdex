@@ -10,23 +10,17 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import {
-  ACTIVADORES,
-  ALCANCES,
-  MAX_EFECTOS,
-  MAX_TEXTO_PROPIO,
-  OPCIONES_DE_CAMPO,
-  TIPOS_DE_EFECTO,
-} from "@/shared/tcg-habilidades.mjs";
-import { ApiError, api, type AsignacionTcgAdmin, type HabilidadTcgAdmin } from "@/lib/api";
+import { ACTIVADORES, MAX_EFECTOS, MAX_TEXTO_PROPIO } from "@/shared/tcg-habilidades.mjs";
+import { ApiError, api, type ArmaTcgAdmin, type AsignacionTcgAdmin, type HabilidadTcgAdmin } from "@/lib/api";
 import type { FactionRow } from "@/lib/types";
 
+import { ArmasTcg } from "./tcg-armas";
 import { AsignacionesTcg } from "./tcg-asignaciones";
+import { FilaEfecto } from "./tcg-fila-efecto";
 import {
   BORRADOR_VACIO,
   borradorDe,
   efectoDeTipo,
-  etiquetaDelNumero,
   usosPorHabilidad,
   vistaPrevia,
   type Borrador,
@@ -45,6 +39,7 @@ export function TcgHabilidadesManager({
 }: Readonly<{ token: string; factions: FactionRow[]; notify: Notify }>) {
   const [habilidades, setHabilidades] = useState<HabilidadTcgAdmin[] | null>(null);
   const [asignaciones, setAsignaciones] = useState<AsignacionTcgAdmin[]>([]);
+  const [armas, setArmas] = useState<ArmaTcgAdmin[]>([]);
   const [error, setError] = useState<string | null>(null);
   /** `null` = sin formulario abierto; `"nueva"` o el id que se edita. */
   const [editando, setEditando] = useState<number | "nueva" | null>(null);
@@ -57,6 +52,7 @@ export function TcgHabilidadesManager({
       const datos = await api.tcg(token);
       setHabilidades(datos.habilidades);
       setAsignaciones(datos.asignaciones);
+      setArmas(datos.armas ?? []);
       setError(null);
     } catch (e) {
       setError(motivo(e, "No se pudieron leer las habilidades."));
@@ -123,6 +119,7 @@ export function TcgHabilidadesManager({
   }
 
   return (
+    <div className="space-y-10">
     <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <section aria-labelledby="tcg-habilidades-titulo">
         <div className="mb-3 flex items-center justify-between gap-3">
@@ -214,6 +211,16 @@ export function TcgHabilidadesManager({
         notify={notify}
         onCambio={cargar}
       />
+    </div>
+
+    <ArmasTcg
+      token={token}
+      armas={armas}
+      habilidades={habilidades}
+      factions={factions}
+      notify={notify}
+      onCambio={cargar}
+    />
     </div>
   );
 }
@@ -357,131 +364,5 @@ function EditorHabilidad({
         </button>
       </div>
     </form>
-  );
-}
-
-/** Efectos agrupados para el menú: los de siempre primero y luego el catálogo ampliado por familia. */
-const GRUPOS_DE_EFECTO: [string, (typeof TIPOS_DE_EFECTO)[number][]][] = (() => {
-  const grupos = new Map<string, (typeof TIPOS_DE_EFECTO)[number][]>();
-  for (const t of TIPOS_DE_EFECTO) {
-    const g = "grupo" in t && t.grupo ? t.grupo : "Básicos";
-    grupos.set(g, [...(grupos.get(g) ?? []), t]);
-  }
-  return [...grupos];
-})();
-
-function FilaEfecto({
-  indice,
-  efecto,
-  factions,
-  onCambio,
-  onQuitar,
-}: Readonly<{
-  indice: number;
-  efecto: EfectoBorrador;
-  factions: FactionRow[];
-  onCambio: (e: EfectoBorrador) => void;
-  onQuitar?: () => void;
-}>) {
-  const campos = TIPOS_DE_EFECTO.find((t) => t.id === efecto.tipo)?.campos ?? [];
-  return (
-    <div className="flex flex-wrap items-end gap-2 rounded-lg border border-dex-line p-2">
-      <label className="min-w-[12rem] flex-1 text-[11px] text-dex-muted">
-        Efecto {indice + 1}
-        <select
-          className={inputClass}
-          value={efecto.tipo}
-          onChange={(ev) => onCambio(efectoDeTipo(ev.target.value, efecto))}
-        >
-          {GRUPOS_DE_EFECTO.map(([grupo, tipos]) => (
-            <optgroup key={grupo} label={grupo}>
-              {tipos.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.etiqueta}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
-      </label>
-      {(campos.includes("n") || campos.includes("maxAtaque")) && (
-        <label className="w-20 text-[11px] text-dex-muted">
-          {etiquetaDelNumero(efecto.tipo)}
-          <input
-            type="number"
-            min={1}
-            max={9}
-            className={inputClass}
-            // Un 0 se muestra vacío: así se puede borrar el número y escribir otro (antes el
-            // campo volvía a «0» al borrarlo y parecía que no dejaba escribir).
-            value={(campos.includes("maxAtaque") ? efecto.maxAtaque : efecto.n) || ""}
-            onChange={(ev) => {
-              const v = Number(ev.target.value);
-              onCambio(campos.includes("maxAtaque") ? { ...efecto, maxAtaque: v } : { ...efecto, n: v });
-            }}
-          />
-        </label>
-      )}
-      {campos.includes("alcance") && (
-        <label className="min-w-[12rem] flex-1 text-[11px] text-dex-muted">
-          A quién
-          <select
-            className={inputClass}
-            value={efecto.alcance}
-            onChange={(ev) => onCambio({ ...efecto, alcance: ev.target.value })}
-          >
-            {ALCANCES.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.etiqueta}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {campos
-        .filter((c): c is keyof typeof OPCIONES_DE_CAMPO => c in OPCIONES_DE_CAMPO)
-        .map((campo) => {
-          const info = OPCIONES_DE_CAMPO[campo];
-          const clave = campo === "origenCopia" ? "origen" : campo;
-          return (
-            <label key={campo} className="min-w-[10rem] flex-1 text-[11px] text-dex-muted">
-              {info.etiqueta}
-              <select
-                className={inputClass}
-                value={String((efecto as Record<string, unknown>)[clave] ?? "")}
-                onChange={(ev) => onCambio({ ...efecto, [clave]: ev.target.value })}
-              >
-                {info.opciones.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.etiqueta}
-                  </option>
-                ))}
-              </select>
-            </label>
-          );
-        })}
-      {campos.includes("faccion") && (
-        <label className="min-w-[12rem] flex-1 text-[11px] text-dex-muted">
-          {efecto.tipo === "inmunidad" ? "Facción (si es inmune a una facción)" : "De la facción (opcional)"}
-          <select
-            className={inputClass}
-            value={efecto.faccion ?? ""}
-            onChange={(ev) => onCambio({ ...efecto, faccion: ev.target.value || undefined })}
-          >
-            <option value="">Cualquiera</option>
-            {factions.map((f) => (
-              <option key={f.slug} value={f.slug}>
-                {f.label}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {onQuitar && (
-        <button type="button" className={ghostButton} onClick={onQuitar} aria-label={`Quitar efecto ${indice + 1}`}>
-          Quitar
-        </button>
-      )}
-    </div>
   );
 }

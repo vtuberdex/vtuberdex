@@ -6,7 +6,7 @@
  */
 import { OPCIONES_DE_CAMPO, TIPOS_DE_EFECTO } from "@/shared/tcg-habilidades.mjs";
 import type { HabilidadTcgAdmin } from "@/lib/api";
-import { textoDeHabilidad, type AsignacionTcg } from "@/lib/tcg/cartas";
+import { textoDeHabilidad, type AsignacionTcg, type StatsManuales } from "@/lib/tcg/cartas";
 import type { Habilidad } from "@/lib/tcg/tipos";
 
 export type EfectoBorrador = HabilidadTcgAdmin["efectos"][number];
@@ -125,11 +125,15 @@ export function usosPorHabilidad(asignaciones: { habilidades: number[] | null }[
   return usos;
 }
 
-/** Las habilidades marcadas (ids) y las claves elegidas, como las recibe `cartaDeFicha` / `cartasDeApoyo`. */
+/**
+ * Las habilidades marcadas (ids), las claves y los stats elegidos, como los recibe `cartaDeFicha` /
+ * `cartasDeApoyo`. Un stat a medio escribir (vacío o fuera de rango) no entra en la vista previa.
+ */
 export function asignacionResuelta(
   ids: number[] | null,
   claves: { id: string; n?: number }[] | null,
   habilidades: HabilidadTcgAdmin[],
+  stats: StatsManuales | null = null,
 ): AsignacionTcg {
   const porId = new Map(habilidades.map((h) => [h.id, h]));
   return {
@@ -141,7 +145,15 @@ export function asignacionResuelta(
             .filter((h): h is HabilidadTcgAdmin => Boolean(h))
             .map((h) => borradorDe(h) as unknown as Omit<Habilidad, "texto">),
     claves: claves as AsignacionTcg["claves"],
+    stats: stats ? statsValidos(stats) : null,
   };
+}
+
+/** Solo los stats enteros de 0 a 9, para no dibujar una carta imposible. */
+function statsValidos(s: StatsManuales): StatsManuales {
+  return Object.fromEntries(
+    Object.entries(s).filter(([, v]) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 9),
+  ) as StatsManuales;
 }
 
 /**
