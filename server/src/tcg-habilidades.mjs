@@ -422,7 +422,7 @@ export async function eliminarArma(ejecutor, id) {
 }
 
 /** Medidas máximas del arte de un Arma: el lienzo de la carta (720×1008, como el personaje). */
-export const IMAGEN_ARMA = { maxAncho: 1440, maxAlto: 2016 };
+export const IMAGEN_ARMA = { maxAncho: 1440, maxAlto: 2016, maxBytes: 1024 * 1024 };
 
 /**
  * Guarda el arte del Arma: un WebP estático (el mantenedor lo convierte en el navegador, como los
@@ -434,8 +434,12 @@ export async function guardarImagenDeArma(ejecutor, id, bytes, ahora = new Date(
   if (!(bytes instanceof Uint8Array)) {
     throw new TcgError("imagen_invalida", 400, "La imagen debe llegar como WebP binario.");
   }
+  const tamano = bytes.byteLength;
+  if (!(tamano > 0 && tamano <= IMAGEN_ARMA.maxBytes)) {
+    throw new TcgError("imagen_invalida", 400, "La imagen está vacía o pesa más de 1 MB.");
+  }
   // Copia a un Buffer propio: lo que sigue ya no trabaja sobre el objeto que llegó en la petición.
-  const buf = Buffer.alloc(bytes.byteLength);
+  const buf = Buffer.alloc(tamano);
   buf.set(bytes);
   let medidas;
   try {

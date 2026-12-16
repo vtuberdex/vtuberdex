@@ -233,6 +233,7 @@ test('el arte del Arma: solo WebP válido, se versiona en la URL y se puede quit
   // Un cuerpo JSON (arreglo u objeto) no es una imagen aunque `Buffer.from` lo aceptara.
   await assert.rejects(guardarImagenDeArma(e, a.id, [82, 73, 70, 70]), (err) => err.status === 400);
   await assert.rejects(guardarImagenDeArma(e, a.id, null), (err) => err.status === 400);
+  await assert.rejects(guardarImagenDeArma(e, a.id, Buffer.alloc(1024 * 1024 + 1)), (err) => err.status === 400);
   await assert.rejects(guardarImagenDeArma(e, a.id, webp(3000, 3000)), (err) => err.status === 400);
   const conArte = await guardarImagenDeArma(e, a.id, webp(720, 1008), new Date('2026-12-16T12:00:00Z'));
   assert.match(conArte.imagen, new RegExp(`^/api/game/armas/${a.id}/imagen\\?v=`));
