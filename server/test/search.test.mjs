@@ -295,6 +295,14 @@ test("filtros combinados (país + idioma + facción)", () => {
   );
 });
 
+test("withFaction deja solo las fichas con facción (insignias del TCG)", () => {
+  const todas = searchVtubers(db, { perPage: 100 });
+  const conFaccion = searchVtubers(db, { withFaction: true, perPage: 100 });
+  assert.ok(conFaccion.total > 0 && conFaccion.total < todas.total);
+  assert.ok(conFaccion.items.every((c) => c.factions.length > 0));
+  assert.ok(conFaccion.items.some((c) => c.slug === "gkuro-monochrome"));
+});
+
 test("orden y paginación son coherentes", () => {
   const first = searchVtubers(db, { sort: "dex", perPage: 2, page: 1 });
   assert.equal(first.items.length, 2);
