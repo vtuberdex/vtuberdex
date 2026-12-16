@@ -41,6 +41,16 @@ export const PALABRAS_CLAVE: Record<PalabraClave, InfoClave> = {
       "Recupera N de Salud al VTuber propio que elijas. Si no elige a nadie, recupera N PV; con los PV llenos, cura a tu VTuber más herido. Nunca pasa del valor inicial.",
   },
   resub: { nombre: "Resub", numero: true, efecto: "Baraja N cartas al azar de tu Hiatus dentro de tu mazo." },
+  guardia: {
+    nombre: "Guardia",
+    efecto:
+      "Provocación: mientras esté en mesa (aunque ya haya atacado), los ataques rivales tienen que ir contra él antes que contra otros VTubers o tus PV. Shadowban y Callout la saltan.",
+  },
+  arrollar: {
+    nombre: "Arrollar",
+    efecto: "Si tumba a un VTuber en combate, el daño que sobra pasa a los PV del rival.",
+  },
+  ataque_multiple: { nombre: "Ataque múltiple", numero: true, efecto: "Puede atacar N veces en el mismo turno." },
 };
 
 export const tiene = (def: DefCarta, p: PalabraClave) => def.palabrasClave.includes(p);

@@ -208,8 +208,37 @@ const ALCANCE_TEXTO: Record<string, { texto: string; plural: boolean }> = {
   otros_propios_faccion: { texto: "tus otros VTubers que comparten su facción", plural: true },
   rival_aleatorio: { texto: "un VTuber rival al azar", plural: false },
   todos_rivales: { texto: "todos los VTubers rivales", plural: true },
+  rival_mas_fuerte: { texto: "el VTuber rival de más Ataque", plural: false },
   objetivo: { texto: "el VTuber elegido", plural: false },
 };
+
+const NOMBRE_TIPO_PLURAL: Record<string, string> = {
+  vtuber: "VTubers",
+  arma: "Armas",
+  escenario: "Escenarios",
+  hechizo: "Canjes",
+};
+const NOMBRE_TIPO_SINGULAR: Record<string, string> = {
+  vtuber: "un VTuber",
+  arma: "un Arma",
+  escenario: "un Escenario",
+  hechizo: "un Canje",
+};
+const ORIGEN_TEXTO: Record<string, string> = { mano: "tu mano", mazo: "tu mazo", hiatus: "tu Hiatus" };
+const DESTINO_TEXTO: Record<string, string> = {
+  mano: "a la mano de su dueño",
+  arriba: "arriba del mazo de su dueño",
+  fondo: "al fondo del mazo de su dueño",
+  barajar: "al mazo de su dueño, barajándolo",
+};
+const RESTRICCION_TEXTO: Record<string, string> = {
+  atacar: "atacar",
+  habilidades: "activar habilidades",
+  invocar: "invocar VTubers",
+  robar: "robar cartas",
+};
+const turnos = (n: number) => (n === 1 ? "hasta el final de su próximo turno" : `durante ${n} de sus turnos`);
+const cartas = (n: number) => (n === 1 ? "1 carta" : `${n} cartas`);
 
 const alcanceDe = (a: string) => ALCANCE_TEXTO[a] ?? { texto: "este VTuber", plural: false };
 
@@ -253,6 +282,90 @@ export function textoDeEfecto(ef: Efecto): string {
       const a = alcanceDe(ef.alcance);
       return `${mayus(a.texto)} ${a.plural ? "tienen" : "tiene"} +${ef.n} de Ataque.`;
     }
+    // --- mano y mazo ---
+    case "descartar":
+      return `Descarta ${cartas(ef.n)} de tu mano (las de mayor Coste).`;
+    case "descartar_rival":
+      return `El rival descarta ${cartas(ef.n)} al azar.`;
+    case "buscar":
+      return `Busca ${NOMBRE_TIPO_SINGULAR[ef.tipoCarta] ?? "una carta"}${ef.faccion ? " de su facción" : ""} en tu mazo, añádelo a tu mano y baraja.`;
+    case "mirar_tope":
+      return `Mira las ${ef.n} primeras cartas de tu mazo: las que no podrás pagar el próximo turno van al fondo.`;
+    case "reordenar_tope":
+      return `Ordena las ${ef.n} primeras cartas de tu mazo de menor a mayor Coste.`;
+    case "filtrar":
+      return `Roba ${cartas(ef.n)} y luego descarta ${cartas(ef.n)} (las de mayor Coste).`;
+    case "moler":
+      return `Manda ${ef.n === 1 ? "la primera carta" : `las ${ef.n} primeras cartas`} ${ef.lado === "rival" ? "del mazo rival" : "de tu mazo"} al Hiatus.`;
+    case "reciclar":
+      return ef.destino === "mano"
+        ? `Devuelve a tu mano ${ef.n === 1 ? "la última carta" : `las ${ef.n} últimas cartas`} de tu Hiatus.`
+        : `Devuelve ${ef.n === 1 ? "la última carta" : `las ${ef.n} últimas cartas`} de tu Hiatus a tu mazo (${{ arriba: "arriba", fondo: "al fondo", barajar: "barajando" }[ef.destino]}).`;
+    case "mirar_mano":
+      return "Mira la mano del rival.";
+    // --- mesa y zonas ---
+    case "invocar":
+      return `Pon en juego gratis un VTuber de Coste ${ef.n} o menos desde ${ORIGEN_TEXTO[ef.origen]}.`;
+    case "token":
+      return ef.n === 1 ? "Crea un token Mod del chat (1/1/1)." : `Crea ${ef.n} tokens Mod del chat (1/1/1).`;
+    case "enviar_al_hiatus":
+      return `Manda al Hiatus ${aAlcance(ef.alcance)}.`;
+    case "devolver":
+      return `Devuelve ${aAlcance(ef.alcance)} ${DESTINO_TEXTO[ef.destino]}.`;
+    case "girar":
+      return `Gira ${aAlcance(ef.alcance)}: queda agotado y no bloquea.`;
+    case "preparar":
+      return `Prepara ${aAlcance(ef.alcance)}: puede volver a atacar este turno.`;
+    case "tomar_prestado":
+      return `Toma prestado hasta el final del turno el VTuber rival de más Ataque con Coste ${ef.n} o menos; puede atacar.`;
+    case "robar_control":
+      return `Roba el control del VTuber rival de más Ataque con Coste ${ef.n} o menos: pasa a tu mesa.`;
+    case "desterrar":
+      return `Destierra ${aAlcance(ef.alcance)}: sale del juego para siempre.`;
+    case "desterrar_hiatus":
+      return `Destierra ${ef.n === 1 ? "la última carta" : `las ${ef.n} últimas cartas`} del Hiatus rival.`;
+    case "transformar":
+      return `Transforma a este VTuber en el VTuber de mayor Coste (hasta ${ef.n} más) de ${ORIGEN_TEXTO[ef.origen]}.`;
+    // --- stats y daño ---
+    case "bajar_ataque":
+      return `${mayus(alcanceDe(ef.alcance).texto)} ${alcanceDe(ef.alcance).plural ? "pierden" : "pierde"} ${ef.n} de Ataque; con 0, va al Hiatus.`;
+    case "bajar_ataque_faccion":
+      return `${mayus(alcanceDe(ef.alcance).texto)} ${alcanceDe(ef.alcance).plural ? "pierden" : "pierde"} 1 de Ataque por cada VTuber de su facción en tu mesa (este incluido); con 0, va al Hiatus.`;
+    case "bajar_defensa":
+      return `${mayus(alcanceDe(ef.alcance).texto)} ${alcanceDe(ef.alcance).plural ? "pierden" : "pierde"} ${ef.n} de Defensa.`;
+    case "curar":
+      return `Cura ${ef.n} de Salud ${aAlcance(ef.alcance)} (sin pasar de su máximo).`;
+    case "inmunidad": {
+      const a = alcanceDe(ef.alcance);
+      const contra = ef.contra === "faccion" ? `VTubers de ${ef.faccion ?? "una facción"}` : NOMBRE_TIPO_PLURAL[ef.contra];
+      return `${mayus(a.texto)} no ${a.plural ? "pueden" : "puede"} ser afectado${a.plural ? "s" : ""} por efectos de ${contra}.`;
+    }
+    // --- recursos ---
+    case "viewers_permanentes":
+      return `Tu contador de Viewers sube ${ef.n} para siempre.`;
+    case "descuento":
+      return `Tu próxima carta de este turno cuesta ${ef.n} Viewer${ef.n === 1 ? "" : "s"} menos.`;
+    case "impuesto":
+      return `En su próximo turno, las cartas del rival cuestan ${ef.n} Viewer${ef.n === 1 ? "" : "s"} más.`;
+    case "drenar":
+      return `Ganas ${ef.n} Viewer${ef.n === 1 ? "" : "s"} y el rival empieza su próximo turno con ${ef.n} menos.`;
+    // --- control y turno ---
+    case "anular":
+      return "Anula el próximo Canje o habilidad que active el rival antes del final de su próximo turno.";
+    case "restringir":
+      return `El rival no puede ${RESTRICCION_TEXTO[ef.que]} en su próximo turno.`;
+    case "sellar":
+      return `Sella ${aAlcance(ef.alcance)} ${turnos(ef.n)}: no ataca, no bloquea ni usa habilidades.`;
+    case "paralizar":
+      return `Paraliza ${aAlcance(ef.alcance)} ${turnos(ef.n)}: no ataca ni bloquea.`;
+    case "cegar":
+      return `Ceguera: el rival juega con la mano a oscuras ${turnos(ef.n)}.`;
+    case "sacrificar":
+      return "Como coste, manda al Hiatus a otro de tus VTubers (el de menor Coste); sin él, no pasa nada más.";
+    case "copiar":
+      return ef.origen === "mesa"
+        ? "Copia los stats impresos y las habilidades del VTuber de mayor Coste en mesa."
+        : "Copia los stats impresos y las habilidades del VTuber de mayor Coste de tu Hiatus.";
   }
 }
 
@@ -264,6 +377,8 @@ const ACTIVADOR_TEXTO: Record<Habilidad["activador"], string> = {
   continua: "Siempre",
   al_hiatus: "Al ir al Hiatus",
   inicio_turno: "Al inicio de tu turno",
+  al_atacar: "Al atacar",
+  al_recibir_dano: "Al recibir daño",
 };
 
 /** Largo máximo del texto escrito a mano en el mantenedor (cabe en la caja de la carta). */
@@ -484,8 +599,9 @@ function apoyo(
           resto.defensa ? `+${resto.defensa} de Defensa` : "",
         ].filter(Boolean)
       : [];
+  const quien = resto.portador ? (resto.portadorNombre ?? "su VTuber") : "uno de tus VTubers";
   const texto = [
-    bonus.length ? `Equípala a uno de tus VTubers: ${bonus.join(", ")}.` : "",
+    bonus.length ? `Equípala a ${quien}: ${bonus.join(", ")}.` : "",
     ...(resto.textoExtra ? [resto.textoExtra] : []),
     ...efectos.map(textoDeEfecto),
     ...habilidades.map((h) => h.texto),
@@ -580,6 +696,69 @@ const APOYO_BASE: BaseApoyo[] = [
     palabrasClave: ["vod"],
     efectos: [{ tipo: "robar", n: 2 }],
   }],
+  // Catálogo ampliado (mad, 2026-12-16): un Canje, Arma o Escenario por familia de efectos nuevos,
+  // para que se vean en partida sin asignar nada en el mantenedor.
+  ["SUP-H12", "hechizo", "Moderación estricta", 2, "rara", {
+    objetivo: "vtuber_rival",
+    efectos: [{ tipo: "sellar", n: 1, alcance: "objetivo" }],
+  }],
+  ["SUP-H13", "hechizo", "Lag del directo", 1, "normal", {
+    objetivo: "vtuber_rival",
+    efectos: [{ tipo: "paralizar", n: 1, alcance: "objetivo" }],
+  }],
+  ["SUP-H14", "hechizo", "Pantalla en negro", 2, "rara", {
+    efectos: [{ tipo: "cegar", n: 1 }, { tipo: "robar", n: 1 }],
+  }],
+  ["SUP-H15", "hechizo", "Spoiler", 1, "normal", {
+    efectos: [{ tipo: "mirar_mano" }, { tipo: "descartar_rival", n: 1 }],
+  }],
+  ["SUP-H16", "hechizo", "Raid hostil", 4, "epica", {
+    efectos: [{ tipo: "tomar_prestado", n: 5 }],
+  }],
+  ["SUP-H17", "hechizo", "Borrado del canal", 5, "legendaria", {
+    objetivo: "vtuber_rival",
+    efectos: [{ tipo: "desterrar", alcance: "objetivo" }],
+  }],
+  ["SUP-H18", "hechizo", "Revisar el VOD", 1, "normal", {
+    efectos: [{ tipo: "mirar_tope", n: 3 }, { tipo: "robar", n: 1 }],
+  }],
+  ["SUP-H19", "hechizo", "Patrocinio", 3, "rara", {
+    efectos: [{ tipo: "viewers_permanentes", n: 1 }],
+  }],
+  ["SUP-H20", "hechizo", "Cancelado en redes", 3, "epica", {
+    efectos: [{ tipo: "anular" }, { tipo: "robar", n: 1 }],
+  }],
+  ["SUP-H21", "hechizo", "Bajón de ánimo", 2, "rara", {
+    objetivo: "vtuber_rival",
+    efectos: [{ tipo: "bajar_ataque", n: 2, alcance: "objetivo" }],
+  }],
+  ["SUP-H22", "hechizo", "Fichaje", 2, "rara", {
+    efectos: [{ tipo: "buscar", tipoCarta: "vtuber" }],
+  }],
+  ["SUP-H23", "hechizo", "Llamar a los mods", 2, "normal", {
+    efectos: [{ tipo: "token", n: 2 }],
+  }],
+  ["SUP-H24", "hechizo", "Reestreno", 3, "epica", {
+    efectos: [{ tipo: "invocar", n: 4, origen: "hiatus" }],
+  }],
+  ["SUP-H25", "hechizo", "Horario cruzado", 1, "normal", {
+    efectos: [{ tipo: "impuesto", n: 1 }, { tipo: "drenar", n: 1 }],
+  }],
+  ["SUP-H26", "hechizo", "Fin del directo", 3, "rara", {
+    objetivo: "vtuber_rival",
+    efectos: [{ tipo: "devolver", alcance: "objetivo", destino: "mano" }],
+  }],
+  ["SUP-H27", "hechizo", "Cuenta suspendida", 2, "rara", {
+    efectos: [{ tipo: "restringir", que: "atacar" }],
+  }],
+  ["SUP-A5", "arma", "Escudo de moderador", 2, "rara", {
+    defensa: 2,
+    objetivo: "vtuber_propio",
+    efectos: [{ tipo: "curar", n: 2, alcance: "objetivo" }],
+  }],
+  ["SUP-E4", "escenario", "Sala blindada", 4, "epica", {
+    habilidades: [habilidadApoyo("Sin spoilers", "continua", [{ tipo: "inmunidad", contra: "hechizo", alcance: "todos_propios" }])],
+  }],
 ];
 
 /**
@@ -624,10 +803,37 @@ export function cartasDeApoyo(asignaciones?: Record<string, AsignacionTcg | null
 
 export const CARTAS_DE_APOYO: DefCarta[] = cartasDeApoyo();
 
+// --- armas legendarias -------------------------------------------------------------------
+
+/**
+ * Arma legendaria (mad, 2026-12-16): «solo puede ser portada por un VTuber específico». Cada VTuber
+ * Legendario trae la suya, con su nombre, y solo él la puede equipar (`portador`). Las Armas Épicas,
+ * Raras y Normales las porta cualquiera. Mejor que las comunes de su Coste, porque solo sirve con uno.
+ */
+export function armaLegendariaDe(vtuber: DefCarta): DefCarta | null {
+  if (vtuber.tipo !== "vtuber" || vtuber.rareza !== "legendaria" || !vtuber.slug) {
+    return null;
+  }
+  return apoyo(`INS-${vtuber.codigo.replace(/^VTD-/, "")}`, "arma", `Insignia de ${vtuber.nombre}`, 3, "legendaria", {
+    salud: 2,
+    ataque: 2,
+    defensa: 1,
+    objetivo: "vtuber_propio",
+    portador: vtuber.slug,
+    portadorNombre: vtuber.nombre,
+  });
+}
+
+/** Las armas legendarias de una lista de VTubers (las de los Legendarios). */
+export function armasLegendarias(vtubers: DefCarta[]): DefCarta[] {
+  return vtubers.map(armaLegendariaDe).filter((a): a is DefCarta => a !== null);
+}
+
 // --- mazos --------------------------------------------------------------------------------
 
 /**
- * Arma un mazo de 40: 12 VTubers × 2 copias + 16 de apoyo (máx. 2 copias de cada una).
+ * Arma un mazo de 40: 12 VTubers × 2 copias + el Arma legendaria de cada Legendario + apoyo hasta
+ * 40 (máx. 2 copias de cada una). Con `conLegendarias`, hay que sumar `armasLegendarias(vtubers)` a las defs.
  * Con menos de 12 VTubers repite hasta 3 copias y rellena con apoyo hasta llegar a 40.
  */
 export function armarMazo(
@@ -635,12 +841,20 @@ export function armarMazo(
   apoyos: DefCarta[],
   azar: () => number,
   total = 40,
+  /** Añadir el Arma legendaria de cada Legendario (quien lo pida suma `armasLegendarias(vtubers)` a las defs). */
+  conLegendarias = false,
 ): string[] {
   const mazo: string[] = [];
   const copias = vtubers.length >= 12 ? 2 : 3;
   for (const v of vtubers.slice(0, 12)) {
     for (let i = 0; i < copias && mazo.length < 24; i++) {
       mazo.push(v.codigo);
+    }
+  }
+  // Una copia del Arma legendaria de cada Legendario del mazo (sus defs: `armasLegendarias`).
+  for (const arma of conLegendarias ? armasLegendarias(vtubers.slice(0, 12)) : []) {
+    if (mazo.length < total) {
+      mazo.push(arma.codigo);
     }
   }
   const cuenta = new Map<string, number>();

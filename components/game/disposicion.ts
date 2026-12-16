@@ -10,6 +10,8 @@
 import {
   blancosDeAtaque,
   defDe,
+  habilidadesDe,
+  marcasDe,
   motivoParaNoJugar,
   objetivosDe,
   puedeAtacar,
@@ -124,6 +126,9 @@ export function disponer(e: Estado, ui: EstadoUi, Z: Zonas = ZONAS_ANCHAS): Pues
     }
   }
 
+  // Ceguera: tu mano se ve de dorso (se puede jugar igual, pero sin saber qué es cada carta).
+  const cegado = e.fase === "juego" && marcasDe(e.jugadores[0]).cegado > 0;
+
   for (const j of [0, 1] as const) {
     const jug = e.jugadores[j];
     const s = lado(j);
@@ -147,7 +152,7 @@ export function disponer(e: Estado, ui: EstadoUi, Z: Zonas = ZONAS_ANCHAS): Pues
           inclinacion: encima ? 0.85 : 0.55,
           giro: encima ? 0 : -x * 0.045,
           escala: Z.escalaMano * (encima ? (Z.vertical ? 1.12 : 1.3) : 1),
-          dorso: false,
+          dorso: cegado,
           zona: "mano",
           dueno: 0,
           halo: e.fase === "juego" && jugable ? COLORES.jugable : null,
@@ -179,8 +184,7 @@ export function disponer(e: Estado, ui: EstadoUi, Z: Zonas = ZONAS_ANCHAS): Pues
       const z = Z.mesa[s];
       let halo: string | null = null;
       if (j === 0 && miTurno) {
-        const def = defDe(e, v.def);
-        const habilidad = def.habilidades.some(
+        const habilidad = habilidadesDe(e, v).some(
           (h, idx) =>
             h.activador === "una_vez_por_turno" &&
             !v.habilidadesUsadas.includes(idx) &&

@@ -30,10 +30,13 @@ describe("formulario de habilidades TCG", () => {
   });
 
   it("cada tipo de efecto nace válido para el servidor", async () => {
-    const { TIPOS_DE_EFECTO } = await import("@/shared/tcg-habilidades.mjs");
+    const { EFECTOS_CONTINUOS, TIPOS_DE_EFECTO } = await import("@/shared/tcg-habilidades.mjs");
     for (const t of TIPOS_DE_EFECTO) {
-      const activador = t.id === "aura_ataque" ? "continua" : "al_entrar";
-      expect(validarHabilidad({ ...BORRADOR_VACIO, nombre: "x", activador, efectos: [efectoDeTipo(t.id)] }).ok).toBe(true);
+      const activador = EFECTOS_CONTINUOS.has(t.id) ? "continua" : "al_entrar";
+      const r = validarHabilidad({ ...BORRADOR_VACIO, nombre: "x", activador, efectos: [efectoDeTipo(t.id)] });
+      expect(r.ok, t.id).toBe(true);
+      // Y su texto de carta se genera (ningún efecto queda sin redactar).
+      expect(vistaPrevia({ ...BORRADOR_VACIO, nombre: "x", activador, efectos: [efectoDeTipo(t.id)] }), t.id).toMatch(/\.$/);
     }
   });
 

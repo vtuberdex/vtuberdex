@@ -12,11 +12,11 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { armarMazo, CARTAS_DE_APOYO, cartaDeFicha, type FichaTcg } from "@/lib/tcg/cartas";
+import { armarMazo, armasLegendarias, CARTAS_DE_APOYO, cartaDeFicha, type FichaTcg } from "@/lib/tcg/cartas";
 import { decidirAccion } from "@/lib/tcg/ia";
-import { accionesLegales, aplicarAccion, buscarEnMesa, cartasConVod, costeEfectivo, crearPartida, defDe, motivoParaNoJugar } from "@/lib/tcg/motor";
+import { accionesLegales, aplicarAccion, buscarEnMesa, cartasConVod, costeEfectivo, crearPartida, defDe, habilidadesDe, motivoParaNoJugar } from "@/lib/tcg/motor";
 import { explicaciones, PALABRAS_CLAVE } from "@/lib/tcg/palabras-clave";
-import type { Accion, DefCarta, Estado, Evento, JugadorId } from "@/lib/tcg/tipos";
+import { NOMBRE_TIPO, type Accion, type DefCarta, type Estado, type Evento, type JugadorId } from "@/lib/tcg/tipos";
 import { textoPara } from "@/lib/tcg/vista";
 
 import { ALTO, ANCHO, dibujarCarta } from "./dibujar-carta";
@@ -86,12 +86,12 @@ function partidaNueva(
   const mias = orden.slice(0, mitad);
   const suyas = mazoPropio ? orden.slice(0, 12) : orden.slice(mitad).length ? orden.slice(mitad) : mias;
   const defs = new Map<string, DefCarta>();
-  for (const d of [...cartas, ...apoyos, ...(mazoPropio?.defs ?? [])]) {
+  for (const d of [...cartas, ...armasLegendarias(cartas), ...apoyos, ...(mazoPropio?.defs ?? [])]) {
     defs.set(d.codigo, d);
   }
   return crearPartida({
     defs: [...defs.values()],
-    mazos: [mazoPropio ? [...mazoPropio.codigos] : armarMazo(mias, apoyos, azar), armarMazo(suyas, apoyos, azar)],
+    mazos: [mazoPropio ? [...mazoPropio.codigos] : armarMazo(mias, apoyos, azar, 40, true), armarMazo(suyas, apoyos, azar, 40, true)],
     semilla,
   }).estado;
 }
@@ -147,7 +147,7 @@ function VistaCarta({ def, estado, uid }: { def: DefCarta; estado: Estado; uid: 
   );
 }
 
-const TIPO_LEGIBLE: Record<DefCarta["tipo"], string> = { vtuber: "VTuber", arma: "Arma", escenario: "Escenario", hechizo: "Hechizo" };
+const TIPO_LEGIBLE: Record<DefCarta["tipo"], string> = NOMBRE_TIPO;
 
 /**
  * Carta AMPLIADA para leerla en el teléfono (mad: «en celular es imposible leer qué hace cada
@@ -459,7 +459,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
               if (!e || !v) {
                 return;
               }
-              const indice = defDe(e, v.def).habilidades.findIndex((h) => h.activador === "una_vez_por_turno");
+              const indice = habilidadesDe(e, v).findIndex((h) => h.activador === "una_vez_por_turno");
               if (indice >= 0) {
                 aplicar({ tipo: "habilidad", jugador: 0, uid, indice });
               } else {
@@ -490,6 +490,12 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
                     jug.mazo = jug.mazo.filter((x) => x.uid !== c.uid);
                   }
                 }
+                estadoRef.current = e;
+                setEstado(e);
+              },
+              // Pone un estado a mano (con sus eventos para animar): capturas de estados y efectos.
+              fijar: (e: Estado, eventos: Evento[] = []) => {
+                eventosPendientes.current.push(...eventos);
                 estadoRef.current = e;
                 setEstado(e);
               },
@@ -862,7 +868,7 @@ function Ayuda({ estado, cerrar, repetirTutorial }: { estado: Estado; cerrar: ()
           </li>
           <li>Un VTuber recién jugado no ataca ese turno (salvo con Debut). <strong>Quien ataca elige el blanco</strong>: arrastra tu VTuber y suéltalo sobre un VTuber rival (los dos se golpean a la vez) o en su lado para ir a sus PV.</li>
           <li><strong>Bloqueantes</strong>: los VTubers con marco de metal (los que no atacaron en su turno) protegen a su dueño. Mientras el rival tenga alguno, solo puedes atacar a esos; cuando no le queda ninguno, eliges cualquier carta o sus PV. Shadowban y Callout cambian esta regla.</li>
-          <li>Armas se unen a un VTuber propio; Escenarios dan efectos continuos (uno por jugador); Hechizos se resuelven y van al Hiatus.</li>
+          <li>Accesorios (Armas) se unen a un VTuber propio (las Legendarias, solo a su VTuber); Escenarios dan efectos continuos (uno por jugador); Canjes se resuelven y van al Hiatus.</li>
           <li>Habilidades «Indie» funcionan siempre. Las de «Facción» se activan cuando tienes en mesa otro VTuber que comparta alguna de sus facciones (cada VTuber tiene hasta 2). Las de «Una vez por turno» se activan tocando al VTuber (brillo lila).</li>
           <li>Mesa: hasta {r.mesaMaxima} VTubers. Mano: al final del turno se descarta hasta {r.manoMaxima}.</li>
         </ul>

@@ -15,7 +15,7 @@
  */
 import * as THREE from "three";
 
-import { ataqueEfectivo, blancosDeAtaque, bloqueantes, defDe, rival as rivalDe } from "@/lib/tcg/motor";
+import { ataqueEfectivo, blancosDeAtaque, bloqueantes, defDe, estadosVisibles, rival as rivalDe } from "@/lib/tcg/motor";
 import type { Estado, Evento } from "@/lib/tcg/tipos";
 
 import { ALTO, ANCHO, dibujarCarta, dibujarDorso } from "./dibujar-carta";
@@ -592,6 +592,7 @@ export class MesaTres {
           base: { salud: def.salud, ataque: def.ataque, defensa: def.defensa },
           reposo: e.activo !== o.puesto.dueno ? null : v.agotado ? "agotado" : v.enPreparacion ? "preparando" : null,
           bloqueo: this.estadoDeBloqueo(o.puesto.dueno, v.uid),
+          estados: estadosVisibles(e, v),
         };
       }
     }
@@ -599,7 +600,7 @@ export class MesaTres {
     const fondo = imagenLista(def.fondo);
     const emblemas = (def.emblemas ?? []).map((em) => imagenLista(em.icono));
     const modo = o.puesto.zona === "mesa" ? "mesa" : "completa";
-    const clave = `${modo}|${def.codigo}|${vivo ? `${vivo.salud}/${vivo.ataque}/${vivo.defensa}/${vivo.reposo ?? ""}/${vivo.bloqueo ?? ""}` : "-"}|${arte ? 1 : 0}${fondo ? 1 : 0}|${emblemas.map((x) => (x ? 1 : 0)).join("")}`;
+    const clave = `${modo}|${def.codigo}|${vivo ? `${vivo.salud}/${vivo.ataque}/${vivo.defensa}/${vivo.reposo ?? ""}/${vivo.bloqueo ?? ""}/${vivo.estados?.join(",") ?? ""}` : "-"}|${arte ? 1 : 0}${fondo ? 1 : 0}|${emblemas.map((x) => (x ? 1 : 0)).join("")}`;
     if (clave === o.clave) {
       return;
     }
@@ -744,7 +745,8 @@ export class MesaTres {
         const o = this.cartas.get(ev.uid);
         if (o) {
           const nombre = ev.stat === "ataque" ? "ATQ" : ev.stat === "defensa" ? "DEF" : "SAL";
-          this.flotar(o.grupo.position, `+${ev.n} ${nombre}`, PALETA.menta);
+          // Las bajadas (Bajar Ataque/Defensa) salen en rojo y con signo menos.
+          this.flotar(o.grupo.position, ev.n < 0 ? `−${-ev.n} ${nombre}` : `+${ev.n} ${nombre}`, ev.n < 0 ? PALETA.coral : PALETA.menta);
         }
         break;
       }
@@ -789,6 +791,14 @@ export class MesaTres {
         break;
       }
       case "aviso": {
+        // Aviso sobre una carta concreta (¡Sellada!, Girado, Copia a…): flota sobre ella con un destello.
+        const sobre = ev.uid ? this.cartas.get(ev.uid) : undefined;
+        if (sobre) {
+          sobre.colorDestello = "#ffd27a";
+          sobre.destello = ahora;
+          this.flotar(sobre.grupo.position, ev.texto, "#ffd27a", 0.6);
+          break;
+        }
         // Avisos del motor (Resub, Donación sin nada que curar): flotan en el lado de quien juega.
         const lado = ev.jugador ?? this.estado?.activo ?? 0;
         const lugar = new THREE.Vector3(0, 0.4, lado === 0 ? this.zonas.mesa[0] + 1.2 : this.zonas.mesa[1] - 1.2);

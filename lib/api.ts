@@ -435,7 +435,20 @@ export interface HabilidadTcgAdmin {
   nombre: string;
   activador: string;
   requisito: { tipo: "indie" } | { tipo: "faccion" };
-  efectos: Array<{ tipo: string; n?: number; alcance?: string; maxAtaque?: number; faccion?: string }>;
+  efectos: Array<{
+    tipo: string;
+    n?: number;
+    alcance?: string;
+    maxAtaque?: number;
+    faccion?: string;
+    /** Menús del catálogo ampliado (`OPCIONES_DE_CAMPO`). */
+    tipoCarta?: string;
+    lado?: string;
+    destino?: string;
+    origen?: string;
+    contra?: string;
+    que?: string;
+  }>;
   /** Cómo se lee el efecto en la carta, escrito a mano; sin él se genera de los efectos. */
   textoPropio?: string;
   actualizado: string;

@@ -4,7 +4,7 @@
  * el borrador del formulario, qué efecto nace al cambiar de tipo y el texto que se imprimirá en la carta.
  * El texto sale de `textoDeHabilidad` de `lib/tcg/cartas.ts`: el MISMO que verá la partida.
  */
-import { TIPOS_DE_EFECTO } from "@/shared/tcg-habilidades.mjs";
+import { OPCIONES_DE_CAMPO, TIPOS_DE_EFECTO } from "@/shared/tcg-habilidades.mjs";
 import type { HabilidadTcgAdmin } from "@/lib/api";
 import { textoDeHabilidad, type AsignacionTcg } from "@/lib/tcg/cartas";
 import type { Habilidad } from "@/lib/tcg/tipos";
@@ -43,7 +43,37 @@ const ALCANCE_INICIAL: Record<string, string> = {
   danar: "rival_aleatorio",
   destruir: "rival_aleatorio",
   aura_ataque: "otros_propios_faccion",
+  enviar_al_hiatus: "rival_aleatorio",
+  devolver: "rival_mas_fuerte",
+  girar: "rival_mas_fuerte",
+  desterrar: "rival_aleatorio",
+  bajar_ataque: "rival_mas_fuerte",
+  bajar_ataque_faccion: "rival_mas_fuerte",
+  bajar_defensa: "rival_mas_fuerte",
+  sellar: "rival_mas_fuerte",
+  paralizar: "rival_mas_fuerte",
+  inmunidad: "propio",
 };
+
+/** Valor con el que nace cada menú del catálogo ampliado (el primero, salvo donde se dice). */
+const OPCION_INICIAL: Record<string, string> = { destino: "mano", origen: "mazo", lado: "rival" };
+
+/** Etiqueta del número según el efecto: no es lo mismo «Cantidad» que «Turnos» o «Coste ≤». */
+export function etiquetaDelNumero(tipo: string): string {
+  if (tipo === "destruir") {
+    return "Ataque ≤";
+  }
+  if (["sellar", "paralizar", "cegar"].includes(tipo)) {
+    return "Turnos";
+  }
+  if (["invocar", "tomar_prestado", "robar_control"].includes(tipo)) {
+    return "Coste ≤";
+  }
+  if (tipo === "transformar") {
+    return "Coste +";
+  }
+  return "Cantidad";
+}
 
 /**
  * Efecto nuevo al cambiar de tipo: conserva el número y el alcance que ya tenía si el tipo nuevo los
@@ -59,6 +89,17 @@ export function efectoDeTipo(tipo: string, previo?: EfectoBorrador): EfectoBorra
       efecto.maxAtaque = previo?.maxAtaque ?? previo?.n ?? 3;
     } else if (campo === "alcance") {
       efecto.alcance = previo?.alcance ?? ALCANCE_INICIAL[tipo] ?? "propio";
+    } else if (campo in OPCIONES_DE_CAMPO) {
+      const info = OPCIONES_DE_CAMPO[campo as keyof typeof OPCIONES_DE_CAMPO];
+      const clave = (campo === "origenCopia" ? "origen" : campo) as keyof EfectoBorrador;
+      const valido = (v: unknown) => info.opciones.some((o) => o.id === v);
+      const previoValor = previo?.[clave];
+      const inicial = OPCION_INICIAL[campo];
+      (efecto as Record<string, unknown>)[clave] = valido(previoValor)
+        ? previoValor
+        : valido(inicial)
+          ? inicial
+          : info.opciones[0].id;
     }
   }
   return efecto;
