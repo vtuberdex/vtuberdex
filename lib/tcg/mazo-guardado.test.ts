@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import { CARTAS_DE_APOYO, type FichaTcg } from "./cartas";
-import { leerMazo, mazoDesdeGuardado, problemasDelMazo, totalDe, type MazoGuardado } from "./mazo-guardado";
+import { fueraDeFaccion, leerMazo, mazoDesdeGuardado, modoDe, problemasDelMazo, totalDe, type MazoGuardado } from "./mazo-guardado";
 
 const ficha = (i: number): FichaTcg => ({
   slug: `v-${i}`,
@@ -15,6 +15,11 @@ const ficha = (i: number): FichaTcg => ({
   powerScore: null,
   premium: null,
   habilidades: [],
+});
+
+const conFacciones = (f: FichaTcg, ...slugs: string[]): FichaTcg => ({
+  ...f,
+  facciones: slugs.map((slug) => ({ slug, label: slug.toUpperCase(), icono: null })),
 });
 
 function mazoCompleto(): MazoGuardado {
@@ -55,5 +60,45 @@ describe("mazo guardado", () => {
     expect(r.faltan).toBe(3);
     expect(r.codigos).toHaveLength(37);
     expect(r.defs.find((d) => d.codigo === "VTD-001")?.tipo).toBe("vtuber");
+  });
+
+  describe("modos Indie y Facción", () => {
+    // v-1 (insignia) es de A y B; v-2..v-9 comparten A o B; v-10 es de C.
+    const fichas = Array.from({ length: 10 }, (_, i) =>
+      conFacciones(ficha(i + 1), ...(i === 0 ? ["a", "b"] : i === 9 ? ["c", "d"] : i % 2 ? ["a", "x"] : ["b", "y"])),
+    );
+    const faccion = (): MazoGuardado => ({ ...mazoCompleto(), modo: "faccion", insignia: "v-1" });
+
+    it("los mazos sin modo son Indie y no se filtran", () => {
+      const m = mazoCompleto();
+      expect(modoDe(m)).toBe("indie");
+      expect(fueraDeFaccion(m, fichas)).toEqual([]);
+      expect(problemasDelMazo(m, undefined, undefined, fichas)).toEqual([]);
+    });
+
+    it("Facción marca las VTubers que no comparten facción con la insignia", () => {
+      const m = faccion();
+      expect(fueraDeFaccion(m, fichas)).toEqual(["v-10"]);
+      expect(problemasDelMazo(m, undefined, undefined, fichas).join(" ")).toMatch(/No comparten facción con la insignia: V10/);
+      delete m.vtubers["v-10"];
+      m.vtubers["v-2"] = 3;
+      m.apoyo[CARTAS_DE_APOYO[5].codigo] = 3;
+      expect(problemasDelMazo(m, undefined, undefined, fichas)).toEqual([]);
+    });
+
+    it("Facción exige insignia, y que vaya en el mazo y siga en el juego", () => {
+      expect(problemasDelMazo({ ...faccion(), insignia: undefined }).join(" ")).toMatch(/Elige la carta insignia/);
+      const sinCopia = faccion();
+      delete sinCopia.vtubers["v-1"];
+      expect(problemasDelMazo(sinCopia).join(" ")).toMatch(/tiene que ir en el mazo/);
+      expect(problemasDelMazo(faccion(), undefined, undefined, fichas.slice(1)).join(" ")).toMatch(/ya no está en el juego/);
+    });
+
+    it("leerMazo conserva modo e insignia y descarta valores raros", () => {
+      expect(leerMazo(JSON.stringify(faccion()))).toMatchObject({ modo: "faccion", insignia: "v-1" });
+      const raro = leerMazo(JSON.stringify({ ...mazoCompleto(), modo: "otro", insignia: "v-1" }));
+      expect(raro?.modo).toBeUndefined();
+      expect(raro?.insignia).toBeUndefined();
+    });
   });
 });

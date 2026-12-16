@@ -6,13 +6,24 @@
  *
  * El servidor de salas vuelve a validar todo (`mazoDesdeGuardado`): lo que manda un navegador no
  * se cree, se recalcula desde el catálogo.
+ *
+ * Dos modos de mazo (pedido de mad, 2026-12-16):
+ *  - **Indie**: cualquier VTuber del catálogo. Los mazos guardados antes de los modos son Indie.
+ *  - **Facción**: se elige una carta INSIGNIA (una VTuber con facciones, que va en el mazo) y solo
+ *    valen las VTubers que comparten alguna de sus facciones. Las cartas de apoyo no se filtran.
  */
 import { CARTAS_DE_APOYO, cartaDeFicha, type FichaTcg } from "./cartas";
 import { REGLAS_POR_DEFECTO, type Reglas } from "./reglas";
 import type { DefCarta } from "./tipos";
 
+export type ModoMazo = "indie" | "faccion";
+
 export type MazoGuardado = {
   nombre: string;
+  /** Sin modo = Indie (mazos de antes de los modos) o, con el mazo vacío, aún por elegir. */
+  modo?: ModoMazo;
+  /** Modo Facción: slug de la VTuber insignia; sus facciones filtran el resto de VTubers. */
+  insignia?: string;
   /** slug → copias */
   vtubers: Record<string, number>;
   /** código de apoyo (`SUP-A1`) → copias */
@@ -23,20 +34,81 @@ export const CLAVE_MAZO = "vtd-tcg-mazo";
 
 export const mazoVacio = (): MazoGuardado => ({ nombre: "Mi mazo", vtubers: {}, apoyo: {} });
 
+/** Modo efectivo: los mazos sin modo son Indie. */
+export const modoDe = (m: MazoGuardado): ModoMazo => (m.modo === "faccion" ? "faccion" : "indie");
+
+/** Facciones (slugs) que una VTuber necesita compartir con la insignia, o `null` si la insignia no se conoce. */
+export function faccionesDeInsignia(m: MazoGuardado, fichas: Iterable<FichaTcg>): string[] | null {
+  if (modoDe(m) !== "faccion" || !m.insignia) {
+    return null;
+  }
+  for (const f of fichas) {
+    if (f.slug === m.insignia) {
+      return f.facciones.map((x) => x.slug);
+    }
+  }
+  return null;
+}
+
+/** ¿Puede ir esta VTuber en el mazo? Indie: siempre. Facción: si comparte alguna facción con la insignia. */
+export function encajaEnMazo(ficha: FichaTcg, facciones: string[] | null): boolean {
+  return !facciones || ficha.facciones.some((f) => facciones.includes(f.slug));
+}
+
+/**
+ * Slugs de las VTubers del mazo que NO comparten facción con la insignia (solo las de `fichas`: las
+ * que no se conocen no se juzgan aquí; el servidor siempre las conoce todas).
+ */
+export function fueraDeFaccion(m: MazoGuardado, fichas: Iterable<FichaTcg>): string[] {
+  const lista = [...fichas];
+  const facciones = faccionesDeInsignia(m, lista);
+  if (!facciones) {
+    return [];
+  }
+  const porSlug = new Map(lista.map((f) => [f.slug, f]));
+  return Object.keys(m.vtubers).filter((slug) => {
+    const f = porSlug.get(slug);
+    return f ? !encajaEnMazo(f, facciones) : false;
+  });
+}
+
 export function totalDe(m: MazoGuardado): number {
   return [...Object.values(m.vtubers), ...Object.values(m.apoyo)].reduce((a, n) => a + n, 0);
 }
 
 /**
  * Motivos por los que el mazo no sirve para jugar (lista vacía = listo). `apoyos` = las cartas de apoyo
- * vigentes (con las Armas creadas en el mantenedor, `cartasDeApoyo`).
+ * vigentes (con las Armas creadas en el mantenedor, `cartasDeApoyo`). `fichas` = las fichas que se
+ * conocen del mazo: con ellas se comprueba el filtro de Facción (sin ellas, solo que haya insignia).
  */
 export function problemasDelMazo(
   m: MazoGuardado,
   reglas: Reglas = REGLAS_POR_DEFECTO,
   apoyos: DefCarta[] = CARTAS_DE_APOYO,
+  fichas?: Iterable<FichaTcg>,
 ): string[] {
   const problemas: string[] = [];
+  if (modoDe(m) === "faccion") {
+    if (!m.insignia) {
+      problemas.push("Elige la carta insignia del mazo de Facción.");
+    } else if (!m.vtubers[m.insignia]) {
+      problemas.push("La carta insignia tiene que ir en el mazo: añade al menos una copia.");
+    } else if (fichas) {
+      const lista = [...fichas];
+      const facciones = faccionesDeInsignia(m, lista);
+      if (!facciones) {
+        problemas.push("La carta insignia ya no está en el juego: elige otra.");
+      } else if (!facciones.length) {
+        problemas.push("La carta insignia no tiene facción: elige otra.");
+      } else {
+        const nombres = new Map(lista.map((f) => [f.slug, f.nombre]));
+        const fuera = fueraDeFaccion(m, lista);
+        if (fuera.length) {
+          problemas.push(`No comparten facción con la insignia: ${fuera.map((s) => nombres.get(s) ?? s).join(", ")}.`);
+        }
+      }
+    }
+  }
   const total = totalDe(m);
   if (total < reglas.mazoMinimo) {
     problemas.push(`Faltan ${reglas.mazoMinimo - total} cartas (mínimo ${reglas.mazoMinimo}).`);
@@ -79,11 +151,18 @@ export function leerMazo(texto: string | null): MazoGuardado | null {
           .slice(0, 60)
           .map(([k, v]) => [k, Math.min(9, v as number)]),
       ) as Record<string, number>;
-    return {
+    const mazo: MazoGuardado = {
       nombre: typeof crudo.nombre === "string" ? crudo.nombre.slice(0, 40) : "Mi mazo",
       vtubers: limpiar(crudo.vtubers),
       apoyo: limpiar(crudo.apoyo),
     };
+    if (crudo.modo === "indie" || crudo.modo === "faccion") {
+      mazo.modo = crudo.modo;
+    }
+    if (mazo.modo === "faccion" && typeof crudo.insignia === "string" && crudo.insignia && crudo.insignia.length <= 120) {
+      mazo.insignia = crudo.insignia;
+    }
+    return mazo;
   } catch {
     return null;
   }

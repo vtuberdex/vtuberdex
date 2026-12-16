@@ -40,7 +40,16 @@ type Item = {
 
 export type PedidoFichas =
   | { tipo: "azar"; cantidad: number }
-  | { tipo: "pagina"; q: string; page: number; perPage: number }
+  | {
+      tipo: "pagina";
+      q: string;
+      page: number;
+      perPage: number;
+      /** Solo las que tienen alguna de estas facciones (slugs): mazo de Facción. */
+      facciones?: string[];
+      /** Solo las que tienen facción: elegir la carta insignia. */
+      conFaccion?: boolean;
+    }
   | { tipo: "slugs"; slugs: string[] };
 
 export type RespuestaFichas = { fichas: FichaTcg[]; total: number; esperaS: number | null };
@@ -63,7 +72,14 @@ export async function cargarFichasTcg(red: string | null, pedido: PedidoFichas):
     items = r.items as Item[];
     total = Number(r.total);
   } else if (pedido.tipo === "pagina") {
-    const r = searchVtubers(db, { q: pedido.q, perPage: pedido.perPage, page: pedido.page, sort: "dex" });
+    const r = searchVtubers(db, {
+      q: pedido.q,
+      perPage: pedido.perPage,
+      page: pedido.page,
+      sort: "dex",
+      factions: pedido.facciones ?? [],
+      withFaction: Boolean(pedido.conFaccion),
+    });
     items = r.items as Item[];
     total = Number(r.total);
   } else {

@@ -1,6 +1,7 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
 /**
- * Mazo de un jugador online, armado EN EL SERVIDOR: con su mazo guardado (se revalida y las cartas
+ * Mazo de un jugador online, armado EN EL SERVIDOR: con su mazo guardado (se revalida, también el
+ * filtro de Facción con las fichas del catálogo, y las cartas
  * se recalculan desde el catálogo, nada de lo que mande el navegador se cree) o, sin mazo, con 12
  * VTubers al azar del catálogo más apoyo, como la partida contra la IA.
  */
@@ -25,6 +26,11 @@ export async function mazoParaSala(red: string, mazoCrudo: unknown): Promise<Maz
     const r = await cargarFichasTcg(red, { tipo: "slugs", slugs: Object.keys(mazo.vtubers) });
     if (r.esperaS) {
       throw new ErrorDeSala("cupo_agotado", 429, `Demasiadas fichas vistas desde tu red. Espera ${Math.ceil(r.esperaS / 60)} min.`);
+    }
+    // Modo Facción: las facciones se miran en el catálogo, no en lo que diga el navegador.
+    const fuera = problemasDelMazo(mazo, REGLAS_POR_DEFECTO, apoyos, r.fichas);
+    if (fuera.length) {
+      throw new ErrorDeSala("mazo_invalido", 400, fuera.join(" "));
     }
     const { defs, codigos, faltan } = mazoDesdeGuardado(mazo, r.fichas, apoyos);
     if (faltan && codigos.length < REGLAS_POR_DEFECTO.mazoMinimo) {

@@ -29,6 +29,10 @@ async function cargarMazoPropio(m: MazoGuardado, apoyos: DefCarta[]): Promise<Ma
   if (!r.ok || !datos.fichas) {
     throw new Error(r.status === 429 ? "Tu red vio muchas fichas en poco tiempo. Prueba en unos minutos." : "No se pudo cargar tu mazo.");
   }
+  const problemas = problemasDelMazo(m, REGLAS_POR_DEFECTO, apoyos, datos.fichas);
+  if (problemas.length) {
+    throw new Error(`${problemas[0]} Corrígelo en el constructor.`);
+  }
   const { defs, codigos, faltan } = mazoDesdeGuardado(m, datos.fichas, apoyos);
   // Cartas que salieron del juego (p. ej. Black Label): si el mazo queda corto, hay que rehacerlo.
   if (faltan && codigos.length < REGLAS_POR_DEFECTO.mazoMinimo) {

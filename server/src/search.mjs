@@ -389,6 +389,8 @@ export function searchVtubers(db, params = {}) {
     premium = false,
     /** Solo estas fichas (por slug vigente): lo usa el juego de cartas para traer un mazo guardado. */
     slugs = null,
+    /** Solo fichas con alguna facción: candidatas a carta insignia del mazo de Facción del juego. */
+    withFaction = false,
   } = params;
 
   // Cada filtro añade su condición y sus `?` en ESTE orden: el de `args` tiene que seguir al de `where`.
@@ -409,6 +411,9 @@ export function searchVtubers(db, params = {}) {
   filtroDeEtiquetas(f, "group", groups);
   filtroDeEtiquetas(f, "artist", artists);
   filtroDeFacciones(f, factions);
+  if (withFaction) {
+    f.where.push("EXISTS (SELECT 1 FROM vtuber_faction vf WHERE vf.vtuber_id = v.id)");
+  }
   if (Array.isArray(slugs)) {
     const lista = slugs.filter((x) => typeof x === "string").slice(0, 100);
     f.where.push(lista.length ? `v.slug IN (${lista.map(() => "?").join(",")})` : "0");
