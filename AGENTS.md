@@ -261,6 +261,10 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   jugador 1, sin la mano rival ni el orden de los mazos). El cliente sondea cada 1 s, sin WebSockets. Sala inactiva 2 h = se borra.
 - **Mazos** (`/game/mazo`): se guardan en `localStorage` por slug/código (`mazo-guardado.ts`) y el servidor los revalida al crear o
   unirse a una sala. Sonidos sintetizados con Web Audio (`sonidos.ts`), sin archivos.
+- **Subfacciones** (`lib/tcg/facciones.ts`, mad 2026-12-16): misma regla que el catálogo (`tieneFaccion`): una subfacción CUENTA
+  COMO SU MADRE. `cargarFichasTcg` manda en cada facción sus `madres` (`subfaccionesDe`, `faction.parent_id`) y `cartaDeFicha` guarda en
+  `DefCarta.facciones` el LINAJE (facciones + madres), así que motor, IA y efectos comparan cruzando linajes sin saber de jerarquías:
+  madre↔hija y hermanas comparten facción. El filtro SQL del modo Facción recibe la familia entera (`familiaDe`). Base sin `parent_id` = sin subfacciones.
 - **Música de fondo** (`components/game/musica.ts`): 5 pistas sin copyright en `public/game/musica/` (créditos en su `CREDITS.md`;
   `public/` está ignorado salvo `public/game/`), MP3 96 kbps con volumen igualado, en bucle, `preload="none"` (cada pista se baja al
   sonar), arranca con el primer gesto y la silencia el altavoz general. Volumen y pausa propios en `localStorage`.

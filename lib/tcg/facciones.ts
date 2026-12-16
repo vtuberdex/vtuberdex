@@ -1,0 +1,69 @@
+// Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
+/**
+ * Facciones del TCG con SUBFACCIONES: la misma regla que el catálogo (`tieneFaccion` en
+ * `shared/habilidades.mjs`): una subfacción CUENTA COMO SU MADRE (y como la madre de su madre).
+ *
+ * La relación vive en la base (`faction.parent_id`) y el servidor la manda en cada ficha como
+ * `madres` (de la más cercana a la más lejana). Aquí cada facción se expande a su LINAJE (ella y
+ * sus madres) y dos cartas «comparten facción» si sus linajes se cruzan. Así:
+ *  - «Glovecaller (Elfs)» comparte con «Glovecaller» (la madre) y viceversa;
+ *  - dos hermanas («Glovecaller (Elfs)» y «Glovecaller (Orcs)») comparten por la madre común.
+ */
+import type { FichaTcg } from "./cartas";
+
+/** Tope de saltos al subir por las madres: un ciclo en los datos no cuelga nada. */
+const MAX_SALTOS = 32;
+
+/** Mapa `{hija: madre}` → la cadena de madres de `slug`, de la más cercana a la más lejana. */
+export function madresDe(slug: string, madreDe: Record<string, string>): string[] {
+  const cadena: string[] = [];
+  const vistas = new Set([slug]);
+  let actual = madreDe[slug];
+  while (actual && !vistas.has(actual) && cadena.length < MAX_SALTOS) {
+    cadena.push(actual);
+    vistas.add(actual);
+    actual = madreDe[actual];
+  }
+  return cadena;
+}
+
+/** Las facciones de la ficha y todas sus madres, sin repetir (las propias primero). */
+export function linajeDeFicha(ficha: Pick<FichaTcg, "facciones">): string[] {
+  const linaje = new Set<string>();
+  for (const f of ficha.facciones) {
+    linaje.add(f.slug);
+  }
+  for (const f of ficha.facciones) {
+    for (const madre of f.madres ?? []) {
+      linaje.add(madre);
+    }
+  }
+  return [...linaje];
+}
+
+/** Facción RAÍZ (la madre más lejana) de una facción de la ficha: la que agrupa a toda la familia. */
+export function raizDe(faccion: FichaTcg["facciones"][number]): string {
+  const madres = faccion.madres ?? [];
+  return madres.length ? madres[madres.length - 1] : faccion.slug;
+}
+
+/** ¿Se cruzan dos linajes? (dos cartas comparten facción, contando subfacciones). */
+export function compartenFaccion(a: readonly string[], b: readonly string[]): boolean {
+  return a.length > 0 && b.some((f) => a.includes(f));
+}
+
+/**
+ * Todas las facciones del catálogo cuyo linaje se cruza con `linaje`: las del linaje y todas sus
+ * descendientes. Es el filtro que necesita la búsqueda SQL (que solo sabe de slugs exactos) para
+ * traer lo mismo que `compartenFaccion`.
+ */
+export function familiaDe(linaje: readonly string[], madreDe: Record<string, string>): string[] {
+  const familia = new Set(linaje);
+  const todas = new Set([...Object.keys(madreDe), ...Object.values(madreDe)]);
+  for (const slug of todas) {
+    if (!familia.has(slug) && madresDe(slug, madreDe).some((m) => linaje.includes(m))) {
+      familia.add(slug);
+    }
+  }
+  return [...familia];
+}

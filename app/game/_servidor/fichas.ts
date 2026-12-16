@@ -21,7 +21,9 @@ import {
   type AsignacionTcg,
   type FichaTcg,
 } from "@/lib/tcg/cartas";
+import { familiaDe, madresDe } from "@/lib/tcg/facciones";
 import { urlDelLibro } from "@/lib/variante-libro.mjs";
+import { subfaccionesDe } from "@/server/src/mutations.mjs";
 import { searchVtubers } from "@/server/src/search.mjs";
 import { armasParaJuego, asignacionesParaJuego } from "@/server/src/tcg-habilidades.mjs";
 
@@ -62,6 +64,7 @@ const valida = (c: Item) => fichaJugable({ slug: c.slug, grado: c.premium?.grade
  */
 export async function cargarFichasTcg(red: string | null, pedido: PedidoFichas): Promise<RespuestaFichas> {
   const db = await dbConDiario({ ttlMs: 2000 });
+  const madreDe = mapaDeMadres(db);
   let items: Item[];
   let total: number;
   if (pedido.tipo === "azar") {
@@ -77,7 +80,9 @@ export async function cargarFichasTcg(red: string | null, pedido: PedidoFichas):
       perPage: pedido.perPage,
       page: pedido.page,
       sort: "dex",
-      factions: pedido.facciones ?? [],
+      // La búsqueda compara slugs exactos: se le pasa la familia entera (cada facción con sus
+      // subfacciones), así trae lo mismo que `compartenFaccion` en el constructor y el servidor.
+      factions: pedido.facciones?.length ? familiaDe(pedido.facciones, madreDe) : [],
       withFaction: Boolean(pedido.conFaccion),
     });
     items = r.items as Item[];
@@ -132,7 +137,10 @@ export async function cargarFichasTcg(red: string | null, pedido: PedidoFichas):
       colorSecundario: c.secondaryColor ?? null,
       imagen: urlDelLibro(c.images.character),
       fondo: c.images.background ? urlDelLibro(c.images.background) : null,
-      facciones: (c.factionIcons ?? []).map((f) => ({ slug: f.slug, label: f.label, icono: f.icon })),
+      facciones: (c.factionIcons ?? []).map((f) => {
+        const madres = madresDe(f.slug, madreDe);
+        return { slug: f.slug, label: f.label, icono: f.icon, ...(madres.length ? { madres } : {}) };
+      }),
       stats: s?.hp && s.attack && s.defense ? { hp: s.hp, attack: s.attack, defense: s.defense } : null,
       powerScore: c.powerScore,
       premium: c.premium?.grade ?? null,
@@ -141,6 +149,19 @@ export async function cargarFichasTcg(red: string | null, pedido: PedidoFichas):
     };
   });
   return { fichas, total, esperaS: null };
+}
+
+/**
+ * Mapa `{subfacción: madre}` del catálogo (`faction.parent_id`), el mismo que usa el validador de
+ * habilidades. La base empaquetada abierta en solo lectura puede no tener la columna todavía (la crea
+ * una migración): entonces no hay subfacciones y cada facción vale sola, como antes.
+ */
+function mapaDeMadres(db: unknown): Record<string, string> {
+  try {
+    return subfaccionesDe(db) as Record<string, string>;
+  } catch {
+    return {};
+  }
 }
 
 /**

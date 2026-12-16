@@ -15,6 +15,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { asegurarSesion } from "@/lib/sesion-cliente";
 import { cartaDeFicha, cartasDeApoyo, type ApoyoTcg, type FichaTcg } from "@/lib/tcg/cartas";
+import { linajeDeFicha } from "@/lib/tcg/facciones";
 import {
   CLAVE_MAZO,
   fueraDeFaccion,
@@ -129,7 +130,8 @@ export function ConstructorMazo() {
 
   const modo = modoDe(mazo);
   const insignia = mazo.insignia ? conocidas.get(mazo.insignia) : undefined;
-  const filtro = modo === "faccion" && insignia ? insignia.facciones.map((f) => f.slug) : null;
+  // Con sus madres: el servidor trae además las subfacciones de cada una (una hija cuenta como su madre).
+  const filtro = modo === "faccion" && insignia ? linajeDeFicha(insignia) : null;
   // Qué pedir al catálogo: candidatas a insignia, las de las facciones de la insignia o todo (Indie).
   // `null` = aún no se sabe (la insignia guardada no ha llegado): no se pide nada.
   const consulta =
@@ -350,7 +352,7 @@ export function ConstructorMazo() {
             {buscador}
           </header>
           <p className="text-sm text-slate-300">
-            Sus facciones definen el mazo: solo podrás añadir VTubers que compartan alguna de ellas. La insignia entra en el mazo con una copia.
+            Sus facciones definen el mazo: solo podrás añadir VTubers que compartan alguna de ellas (las subfacciones cuentan como su facción madre). La insignia entra en el mazo con una copia.
           </p>
           {error ? <p className="rounded-xl bg-rose-950/60 p-3 text-sm text-rose-200">{error}</p> : null}
           <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6">

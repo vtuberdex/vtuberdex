@@ -302,7 +302,7 @@ function EditorHabilidad({
         {req.tipo === "faccion" && (
           <p className="self-end text-xs text-dex-muted sm:pb-2">
             Se activa si hay otro VTuber tuyo en mesa que comparta alguna de las facciones (hasta 2) de quien
-            la tiene.
+            la tiene. Una subfacción cuenta como su facción madre.
           </p>
         )}
       </div>

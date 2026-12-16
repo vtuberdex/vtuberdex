@@ -3,7 +3,7 @@
  * `GET /api/game/cartas` — fichas para el constructor de mazos del TCG.
  *
  * `?q=&page=` pagina el catálogo (24 por página) y `?slugs=a,b` trae las de un mazo guardado. Para el
- * mazo de Facción: `&facciones=a,b` deja solo las VTubers de esas facciones e `&insignias=1` solo las
+ * mazo de Facción: `&facciones=a,b` deja solo las VTubers de esas facciones (o de sus subfacciones) e `&insignias=1` solo las
  * que tienen facción (candidatas a carta insignia).
  * Mismas defensas que el catálogo: sesión de visitante y el cupo de fichas por red. `apoyo` lleva lo
  * del mantenedor para las cartas de apoyo: asignaciones y Armas creadas (el cliente arma con `cartasDeApoyo`).
@@ -36,7 +36,8 @@ export async function GET(request: Request) {
           .split(",")
           .map((s) => s.trim())
           .filter(Boolean)
-          .slice(0, 4),
+          // 2 facciones por VTuber, cada una con sus madres (subfacciones): cabe de sobra en 12.
+          .slice(0, 12),
         conFaccion: url.searchParams.get("insignias") === "1",
       });
   if (r.esperaS) {
