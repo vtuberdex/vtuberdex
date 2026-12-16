@@ -295,6 +295,52 @@ test("filtros combinados (país + idioma + facción)", () => {
   );
 });
 
+test("filtrar por una facción madre trae también a sus subfacciones (y no al revés)", () => {
+  // Subfacción de Mythical Legacy (con una nieta) asignada a Mizuno, que no tenía facción.
+  const madre = db.prepare("SELECT id FROM faction WHERE slug = 'mythical-legacy'").get();
+  const hija = db
+    .prepare("INSERT INTO faction (slug, label, parent_id, vtuber_count) VALUES ('mythical-legacy-dragones', 'Mythical Legacy (Dragones)', ?, 0) RETURNING id")
+    .get(madre.id);
+  const nieta = db
+    .prepare("INSERT INTO faction (slug, label, parent_id, vtuber_count) VALUES ('dragones-rojos', 'Dragones rojos', ?, 0) RETURNING id")
+    .get(hija.id);
+  const mizuno = db.prepare("SELECT id FROM vtuber WHERE slug = 'mizuno-arkss'").get();
+  db.prepare("INSERT INTO vtuber_faction (vtuber_id, faction_id, position) VALUES (?, ?, 0)").run(mizuno.id, nieta.id);
+  try {
+    const slugsDe = (factions) =>
+      searchVtubers(db, { factions, perPage: 100 }).items.map((c) => c.slug).sort();
+    assert.deepEqual(slugsDe(["mythical-legacy"]), ["gkuro-monochrome", "mizuno-arkss"]);
+    assert.deepEqual(slugsDe(["Mythical Legacy"]), ["gkuro-monochrome", "mizuno-arkss"]);
+    assert.deepEqual(slugsDe(["mythical-legacy-dragones"]), ["mizuno-arkss"]);
+    assert.deepEqual(slugsDe(["dragones-rojos"]), ["mizuno-arkss"]);
+  } finally {
+    db.prepare("DELETE FROM vtuber_faction WHERE faction_id = ?").run(nieta.id);
+    db.prepare("DELETE FROM faction WHERE id IN (?, ?)").run(nieta.id, hija.id);
+  }
+});
+
+test("una subfacción sin madre guardada cuenta como la facción de su nombre", () => {
+  // «Netherbane (Oni)» creada en el mantenedor sin marcar la madre (huérfana).
+  const oni = db
+    .prepare("INSERT INTO faction (slug, label, vtuber_count) VALUES ('netherbane-oni', 'Netherbane (Oni)', 0) RETURNING id")
+    .get();
+  const mizuno = db.prepare("SELECT id FROM vtuber WHERE slug = 'mizuno-arkss'").get();
+  db.prepare("INSERT INTO vtuber_faction (vtuber_id, faction_id, position) VALUES (?, ?, 0)").run(mizuno.id, oni.id);
+  try {
+    const slugsDe = (factions) =>
+      searchVtubers(db, { factions, perPage: 100 }).items.map((c) => c.slug).sort();
+    assert.deepEqual(slugsDe(["netherbane"]), ["gkuro-monochrome", "mizuno-arkss"]);
+    assert.deepEqual(slugsDe(["netherbane-oni"]), ["mizuno-arkss"]);
+    // El contador de la madre es lo que trae filtrar por ella: suma a la subfacción.
+    const cuenta = (slug) => facetCounts(db).factions.find((b) => b.slug === slug)?.count;
+    assert.equal(cuenta("netherbane"), 2);
+    assert.equal(cuenta("netherbane-oni"), 1);
+  } finally {
+    db.prepare("DELETE FROM vtuber_faction WHERE faction_id = ?").run(oni.id);
+    db.prepare("DELETE FROM faction WHERE id = ?").run(oni.id);
+  }
+});
+
 test("withFaction deja solo las fichas con facción (insignias del TCG)", () => {
   const todas = searchVtubers(db, { perPage: 100 });
   const conFaccion = searchVtubers(db, { withFaction: true, perPage: 100 });

@@ -11,8 +11,11 @@
  *  - **Indie**: cualquier VTuber del catálogo. Los mazos guardados antes de los modos son Indie.
  *  - **Facción**: se elige una carta INSIGNIA (una VTuber con facciones, que va en el mazo) y solo
  *    valen las VTubers que comparten alguna de sus facciones. Las cartas de apoyo no se filtran.
+ *    Las SUBFACCIONES cuentan como su madre (como en el catálogo): con una insignia de «Glovecaller
+ *    (Elfs)» valen las de Glovecaller y las de sus otras subfacciones, y al revés.
  */
 import { CARTAS_DE_APOYO, cartaDeFicha, type FichaTcg } from "./cartas";
+import { compartenFaccion, linajeDeFicha } from "./facciones";
 import { REGLAS_POR_DEFECTO, type Reglas } from "./reglas";
 import type { DefCarta } from "./tipos";
 
@@ -37,22 +40,28 @@ export const mazoVacio = (): MazoGuardado => ({ nombre: "Mi mazo", vtubers: {}, 
 /** Modo efectivo: los mazos sin modo son Indie. */
 export const modoDe = (m: MazoGuardado): ModoMazo => (m.modo === "faccion" ? "faccion" : "indie");
 
-/** Facciones (slugs) que una VTuber necesita compartir con la insignia, o `null` si la insignia no se conoce. */
+/**
+ * Facciones (slugs, con sus madres) que una VTuber necesita compartir con la insignia, o `null` si la
+ * insignia no se conoce.
+ */
 export function faccionesDeInsignia(m: MazoGuardado, fichas: Iterable<FichaTcg>): string[] | null {
   if (modoDe(m) !== "faccion" || !m.insignia) {
     return null;
   }
   for (const f of fichas) {
     if (f.slug === m.insignia) {
-      return f.facciones.map((x) => x.slug);
+      return linajeDeFicha(f);
     }
   }
   return null;
 }
 
-/** ¿Puede ir esta VTuber en el mazo? Indie: siempre. Facción: si comparte alguna facción con la insignia. */
+/**
+ * ¿Puede ir esta VTuber en el mazo? Indie: siempre. Facción: si su linaje (facciones y madres) se cruza
+ * con el de la insignia.
+ */
 export function encajaEnMazo(ficha: FichaTcg, facciones: string[] | null): boolean {
-  return !facciones || ficha.facciones.some((f) => facciones.includes(f.slug));
+  return !facciones || compartenFaccion(facciones, linajeDeFicha(ficha));
 }
 
 /**

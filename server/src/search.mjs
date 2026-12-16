@@ -12,6 +12,7 @@
 import { valorEquilibrado } from "./equilibrio.mjs";
 import { GRADOS, GRADO_DE_BAJA, numeroDeCertificado } from "../../shared/premium.mjs";
 import { ocultarFichaDeteriorada } from "../../shared/ficha-deteriorada.mjs";
+import { cadenaDeMadres, familiaDe, mapaDeMadres } from "../../shared/facciones-madre.mjs";
 import { normalizeText } from "./text.mjs";
 
 const SORT_SQL = {
@@ -346,7 +347,33 @@ function filtroDeEtiquetas(f, kind, values) {
   f.args.push(kind, ...list, ...list);
 }
 
-function filtroDeFacciones(f, factions) {
+/**
+ * ¿Tiene esta base la columna `faction.parent_id` (subfacciones)? La crea una migración: la base
+ * empaquetada abierta en solo lectura puede no tenerla. Como `tienePremium`, solo se recuerda el SÍ.
+ */
+const conMadres = new WeakSet();
+function tieneSubfacciones(db) {
+  if (conMadres.has(db)) {
+    return true;
+  }
+  const hay = db
+    .prepare("PRAGMA table_info(faction)")
+    .all()
+    .some((columna) => columna.name === "parent_id");
+  if (hay) {
+    conMadres.add(db);
+  }
+  return hay;
+}
+
+/**
+ * Filtro por facción. Una SUBFACCIÓN cuenta como su madre (la misma regla que `tieneFaccion` y el
+ * TCG): filtrar por la madre trae también a las fichas de sus subfacciones, a cualquier profundidad;
+ * filtrar por una hija trae solo a la hija y a sus propias subfacciones. La madre sale de
+ * `parent_id` y, si falta, del NOMBRE («Netherbane (Oni)» → Netherbane; `mapaDeMadres`).
+ * Las facciones son unas pocas decenas: se resuelve la familia en JS y el SQL solo compara ids.
+ */
+function filtroDeFacciones(db, f, factions) {
   if (factions.length === 0) {
     return;
   }
@@ -354,11 +381,34 @@ function filtroDeFacciones(f, factions) {
   if (list.length === 0) {
     return;
   }
+  const todas = filasDeFacciones(db);
+  const pedidas = new Set(list);
+  const elegidas = todas
+    .filter((x) => pedidas.has(String(x.slug).toLowerCase()) || pedidas.has(String(x.label).trim().toLowerCase()))
+    .map((x) => x.slug);
+  const familia = new Set(familiaDe(elegidas, todas, mapaDeMadres(todas)));
+  const ids = todas.filter((x) => familia.has(x.slug)).map((x) => Number(x.id));
+  if (ids.length === 0) {
+    f.where.push("0");
+    return;
+  }
   f.where.push(`EXISTS (
-        SELECT 1 FROM vtuber_faction vf JOIN faction f ON f.id = vf.faction_id
-        WHERE vf.vtuber_id = v.id AND (f.slug IN (${list.map(() => "?").join(",")}) OR lower(f.label) IN (${list.map(() => "?").join(",")}))
+        SELECT 1 FROM vtuber_faction vf
+        WHERE vf.vtuber_id = v.id AND vf.faction_id IN (${ids.map(() => "?").join(",")})
       )`);
-  f.args.push(...list, ...list);
+  f.args.push(...ids);
+}
+
+/** Todas las facciones con el slug de su madre guardada (sin la columna, ninguna tiene). */
+export function filasDeFacciones(db) {
+  return tieneSubfacciones(db)
+    ? db
+        .prepare(
+          `SELECT f.id, f.slug, f.label, madre.slug AS parentSlug
+             FROM faction f LEFT JOIN faction madre ON madre.id = f.parent_id`,
+        )
+        .all()
+    : db.prepare("SELECT id, slug, label, NULL AS parentSlug FROM faction").all();
 }
 
 /**
@@ -410,7 +460,7 @@ export function searchVtubers(db, params = {}) {
   filtroDeIdiomas(f, languages);
   filtroDeEtiquetas(f, "group", groups);
   filtroDeEtiquetas(f, "artist", artists);
-  filtroDeFacciones(f, factions);
+  filtroDeFacciones(db, f, factions);
   if (withFaction) {
     f.where.push("EXISTS (SELECT 1 FROM vtuber_faction vf WHERE vf.vtuber_id = v.id)");
   }
@@ -522,15 +572,28 @@ export function facetCounts(db, params = {}) {
     )
     .all(...baseArgs);
 
-  const factions = db
-    .prepare(
-      `SELECT f.slug, f.label AS name, COUNT(DISTINCT v.id) AS count
-         FROM vtuber v JOIN vtuber_faction vf ON vf.vtuber_id = v.id
-         JOIN faction f ON f.id = vf.faction_id
-         ${baseSql}
-        GROUP BY f.id ORDER BY count DESC, f.label ASC`,
-    )
-    .all(...baseArgs);
+  // Una subfacción cuenta también para su madre (como el filtro): el contador de la madre es lo que
+  // trae filtrar por ella. El linaje (facción → ella y sus madres) se resuelve en JS porque la madre
+  // puede salir del nombre, pero se pasa como tabla VALUES y el CONTEO sigue en SQLite.
+  const filasFaccion = filasDeFacciones(db);
+  const madres = mapaDeMadres(filasFaccion);
+  const linaje = filasFaccion.flatMap((f) =>
+    [f.slug, ...cadenaDeMadres(f.slug, madres)].map((ancestro) => [f.slug, ancestro]),
+  );
+  const factions = linaje.length
+    ? db
+        .prepare(
+          `WITH linaje(slug, ancestro) AS (VALUES ${linaje.map(() => "(?, ?)").join(", ")})
+           SELECT fa.slug, fa.label AS name, COUNT(DISTINCT v.id) AS count
+             FROM vtuber v JOIN vtuber_faction vf ON vf.vtuber_id = v.id
+             JOIN faction f ON f.id = vf.faction_id
+             JOIN linaje l ON l.slug = f.slug
+             JOIN faction fa ON fa.slug = l.ancestro
+             ${baseSql}
+            GROUP BY fa.id ORDER BY count DESC, fa.label ASC`,
+        )
+        .all(...linaje.flat(), ...baseArgs)
+    : [];
 
   const totals = db
     .prepare(

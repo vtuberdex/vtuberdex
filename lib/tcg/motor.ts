@@ -256,6 +256,7 @@ export function buscarEnMesa(
 /**
  * Requisito de una habilidad. Indie: siempre. Facción (mad, 2026-12-16): hace falta OTRO VTuber
  * propio en mesa que comparta alguna de las facciones (hasta 2) del que tiene la habilidad.
+ * `facciones` de cada carta ya trae sus madres (`linajeDeFicha`): una subfacción comparte con su madre.
  * `fuente` es el uid del VTuber dueño de la habilidad (null para Escenarios y Hechizos, que no
  * tienen facción: su requisito de facción nunca se cumple).
  */

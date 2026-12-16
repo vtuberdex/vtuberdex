@@ -16,6 +16,7 @@
 import { BONOS_DE_FACCION } from "@/shared/atributos.mjs";
 import { esBlackLabel } from "@/shared/premium.mjs";
 
+import { linajeDeFicha, nombreDeFaccion, raizDe } from "./facciones";
 import type { DefCarta, Efecto, Habilidad, PalabraClave, Rareza, Requisito } from "./tipos";
 
 /** Lo que el servidor manda de cada ficha (nada de datos personales ni texto largo). */
@@ -40,7 +41,13 @@ export type FichaTcg = {
   imagen: string | null;
   /** Imagen de fondo asignada a la ficha (casi ninguna la tiene: se usa el degradado de sus colores). */
   fondo?: string | null;
-  facciones: { slug: string; label: string; icono: string | null }[];
+  /**
+   * Facciones de la ficha (0 o 2). `madres`: si es una SUBFACCIÓN, la cadena de facciones madre (de la
+   * más cercana a la más lejana, `faction.parent_id`). Una subfacción cuenta como su madre: ver
+   * `lib/tcg/facciones.ts`. `madreLabel`: nombre visible de la madre más cercana (la carta escribe
+   * «Madre › Hija»).
+   */
+  facciones: { slug: string; label: string; icono: string | null; madres?: string[]; madreLabel?: string }[];
   /** HP, Ataque y Defensa RPG (solo las ~211 fichas con detalle). */
   stats: { hp: number; attack: number; defense: number } | null;
   powerScore: number | null;
@@ -216,7 +223,11 @@ export function pesosDe(ficha: FichaTcg): { pesos: number[]; origen: string; arq
     const tabla = BONOS_DE_FACCION as Record<string, Record<string, number>>;
     const a = { str: 40, dex: 40, con: 40, wis: 40 };
     for (const f of ficha.facciones) {
-      const bonos = tabla[f.slug] ?? tabla[f.slug.replace("duelist", "dualist")] ?? {};
+      // Una subfacción sin bono propio usa el de su madre más cercana que lo tenga.
+      const bonos =
+        [f.slug, ...(f.madres ?? [])]
+          .map((slug) => tabla[slug] ?? tabla[slug.replace("duelist", "dualist")])
+          .find(Boolean) ?? {};
       for (const k of Object.keys(a) as (keyof typeof a)[]) {
         a[k] += bonos[k] ?? 0;
       }
@@ -502,7 +513,8 @@ function habilidadDe(ficha: FichaTcg, coste: number): { h: Habilidad | null; fue
     if (plantilla.efectos.some((e) => e.tipo === "recuperar_del_hiatus")) {
       plantilla = {
         ...plantilla,
-        efectos: plantilla.efectos.map((e) => (e.tipo === "recuperar_del_hiatus" ? { ...e, faccion: f.slug } : e)),
+        // La RAÍZ de la familia: así recupera también a las subfacciones (y a la madre, si es una hija).
+        efectos: plantilla.efectos.map((e) => (e.tipo === "recuperar_del_hiatus" ? { ...e, faccion: raizDe(f) } : e)),
       };
     }
   } else {
@@ -601,7 +613,8 @@ export function cartaDeFicha(ficha: FichaTcg): DefCarta {
     salud,
     ataque,
     defensa,
-    facciones: ficha.facciones.map((f) => f.slug),
+    // Con sus madres (linaje): una subfacción comparte facción con su madre y con sus hermanas.
+    facciones: linajeDeFicha(ficha),
     habilidades,
     palabrasClave,
     valoresClave,
@@ -613,6 +626,7 @@ export function cartaDeFicha(ficha: FichaTcg): DefCarta {
     color: ficha.color ?? undefined,
     colorSecundario: ficha.colorSecundario ?? undefined,
     fondo: ficha.fondo ?? undefined,
+    nombresFaccion: ficha.facciones.map(nombreDeFaccion),
     emblemas: ficha.facciones
       .filter((f) => f.icono)
       .map((f) => ({ faccion: f.label, icono: f.icono as string })),

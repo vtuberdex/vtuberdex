@@ -21,8 +21,10 @@ import {
   type AsignacionTcg,
   type FichaTcg,
 } from "@/lib/tcg/cartas";
+import { madresDe } from "@/lib/tcg/facciones";
 import { urlDelLibro } from "@/lib/variante-libro.mjs";
-import { searchVtubers } from "@/server/src/search.mjs";
+import { mapaDeMadres } from "@/shared/facciones-madre.mjs";
+import { filasDeFacciones, searchVtubers } from "@/server/src/search.mjs";
 import { armasParaJuego, asignacionesParaJuego } from "@/server/src/tcg-habilidades.mjs";
 
 type Item = {
@@ -62,6 +64,7 @@ const valida = (c: Item) => fichaJugable({ slug: c.slug, grado: c.premium?.grade
  */
 export async function cargarFichasTcg(red: string | null, pedido: PedidoFichas): Promise<RespuestaFichas> {
   const db = await dbConDiario({ ttlMs: 2000 });
+  const { madreDe, nombreDeMadre } = mapaDeFacciones(db);
   let items: Item[];
   let total: number;
   if (pedido.tipo === "azar") {
@@ -77,6 +80,8 @@ export async function cargarFichasTcg(red: string | null, pedido: PedidoFichas):
       perPage: pedido.perPage,
       page: pedido.page,
       sort: "dex",
+      // El constructor manda el linaje de la insignia (facciones + madres) y la búsqueda suma las
+      // subfacciones de cada una (`filtroDeFacciones`): lo mismo que `compartenFaccion`.
       factions: pedido.facciones ?? [],
       withFaction: Boolean(pedido.conFaccion),
     });
@@ -132,7 +137,15 @@ export async function cargarFichasTcg(red: string | null, pedido: PedidoFichas):
       colorSecundario: c.secondaryColor ?? null,
       imagen: urlDelLibro(c.images.character),
       fondo: c.images.background ? urlDelLibro(c.images.background) : null,
-      facciones: (c.factionIcons ?? []).map((f) => ({ slug: f.slug, label: f.label, icono: f.icon })),
+      facciones: (c.factionIcons ?? []).map((f) => {
+        const madres = madresDe(f.slug, madreDe);
+        return {
+          slug: f.slug,
+          label: f.label,
+          icono: f.icon,
+          ...(madres.length ? { madres, madreLabel: nombreDeMadre[f.slug] } : {}),
+        };
+      }),
       stats: s?.hp && s.attack && s.defense ? { hp: s.hp, attack: s.attack, defense: s.defense } : null,
       powerScore: c.powerScore,
       premium: c.premium?.grade ?? null,
@@ -141,6 +154,21 @@ export async function cargarFichasTcg(red: string | null, pedido: PedidoFichas):
     };
   });
   return { fichas, total, esperaS: null };
+}
+
+/**
+ * Mapa `{subfacción: madre}` del catálogo y el nombre visible de cada madre (la carta escribe
+ * «Madre › Hija»). La madre sale de `parent_id` y, si falta, del NOMBRE: «Netherbane (Oni)» sin madre
+ * guardada sigue siendo de Netherbane (`mapaDeMadres`, la misma regla que el filtro del catálogo).
+ */
+function mapaDeFacciones(db: unknown): { madreDe: Record<string, string>; nombreDeMadre: Record<string, string> } {
+  const filas = filasDeFacciones(db) as { slug: string; label: string; parentSlug: string | null }[];
+  const madreDe = mapaDeMadres(filas);
+  const etiqueta = new Map(filas.map((f) => [f.slug, f.label]));
+  const nombreDeMadre = Object.fromEntries(
+    Object.entries(madreDe).map(([hija, madre]) => [hija, etiqueta.get(madre) ?? madre]),
+  );
+  return { madreDe, nombreDeMadre };
 }
 
 /**

@@ -17,6 +17,7 @@ import { useCallback, useState, type SubmitEvent } from "react";
 
 import { api } from "@/lib/api";
 import { aPngCuadrado } from "@/lib/imagen-cliente";
+import { mapaDeMadres } from "@/shared/facciones-madre.mjs";
 import type { FactionRow } from "@/lib/types";
 import { EmblemDropzone } from "@/components/admin/emblem-dropzone";
 import { FactionWizard } from "@/components/admin/faction-wizard";
@@ -35,9 +36,10 @@ type Notify = (kind: "ok" | "error", text: string) => void;
  * ¿Es una SUBFACCIÓN HUÉRFANA? El nombre se escribió como «Madre (Propia)» —la convención del
  * catálogo— pero no tiene madre guardada en `parentId`.
  *
- * POR QUÉ IMPORTA: la herencia de estados no se adivina del nombre, se lee de `faction.parent_id`
- * (ver `tieneFaccion`). Una hija huérfana se ve como subfacción en la carta y, en cambio, sus estados
- * exclusivos siguen bloqueados: es el fallo que se reportó desde el mantenedor.
+ * POR QUÉ IMPORTA: la relación de verdad es `faction.parent_id`. El juego, el filtro del catálogo y el
+ * validador de habilidades ya la DEDUCEN del nombre cuando falta (`mapaDeMadres`, mad 2026-12-16:
+ * «Netherbane (Oni)» es Netherbane), pero eso depende de cómo se escribió: guardarla deja el dato
+ * firme aunque luego se renombre. El aviso ofrece la madre sugerida con un botón.
  */
 export function esSubfaccionHuerfana(faction: FactionRow): boolean {
   if (faction.parentId) {
@@ -50,6 +52,18 @@ export function esSubfaccionHuerfana(faction: FactionRow): boolean {
  * ¿Termina en «(…)» sin otro «)» dentro? Es lo que decía `/\([^)]*\)\s*$/` sobre el nombre ya recortado,
  * pero sin su backtracking: la regex reintentaba desde cada «(» (coste cuadrático con muchos).
  */
+/**
+ * Madre que el NOMBRE sugiere para una facción sin madre guardada (`mapaDeMadres`, la misma regla que
+ * el juego y el catálogo), o `null` si no tiene o ya la tiene guardada.
+ */
+export function madreSugerida(faction: FactionRow, all: FactionRow[]): FactionRow | null {
+  if (faction.parentId) {
+    return null;
+  }
+  const slug = mapaDeMadres(all)[faction.slug];
+  return all.find((other) => other.slug === slug) ?? null;
+}
+
 export function terminaEnParentesis(texto: string): boolean {
   if (!texto.endsWith(")")) {
     return false;
@@ -119,7 +133,8 @@ export function FactionManager({
 
   const withoutEmblem = factions.filter((faction) => !faction.icon);
   /** Subfacciones a las que les falta la madre: sus estados exclusivos siguen bloqueados. */
-  const huerfanas = factions.filter(esSubfaccionHuerfana);
+  const huerfanas = factions.filter((faction) => esSubfaccionHuerfana(faction) || Boolean(madreSugerida(faction, factions)));
+  const sugeridas = new Map(huerfanas.map((faction) => [faction.id, madreSugerida(faction, factions)]));
 
   return (
     <div className="space-y-4" data-testid="faction-manager">
@@ -153,8 +168,32 @@ export function FactionManager({
           {huerfanas.map((faction) => (
             <li key={faction.id} className="text-xs text-red-300">
               ⚠ {faction.label} parece una subfacción pero no tiene facción
-              madre: elige su madre en su tarjeta o sus estados exclusivos
-              seguirán bloqueados.
+              madre guardada.{" "}
+              {sugeridas.get(faction.id) ? (
+                <>
+                  Por su nombre ya cuenta como «{sugeridas.get(faction.id)?.label}» en el juego y el catálogo;
+                  guárdalo para que no dependa del nombre.{" "}
+                  <button
+                    type="button"
+                    className={`${ghostButton} ml-1 px-2 py-0.5 text-xs`}
+                    disabled={busyId === faction.id}
+                    onClick={() => {
+                      const madre = sugeridas.get(faction.id);
+                      if (madre) {
+                        void run(
+                          faction.id,
+                          () => api.updateFaction(token, faction.id, { parent: madre.id }),
+                          `«${faction.label}» ahora es subfacción de «${madre.label}».`,
+                        );
+                      }
+                    }}
+                  >
+                    Marcar como subfacción de «{sugeridas.get(faction.id)?.label}»
+                  </button>
+                </>
+              ) : (
+                <>Elige su madre en su tarjeta.</>
+              )}
             </li>
           ))}
         </ul>

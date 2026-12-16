@@ -578,16 +578,34 @@ export function dibujarCarta(
   ctx.font = "600 12px system-ui, sans-serif";
   ctx.fillStyle = m.tintaSuave;
   ctx.textAlign = "left";
-  const etiquetaFaccion = def.emblemas?.map((e) => e.faccion).join(" · ");
+  // Todas sus facciones (también las que no tienen emblema), con las subfacciones como «Madre › Hija».
+  const etiquetaFaccion = (def.nombresFaccion ?? def.emblemas?.map((e) => e.faccion))?.join(" · ");
   const tipo = `${TIPO_TEXTO[def.tipo]}${etiquetaFaccion ? ` · ${etiquetaFaccion}` : def.tipo === "vtuber" ? " · Indie" : ""}`;
-  ctx.fillText(tipo.length > 30 ? `${tipo.slice(0, 29)}…` : tipo, caja.x + 2, piey);
+  const derecha = `${def.codigo}  ✦ ${m.nombre.toUpperCase()}`;
+  ctx.font = "700 12px system-ui, sans-serif";
+  // Se recorta por ANCHO medido, no por letras: «Glovecaller › Elfs · Abyssal» cabe o no según la fuente.
+  const libre = caja.w - 4 - ctx.measureText(derecha).width - 10;
+  ctx.font = "600 12px system-ui, sans-serif";
+  ctx.fillText(recortarAncho(ctx, tipo, libre), caja.x + 2, piey);
   ctx.textAlign = "right";
   ctx.font = "700 12px system-ui, sans-serif";
   ctx.fillStyle = m.acento;
-  ctx.fillText(`${def.codigo}  ✦ ${m.nombre.toUpperCase()}`, caja.x + caja.w - 2, piey);
+  ctx.fillText(derecha, caja.x + caja.w - 2, piey);
   ctx.restore(); // clip interior
   brilloDeMarco(ctx, m);
   ctx.restore();
+}
+
+/** El texto entero si cabe en `ancho`; si no, recortado con «…». */
+function recortarAncho(ctx: CanvasRenderingContext2D, texto: string, ancho: number): string {
+  if (ctx.measureText(texto).width <= ancho) {
+    return texto;
+  }
+  let fin = texto.length;
+  while (fin > 1 && ctx.measureText(`${texto.slice(0, fin)}…`).width > ancho) {
+    fin -= 1;
+  }
+  return `${texto.slice(0, fin).trimEnd()}…`;
 }
 
 function brilloDeMarco(ctx: CanvasRenderingContext2D, m: Marco) {

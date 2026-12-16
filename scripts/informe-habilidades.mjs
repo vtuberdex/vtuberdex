@@ -14,6 +14,8 @@
  */
 import { dbConDiario } from "../lib/diario.mjs";
 import { CODIGOS, validarKit } from "../shared/habilidades.mjs";
+import { mapaDeMadres } from "../shared/facciones-madre.mjs";
+import { filasDeFacciones } from "../server/src/search.mjs";
 
 const args = process.argv.slice(2);
 const valor = (flag) => {
@@ -43,6 +45,9 @@ const leerFacciones = db.prepare(
     WHERE vf.vtuber_id = ? ORDER BY vf.position`,
 );
 
+// Subfacción → madre (guardada o, si falta, la que dice el nombre): acredita los estados de la madre.
+const subfacciones = mapaDeMadres(filasDeFacciones(db));
+
 const informe = [];
 for (const f of fichas) {
   if (soloSlug && f.slug !== soloSlug) {
@@ -54,6 +59,7 @@ for (const f of fichas) {
   let problemas = validarKit({
     habilidades,
     facciones: facciones.length ? facciones : null,
+    subfacciones,
   });
   if (soloCodigo) {
     problemas = problemas.filter((p) => p.codigo === soloCodigo);
