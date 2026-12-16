@@ -49,7 +49,8 @@ const renderBinder = (
 describe("CardBinder", () => {
   it("monta el canvas 3D tras hidratar y NO dibuja ninguna vista 2D de respaldo", async () => {
     renderBinder();
-    expect(await screen.findByTestId("r3f-canvas")).toBeInTheDocument();
+    // El canvas llega por import diferido: con la VPS cargada tarda más del segundo que espera `findBy` por defecto.
+    expect(await screen.findByTestId("r3f-canvas", {}, { timeout: 4000 })).toBeInTheDocument();
     expect(screen.queryByTestId("binder-page")).toBeNull();
     expect(screen.queryByTestId("binder-fallback")).toBeNull();
     expect(screen.queryByTestId("card-tile")).toBeNull();

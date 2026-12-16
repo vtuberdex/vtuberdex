@@ -285,7 +285,8 @@ describe("/minecraft-admin", () => {
     montarFetch();
     render(<MinecraftAdminPage />);
     await abrirPestana("Archivos y plugins");
-    expect(await screen.findByRole("tree", { name: "Archivos del servidor" })).toBeTruthy();
+    // Mismo motivo que en card-binder: con la VPS cargada el explorador tarda más de 1 s.
+    expect(await screen.findByRole("tree", { name: "Archivos del servidor" }, { timeout: 4000 })).toBeTruthy();
     expect(screen.queryByRole("tab", { name: "Plugins" })).toBeNull();
     expect(screen.queryByRole("tab", { name: "Configuración" })).toBeNull();
     expect(screen.queryByRole("tab", { name: "Consola" })).toBeNull();
