@@ -14,7 +14,7 @@ export type EfectoBorrador = HabilidadTcgAdmin["efectos"][number];
 export type Borrador = {
   nombre: string;
   activador: string;
-  requisito: { tipo: "indie" } | { tipo: "faccion"; faccion: string; n: number };
+  requisito: { tipo: "indie" } | { tipo: "faccion" };
   efectos: EfectoBorrador[];
 };
 
@@ -56,9 +56,9 @@ export function efectoDeTipo(tipo: string, previo?: EfectoBorrador): EfectoBorra
 }
 
 /** El texto de la carta, o `null` si el borrador aún no se puede leer (efecto a medias). */
-export function vistaPrevia(b: Borrador, etiquetaFaccion?: string): string | null {
+export function vistaPrevia(b: Borrador): string | null {
   try {
-    return textoDeHabilidad(b as unknown as Omit<Habilidad, "texto">, etiquetaFaccion);
+    return textoDeHabilidad(b as unknown as Omit<Habilidad, "texto">);
   } catch {
     return null;
   }
@@ -95,10 +95,9 @@ export function asignacionResuelta(
 }
 
 /**
- * Habilidades de Facción que nunca se cumplirían en esta carta: piden una facción que el VTuber no
- * tiene. No es un error (con otros VTubers de esa facción en mesa SÍ se activa), pero casi siempre
- * es una equivocación al asignar, así que se avisa.
+ * Habilidad de Facción en un VTuber sin facciones: nunca se activaría (pide otro VTuber que
+ * comparta alguna de SUS facciones). Casi siempre es una equivocación al asignar, así que se avisa.
  */
 export function faccionAjena(h: Pick<HabilidadTcgAdmin, "requisito">, faccionesDeLaFicha: string[]): boolean {
-  return h.requisito.tipo === "faccion" && !faccionesDeLaFicha.includes(h.requisito.faccion);
+  return h.requisito.tipo === "faccion" && faccionesDeLaFicha.length === 0;
 }

@@ -596,9 +596,16 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
           <VinetaDano golpe={golpes[0]} />
           <BannerTurno estado={estado} />
           {bloqueo && paso?.tipo === "responder" ? <VinetaAlarma /> : null}
-          {/* Pila de avisos arriba al centro: turno, qué hacer, ataque y errores. Nunca tapa la mesa propia ni la mano. */}
-          <div className="pointer-events-none absolute left-1/2 top-[66px] z-10 flex w-max max-w-[96vw] -translate-x-1/2 flex-col items-center gap-1.5 sm:top-[76px] sm:max-w-[min(560px,56vw)] [@media(max-height:500px)]:left-2 [@media(max-height:500px)]:top-[74px] [@media(max-height:500px)]:max-w-[60vw] [@media(max-height:500px)]:translate-x-0 [@media(max-height:500px)]:items-start">
+          {/*
+            Turno y guía de jugada AL COSTADO (mad: «ensucian e invaden mucho»): en escritorio, a la
+            izquierda entre los dos Escenarios; en el teléfono, arriba entre el panel rival y el menú.
+          */}
+          <div className="pointer-events-none absolute left-[172px] right-[56px] top-2 z-10 flex flex-col items-start gap-1 sm:left-4 sm:right-auto sm:top-1/2 sm:w-[236px] sm:-translate-y-1/2 sm:gap-1.5 [@media(max-height:500px)]:w-[25vw]">
             {paso ? <IndicadorTurno estado={estado} paso={paso} jugadaRival={ultimaJugadaRival(estado)} /> : null}
+            {!pasoTuto && tips && paso && paso.tipo !== "responder" && !inspeccion ? <GuiaJugada paso={paso} /> : null}
+          </div>
+          {/* Arriba al centro solo lo urgente: te atacan, el tutorial y los errores. */}
+          <div className="pointer-events-none absolute left-1/2 top-[66px] z-10 flex w-max max-w-[96vw] -translate-x-1/2 flex-col items-center gap-1.5 sm:top-[76px] sm:max-w-[min(560px,56vw)] [@media(max-height:500px)]:left-auto [@media(max-height:500px)]:right-20 [@media(max-height:500px)]:top-[64px] [@media(max-height:500px)]:max-w-[56vw] [@media(max-height:500px)]:translate-x-0 [@media(max-height:500px)]:items-end">
             {bloqueo && atacante && paso?.tipo === "responder" ? (
               <AlertaAtaque
                 paso={paso}
@@ -613,8 +620,6 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
                 alSaltar={cerrarTutorial}
                 alSiguiente={() => setTutorial((h) => (h ? new Set([...h, pasoTuto.id]) : h))}
               />
-            ) : tips && paso && paso.tipo !== "responder" && !inspeccion ? (
-              <GuiaJugada paso={paso} />
             ) : null}
             {aviso ? <Aviso texto={aviso} clave={avisoClave} tono={aviso === "Enlace copiado" ? "ok" : "error"} /> : null}
           </div>
@@ -858,7 +863,7 @@ function Ayuda({ estado, cerrar, repetirTutorial }: { estado: Estado; cerrar: ()
           <li>Un VTuber recién jugado no ataca ese turno (salvo con Debut). <strong>Quien ataca elige el blanco</strong>: arrastra tu VTuber y suéltalo sobre un VTuber rival (los dos se golpean a la vez) o en su lado para ir a sus PV.</li>
           <li><strong>Bloqueantes</strong>: los VTubers con marco de metal (los que no atacaron en su turno) protegen a su dueño. Mientras el rival tenga alguno, solo puedes atacar a esos; cuando no le queda ninguno, eliges cualquier carta o sus PV. Shadowban y Callout cambian esta regla.</li>
           <li>Armas se unen a un VTuber propio; Escenarios dan efectos continuos (uno por jugador); Hechizos se resuelven y van al Hiatus.</li>
-          <li>Habilidades «Facción N+» solo funcionan con N VTubers de esa facción en tu mesa. Las «1 vez por turno» se activan tocando al VTuber (brillo lila).</li>
+          <li>Habilidades «Indie» funcionan siempre. Las de «Facción» se activan cuando tienes en mesa otro VTuber que comparta alguna de sus facciones (cada VTuber tiene hasta 2). Las «1 vez por turno» se activan tocando al VTuber (brillo lila).</li>
           <li>Mesa: hasta {r.mesaMaxima} VTubers. Mano: al final del turno se descarta hasta {r.manoMaxima}.</li>
         </ul>
         <h3 className="mb-2 mt-5 font-bold text-slate-100">Palabras clave</h3>

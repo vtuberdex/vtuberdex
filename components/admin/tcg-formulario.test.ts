@@ -47,9 +47,9 @@ describe("formulario de habilidades TCG", () => {
     expect(usos.get(2)).toBe(2);
   });
 
-  it("avisa de una habilidad de facción que el VTuber no tiene (Indie nunca)", () => {
-    const deFaccion = { requisito: { tipo: "faccion" as const, faccion: "abyssal", n: 2 } };
-    expect(faccionAjena(deFaccion, ["netherbane"])).toBe(true);
+  it("avisa de una habilidad de Facción en un VTuber sin facciones (Indie nunca)", () => {
+    const deFaccion = { requisito: { tipo: "faccion" as const } };
+    expect(faccionAjena(deFaccion, [])).toBe(true);
     expect(faccionAjena(deFaccion, ["abyssal"])).toBe(false);
     expect(faccionAjena({ requisito: { tipo: "indie" } }, [])).toBe(false);
   });

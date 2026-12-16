@@ -295,7 +295,7 @@ export function BannerTurno({ estado }: { estado: Estado }) {
         >
           {banda.texto}
         </span>
-        <span className="tcg-anim mt-1 text-sm text-[#f3efff] sm:text-base" style={{ animation: "letras 2.2s ease-out forwards" }}>
+        <span className="tcg-anim mt-1 max-w-[86vw] px-4 text-center text-sm text-[#f3efff] sm:text-base" style={{ animation: "letras 2.2s ease-out forwards" }}>
           {banda.mio ? `Tienes ${viewers} Viewers para jugar cartas` : "Mira lo que juega: tus VTubers con marco de metal te protegen"}
         </span>
       </div>
@@ -360,10 +360,10 @@ export function IndicadorTurno({ estado, paso, jugadaRival }: { estado: Estado; 
   const color = atacado ? COLOR.coral : mio ? COLOR.menta : COLOR.coral;
   const titulo = atacado ? "¡Te atacan!" : mio ? "Tu turno" : "Turno del rival";
   return (
-    <div className="flex flex-col items-center gap-1" aria-live="polite">
+    <div className="flex max-w-full flex-col items-start gap-1" aria-live="polite">
       <div
         key={titulo}
-        className="tcg-anim flex items-center gap-2.5 rounded-full py-1.5 pl-3 pr-4 backdrop-blur-md transition-shadow duration-500"
+        className="tcg-anim flex items-center gap-2 rounded-full py-1 pl-2.5 pr-3 backdrop-blur-md transition-shadow duration-500 sm:gap-2.5 sm:py-1.5 sm:pl-3 sm:pr-4"
         style={
           {
             background: `linear-gradient(90deg, ${COLOR.tinta}f0, ${COLOR.ciruela}f0)`,
@@ -374,13 +374,13 @@ export function IndicadorTurno({ estado, paso, jugadaRival }: { estado: Estado; 
         }
       >
         <span className="tcg-anim h-2.5 w-2.5 rounded-full" style={{ background: color, animation: "vivo 1.2s ease-in-out infinite" }} aria-hidden="true" />
-        <span className="font-[family-name:var(--font-knewave)] text-base leading-none sm:text-2xl" style={{ color }}>
+        <span className="font-[family-name:var(--font-knewave)] text-sm leading-none sm:text-xl" style={{ color }}>
           {titulo}
         </span>
-        <span className="font-[family-name:var(--font-saira)] text-sm font-semibold text-white/60">T{estado.turno}</span>
+        <span className="font-[family-name:var(--font-saira)] text-xs font-semibold text-white/60 sm:text-sm">T{estado.turno}</span>
       </div>
       {!mio && !atacado ? (
-        <span key={jugadaRival ?? "-"} className="tcg-anim max-w-full truncate rounded-full bg-[#120b24]/85 px-3 py-1 text-xs text-[#f3efff] backdrop-blur [animation:entrar_.3s_ease-out] sm:text-sm">
+        <span key={jugadaRival ?? "-"} className="tcg-anim line-clamp-2 max-w-full rounded-xl bg-[#120b24]/80 px-2.5 py-1 text-[11px] leading-snug text-[#f3efff] backdrop-blur [animation:entrar_.3s_ease-out] sm:text-xs">
           {jugadaRival ?? <span className="tcg-puntos">Pensando</span>}
         </span>
       ) : null}
@@ -412,23 +412,23 @@ export function GuiaJugada({ paso }: { paso: Paso }) {
     <div
       key={paso.texto}
       role="status"
-      className="tcg-anim pointer-events-none flex w-max max-w-full items-center gap-2.5 rounded-2xl py-1.5 [@media(max-height:500px)]:max-w-[34vw] pl-1.5 pr-3.5 backdrop-blur-md sm:max-w-[560px] sm:gap-3 sm:py-2 sm:pl-2 sm:pr-4"
+      className="tcg-anim pointer-events-none flex max-w-full items-start gap-2 rounded-xl py-1.5 pl-1.5 pr-2.5 backdrop-blur-md sm:gap-2.5 sm:py-2 sm:pl-2 sm:pr-3"
       style={{
-        background: `${COLOR.tinta}e8`,
-        boxShadow: `inset 0 0 0 1.5px ${terminar ? COLOR.foco : COLOR.menta}, 0 10px 30px rgba(0,0,0,.45)`,
-        animation: "caer .45s cubic-bezier(.2,1.3,.4,1)",
+        background: `${COLOR.tinta}cc`,
+        boxShadow: `inset 3px 0 0 ${terminar ? COLOR.foco : COLOR.menta}, 0 8px 24px rgba(0,0,0,.35)`,
+        animation: "entrar .35s ease-out",
       }}
     >
       <span
-        className="tcg-anim grid h-7 w-7 shrink-0 place-items-center rounded-full text-sm font-bold sm:h-8 sm:w-8 sm:text-base"
+        className="tcg-anim grid h-5 w-5 shrink-0 place-items-center rounded-full text-[11px] font-bold sm:h-6 sm:w-6 sm:text-xs"
         style={{ background: terminar ? COLOR.foco : COLOR.menta, color: COLOR.tinta, animation: "icono 1.6s ease-in-out .4s infinite" }}
         aria-hidden="true"
       >
         {ICONO_PASO[paso.tipo]}
       </span>
-      <span className="text-[13px] font-semibold leading-snug text-[#f3efff] sm:text-base">{paso.texto}</span>
+      <span className="text-[11px] font-medium leading-snug text-[#f3efff]/90 sm:text-[13px]">{paso.texto}</span>
       {"n" in paso && paso.n > 1 ? (
-        <span className="shrink-0 rounded-full bg-white/10 px-2 py-0.5 font-[family-name:var(--font-saira)] text-xs font-bold text-[#4ff0c8] sm:text-sm">
+        <span className="shrink-0 rounded-full bg-white/10 px-1.5 py-0.5 font-[family-name:var(--font-saira)] text-[10px] font-bold text-[#4ff0c8] sm:text-xs">
           ×{paso.n}
         </span>
       ) : null}

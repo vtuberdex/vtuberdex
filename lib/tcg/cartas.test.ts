@@ -84,7 +84,8 @@ describe("carta desde ficha", () => {
     const clavesFuertes = ["debut", "shadowban", "raid", "callout"];
     for (let i = 0; i < 200; i++) {
       const c = cartaDeFicha(ficha(`f-${i}`));
-      const fuerte = c.habilidades.some((h) => h.requisito.tipo === "faccion" && h.requisito.n === 3);
+      // Nivel 3 de Facción = Coste 7+ (ver `habilidadDe`).
+      const fuerte = c.habilidades.some((h) => h.requisito.tipo === "faccion") && c.coste > 6;
       const clave = c.palabrasClave.some((p) => clavesFuertes.includes(p));
       expect(c.salud + c.ataque + c.defensa).toBe(2 * c.coste + 5 - (fuerte ? 1 : 0) - (clave ? 1 : 0));
     }
@@ -144,7 +145,7 @@ describe("habilidades asignadas desde el mantenedor", () => {
     const carta = cartaDeFicha(f);
     expect(carta.habilidades).toHaveLength(1);
     expect(carta.habilidades[0].nombre).toBe("Colab improvisada");
-    expect(carta.habilidades[0].texto).toBe("Al entrar · Netherbane 3+: Roba 2 cartas.");
+    expect(carta.habilidades[0].texto).toBe("Al entrar · Facción: Roba 2 cartas.");
     expect(carta.palabrasClave).toEqual(["raid", "debut"]);
     expect(carta.valoresClave).toEqual({ raid: 2 });
   });

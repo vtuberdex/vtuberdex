@@ -19,7 +19,7 @@ const nuevo = () => ejecutorSqlite(new DatabaseSync(':memory:'));
 const colab = {
   nombre: 'Colab improvisada',
   activador: 'al_entrar',
-  requisito: { tipo: 'faccion', faccion: 'netherbane', n: 2 },
+  requisito: { tipo: 'faccion' },
   efectos: [{ tipo: 'robar', n: 2 }, { tipo: 'danar', n: 1, alcance: 'rival_aleatorio' }],
 };
 
@@ -41,10 +41,16 @@ test('una habilidad sin efectos, con número fuera de rango o texto libre se rec
     { ...colab, efectos: [{ tipo: 'hacer magia' }] },
     { ...colab, activador: 'cuando quiera' },
     { ...colab, nombre: '' },
-    { ...colab, requisito: { tipo: 'faccion', faccion: 'x', n: 5 } },
+    { ...colab, requisito: { tipo: 'cualquiera' } },
   ]) {
     await assert.rejects(crearHabilidad(e, malo), (err) => err instanceof TcgError && err.status === 400);
   }
+});
+
+test('el requisito de Facción ya no lleva facción fija ni 1+/2+/3+: los campos viejos se descartan', () => {
+  const r = validarHabilidad({ ...colab, requisito: { tipo: 'faccion', faccion: 'netherbane', n: 2 } });
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.habilidad.requisito, { tipo: 'faccion' });
 });
 
 test('las auras solo van en habilidades continuas y una continua solo lleva auras', () => {

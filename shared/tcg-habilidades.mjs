@@ -129,13 +129,9 @@ export function validarHabilidad(crudo) {
   let requisito = { tipo: "indie" };
   const r = h.requisito;
   if (r?.tipo === "faccion") {
-    if (typeof r.faccion !== "string" || !SLUG.test(r.faccion)) {
-      errores.push({ ruta: "requisito.faccion", mensaje: "Elige la facción." });
-    } else if (!entero(r.n, 1, 3)) {
-      errores.push({ ruta: "requisito.n", mensaje: "El requisito es 1+, 2+ o 3+." });
-    } else {
-      requisito = { tipo: "faccion", faccion: r.faccion, n: r.n };
-    }
+    // Facción = se activa con otro VTuber propio que comparta alguna facción con el dueño (mad,
+    // 2026-12-16). Ya no hay facción fija ni 1+/2+/3+: los campos viejos se aceptan y se descartan.
+    requisito = { tipo: "faccion" };
   } else if (r?.tipo !== "indie") {
     errores.push({ ruta: "requisito", mensaje: "Elige Indie o Facción." });
   }

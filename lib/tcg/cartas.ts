@@ -170,7 +170,7 @@ const ALCANCE_TEXTO: Record<string, string> = {
   otro_propio_aleatorio: "otro VTuber propio al azar",
   propio_aleatorio: "un VTuber propio al azar",
   todos_propios: "tus VTubers",
-  otros_propios_faccion: "tus otros VTubers de la facción",
+  otros_propios_faccion: "tus otros VTubers que comparten su facción",
   rival_aleatorio: "un VTuber rival al azar",
   todos_rivales: "todos los VTubers rivales",
   objetivo: "el VTuber elegido",
@@ -216,8 +216,9 @@ const ACTIVADOR_TEXTO: Record<Habilidad["activador"], string> = {
   inicio_turno: "Al inicio de tu turno",
 };
 
-export function textoDeHabilidad(h: Omit<Habilidad, "texto">, etiquetaFaccion?: string): string {
-  const req = h.requisito.tipo === "indie" ? "Indie" : `${etiquetaFaccion ?? h.requisito.faccion} ${h.requisito.n}+`;
+/** «Facción» = se activa con otro VTuber propio que comparta alguna de sus facciones. */
+export function textoDeHabilidad(h: Omit<Habilidad, "texto">): string {
+  const req = h.requisito.tipo === "indie" ? "Indie" : "Facción";
   return `${ACTIVADOR_TEXTO[h.activador]} · ${req}: ${h.efectos.map(textoDeEfecto).join(" ")}`;
 }
 
@@ -235,7 +236,10 @@ const PLANTILLAS_INDIE: Plantilla[] = [
   { nombre: "Momento wholesome", activador: "al_entrar", efectos: [{ tipo: "curar_jugador", n: 3 }] },
 ];
 
-/** Facción: más potente cuanto más alto el requisito (1+ = 1,25×, 2+ = 1,5×, 3+ = 2×). */
+/**
+ * Facción: más potente que Indie porque pide un aliado que comparta facción. El nivel (1, 2, 3)
+ * sale del Coste: las cartas caras traen efectos más fuertes (1,25×, 1,5×, 2×).
+ */
 const PLANTILLAS_FACCION: Record<1 | 2 | 3, Plantilla[]> = {
   1: [
     {
@@ -272,14 +276,14 @@ function habilidadDe(ficha: FichaTcg, coste: number): { h: Habilidad | null; fue
   }
   let plantilla: Plantilla;
   let requisito: Requisito = { tipo: "indie" };
-  let etiqueta: string | undefined;
+  let nivel = 0;
   if (ficha.facciones.length && h % 3 !== 0) {
     const f = ficha.facciones[0];
     const n: 1 | 2 | 3 = coste <= 3 ? 1 : coste <= 6 ? 2 : 3;
     const lista = PLANTILLAS_FACCION[n];
     plantilla = lista[(h >>> 4) % lista.length];
-    requisito = { tipo: "faccion", faccion: f.slug, n };
-    etiqueta = f.label;
+    requisito = { tipo: "faccion" };
+    nivel = n;
     if (plantilla.efectos.some((e) => e.tipo === "recuperar_del_hiatus")) {
       plantilla = {
         ...plantilla,
@@ -296,8 +300,8 @@ function habilidadDe(ficha: FichaTcg, coste: number): { h: Habilidad | null; fue
     efectos: plantilla.efectos,
   };
   return {
-    h: { ...base, texto: textoDeHabilidad(base, etiqueta) },
-    fuerte: requisito.tipo === "faccion" && requisito.n === 3,
+    h: { ...base, texto: textoDeHabilidad(base) },
+    fuerte: nivel === 3,
   };
 }
 
@@ -326,23 +330,13 @@ function claveDe(ficha: FichaTcg, coste: number, pesos: readonly number[]): { p:
   return null;
 }
 
-/** «dark-angels» → «Dark Angels»: nombre legible de una facción que la ficha no trae (no es suya). */
-const etiquetaDeSlug = (slug: string) => slug.split("-").map(mayus).join(" ");
-
 /** Las habilidades del mantenedor con su texto impreso, o `null` si la carta usa la generada. */
 function habilidadesAsignadas(ficha: FichaTcg): Habilidad[] | null {
   const lista = ficha.tcg?.habilidades;
   if (!lista) {
     return null;
   }
-  return lista.map((base) => {
-    const etiqueta =
-      base.requisito.tipo === "faccion"
-        ? (ficha.facciones.find((f) => f.slug === (base.requisito as { faccion: string }).faccion)?.label ??
-          etiquetaDeSlug((base.requisito as { faccion: string }).faccion))
-        : undefined;
-    return { ...base, texto: textoDeHabilidad(base, etiqueta) };
-  });
+  return lista.map((base) => ({ ...base, texto: textoDeHabilidad(base) }));
 }
 
 export function codigoDeFicha(dex: number): string {
@@ -360,7 +354,8 @@ export function cartaDeFicha(ficha: FichaTcg): DefCarta {
     ? ficha.tcg.claves.map((c) => ({ p: c.id, n: c.n }))
     : [claveDe(ficha, coste, fuente.pesos)].filter((c): c is { p: PalabraClave; n?: number } => c !== null);
   const habilidades = asignadas ?? (generada.h ? [generada.h] : []);
-  const fuerte = habilidades.some((x) => x.requisito.tipo === "faccion" && x.requisito.n === 3);
+  // Las asignadas a mano no llevan nivel: solo cuenta la generada de nivel 3.
+  const fuerte = !asignadas && generada.fuerte;
   // Las habilidades de Facción fuertes (3+) y las palabras clave fuertes restan 1 punto cada una.
   const presupuesto = Math.max(
     3,
@@ -540,7 +535,7 @@ function conAsignacion(
   if (a.habilidades && tipo === "escenario") {
     salida.habilidades = a.habilidades.map((h) => ({
       ...h,
-      texto: textoDeHabilidad(h, h.requisito.tipo === "faccion" ? etiquetaDeSlug(h.requisito.faccion) : undefined),
+      texto: textoDeHabilidad(h),
     }));
   }
   if (a.claves) {
