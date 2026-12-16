@@ -7,7 +7,8 @@
  *
  *  - Coste 1–8: fichas con stats RPG por percentil de `power_score`; el resto por hash del slug.
  *    Ambos siguen la curva objetivo 10/18/20/18/14/10/6/4 %.
- *  - Presupuesto = 2 × Coste + 5 puntos para Salud + Ataque + Defensa, cada uno entre 1 y 9.
+ *  - Presupuesto = ⌊1,5 × Coste⌋ + 4 puntos para Salud + Ataque + Defensa, con topes por Coste
+ *    (`topesDeStats`). Antes era 2 × Coste + 5 y solo con el tope de 9: ver `presupuestoBase`.
  *  - Reparto por CASCADA de fuentes: ajuste manual > stats RPG > bonos de facción > arquetipo por
  *    hash del slug (5 perfiles). Todo esto sigue SIN confirmar en el reglamento: las tablas están
  *    aquí arriba para ajustarlas sin tocar la lógica.
@@ -114,17 +115,45 @@ export function costeDe(ficha: FichaTcg): number {
   return 1 + CURVA_COSTE.findIndex((corte) => p < corte);
 }
 
-/** Reparte `total` puntos según `pesos` con cada stat entre 1 y 9; el exceso pasa al siguiente. */
-export function repartir(total: number, pesos: readonly number[]): [number, number, number] {
+/**
+ * Puntos de stats de un VTuber según su Coste. Ritcher Code (2026-12-16) vio cartas «muy altas en
+ * ataque, vida y defensa»: con 2 × Coste + 5 un Coste 1 traía 7 puntos (3/2/2 contra los 30 PV) y
+ * 65 cartas llegaban a Ataque 9, algunas ya con Coste 5. Ahora crece 1,5 por Coste:
+ * C1 5 · C2 7 · C3 8 · C4 10 · C5 11 · C6 13 · C7 14 · C8 16 (−20 % a −24 % arriba).
+ */
+export function presupuestoBase(coste: number): number {
+  return Math.floor(1.5 * coste) + 4;
+}
+
+/**
+ * Tope de cada stat [Salud, Ataque, Defensa] según el Coste: nada de Ataque 9 en un Coste 5. El
+ * Ataque va un punto por debajo porque es lo que acaba partidas (la Defensa ya hace de escudo).
+ * C1 3/2/3 · C3 5/4/5 · C5 7/6/7 · C7+ 9/8-9/9.
+ */
+export function topesDeStats(coste: number): [number, number, number] {
+  const t = Math.min(9, coste + 2);
+  return [t, Math.min(9, coste + 1), t];
+}
+
+/**
+ * Reparte `total` puntos según `pesos` con cada stat entre 1 y su tope (9 por defecto); el exceso pasa
+ * al siguiente. Si todos tocan techo, lo que sobra se pierde (con los topes de `topesDeStats` no pasa:
+ * suman 3 × Coste + 5, siempre más que el presupuesto).
+ */
+export function repartir(
+  total: number,
+  pesos: readonly number[],
+  topes: readonly number[] = [9, 9, 9],
+): [number, number, number] {
   const suma = pesos.reduce((a, b) => a + b, 0) || 1;
   const crudos = pesos.map((p) => (total * p) / suma);
-  const valores = crudos.map((c) => Math.max(1, Math.min(9, Math.floor(c))));
+  const valores = crudos.map((c, i) => Math.max(1, Math.min(topes[i], Math.floor(c))));
   let resto = total - valores.reduce((a, b) => a + b, 0);
   const orden = [0, 1, 2].sort((a, b) => crudos[b] - Math.floor(crudos[b]) - (crudos[a] - Math.floor(crudos[a])));
   let vueltas = 0;
   while (resto !== 0 && vueltas < 50) {
     for (const i of orden) {
-      if (resto > 0 && valores[i] < 9) {
+      if (resto > 0 && valores[i] < topes[i]) {
         valores[i] += 1;
         resto -= 1;
       } else if (resto < 0 && valores[i] > 1) {
@@ -395,11 +424,11 @@ export function cartaDeFicha(ficha: FichaTcg): DefCarta {
   // Las habilidades de Facción fuertes (3+) y las palabras clave fuertes restan 1 punto cada una.
   const presupuesto = Math.max(
     3,
-    2 * coste + 5 - (fuerte ? 1 : 0) - claves.filter((c) => CLAVES_FUERTES.has(c.p)).length,
+    presupuestoBase(coste) - (fuerte ? 1 : 0) - claves.filter((c) => CLAVES_FUERTES.has(c.p)).length,
   );
   const [salud, ataque, defensa] = manual
     ? [manual.salud, manual.ataque, manual.defensa]
-    : repartir(presupuesto, fuente.pesos);
+    : repartir(presupuesto, fuente.pesos, topesDeStats(coste));
   const palabrasClave: DefCarta["palabrasClave"] = claves.map((c) => c.p);
   const conNumero = claves.filter((c) => c.n);
   const valoresClave = conNumero.length ? Object.fromEntries(conNumero.map((c) => [c.p, c.n])) : undefined;

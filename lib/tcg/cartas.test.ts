@@ -10,8 +10,10 @@ import {
   costeDe,
   fichaJugable,
   rarezaDe,
+  presupuestoBase,
   repartir,
   textoDeEfecto,
+  topesDeStats,
   type FichaTcg,
 } from "./cartas";
 import { validarMazo } from "./motor";
@@ -34,15 +36,27 @@ function ficha(slug: string, extra: Partial<FichaTcg> = {}): FichaTcg {
 }
 
 describe("reparto de stats", () => {
-  it("suma el presupuesto con cada stat entre 1 y 9", () => {
+  it("suma el presupuesto con cada stat entre 1 y su tope por Coste", () => {
     for (let coste = 1; coste <= 8; coste++) {
-      const total = 2 * coste + 5;
+      const total = presupuestoBase(coste);
+      const topes = topesDeStats(coste);
       for (const pesos of [[1, 1, 1], [1, 1.6, 0.6], [0.7, 1.8, 0.5], [9, 0.1, 0.1]]) {
-        const r = repartir(total, pesos);
+        const r = repartir(total, pesos, topes);
         expect(r.reduce((a, b) => a + b, 0)).toBe(total);
         expect(Math.min(...r)).toBeGreaterThanOrEqual(1);
-        expect(Math.max(...r)).toBeLessThanOrEqual(9);
+        r.forEach((v, i) => expect(v).toBeLessThanOrEqual(topes[i]));
       }
+    }
+  });
+
+  it("el presupuesto crece 1,5 por Coste y el Ataque nunca pasa de Coste + 1", () => {
+    expect([1, 2, 3, 4, 5, 6, 7, 8].map(presupuestoBase)).toEqual([5, 7, 8, 10, 11, 13, 14, 16]);
+    expect(topesDeStats(1)).toEqual([3, 2, 3]);
+    expect(topesDeStats(5)).toEqual([7, 6, 7]);
+    expect(topesDeStats(8)).toEqual([9, 9, 9]);
+    for (let i = 0; i < 300; i++) {
+      const c = cartaDeFicha(ficha(`tope-${i}`, { stats: { hp: 900, attack: 900, defense: 50 }, powerScore: 1700 + i }));
+      expect(c.ataque).toBeLessThanOrEqual(c.coste + 1);
     }
   });
 
@@ -81,14 +95,14 @@ describe("carta desde ficha", () => {
     expect(cuenta[8] / 2000).toBeLessThan(0.08); // objetivo 4 %
   });
 
-  it("los stats impresos respetan el presupuesto 2 × Coste + 5 (−1 por habilidad o palabra clave fuerte)", () => {
+  it("los stats impresos respetan el presupuesto (−1 por habilidad o palabra clave fuerte)", () => {
     const clavesFuertes = ["debut", "shadowban", "raid", "callout"];
     for (let i = 0; i < 200; i++) {
       const c = cartaDeFicha(ficha(`f-${i}`));
       // Nivel 3 de Facción = Coste 7+ (ver `habilidadDe`).
       const fuerte = c.habilidades.some((h) => h.requisito.tipo === "faccion") && c.coste > 6;
       const clave = c.palabrasClave.some((p) => clavesFuertes.includes(p));
-      expect(c.salud + c.ataque + c.defensa).toBe(2 * c.coste + 5 - (fuerte ? 1 : 0) - (clave ? 1 : 0));
+      expect(c.salud + c.ataque + c.defensa).toBe(Math.max(3, presupuestoBase(c.coste) - (fuerte ? 1 : 0) - (clave ? 1 : 0)));
     }
   });
 
