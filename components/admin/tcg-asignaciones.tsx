@@ -30,7 +30,7 @@ type Clave = { id: string; n?: number };
 type Elegida = { slug: string; nombre: string; dex: number | null; apoyo?: DefCarta };
 
 const APOYO_POR_CLAVE = new Map(CARTAS_DE_APOYO.map((c) => [claveDeApoyo(c.codigo), c]));
-const TIPO_APOYO: Record<string, string> = { arma: "Arma", escenario: "Escenario", hechizo: "Hechizo" };
+const TIPO_APOYO: Record<string, string> = { arma: "Arma", escenario: "Escenario", hechizo: "Canje" };
 const sinTildes = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 function elegidaDeAsignacion(a: AsignacionTcgAdmin): Elegida {
@@ -340,7 +340,7 @@ function EditorAsignacion({
           </fieldset>
         ) : (
           <p className="text-xs text-dex-muted">
-            Las Armas y los Hechizos no usan habilidades (resuelven su efecto al jugarse): aquí solo se cambian sus
+            Las Armas y los Canjes no usan habilidades (resuelven su efecto al jugarse): aquí solo se cambian sus
             palabras clave.
           </p>
         )}

@@ -15,6 +15,7 @@ import {
   ALCANCES,
   MAX_EFECTOS,
   MAX_TEXTO_PROPIO,
+  OPCIONES_DE_CAMPO,
   TIPOS_DE_EFECTO,
 } from "@/shared/tcg-habilidades.mjs";
 import { ApiError, api, type AsignacionTcgAdmin, type HabilidadTcgAdmin } from "@/lib/api";
@@ -25,6 +26,7 @@ import {
   BORRADOR_VACIO,
   borradorDe,
   efectoDeTipo,
+  etiquetaDelNumero,
   usosPorHabilidad,
   vistaPrevia,
   type Borrador,
@@ -358,6 +360,16 @@ function EditorHabilidad({
   );
 }
 
+/** Efectos agrupados para el menú: los de siempre primero y luego el catálogo ampliado por familia. */
+const GRUPOS_DE_EFECTO: [string, (typeof TIPOS_DE_EFECTO)[number][]][] = (() => {
+  const grupos = new Map<string, (typeof TIPOS_DE_EFECTO)[number][]>();
+  for (const t of TIPOS_DE_EFECTO) {
+    const g = "grupo" in t && t.grupo ? t.grupo : "Básicos";
+    grupos.set(g, [...(grupos.get(g) ?? []), t]);
+  }
+  return [...grupos];
+})();
+
 function FilaEfecto({
   indice,
   efecto,
@@ -381,16 +393,20 @@ function FilaEfecto({
           value={efecto.tipo}
           onChange={(ev) => onCambio(efectoDeTipo(ev.target.value, efecto))}
         >
-          {TIPOS_DE_EFECTO.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.etiqueta}
-            </option>
+          {GRUPOS_DE_EFECTO.map(([grupo, tipos]) => (
+            <optgroup key={grupo} label={grupo}>
+              {tipos.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.etiqueta}
+                </option>
+              ))}
+            </optgroup>
           ))}
         </select>
       </label>
       {(campos.includes("n") || campos.includes("maxAtaque")) && (
         <label className="w-20 text-[11px] text-dex-muted">
-          {campos.includes("maxAtaque") ? "Ataque ≤" : "Cantidad"}
+          {etiquetaDelNumero(efecto.tipo)}
           <input
             type="number"
             min={1}
@@ -422,9 +438,31 @@ function FilaEfecto({
           </select>
         </label>
       )}
+      {campos
+        .filter((c): c is keyof typeof OPCIONES_DE_CAMPO => c in OPCIONES_DE_CAMPO)
+        .map((campo) => {
+          const info = OPCIONES_DE_CAMPO[campo];
+          const clave = campo === "origenCopia" ? "origen" : campo;
+          return (
+            <label key={campo} className="min-w-[10rem] flex-1 text-[11px] text-dex-muted">
+              {info.etiqueta}
+              <select
+                className={inputClass}
+                value={String((efecto as Record<string, unknown>)[clave] ?? "")}
+                onChange={(ev) => onCambio({ ...efecto, [clave]: ev.target.value })}
+              >
+                {info.opciones.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.etiqueta}
+                  </option>
+                ))}
+              </select>
+            </label>
+          );
+        })}
       {campos.includes("faccion") && (
         <label className="min-w-[12rem] flex-1 text-[11px] text-dex-muted">
-          De la facción (opcional)
+          {efecto.tipo === "inmunidad" ? "Facción (si es inmune a una facción)" : "De la facción (opcional)"}
           <select
             className={inputClass}
             value={efecto.faccion ?? ""}

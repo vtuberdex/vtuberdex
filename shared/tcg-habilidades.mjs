@@ -19,6 +19,8 @@ export const ACTIVADORES = [
   { id: "continua", etiqueta: "Siempre (continua)" },
   { id: "al_hiatus", etiqueta: "Al ir al Hiatus" },
   { id: "inicio_turno", etiqueta: "Al inicio de tu turno" },
+  { id: "al_atacar", etiqueta: "Al atacar" },
+  { id: "al_recibir_dano", etiqueta: "Al recibir daño" },
 ];
 
 /** A quién toca un efecto. */
@@ -30,11 +32,79 @@ export const ALCANCES = [
   { id: "otros_propios_faccion", etiqueta: "Tus otros VTubers de la facción" },
   { id: "rival_aleatorio", etiqueta: "Un VTuber rival al azar" },
   { id: "todos_rivales", etiqueta: "Todos los VTubers rivales" },
+  { id: "rival_mas_fuerte", etiqueta: "El VTuber rival de más Ataque" },
 ];
 
 /**
+ * Opciones de los campos de lista que piden algunos efectos (además de `alcance`). El formulario
+ * pinta un menú por cada campo de `campos` que esté aquí.
+ */
+export const OPCIONES_DE_CAMPO = {
+  tipoCarta: {
+    etiqueta: "Tipo de carta",
+    opciones: [
+      { id: "vtuber", etiqueta: "VTuber" },
+      { id: "arma", etiqueta: "Arma" },
+      { id: "escenario", etiqueta: "Escenario" },
+      { id: "hechizo", etiqueta: "Canje" },
+    ],
+  },
+  lado: {
+    etiqueta: "De qué mazo",
+    opciones: [
+      { id: "rival", etiqueta: "Del rival" },
+      { id: "propio", etiqueta: "El tuyo" },
+    ],
+  },
+  destino: {
+    etiqueta: "Adónde",
+    opciones: [
+      { id: "mano", etiqueta: "A la mano" },
+      { id: "arriba", etiqueta: "Arriba del mazo" },
+      { id: "fondo", etiqueta: "Al fondo del mazo" },
+      { id: "barajar", etiqueta: "Barajada en el mazo" },
+    ],
+  },
+  origen: {
+    etiqueta: "Desde",
+    opciones: [
+      { id: "mano", etiqueta: "Tu mano" },
+      { id: "mazo", etiqueta: "Tu mazo" },
+      { id: "hiatus", etiqueta: "Tu Hiatus" },
+    ],
+  },
+  origenCopia: {
+    etiqueta: "Copiar de",
+    opciones: [
+      { id: "mesa", etiqueta: "La mesa" },
+      { id: "hiatus", etiqueta: "Tu Hiatus" },
+    ],
+  },
+  contra: {
+    etiqueta: "Inmune a",
+    opciones: [
+      { id: "hechizo", etiqueta: "Canjes" },
+      { id: "vtuber", etiqueta: "VTubers" },
+      { id: "escenario", etiqueta: "Escenarios" },
+      { id: "arma", etiqueta: "Armas" },
+      { id: "faccion", etiqueta: "Una facción" },
+    ],
+  },
+  que: {
+    etiqueta: "Qué impide",
+    opciones: [
+      { id: "atacar", etiqueta: "Atacar" },
+      { id: "habilidades", etiqueta: "Activar habilidades" },
+      { id: "invocar", etiqueta: "Invocar VTubers" },
+      { id: "robar", etiqueta: "Robar cartas" },
+    ],
+  },
+};
+
+/**
  * Efectos que el motor ejecuta. `campos` dice qué pide el formulario:
- * `n` (número 1-9), `alcance`, `maxAtaque` (1-9) y `faccion` (opcional).
+ * `n` (número 1-9), `alcance`, `maxAtaque` (1-9), `faccion` (opcional) y los menús de
+ * `OPCIONES_DE_CAMPO` (`origenCopia` se guarda como `origen`). `grupo` ordena el menú.
  */
 export const TIPOS_DE_EFECTO = [
   { id: "robar", etiqueta: "Robar cartas", campos: ["n"] },
@@ -49,7 +119,47 @@ export const TIPOS_DE_EFECTO = [
   { id: "destruir", etiqueta: "Enviar al Hiatus (Ataque ≤ N)", campos: ["maxAtaque", "alcance"] },
   { id: "recuperar_del_hiatus", etiqueta: "Recuperar VTuber del Hiatus", campos: ["faccion"] },
   { id: "aura_ataque", etiqueta: "Aura de +Ataque (continua)", campos: ["n", "alcance"] },
+  // Catálogo ampliado (mad, 2026-12-16).
+  { id: "descartar", etiqueta: "Descartar de tu mano", campos: ["n"], grupo: "Mano y mazo" },
+  { id: "descartar_rival", etiqueta: "El rival descarta al azar", campos: ["n"], grupo: "Mano y mazo" },
+  { id: "buscar", etiqueta: "Buscar en tu mazo (tutor)", campos: ["tipoCarta", "faccion"], grupo: "Mano y mazo" },
+  { id: "mirar_tope", etiqueta: "Mirar tope (scry)", campos: ["n"], grupo: "Mano y mazo" },
+  { id: "reordenar_tope", etiqueta: "Reordenar tope", campos: ["n"], grupo: "Mano y mazo" },
+  { id: "filtrar", etiqueta: "Robar y descartar (filtrar)", campos: ["n"], grupo: "Mano y mazo" },
+  { id: "moler", etiqueta: "Moler (mazo → Hiatus)", campos: ["n", "lado"], grupo: "Mano y mazo" },
+  { id: "reciclar", etiqueta: "Reciclar / rescatar del Hiatus", campos: ["n", "destino"], grupo: "Mano y mazo" },
+  { id: "mirar_mano", etiqueta: "Mirar la mano rival", campos: [], grupo: "Mano y mazo" },
+  { id: "invocar", etiqueta: "Invocar VTuber (Coste ≤ N)", campos: ["n", "origen"], grupo: "Mesa y zonas" },
+  { id: "token", etiqueta: "Crear tokens Mod del chat", campos: ["n"], grupo: "Mesa y zonas" },
+  { id: "enviar_al_hiatus", etiqueta: "Destruir (al Hiatus)", campos: ["alcance"], grupo: "Mesa y zonas" },
+  { id: "devolver", etiqueta: "Devolver a mano o mazo", campos: ["alcance", "destino"], grupo: "Mesa y zonas" },
+  { id: "girar", etiqueta: "Girar (agotar)", campos: ["alcance"], grupo: "Mesa y zonas" },
+  { id: "preparar", etiqueta: "Preparar (vuelve a atacar)", campos: ["alcance"], grupo: "Mesa y zonas" },
+  { id: "tomar_prestado", etiqueta: "Tomar prestado (Coste ≤ N)", campos: ["n"], grupo: "Mesa y zonas" },
+  { id: "robar_control", etiqueta: "Robar control (Coste ≤ N)", campos: ["n"], grupo: "Mesa y zonas" },
+  { id: "desterrar", etiqueta: "Desterrar de la mesa", campos: ["alcance"], grupo: "Mesa y zonas" },
+  { id: "desterrar_hiatus", etiqueta: "Desterrar del Hiatus rival", campos: ["n"], grupo: "Mesa y zonas" },
+  { id: "transformar", etiqueta: "Transformar / evolucionar", campos: ["n", "origen"], grupo: "Mesa y zonas" },
+  { id: "bajar_ataque", etiqueta: "−Ataque (a 0: al Hiatus)", campos: ["n", "alcance"], grupo: "Stats y daño" },
+  { id: "bajar_ataque_faccion", etiqueta: "−Ataque por aliados de facción (a 0: al Hiatus)", campos: ["alcance"], grupo: "Stats y daño" },
+  { id: "bajar_defensa", etiqueta: "−Defensa", campos: ["n", "alcance"], grupo: "Stats y daño" },
+  { id: "curar", etiqueta: "Curar Salud de VTuber", campos: ["n", "alcance"], grupo: "Stats y daño" },
+  { id: "inmunidad", etiqueta: "Inmunidad (continua)", campos: ["contra", "faccion", "alcance"], grupo: "Stats y daño" },
+  { id: "viewers_permanentes", etiqueta: "+Viewers para siempre (ramp)", campos: ["n"], grupo: "Viewers" },
+  { id: "descuento", etiqueta: "Próxima carta cuesta menos", campos: ["n"], grupo: "Viewers" },
+  { id: "impuesto", etiqueta: "Impuesto al rival", campos: ["n"], grupo: "Viewers" },
+  { id: "drenar", etiqueta: "Drenar Viewers", campos: ["n"], grupo: "Viewers" },
+  { id: "anular", etiqueta: "Anular próximo efecto rival", campos: [], grupo: "Control y turno" },
+  { id: "restringir", etiqueta: "Restringir al rival", campos: ["que"], grupo: "Control y turno" },
+  { id: "sellar", etiqueta: "Carta sellada (turnos)", campos: ["n", "alcance"], grupo: "Control y turno" },
+  { id: "paralizar", etiqueta: "Parálisis (turnos)", campos: ["n", "alcance"], grupo: "Control y turno" },
+  { id: "cegar", etiqueta: "Ceguera (turnos)", campos: ["n"], grupo: "Control y turno" },
+  { id: "sacrificar", etiqueta: "Sacrificio (coste)", campos: [], grupo: "Control y turno" },
+  { id: "copiar", etiqueta: "Copiar VTuber", campos: ["origenCopia"], grupo: "Control y turno" },
 ];
+
+/** Efectos continuos: los únicos que van en una habilidad «Siempre» (y solo ahí). */
+export const EFECTOS_CONTINUOS = new Set(["aura_ataque", "inmunidad"]);
 
 /** Palabras clave que se pueden asignar a un VTuber; `numero` = llevan valor (Raid 2). */
 export const CLAVES_ASIGNABLES = [
@@ -63,6 +173,9 @@ export const CLAVES_ASIGNABLES = [
   { id: "clipped", etiqueta: "Clipped", numero: false },
   { id: "donacion", etiqueta: "Donación", numero: true },
   { id: "resub", etiqueta: "Resub", numero: true },
+  { id: "guardia", etiqueta: "Guardia (Provocación)", numero: false },
+  { id: "arrollar", etiqueta: "Arrollar", numero: false },
+  { id: "ataque_multiple", etiqueta: "Ataque múltiple", numero: true },
 ];
 
 export const MAX_EFECTOS = 3;
@@ -112,7 +225,18 @@ function validarEfecto(crudo, i) {
         return { error: { ruta: `${ruta}.faccion`, mensaje: "Facción no válida." } };
       }
       limpio.faccion = v;
+    } else if (OPCIONES_DE_CAMPO[campo]) {
+      // `origenCopia` es el menú de Copiar, pero se guarda como `origen` (lo que lee el motor).
+      const clave = campo === "origenCopia" ? "origen" : campo;
+      const valor = crudo[clave];
+      if (!OPCIONES_DE_CAMPO[campo].opciones.some((o) => o.id === valor)) {
+        return { error: { ruta: `${ruta}.${clave}`, mensaje: `Elige: ${OPCIONES_DE_CAMPO[campo].etiqueta.toLowerCase()}.` } };
+      }
+      limpio[clave] = valor;
     }
+  }
+  if (limpio.tipo === "inmunidad" && limpio.contra === "faccion" && !limpio.faccion) {
+    return { error: { ruta: `${ruta}.faccion`, mensaje: "Elige de qué facción protege." } };
   }
   return { efecto: limpio };
 }
@@ -157,11 +281,16 @@ export function validarHabilidad(crudo) {
   // Las auras solo tienen sentido en habilidades continuas, y una continua solo hace auras: el motor
   // no ejecuta efectos de una sola vez en una habilidad continua.
   if (ACTIVADOR_IDS.has(h.activador) && efectos.length === h.efectos?.length) {
-    const auras = efectos.filter((e) => e.tipo === "aura_ataque").length;
+    const auras = efectos.filter((e) => EFECTOS_CONTINUOS.has(e.tipo)).length;
     if (h.activador === "continua" && auras !== efectos.length) {
-      errores.push({ ruta: "efectos", mensaje: "Una habilidad «Siempre» solo puede tener efectos de aura." });
+      errores.push({ ruta: "efectos", mensaje: "Una habilidad «Siempre» solo puede tener efectos continuos (aura o inmunidad)." });
     } else if (h.activador !== "continua" && auras > 0) {
-      errores.push({ ruta: "efectos", mensaje: "El aura de +Ataque solo va en habilidades «Siempre»." });
+      errores.push({ ruta: "efectos", mensaje: "El aura y la inmunidad solo van en habilidades «Siempre»." });
+    }
+    // Sacrificio es un coste: va primero, para que sin víctima no se resuelva nada más.
+    const iSac = efectos.findIndex((e) => e.tipo === "sacrificar");
+    if (iSac > 0) {
+      errores.push({ ruta: `efectos.${iSac}`, mensaje: "El Sacrificio es un coste: ponlo como primer efecto." });
     }
   }
   const textoPropio = typeof h.textoPropio === "string" ? h.textoPropio.trim().replace(/\s+/g, " ") : "";
