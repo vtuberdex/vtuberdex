@@ -11,6 +11,7 @@ import {
   fichaJugable,
   rarezaDe,
   repartir,
+  textoDeEfecto,
   type FichaTcg,
 } from "./cartas";
 import { validarMazo } from "./motor";
@@ -185,7 +186,7 @@ describe("cartas de apoyo con lo asignado en el mantenedor", () => {
   it("un Escenario toma las habilidades asignadas", () => {
     const e1 = cartasDeApoyo({ [claveDeApoyo("SUP-E1")]: { habilidades: [aura], claves: null } }).find((c) => c.codigo === "SUP-E1")!;
     expect(e1.habilidades.map((h) => h.nombre)).toEqual(["Público entregado"]);
-    expect(e1.texto).toContain("Continua · Indie: Tus VTubers tienen +2 Ataque.");
+    expect(e1.texto).toContain("Siempre: Tus VTubers tienen +2 de Ataque.");
   });
 
   it("un Hechizo ignora habilidades pero cambia sus palabras clave y suelta el texto que las explicaba", () => {
@@ -196,6 +197,25 @@ describe("cartas de apoyo con lo asignado en el mantenedor", () => {
     expect(h6.habilidades).toEqual(original.habilidades);
     expect(h6.palabrasClave).toEqual(["clipped", "donacion"]);
     expect(h6.valoresClave).toEqual({ donacion: 2 });
-    expect(h6.texto).not.toContain("Recupera 5 PV.");
+    expect(h6.texto).not.toContain("Recuperas 5 PV.");
+  });
+});
+
+describe("redacción de los efectos", () => {
+  it("cada efecto es una oración con verbo y concuerda en número", () => {
+    expect(textoDeEfecto({ tipo: "defensa", n: 2, alcance: "propio" })).toBe("Este VTuber gana +2 de Defensa.");
+    expect(textoDeEfecto({ tipo: "ataque_temporal", n: 1, alcance: "todos_propios" })).toBe(
+      "Tus VTubers ganan +1 de Ataque este turno.",
+    );
+    expect(textoDeEfecto({ tipo: "danar", n: 3, alcance: "rival_aleatorio" })).toBe("Haz 3 de daño a un VTuber rival al azar.");
+    expect(textoDeEfecto({ tipo: "danar", n: 3, alcance: "objetivo" })).toBe("Haz 3 de daño al VTuber elegido.");
+    expect(textoDeEfecto({ tipo: "destruir", maxAtaque: 4, alcance: "objetivo" })).toBe(
+      "Manda al Hiatus al VTuber elegido si su Ataque es 4 o menos.",
+    );
+  });
+
+  it("los escenarios no imprimen «Indie» (no tienen requisito)", () => {
+    const e1 = CARTAS_DE_APOYO.find((c) => c.codigo === "SUP-E1")!;
+    expect(e1.texto).toBe("Siempre: Tus VTubers tienen +1 de Ataque.");
   });
 });

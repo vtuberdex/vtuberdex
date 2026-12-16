@@ -111,3 +111,24 @@ test('eliminar una habilidad la quita de las cartas que la llevaban', async () =
   assert.deepEqual(asignaciones.find((x) => x.slug === 'una').habilidades, [b.id]);
   await assert.rejects(eliminarHabilidad(e, a.id), (err) => err.status === 404);
 });
+
+test('el texto propio (cómo se lee en la carta) se guarda, se edita y se borra; el efecto sigue de los menús', async () => {
+  const e = nuevo();
+  const h = await crearHabilidad(e, { ...colab, textoPropio: '  Llama   a su grupo y roba 2.  ' });
+  assert.equal(h.textoPropio, 'Llama a su grupo y roba 2.');
+  assert.equal(h.efectos.length, 2);
+  const sin = await editarHabilidad(e, h.id, { ...colab, textoPropio: '' });
+  assert.equal(sin.textoPropio, undefined);
+  await assert.rejects(
+    crearHabilidad(e, { ...colab, textoPropio: 'x'.repeat(161) }),
+    (err) => err instanceof TcgError && err.status === 400,
+  );
+});
+
+test('una tabla anterior sin la columna texto_propio la recibe al abrirse', async () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec(`CREATE TABLE tcg_habilidad (id INTEGER PRIMARY KEY AUTOINCREMENT, nombre TEXT NOT NULL, activador TEXT NOT NULL,
+    requisito TEXT NOT NULL, efectos TEXT NOT NULL, creado TEXT NOT NULL, actualizado TEXT NOT NULL, autor TEXT)`);
+  const h = await crearHabilidad(ejecutorSqlite(db), { ...colab, textoPropio: 'Hola' });
+  assert.equal(h.textoPropio, 'Hola');
+});

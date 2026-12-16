@@ -15,9 +15,9 @@
 /** Cuándo se dispara. */
 export const ACTIVADORES = [
   { id: "al_entrar", etiqueta: "Al entrar" },
-  { id: "una_vez_por_turno", etiqueta: "1 vez por turno" },
-  { id: "continua", etiqueta: "Continua" },
-  { id: "al_hiatus", etiqueta: "Al Hiatus" },
+  { id: "una_vez_por_turno", etiqueta: "Una vez por turno" },
+  { id: "continua", etiqueta: "Siempre (continua)" },
+  { id: "al_hiatus", etiqueta: "Al ir al Hiatus" },
   { id: "inicio_turno", etiqueta: "Al inicio de tu turno" },
 ];
 
@@ -68,6 +68,12 @@ export const CLAVES_ASIGNABLES = [
 export const MAX_EFECTOS = 3;
 export const MAX_HABILIDADES_POR_CARTA = 3;
 export const MAX_NOMBRE = 40;
+/**
+ * Texto del efecto escrito a mano (opcional). Lo pidió Ritcher Code (2026-12-16: «no me deja
+ * escribir en las habilidades»): el EFECTO sigue armándose con menús (el motor lo ejecuta), pero lo
+ * que se lee en la carta se puede redactar. Mismo tope que `MAX_TEXTO_PROPIO` de `lib/tcg/cartas.ts`.
+ */
+export const MAX_TEXTO_PROPIO = 160;
 
 const ids = (lista) => new Set(lista.map((x) => x.id));
 const ACTIVADOR_IDS = ids(ACTIVADORES);
@@ -114,7 +120,7 @@ function validarEfecto(crudo, i) {
 /**
  * Valida una habilidad que llega del formulario. Devuelve la habilidad LIMPIA (sin campos de más,
  * lista para guardarse como JSON y para el motor) o la lista de errores con la ruta del campo.
- * @returns {{ ok: true, habilidad: { nombre: string, activador: string, requisito: object, efectos: object[] } } | { ok: false, errores: { ruta: string, mensaje: string }[] }}
+ * @returns {{ ok: true, habilidad: { nombre: string, activador: string, requisito: object, efectos: object[], textoPropio?: string } } | { ok: false, errores: { ruta: string, mensaje: string }[] }}
  */
 export function validarHabilidad(crudo) {
   const errores = [];
@@ -153,15 +159,23 @@ export function validarHabilidad(crudo) {
   if (ACTIVADOR_IDS.has(h.activador) && efectos.length === h.efectos?.length) {
     const auras = efectos.filter((e) => e.tipo === "aura_ataque").length;
     if (h.activador === "continua" && auras !== efectos.length) {
-      errores.push({ ruta: "efectos", mensaje: "Una habilidad Continua solo puede tener efectos de aura." });
+      errores.push({ ruta: "efectos", mensaje: "Una habilidad «Siempre» solo puede tener efectos de aura." });
     } else if (h.activador !== "continua" && auras > 0) {
-      errores.push({ ruta: "efectos", mensaje: "El aura de +Ataque solo va en habilidades Continuas." });
+      errores.push({ ruta: "efectos", mensaje: "El aura de +Ataque solo va en habilidades «Siempre»." });
     }
+  }
+  const textoPropio = typeof h.textoPropio === "string" ? h.textoPropio.trim().replace(/\s+/g, " ") : "";
+  if (textoPropio.length > MAX_TEXTO_PROPIO) {
+    errores.push({ ruta: "textoPropio", mensaje: `El texto de la carta va hasta ${MAX_TEXTO_PROPIO} caracteres.` });
   }
   if (errores.length) {
     return { ok: false, errores };
   }
-  return { ok: true, habilidad: { nombre, activador: h.activador, requisito, efectos } };
+  const habilidad = { nombre, activador: h.activador, requisito, efectos };
+  if (textoPropio) {
+    habilidad.textoPropio = textoPropio;
+  }
+  return { ok: true, habilidad };
 }
 
 /**

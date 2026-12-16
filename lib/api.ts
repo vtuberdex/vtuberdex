@@ -436,6 +436,8 @@ export interface HabilidadTcgAdmin {
   activador: string;
   requisito: { tipo: "indie" } | { tipo: "faccion" };
   efectos: Array<{ tipo: string; n?: number; alcance?: string; maxAtaque?: number; faccion?: string }>;
+  /** Cómo se lee el efecto en la carta, escrito a mano; sin él se genera de los efectos. */
+  textoPropio?: string;
   actualizado: string;
 }
 

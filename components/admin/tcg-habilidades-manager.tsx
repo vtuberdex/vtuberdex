@@ -4,9 +4,9 @@
  * Pestaña «Habilidades TCG» del mantenedor: crear, editar y eliminar habilidades del juego de cartas y
  * asignarlas (con palabras clave) a la carta de un VTuber.
  *
- * Una habilidad NO es texto libre: se arma con menús (activador, requisito, efectos con número y
- * alcance) porque el motor la ejecuta tal cual; el texto de la carta se genera y se ve mientras se
- * escribe. Las piezas válidas salen de `shared/tcg-habilidades.mjs`, que también valida en el servidor.
+ * Los EFECTOS se arman con menús (activador, requisito, efectos con número y alcance) porque el motor
+ * los ejecuta tal cual. Lo que se LEE en la carta sale de ellos y se ve mientras se escribe, y desde
+ * 2026-12-16 se puede redactar a mano («Texto de la carta»): Ritcher Code no podía escribir nada. Las piezas válidas salen de `shared/tcg-habilidades.mjs`, que también valida en el servidor.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -14,6 +14,7 @@ import {
   ACTIVADORES,
   ALCANCES,
   MAX_EFECTOS,
+  MAX_TEXTO_PROPIO,
   TIPOS_DE_EFECTO,
 } from "@/shared/tcg-habilidades.mjs";
 import { ApiError, api, type AsignacionTcgAdmin, type HabilidadTcgAdmin } from "@/lib/api";
@@ -236,6 +237,8 @@ function EditorHabilidad({
   const cambiarEfecto = (i: number, e: EfectoBorrador) =>
     onCambio({ ...borrador, efectos: borrador.efectos.map((x, j) => (j === i ? e : x)) });
   const texto = vistaPrevia(borrador);
+  const generado = vistaPrevia({ ...borrador, textoPropio: "" });
+  const sugerencia = generado ? generado.slice(generado.indexOf(": ") + 2) : "";
 
   return (
     <form
@@ -322,6 +325,20 @@ function EditorHabilidad({
         )}
       </fieldset>
 
+      <Field label={`Texto de la carta (opcional, hasta ${MAX_TEXTO_PROPIO})`}>
+        <textarea
+          className={`${inputClass} min-h-[4.5rem]`}
+          value={borrador.textoPropio}
+          maxLength={MAX_TEXTO_PROPIO}
+          onChange={(ev) => onCambio({ ...borrador, textoPropio: ev.target.value })}
+          placeholder={sugerencia || "Describe el efecto como quieres que se lea"}
+        />
+      </Field>
+      <p className="-mt-2 text-xs text-dex-muted">
+        Cambia solo cómo se lee el efecto: lo que hace en la partida sigue saliendo de los menús de arriba. Vacío =
+        el texto generado.
+      </p>
+
       <div className="rounded-lg border border-dex-line p-3">
         <p className="text-[11px] uppercase tracking-[0.14em] text-dex-muted">Así se lee en la carta</p>
         <p className="mt-1 text-sm text-dex-ink">
@@ -379,7 +396,9 @@ function FilaEfecto({
             min={1}
             max={9}
             className={inputClass}
-            value={campos.includes("maxAtaque") ? efecto.maxAtaque : efecto.n}
+            // Un 0 se muestra vacío: así se puede borrar el número y escribir otro (antes el
+            // campo volvía a «0» al borrarlo y parecía que no dejaba escribir).
+            value={(campos.includes("maxAtaque") ? efecto.maxAtaque : efecto.n) || ""}
             onChange={(ev) => {
               const v = Number(ev.target.value);
               onCambio(campos.includes("maxAtaque") ? { ...efecto, maxAtaque: v } : { ...efecto, n: v });
