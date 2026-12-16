@@ -6,13 +6,15 @@
  */
 import {
   accionesLegales,
+  aliadosDeFaccion,
   ataqueEfectivo,
   buscarEnMesa,
   defDe,
+  habilidadesDe,
   rival,
 } from "./motor";
 import { tiene, valorClave } from "./palabras-clave";
-import type { Accion, DefCarta, Estado, JugadorId, VtuberEnMesa } from "./tipos";
+import type { Accion, Alcance, DefCarta, Efecto, Estado, JugadorId, VtuberEnMesa } from "./tipos";
 
 const aguante = (v: VtuberEnMesa) => v.salud + v.defensa;
 
@@ -90,10 +92,142 @@ function puntuarHechizo(
         total += objetivo ? 5 : -1;
         break;
       default:
-        total += 1;
+        total += valorEfecto(e, j, ef, objetivo, null);
     }
   }
   return total;
+}
+
+/** VTubers rivales a los que llegaría un efecto (para saber si vale la pena jugarlo). */
+function rivalesAlcanzados(e: Estado, j: JugadorId, alcance: Alcance, objetivo: VtuberEnMesa | undefined): VtuberEnMesa[] {
+  const rivales = e.jugadores[rival(j)].mesa;
+  if (alcance === "objetivo") {
+    return objetivo && rivales.includes(objetivo) ? [objetivo] : [];
+  }
+  if (alcance === "todos_rivales") {
+    return rivales;
+  }
+  if (alcance === "rival_aleatorio" || alcance === "rival_mas_fuerte") {
+    return [...rivales].sort((a, b) => ataqueEfectivo(e, b.uid) - ataqueEfectivo(e, a.uid)).slice(0, 1);
+  }
+  return [];
+}
+
+/**
+ * Cuánto vale un efecto del catálogo ampliado ahora mismo (negativo = no jugarlo todavía). Sirve
+ * para Canjes y para decidir si activar una habilidad «1 vez por turno». `fuente` = el VTuber que
+ * la usa (null en Canjes).
+ */
+export function valorEfecto(
+  e: Estado,
+  j: JugadorId,
+  ef: Efecto,
+  objetivo: VtuberEnMesa | undefined,
+  fuente: VtuberEnMesa | null,
+): number {
+  const jug = e.jugadores[j];
+  const r = e.jugadores[rival(j)];
+  const amenaza = (v: VtuberEnMesa) => ataqueEfectivo(e, v.uid) * 2 + aguante(v) + defDe(e, v.def).coste;
+  const sobreRivales = (alcance: Alcance, porCada: (v: VtuberEnMesa) => number) => {
+    const lista = rivalesAlcanzados(e, j, alcance, objetivo);
+    return lista.length ? lista.reduce((t, v) => t + porCada(v), 0) : -6;
+  };
+  switch (ef.tipo) {
+    case "descartar":
+      return jug.mano.length > 5 ? 1 : -4;
+    case "descartar_rival":
+      return r.mano.length ? 4 + ef.n * 2 : -4;
+    case "mirar_mano":
+      return r.mano.length ? 1 : 0;
+    case "buscar":
+      return jug.mazo.some((c) => defDe(e, c.def).tipo === ef.tipoCarta) ? 9 : -6;
+    case "mirar_tope":
+    case "reordenar_tope":
+      return 2;
+    case "filtrar":
+      return jug.mano.length <= 6 ? 5 : 1;
+    case "moler":
+      return ef.lado === "rival" ? (r.mazo.length <= ef.n + 3 ? 15 : 3) : jug.mazo.length > 20 ? 1 : -8;
+    case "reciclar":
+      return jug.hiatus.length ? (ef.destino === "mano" ? 6 : jug.mazo.length < 15 ? 5 : 1) : -5;
+    case "invocar": {
+      const zona = ef.origen === "mano" ? jug.mano : ef.origen === "mazo" ? jug.mazo : jug.hiatus;
+      const hay = zona.some((c) => {
+        const d = defDe(e, c.def);
+        return d.tipo === "vtuber" && d.coste <= ef.n;
+      });
+      return hay && jug.mesa.length < e.reglas.mesaMaxima ? 10 + ef.n * 2 : -8;
+    }
+    case "token":
+      return jug.mesa.length < e.reglas.mesaMaxima ? 5 * Math.min(ef.n, e.reglas.mesaMaxima - jug.mesa.length) : -8;
+    case "enviar_al_hiatus":
+    case "desterrar":
+      return sobreRivales(ef.alcance, (v) => 10 + amenaza(v));
+    case "devolver":
+      return sobreRivales(ef.alcance, (v) => 6 + defDe(e, v.def).coste * 2);
+    case "girar":
+      return sobreRivales(ef.alcance, (v) => (v.agotado ? 0 : 4));
+    case "preparar":
+      return fuente && fuente.agotado ? 6 : jug.mesa.some((v) => v.agotado) ? 4 : -4;
+    case "tomar_prestado":
+    case "robar_control": {
+      const v = r.mesa.filter((x) => defDe(e, x.def).coste <= ef.n).sort((a, b) => amenaza(b) - amenaza(a))[0];
+      if (!v || jug.mesa.length >= e.reglas.mesaMaxima) {
+        return -8;
+      }
+      return ef.tipo === "robar_control" ? 14 + amenaza(v) : 6 + ataqueEfectivo(e, v.uid) * 2;
+    }
+    case "desterrar_hiatus":
+      return r.hiatus.length ? 2 : -3;
+    case "transformar":
+      return 6;
+    case "bajar_ataque":
+      return sobreRivales(ef.alcance, (v) => (ataqueEfectivo(e, v.uid) <= ef.n ? 12 + amenaza(v) : 3 + ef.n));
+    case "bajar_ataque_faccion": {
+      const n = fuente ? 1 + aliadosDeFaccion(e, j, fuente.uid).length : 0;
+      return n ? sobreRivales(ef.alcance, (v) => (ataqueEfectivo(e, v.uid) <= n ? 12 + amenaza(v) : 3 + n)) : -6;
+    }
+    case "bajar_defensa":
+      return sobreRivales(ef.alcance, (v) => Math.min(v.defensa, ef.n) * 2);
+    case "curar":
+      return jug.mesa.some((v) => v.salud < defDe(e, v.def).salud) ? 5 : -3;
+    case "viewers_permanentes":
+      return 8;
+    case "descuento":
+      return jug.mano.some((c) => defDe(e, c.def).coste > jug.viewers && defDe(e, c.def).coste <= jug.viewers + ef.n) ? 6 : -3;
+    case "impuesto":
+    case "drenar":
+      return 3 + ef.n * 2;
+    case "anular":
+      return r.mano.length >= 2 ? 5 : 1;
+    case "restringir":
+      return ef.que === "atacar" ? (r.mesa.some((v) => ataqueEfectivo(e, v.uid) > 0) ? 8 : -2) : 3;
+    case "sellar":
+    case "paralizar":
+      return sobreRivales(ef.alcance, (v) => (v.agotado ? 3 : 6) + ataqueEfectivo(e, v.uid));
+    case "cegar":
+      return 3;
+    case "sacrificar": {
+      const otros = jug.mesa.filter((v) => v.uid !== fuente?.uid);
+      return otros.length >= 2 ? -3 : -12;
+    }
+    case "copiar":
+      return 5;
+    default:
+      return 1;
+  }
+}
+
+/** ¿Vale la pena activar ahora esta habilidad «1 vez por turno»? (la IA no activa las que restan). */
+function vale(e: Estado, j: JugadorId, a: Extract<Accion, { tipo: "habilidad" }>): boolean {
+  const v = buscarEnMesa(e, a.uid)?.v;
+  const h = v ? habilidadesDe(e, v)[a.indice] : undefined;
+  if (!v || !h) {
+    return false;
+  }
+  const basicos = new Set(["robar", "danar_jugador", "curar_jugador", "danar", "ataque_temporal", "ataque", "defensa", "salud", "viewers", "destruir", "recuperar_del_hiatus", "aura_ataque"]);
+  const total = h.efectos.reduce((t, ef) => t + (basicos.has(ef.tipo) ? 2 : valorEfecto(e, j, ef, undefined, v)), 0);
+  return total > 0;
 }
 
 /**
@@ -161,7 +295,9 @@ export function decidirAccion(e: Estado, j: JugadorId): Accion | null {
   if (mejor) {
     return mejor.a;
   }
-  const habilidad = legales.find((a) => a.tipo === "habilidad");
+  const habilidad = legales.find(
+    (a): a is Extract<Accion, { tipo: "habilidad" }> => a.tipo === "habilidad" && vale(e, j, a),
+  );
   if (habilidad) {
     return habilidad;
   }
