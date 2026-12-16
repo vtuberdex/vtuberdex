@@ -745,15 +745,26 @@ function jugadasDe(e: Estado, j: JugadorId, c: CartaEnJuego): Accion[] {
   return objetivosDe(e, j, def).map((o) => ({ tipo: "jugar" as const, jugador: j, uid: c.uid, objetivo: o }));
 }
 
-/** Donación N: cura a un VTuber propio (hasta su Salud impresa + arma) o, sin objetivo, los PV. */
+/**
+ * Donación N: cura a un VTuber propio elegido (hasta su Salud impresa + arma). Sin objetivo (un
+ * VTuber con Donación al entrar, o un hechizo sin objetivo) cura los PV y, si ya están llenos, al
+ * VTuber propio más herido. Antes, sin objetivo y con los PV llenos no pasaba NADA y sin aviso:
+ * Ritcher Code lo reportó como «Donación no aplica el efecto» (2026-12-16).
+ */
 function donar(e: Estado, j: JugadorId, n: number, objetivo: string | undefined, ev: Evento[]) {
+  const curarVtuber = (v: VtuberEnMesa) => {
+    const cura = Math.max(0, Math.min(n, faltaDeSalud(e, v)));
+    if (cura > 0) {
+      v.salud += cura;
+      ev.push({ tipo: "mejora", uid: v.uid, stat: "salud", n: cura });
+      anotar(e, `${nombreJugador(j)}: Donación cura ${cura} de Salud a ${defDe(e, v.def).nombre}.`);
+    }
+    return cura;
+  };
   const en = objetivo ? buscarEnMesa(e, objetivo) : null;
   if (en && en.jugador === j) {
-    const tope = defDe(e, en.v.def).salud + (en.v.armaDef ? defDe(e, en.v.armaDef).salud : 0);
-    const cura = Math.max(0, Math.min(n, tope - en.v.salud));
-    if (cura > 0) {
-      en.v.salud += cura;
-      ev.push({ tipo: "mejora", uid: en.v.uid, stat: "salud", n: cura });
+    if (!curarVtuber(en.v)) {
+      ev.push({ tipo: "aviso", jugador: j, texto: "Donación: Salud llena" });
     }
     return;
   }
@@ -762,10 +773,25 @@ function donar(e: Estado, j: JugadorId, n: number, objetivo: string | undefined,
   jug.pv = Math.min(e.reglas.pvInicial, jug.pv + n);
   if (jug.pv > antes) {
     ev.push({ tipo: "curar_jugador", jugador: j, n: jug.pv - antes });
+    anotar(e, `${nombreJugador(j)}: Donación recupera ${jug.pv - antes} PV.`);
+    return;
+  }
+  const herido = [...jug.mesa].sort((a, b) => faltaDeSalud(e, b) - faltaDeSalud(e, a))[0];
+  if (!herido || !curarVtuber(herido)) {
+    ev.push({ tipo: "aviso", jugador: j, texto: "Donación: nada que curar" });
   }
 }
 
-/** Resub N: N cartas al azar del Hiatus vuelven al mazo, que se baraja. */
+/** Cuánta Salud le falta a un VTuber para volver a la impresa (más la de su arma). */
+function faltaDeSalud(e: Estado, v: VtuberEnMesa): number {
+  const tope = defDe(e, v.def).salud + (v.armaDef ? defDe(e, v.armaDef).salud : 0);
+  return Math.max(0, tope - v.salud);
+}
+
+/**
+ * Resub N: N cartas al azar del Hiatus vuelven al mazo, que se baraja. El aviso sale SIEMPRE (con
+ * el Hiatus vacío también): sin él, la mesa no mostraba nada y parecía que Resub no hacía efecto.
+ */
 function resub(e: Estado, j: JugadorId, n: number, ev: Evento[]) {
   const jug = e.jugadores[j];
   let movidas = 0;
@@ -779,7 +805,9 @@ function resub(e: Estado, j: JugadorId, n: number, ev: Evento[]) {
   if (movidas) {
     barajar(e, jug.mazo);
     anotar(e, `${nombreJugador(j)}: Resub, ${movidas} carta${movidas === 1 ? "" : "s"} del Hiatus al mazo.`);
-    ev.push({ tipo: "aviso", texto: `Resub ${movidas}` });
+    ev.push({ tipo: "aviso", jugador: j, texto: `Resub: +${movidas} al mazo` });
+  } else {
+    ev.push({ tipo: "aviso", jugador: j, texto: "Resub: Hiatus vacío" });
   }
 }
 

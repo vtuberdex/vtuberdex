@@ -37,7 +37,8 @@ export const PALABRAS_CLAVE: Record<PalabraClave, InfoClave> = {
   donacion: {
     nombre: "Donación",
     numero: true,
-    efecto: "Recupera N de Salud a un VTuber propio (o N PV si no apunta a nadie), sin pasar de su valor inicial.",
+    efecto:
+      "Recupera N de Salud al VTuber propio que elijas. Si no elige a nadie, recupera N PV; con los PV llenos, cura a tu VTuber más herido. Nunca pasa del valor inicial.",
   },
   resub: { nombre: "Resub", numero: true, efecto: "Baraja N cartas al azar de tu Hiatus dentro de tu mazo." },
 };

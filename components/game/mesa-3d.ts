@@ -782,6 +782,19 @@ export class MesaTres {
         this.flotar(lugar, `−${ev.n}`, PALETA.coral, 1.15);
         break;
       }
+      case "curar_jugador": {
+        const lugar = new THREE.Vector3(0, 0, ev.jugador === 0 ? this.zonas.mesa[0] + 1.6 : this.zonas.mesa[1] - 1.6);
+        this.onda(lugar, PALETA.menta, 2.6, 650, 0);
+        this.flotar(lugar, `+${ev.n} PV`, PALETA.menta, 1.0);
+        break;
+      }
+      case "aviso": {
+        // Avisos del motor (Resub, Donación sin nada que curar): flotan en el lado de quien juega.
+        const lado = ev.jugador ?? this.estado?.activo ?? 0;
+        const lugar = new THREE.Vector3(0, 0.4, lado === 0 ? this.zonas.mesa[0] + 1.2 : this.zonas.mesa[1] - 1.2);
+        this.flotar(lugar, ev.texto, "#ffd27a", 0.75);
+        break;
+      }
       case "turno": {
         // Barrido del cambio de turno: una onda grande cruza el lado de quien empieza.
         const z = ev.jugador === 0 ? this.zonas.mesa[0] + 0.6 : this.zonas.mesa[1] - 0.6;
@@ -906,7 +919,15 @@ export class MesaTres {
     ctx.lineJoin = "round";
     ctx.lineWidth = golpe ? 14 : 10;
     ctx.strokeStyle = "rgba(10,6,22,0.95)";
-    const t = texto.length > 22 ? `${texto.slice(0, 21)}…` : texto;
+    const t = texto.length > 30 ? `${texto.slice(0, 29)}…` : texto;
+    if (!golpe) {
+      // Los avisos largos («Donación: nada que curar») se achican hasta caber, en vez de cortarse.
+      let tam = 64;
+      while (tam > 36 && ctx.measureText(t).width > 480) {
+        tam -= 4;
+        ctx.font = `800 ${tam}px "Saira Condensed", system-ui, sans-serif`;
+      }
+    }
     ctx.strokeText(t, cx, cy + 6);
     ctx.fillStyle = golpe ? "#ffffff" : color;
     ctx.fillText(t, cx, cy + 6);
