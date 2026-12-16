@@ -180,6 +180,8 @@ export type DefCarta = {
   colorSecundario?: string;
   fondo?: string;
   emblemas?: { faccion: string; icono: string }[];
+  /** Nombres de sus facciones para el pie de la carta; una subfacción como «Madre › Hija». */
+  nombresFaccion?: string[];
   dex?: number;
   /** De dónde salieron los stats (manual, rpg, atributos, arquetipo): se muestra en la carta. */
   origenStats?: string;

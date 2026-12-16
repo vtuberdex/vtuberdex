@@ -16,7 +16,7 @@
 import { BONOS_DE_FACCION } from "@/shared/atributos.mjs";
 import { esBlackLabel } from "@/shared/premium.mjs";
 
-import { linajeDeFicha, raizDe } from "./facciones";
+import { linajeDeFicha, nombreDeFaccion, raizDe } from "./facciones";
 import type { DefCarta, Efecto, Habilidad, PalabraClave, Rareza, Requisito } from "./tipos";
 
 /** Lo que el servidor manda de cada ficha (nada de datos personales ni texto largo). */
@@ -44,9 +44,10 @@ export type FichaTcg = {
   /**
    * Facciones de la ficha (0 o 2). `madres`: si es una SUBFACCIÓN, la cadena de facciones madre (de la
    * más cercana a la más lejana, `faction.parent_id`). Una subfacción cuenta como su madre: ver
-   * `lib/tcg/facciones.ts`.
+   * `lib/tcg/facciones.ts`. `madreLabel`: nombre visible de la madre más cercana (la carta escribe
+   * «Madre › Hija»).
    */
-  facciones: { slug: string; label: string; icono: string | null; madres?: string[] }[];
+  facciones: { slug: string; label: string; icono: string | null; madres?: string[]; madreLabel?: string }[];
   /** HP, Ataque y Defensa RPG (solo las ~211 fichas con detalle). */
   stats: { hp: number; attack: number; defense: number } | null;
   powerScore: number | null;
@@ -625,6 +626,7 @@ export function cartaDeFicha(ficha: FichaTcg): DefCarta {
     color: ficha.color ?? undefined,
     colorSecundario: ficha.colorSecundario ?? undefined,
     fondo: ficha.fondo ?? undefined,
+    nombresFaccion: ficha.facciones.map(nombreDeFaccion),
     emblemas: ficha.facciones
       .filter((f) => f.icono)
       .map((f) => ({ faccion: f.label, icono: f.icono as string })),

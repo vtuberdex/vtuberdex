@@ -53,17 +53,21 @@ export function compartenFaccion(a: readonly string[], b: readonly string[]): bo
 }
 
 /**
- * Todas las facciones del catálogo cuyo linaje se cruza con `linaje`: las del linaje y todas sus
- * descendientes. Es el filtro que necesita la búsqueda SQL (que solo sabe de slugs exactos) para
- * traer lo mismo que `compartenFaccion`.
+ * Nombre visible de una facción de la ficha. Una subfacción se escribe «Madre › Hija» para que se vea
+ * de quién cuelga. El catálogo suele nombrarlas «Madre (Hija)» (`nombreDeSubfaccion` del mantenedor):
+ * se quita la madre repetida para no escribir «Glovecaller › Glovecaller (Elfs)». Sin regex: el nombre
+ * lo escribe el mantenedor y una expresión con `(.+)` puede retroceder de más.
  */
-export function familiaDe(linaje: readonly string[], madreDe: Record<string, string>): string[] {
-  const familia = new Set(linaje);
-  const todas = new Set([...Object.keys(madreDe), ...Object.values(madreDe)]);
-  for (const slug of todas) {
-    if (!familia.has(slug) && madresDe(slug, madreDe).some((m) => linaje.includes(m))) {
-      familia.add(slug);
-    }
+export function nombreDeFaccion(faccion: FichaTcg["facciones"][number]): string {
+  const madre = faccion.madreLabel?.trim();
+  if (!madre) {
+    return faccion.label;
   }
-  return [...familia];
+  const label = faccion.label.trim();
+  let propio = label;
+  if (label.toLowerCase().startsWith(madre.toLowerCase()) && label.length > madre.length) {
+    const resto = label.slice(madre.length).trim();
+    propio = resto.startsWith("(") && resto.endsWith(")") ? resto.slice(1, -1).trim() : resto;
+  }
+  return `${madre} › ${propio || label}`;
 }

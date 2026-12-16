@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import { cartaDeFicha, type FichaTcg } from "./cartas";
-import { compartenFaccion, familiaDe, linajeDeFicha, madresDe, raizDe } from "./facciones";
+import { compartenFaccion, linajeDeFicha, nombreDeFaccion, madresDe, raizDe } from "./facciones";
 import { encajaEnMazo, fueraDeFaccion, problemasDelMazo, type MazoGuardado } from "./mazo-guardado";
 import { aplicarAccion, crearPartida, requisitoCumplido } from "./motor";
 import type { DefCarta, Estado } from "./tipos";
@@ -54,13 +54,6 @@ describe("subfacciones en el TCG", () => {
     expect(compartenFaccion(elfa, orca)).toBe(true);
     expect(compartenFaccion(elfa, ajena)).toBe(false);
     expect(compartenFaccion([], elfa)).toBe(false);
-  });
-
-  it("la familia para la búsqueda incluye todas las descendientes del linaje", () => {
-    expect(familiaDe(["glovecaller-orcs", "glovecaller"], MADRES).sort()).toEqual(
-      ["elfs-reales", "glovecaller", "glovecaller-elfs", "glovecaller-orcs"].sort(),
-    );
-    expect(familiaDe(["terran"], MADRES)).toEqual(["terran"]);
   });
 
   it("la carta de una subfacción lleva las facciones madre (motor e IA comparan con ellas)", () => {
@@ -130,6 +123,17 @@ describe("subfacciones en el TCG", () => {
     // Y al revés: con la MADRE como insignia valen todas sus subfacciones.
     expect(fueraDeFaccion({ ...m, insignia: "madre" }, fichas)).toEqual(["ajena"]);
     expect(encajaEnMazo(fichas[3], linajeDeFicha(fichas[1]))).toBe(true);
+  });
+
+  it("una subfacción se nombra «Madre › Hija» sin repetir la madre", () => {
+    const sub = (label: string, madreLabel?: string) => ({ slug: "x", label, icono: null, madres: ["m"], madreLabel });
+    expect(nombreDeFaccion(sub("Glovecaller (Elfs)", "Glovecaller"))).toBe("Glovecaller › Elfs");
+    expect(nombreDeFaccion(sub("Glovecaller Orcs", "Glovecaller"))).toBe("Glovecaller › Orcs");
+    expect(nombreDeFaccion(sub("Dragones rojos", "Mythical Legacy"))).toBe("Mythical Legacy › Dragones rojos");
+    expect(nombreDeFaccion(sub("Glovecaller", "Glovecaller"))).toBe("Glovecaller › Glovecaller");
+    expect(nombreDeFaccion({ slug: "terran", label: "Terran", icono: null })).toBe("Terran");
+    const def = cartaDeFicha({ ...ficha("n", "terran"), facciones: [sub("Glovecaller (Elfs)", "Glovecaller"), { slug: "terran", label: "Terran", icono: null }] });
+    expect(def.nombresFaccion).toEqual(["Glovecaller › Elfs", "Terran"]);
   });
 
   it("sin datos de madres (base vieja) cada facción vale sola, como antes", () => {

@@ -346,7 +346,32 @@ function filtroDeEtiquetas(f, kind, values) {
   f.args.push(kind, ...list, ...list);
 }
 
-function filtroDeFacciones(f, factions) {
+/**
+ * ¿Tiene esta base la columna `faction.parent_id` (subfacciones)? La crea una migración: la base
+ * empaquetada abierta en solo lectura puede no tenerla. Como `tienePremium`, solo se recuerda el SÍ.
+ */
+const conMadres = new WeakSet();
+export function tieneSubfacciones(db) {
+  if (conMadres.has(db)) {
+    return true;
+  }
+  const hay = db
+    .prepare("PRAGMA table_info(faction)")
+    .all()
+    .some((columna) => columna.name === "parent_id");
+  if (hay) {
+    conMadres.add(db);
+  }
+  return hay;
+}
+
+/**
+ * Filtro por facción. Una SUBFACCIÓN cuenta como su madre (la misma regla que `tieneFaccion` y el
+ * TCG): filtrar por la madre trae también a las fichas de sus subfacciones, a cualquier profundidad
+ * (CTE recursiva con tope de saltos: un ciclo en los datos no la cuelga). Filtrar por una hija trae
+ * solo a la hija y a sus propias subfacciones.
+ */
+function filtroDeFacciones(db, f, factions) {
   if (factions.length === 0) {
     return;
   }
@@ -354,9 +379,20 @@ function filtroDeFacciones(f, factions) {
   if (list.length === 0) {
     return;
   }
+  const marcas = list.map(() => "?").join(",");
+  const elegidas = `SELECT id FROM faction WHERE slug IN (${marcas}) OR lower(label) IN (${marcas})`;
+  const familia = tieneSubfacciones(db)
+    ? `WITH RECURSIVE familia(id, saltos) AS (
+          SELECT id, 0 FROM (${elegidas})
+          UNION
+          SELECT hija.id, familia.saltos + 1 FROM faction hija
+            JOIN familia ON hija.parent_id = familia.id
+           WHERE familia.saltos < 32
+        ) SELECT id FROM familia`
+    : elegidas;
   f.where.push(`EXISTS (
-        SELECT 1 FROM vtuber_faction vf JOIN faction f ON f.id = vf.faction_id
-        WHERE vf.vtuber_id = v.id AND (f.slug IN (${list.map(() => "?").join(",")}) OR lower(f.label) IN (${list.map(() => "?").join(",")}))
+        SELECT 1 FROM vtuber_faction vf
+        WHERE vf.vtuber_id = v.id AND vf.faction_id IN (${familia})
       )`);
   f.args.push(...list, ...list);
 }
@@ -410,7 +446,7 @@ export function searchVtubers(db, params = {}) {
   filtroDeIdiomas(f, languages);
   filtroDeEtiquetas(f, "group", groups);
   filtroDeEtiquetas(f, "artist", artists);
-  filtroDeFacciones(f, factions);
+  filtroDeFacciones(db, f, factions);
   if (withFaction) {
     f.where.push("EXISTS (SELECT 1 FROM vtuber_faction vf WHERE vf.vtuber_id = v.id)");
   }

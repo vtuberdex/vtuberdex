@@ -15,7 +15,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { asegurarSesion } from "@/lib/sesion-cliente";
 import { cartaDeFicha, cartasDeApoyo, type ApoyoTcg, type FichaTcg } from "@/lib/tcg/cartas";
-import { linajeDeFicha } from "@/lib/tcg/facciones";
+import { linajeDeFicha, nombreDeFaccion } from "@/lib/tcg/facciones";
 import {
   CLAVE_MAZO,
   fueraDeFaccion,
@@ -292,7 +292,7 @@ export function ConstructorMazo() {
     </nav>
   );
 
-  const etiquetasFaccion = (f: FichaTcg) => f.facciones.map((x) => x.label).join(" · ");
+  const etiquetasFaccion = (f: FichaTcg) => f.facciones.map(nombreDeFaccion).join(" · ");
 
   if (eligiendo === "modo") {
     const puedeVolver = Boolean(mazo.modo) || total > 0;

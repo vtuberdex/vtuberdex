@@ -21,9 +21,8 @@ import {
   type AsignacionTcg,
   type FichaTcg,
 } from "@/lib/tcg/cartas";
-import { familiaDe, madresDe } from "@/lib/tcg/facciones";
+import { madresDe } from "@/lib/tcg/facciones";
 import { urlDelLibro } from "@/lib/variante-libro.mjs";
-import { subfaccionesDe } from "@/server/src/mutations.mjs";
 import { searchVtubers } from "@/server/src/search.mjs";
 import { armasParaJuego, asignacionesParaJuego } from "@/server/src/tcg-habilidades.mjs";
 
@@ -64,7 +63,7 @@ const valida = (c: Item) => fichaJugable({ slug: c.slug, grado: c.premium?.grade
  */
 export async function cargarFichasTcg(red: string | null, pedido: PedidoFichas): Promise<RespuestaFichas> {
   const db = await dbConDiario({ ttlMs: 2000 });
-  const madreDe = mapaDeMadres(db);
+  const { madreDe, nombreDeMadre } = mapaDeMadres(db);
   let items: Item[];
   let total: number;
   if (pedido.tipo === "azar") {
@@ -80,9 +79,9 @@ export async function cargarFichasTcg(red: string | null, pedido: PedidoFichas):
       perPage: pedido.perPage,
       page: pedido.page,
       sort: "dex",
-      // La búsqueda compara slugs exactos: se le pasa la familia entera (cada facción con sus
-      // subfacciones), así trae lo mismo que `compartenFaccion` en el constructor y el servidor.
-      factions: pedido.facciones?.length ? familiaDe(pedido.facciones, madreDe) : [],
+      // El constructor manda el linaje de la insignia (facciones + madres) y la búsqueda suma las
+      // subfacciones de cada una (`filtroDeFacciones`): lo mismo que `compartenFaccion`.
+      factions: pedido.facciones ?? [],
       withFaction: Boolean(pedido.conFaccion),
     });
     items = r.items as Item[];
@@ -139,7 +138,12 @@ export async function cargarFichasTcg(red: string | null, pedido: PedidoFichas):
       fondo: c.images.background ? urlDelLibro(c.images.background) : null,
       facciones: (c.factionIcons ?? []).map((f) => {
         const madres = madresDe(f.slug, madreDe);
-        return { slug: f.slug, label: f.label, icono: f.icon, ...(madres.length ? { madres } : {}) };
+        return {
+          slug: f.slug,
+          label: f.label,
+          icono: f.icon,
+          ...(madres.length ? { madres, madreLabel: nombreDeMadre[f.slug] } : {}),
+        };
       }),
       stats: s?.hp && s.attack && s.defense ? { hp: s.hp, attack: s.attack, defense: s.defense } : null,
       powerScore: c.powerScore,
@@ -153,15 +157,30 @@ export async function cargarFichasTcg(red: string | null, pedido: PedidoFichas):
 
 /**
  * Mapa `{subfacción: madre}` del catálogo (`faction.parent_id`), el mismo que usa el validador de
- * habilidades. La base empaquetada abierta en solo lectura puede no tener la columna todavía (la crea
- * una migración): entonces no hay subfacciones y cada facción vale sola, como antes.
+ * habilidades, y el nombre visible de cada madre (la carta escribe «Madre › Hija»). La base empaquetada
+ * abierta en solo lectura puede no tener la columna todavía (la crea una migración): entonces no hay
+ * subfacciones y cada facción vale sola, como antes.
  */
-function mapaDeMadres(db: unknown): Record<string, string> {
+function mapaDeMadres(db: { prepare: (sql: string) => { all: () => Record<string, unknown>[] } }): {
+  madreDe: Record<string, string>;
+  nombreDeMadre: Record<string, string>;
+} {
+  const madreDe: Record<string, string> = {};
+  const nombreDeMadre: Record<string, string> = {};
   try {
-    return subfaccionesDe(db) as Record<string, string>;
+    for (const fila of db
+      .prepare(
+        `SELECT hija.slug AS hija, madre.slug AS madre, madre.label AS madreLabel
+           FROM faction hija JOIN faction madre ON madre.id = hija.parent_id`,
+      )
+      .all()) {
+      madreDe[String(fila.hija)] = String(fila.madre);
+      nombreDeMadre[String(fila.hija)] = String(fila.madreLabel);
+    }
   } catch {
-    return {};
+    // Sin `parent_id`: sin subfacciones.
   }
+  return { madreDe, nombreDeMadre };
 }
 
 /**
