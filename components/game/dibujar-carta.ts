@@ -772,14 +772,15 @@ function capaDeMesa(
   // Estados (Sellada, Parálisis, Prestado…): fichas rojas bajo el borde superior del arte, para que
   // se lea de un vistazo por qué ese VTuber no ataca o no es tuyo.
   if (vivo?.estados?.length) {
-    ctx.font = "900 26px system-ui, sans-serif";
+    // Grandes: en mesa la carta se ve pequeña y tiene que leerse desde el otro lado.
+    ctx.font = "900 40px system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     vivo.estados.slice(0, 3).forEach((t, i) => {
-      const w = ctx.measureText(t).width + 30;
-      const y = ay + (vivo.reposo ? 92 : 30) + i * 48;
-      ctx.fillStyle = t === "Prestado" || t.startsWith("Copia") ? "rgba(70,40,140,0.92)" : "rgba(150,20,48,0.92)";
-      rectRedondo(ctx, ANCHO / 2 - w / 2, y - 20, w, 40, 20);
+      const w = Math.min(aw - 12, ctx.measureText(t).width + 40);
+      const y = ay + (vivo.reposo ? 104 : 42) + i * 64;
+      ctx.fillStyle = t === "Prestado" || t === "Robado" || t === "Copia" ? "rgba(70,40,140,0.94)" : "rgba(150,20,48,0.94)";
+      rectRedondo(ctx, ANCHO / 2 - w / 2, y - 27, w, 54, 27);
       ctx.fill();
       ctx.strokeStyle = "rgba(255,255,255,0.55)";
       ctx.lineWidth = 2;
