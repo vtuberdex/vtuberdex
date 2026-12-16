@@ -59,10 +59,15 @@ import { resumenDeRechazos } from "./rechazos.mjs";
 import {
   TcgError,
   asignarACarta,
+  crearArma,
   crearHabilidad,
+  editarArma,
   editarHabilidad,
+  eliminarArma,
   eliminarHabilidad,
+  guardarImagenDeArma,
   listarTcg,
+  quitarImagenDeArma,
 } from "./tcg-habilidades.mjs";
 import { prepararModificacion } from "./modificacion.mjs";
 import {
@@ -542,6 +547,26 @@ function rutasDeSolicitudes({ router, db, imageRoot, solicitudes, requireAdmin }
     tcg(async (req) => ({
       asignacion: await asignarACarta(solicitudes, req.params.slug, req.body, req.user.username),
     })),
+  );
+  // Armas creadas en el mantenedor (mismas reglas que Next). La imagen llega como WebP crudo.
+  router.post("/admin/tcg/armas", requireAdmin, tcg((req) => crearArma(solicitudes, req.body, req.user.username)));
+  router.patch(
+    "/admin/tcg/armas/:id",
+    requireAdmin,
+    tcg((req) => editarArma(solicitudes, req.params.id, req.body, req.user.username)),
+  );
+  router.delete("/admin/tcg/armas/:id", requireAdmin, tcg((req) => eliminarArma(solicitudes, req.params.id)));
+  router.put(
+    "/admin/tcg/armas/:id/imagen",
+    requireAdmin,
+    express.raw({ type: () => true, limit: 1024 * 1024 }),
+    // `express.json` corre antes: un cuerpo JSON llega como objeto y no como Buffer.
+    tcg((req) => guardarImagenDeArma(solicitudes, req.params.id, req.body instanceof Buffer ? req.body : null)),
+  );
+  router.delete(
+    "/admin/tcg/armas/:id/imagen",
+    requireAdmin,
+    tcg((req) => quitarImagenDeArma(solicitudes, req.params.id)),
   );
 
   router.get("/admin/solicitudes/rechazos", requireAdmin, async (req, res) => {

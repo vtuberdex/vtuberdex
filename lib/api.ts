@@ -454,15 +454,43 @@ export interface HabilidadTcgAdmin {
   actualizado: string;
 }
 
-/** Lo que lleva la carta de un VTuber; `null` = la parte generada de siempre. */
+/** Coste y stats fijados a mano: solo los campos presentes mandan sobre los generados. */
+export type StatsTcgAdmin = Partial<Record<"coste" | "salud" | "ataque" | "defensa", number>>;
+
+/** Lo que lleva la carta de un VTuber o de apoyo; `null` = la parte generada de siempre. */
 export interface AsignacionTcgAdmin {
   slug: string;
   nombre?: string | null;
   dex?: number | null;
   habilidades: number[] | null;
   claves: Array<{ id: string; n?: number }> | null;
+  stats?: StatsTcgAdmin | null;
   actualizado: string;
 }
+
+/** Arma (Accesorio) creada en el mantenedor (`validarArma` de `shared/tcg-habilidades.mjs`). */
+export interface ArmaTcgAdmin {
+  id: number;
+  /** `ARM-<id>`: el código de la carta en el juego y en los mazos guardados. */
+  codigo: string;
+  nombre: string;
+  rareza: "normal" | "rara" | "epica" | "legendaria";
+  coste: number;
+  salud: number;
+  ataque: number;
+  defensa: number;
+  efectos: HabilidadTcgAdmin["efectos"];
+  /** Ids de habilidades del catálogo, en orden. */
+  habilidades: number[];
+  claves: Array<{ id: string; n?: number }>;
+  portador: string | null;
+  portadorNombre: string | null;
+  /** URL del arte (con versión) o `null`. */
+  imagen: string | null;
+  actualizado: string;
+}
+
+export type ArmaTcgBorrador = Omit<ArmaTcgAdmin, "id" | "codigo" | "imagen" | "actualizado">;
 
 export interface ResumenRechazos {
   dias: number;
@@ -938,9 +966,31 @@ export const api = {
   },
   /** Mantenedor: habilidades del TCG y a qué cartas están asignadas. */
   tcg(token: string) {
-    return request<{ habilidades: HabilidadTcgAdmin[]; asignaciones: AsignacionTcgAdmin[] }>("/api/admin/tcg", {
+    return request<{ habilidades: HabilidadTcgAdmin[]; asignaciones: AsignacionTcgAdmin[]; armas?: ArmaTcgAdmin[] }>(
+      "/api/admin/tcg",
+      { headers: bearer(token) },
+    );
+  },
+  guardarArmaTcg(token: string, arma: ArmaTcgBorrador, id?: number) {
+    return request<ArmaTcgAdmin>(id ? `/api/admin/tcg/armas/${id}` : "/api/admin/tcg/armas", {
+      method: id ? "PATCH" : "POST",
       headers: bearer(token),
+      body: JSON.stringify(arma),
     });
+  },
+  eliminarArmaTcg(token: string, id: number) {
+    return request<{ id: number }>(`/api/admin/tcg/armas/${id}`, { method: "DELETE", headers: bearer(token) });
+  },
+  /** El arte del Arma: un WebP ya convertido en el navegador (`normalizarImagenDeSolicitud`). */
+  subirImagenArmaTcg(token: string, id: number, webp: Blob) {
+    return request<ArmaTcgAdmin>(`/api/admin/tcg/armas/${id}/imagen`, {
+      method: "PUT",
+      headers: { ...bearer(token), "content-type": "image/webp" },
+      body: webp,
+    });
+  },
+  quitarImagenArmaTcg(token: string, id: number) {
+    return request<ArmaTcgAdmin>(`/api/admin/tcg/armas/${id}/imagen`, { method: "DELETE", headers: bearer(token) });
   },
   guardarHabilidadTcg(token: string, habilidad: Omit<HabilidadTcgAdmin, "id" | "actualizado">, id?: number) {
     return request<HabilidadTcgAdmin>(id ? `/api/admin/tcg/habilidades/${id}` : "/api/admin/tcg/habilidades", {
@@ -961,8 +1011,8 @@ export const api = {
       headers: bearer(token),
     });
   },
-  /** Con `habilidades` y `claves` en `null` la carta vuelve a ser la generada. */
-  asignarTcg(token: string, slug: string, asignacion: Pick<AsignacionTcgAdmin, "habilidades" | "claves">) {
+  /** Con `habilidades`, `claves` y `stats` en `null` la carta vuelve a ser la generada. */
+  asignarTcg(token: string, slug: string, asignacion: Pick<AsignacionTcgAdmin, "habilidades" | "claves" | "stats">) {
     return request<{ asignacion: AsignacionTcgAdmin | null }>(
       `/api/admin/tcg/asignaciones/${encodeURIComponent(slug)}`,
       { method: "PUT", headers: bearer(token), body: JSON.stringify(asignacion) },

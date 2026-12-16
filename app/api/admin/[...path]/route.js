@@ -98,11 +98,16 @@ import {
 } from "./facciones-rutas.js";
 import {
   asignarRuta,
+  crearArmaRuta,
   crearHabilidadRuta,
+  editarArmaRuta,
   editarHabilidadRuta,
+  eliminarArmaRuta,
   eliminarHabilidadRuta,
   fichaTcgRuta,
   listarTcgRuta,
+  quitarImagenArmaRuta,
+  subirImagenArmaRuta,
 } from "./tcg-rutas.js";
 
 export const dynamic = "force-dynamic";
@@ -771,6 +776,9 @@ export async function PATCH(request, context) {
   if (coincide(partes, ["tcg", "habilidades", "*"])) {
     return editarHabilidadRuta(request, partes[2], usuario);
   }
+  if (coincide(partes, ["tcg", "armas", "*"])) {
+    return editarArmaRuta(request, partes[2], usuario);
+  }
   return noSoportada(partes);
 }
 
@@ -791,6 +799,9 @@ export async function PUT(request, context) {
   }
   if (coincide(partes, ["tcg", "asignaciones", "*"])) {
     return asignarRuta(request, partes[2], usuario);
+  }
+  if (coincide(partes, ["tcg", "armas", "*", "imagen"])) {
+    return subirImagenArmaRuta(request, partes[2]);
   }
   return noSoportada(partes);
 }
@@ -831,6 +842,9 @@ function postConSesion(request, partes, usuario) {
   }
   if (coincide(partes, ["tcg", "habilidades"])) {
     return crearHabilidadRuta(request, usuario);
+  }
+  if (coincide(partes, ["tcg", "armas"])) {
+    return crearArmaRuta(request, usuario);
   }
   return noSoportada(partes);
 }
@@ -874,6 +888,12 @@ export async function DELETE(request, context) {
   }
   if (coincide(partes, ["tcg", "habilidades", "*"])) {
     return eliminarHabilidadRuta(partes[2]);
+  }
+  if (coincide(partes, ["tcg", "armas", "*"])) {
+    return eliminarArmaRuta(partes[2]);
+  }
+  if (coincide(partes, ["tcg", "armas", "*", "imagen"])) {
+    return quitarImagenArmaRuta(partes[2]);
   }
   return noSoportada(partes);
 }

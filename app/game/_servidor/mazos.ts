@@ -18,7 +18,7 @@ export async function mazoParaSala(red: string, mazoCrudo: unknown): Promise<Maz
     if (!mazo) {
       throw new ErrorDeSala("mazo_invalido", 400, "El mazo guardado no se pudo leer.");
     }
-    const problemas = problemasDelMazo(mazo);
+    const problemas = problemasDelMazo(mazo, REGLAS_POR_DEFECTO, apoyos);
     if (problemas.length) {
       throw new ErrorDeSala("mazo_invalido", 400, problemas.join(" "));
     }

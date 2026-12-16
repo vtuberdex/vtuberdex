@@ -10,7 +10,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { asegurarSesion } from "@/lib/sesion-cliente";
-import { cartaDeFicha, cartasDeApoyo, type AsignacionTcg, type FichaTcg } from "@/lib/tcg/cartas";
+import { cartaDeFicha, cartasDeApoyo, type ApoyoTcg, type FichaTcg } from "@/lib/tcg/cartas";
 import { CLAVE_MAZO, leerMazo, mazoVacio, problemasDelMazo, totalDe, type MazoGuardado } from "@/lib/tcg/mazo-guardado";
 import { REGLAS_POR_DEFECTO } from "@/lib/tcg/reglas";
 import type { DefCarta } from "@/lib/tcg/tipos";
@@ -43,7 +43,7 @@ function MiniCarta({ def }: { def: DefCarta }) {
   );
 }
 
-type Pagina = { fichas: FichaTcg[]; total: number; porPagina: number; apoyo?: Record<string, AsignacionTcg> };
+type Pagina = { fichas: FichaTcg[]; total: number; porPagina: number; apoyo?: ApoyoTcg };
 
 async function pedirCartas(params: string): Promise<Pagina> {
   await asegurarSesion();
@@ -68,7 +68,7 @@ export function ConstructorMazo() {
   const [error, setError] = useState<string | null>(null);
   /** Fichas conocidas (de las páginas vistas y del mazo guardado), por slug. */
   const [conocidas, setConocidas] = useState<Map<string, FichaTcg>>(new Map());
-  // Cartas de apoyo con lo asignado en el mantenedor (llega con cada página de /api/game/cartas).
+  // Cartas de apoyo con lo del mantenedor (asignaciones y Armas creadas; llega con cada página de /api/game/cartas).
   const apoyos = useMemo(() => cartasDeApoyo(pagina?.apoyo), [pagina?.apoyo]);
 
   const recordar = useCallback((fichas: FichaTcg[]) => {
@@ -134,7 +134,7 @@ export function ConstructorMazo() {
   };
 
   const total = totalDe(mazo);
-  const problemas = problemasDelMazo(mazo);
+  const problemas = problemasDelMazo(mazo, REGLAS_POR_DEFECTO, apoyos);
   const filas = [
     ...Object.entries(mazo.vtubers).map(([slug, n]) => {
       const f = conocidas.get(slug);

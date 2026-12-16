@@ -10,14 +10,18 @@
  *  - `tcg_habilidad`: `{ nombre, activador, requisito (JSON), efectos (JSON), texto_propio }`, validada con
  *    `validarHabilidad` (`shared/tcg-habilidades.mjs`): el motor ejecuta los efectos tal cual; `texto_propio`
  *    (opcional) solo cambia cómo se LEE el efecto en la carta.
- *  - `tcg_asignacion`: por slug de ficha, qué habilidades (ids en orden) y qué palabras clave lleva la
- *    carta. `null` en una columna = esa parte sale como siempre (generada por `cartas.ts`).
+ *  - `tcg_asignacion`: por slug de ficha (o clave de carta de apoyo, `sup-a1`), qué habilidades (ids en
+ *    orden), qué palabras clave y qué Coste/stats fijados a mano lleva la carta. `null` en una columna = esa
+ *    parte sale como siempre (generada por `cartas.ts`).
+ *  - `tcg_arma`: Armas (Accesorios) creadas en el mantenedor, con su imagen (WebP en la misma fila). Entran
+ *    al juego como cartas de apoyo `ARM-<id>` (`armasParaJuego` → `cartasDeApoyo`).
  *
  * Borrar una habilidad la QUITA de las cartas que la tenían (no deja ids colgando) y lo dice en la respuesta.
  */
-import { validarAsignacion, validarHabilidad, esSlugDeFicha } from "../../shared/tcg-habilidades.mjs";
+import { validarArma, validarAsignacion, validarHabilidad, esSlugDeFicha } from "../../shared/tcg-habilidades.mjs";
 
 import { preparadorDeTablas } from "./db/tablas.mjs";
+import { validarWebp } from "./imagenes-solicitud.mjs";
 
 const DDL = `
   CREATE TABLE IF NOT EXISTS tcg_habilidad (
@@ -37,21 +41,53 @@ const DDL = `
     actualizado TEXT NOT NULL,
     autor       TEXT
   );
+  CREATE TABLE IF NOT EXISTS tcg_arma (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    nombre          TEXT NOT NULL,
+    rareza          TEXT NOT NULL,
+    coste           INTEGER NOT NULL,
+    salud           INTEGER NOT NULL,
+    ataque          INTEGER NOT NULL,
+    defensa         INTEGER NOT NULL,
+    efectos         TEXT NOT NULL,
+    habilidades     TEXT NOT NULL,
+    claves          TEXT NOT NULL,
+    portador        TEXT,
+    portador_nombre TEXT,
+    imagen          BLOB,
+    imagen_version  TEXT,
+    creado          TEXT NOT NULL,
+    actualizado     TEXT NOT NULL,
+    autor           TEXT
+  );
 `;
+
+/** Columnas añadidas después de crear las tablas: `CREATE TABLE IF NOT EXISTS` no las añade solo. */
+const COLUMNAS_NUEVAS = [
+  "ALTER TABLE tcg_habilidad ADD COLUMN texto_propio TEXT",
+  "ALTER TABLE tcg_asignacion ADD COLUMN stats TEXT",
+];
 
 const propias = preparadorDeTablas(DDL);
 const columnasAnadidas = new WeakMap();
-/** `CREATE TABLE IF NOT EXISTS` no añade columnas: una tabla anterior al texto propio la recibe aquí. */
+/** Una tabla anterior al texto propio o a los stats recibe aquí sus columnas (una vez por ejecutor). */
 async function conTablas(ejecutor) {
   const e = await propias(ejecutor);
   if (!columnasAnadidas.has(ejecutor)) {
+    const anadir = async () => {
+      for (const sql of COLUMNAS_NUEVAS) {
+        await Promise.resolve(e.execute(sql)).catch((error) => {
+          if (!/duplicate column name/i.test(String(error?.message ?? error))) {
+            throw error;
+          }
+        });
+      }
+    };
     columnasAnadidas.set(
       ejecutor,
-      Promise.resolve(e.execute("ALTER TABLE tcg_habilidad ADD COLUMN texto_propio TEXT")).catch((error) => {
-        if (!/duplicate column name/i.test(String(error?.message ?? error))) {
-          columnasAnadidas.delete(ejecutor);
-          throw error;
-        }
+      anadir().catch((error) => {
+        columnasAnadidas.delete(ejecutor);
+        throw error;
       }),
     );
   }
@@ -95,15 +131,43 @@ const filaAAsignacion = (f) => ({
   slug: String(f.slug),
   habilidades: json(f.habilidades, null),
   claves: json(f.claves, null),
+  stats: json(f.stats, null),
   actualizado: String(f.actualizado),
 });
 
-/** Todo lo que necesita el mantenedor: habilidades y asignaciones. Dos consultas. */
+/** Ruta pública de la imagen de un Arma; la versión en la URL deja cachearla para siempre. */
+export const urlImagenDeArma = (id, version) => `/api/game/armas/${id}/imagen?v=${encodeURIComponent(version)}`;
+
+/** Fila → Arma del mantenedor (sin los bytes de la imagen: solo su URL). */
+const filaAArma = (f) => ({
+  id: Number(f.id),
+  codigo: `ARM-${Number(f.id)}`,
+  nombre: String(f.nombre),
+  rareza: String(f.rareza),
+  coste: Number(f.coste),
+  salud: Number(f.salud),
+  ataque: Number(f.ataque),
+  defensa: Number(f.defensa),
+  efectos: json(f.efectos, []),
+  habilidades: json(f.habilidades, []),
+  claves: json(f.claves, []),
+  portador: f.portador ? String(f.portador) : null,
+  portadorNombre: f.portador_nombre ? String(f.portador_nombre) : null,
+  imagen: f.imagen_version ? urlImagenDeArma(Number(f.id), String(f.imagen_version)) : null,
+  actualizado: String(f.actualizado),
+});
+
+/** Columnas de `tcg_arma` sin los bytes de la imagen (para listar sin bajar cada WebP). */
+const COLUMNAS_ARMA = `id, nombre, rareza, coste, salud, ataque, defensa, efectos, habilidades, claves, portador,
+  portador_nombre, imagen_version, actualizado`;
+
+/** Todo lo que necesita el mantenedor: habilidades, asignaciones y Armas creadas. Tres consultas. */
 export async function listarTcg(ejecutor) {
   const e = await conTablas(ejecutor);
   const { rows: hs } = await e.execute("SELECT * FROM tcg_habilidad ORDER BY nombre COLLATE NOCASE, id");
   const { rows: as } = await e.execute("SELECT * FROM tcg_asignacion ORDER BY slug");
-  return { habilidades: hs.map(filaAHabilidad), asignaciones: as.map(filaAAsignacion) };
+  const { rows: ar } = await e.execute(`SELECT ${COLUMNAS_ARMA} FROM tcg_arma ORDER BY nombre COLLATE NOCASE, id`);
+  return { habilidades: hs.map(filaAHabilidad), asignaciones: as.map(filaAAsignacion), armas: ar.map(filaAArma) };
 }
 
 function exigirValida(resultado) {
@@ -180,12 +244,36 @@ export async function eliminarHabilidad(ejecutor, id, ahora = new Date()) {
       ]);
     }
   }
+  const { rows: armas } = await e.execute("SELECT id, nombre, habilidades FROM tcg_arma");
+  for (const fila of armas) {
+    const ids = json(fila.habilidades, []);
+    if (Array.isArray(ids) && ids.includes(n)) {
+      afectadas.push(`ARM-${Number(fila.id)}`);
+      await e.execute("UPDATE tcg_arma SET habilidades = ?, actualizado = ? WHERE id = ?", [
+        JSON.stringify(ids.filter((x) => x !== n)),
+        ahora.toISOString(),
+        fila.id,
+      ]);
+    }
+  }
   return { id: n, cartasAfectadas: afectadas };
 }
 
+/** Lanza si algún id de habilidad no existe (al asignar a una carta o a un Arma). */
+async function exigirHabilidades(e, ids) {
+  if (!ids?.length) {
+    return;
+  }
+  const marcas = ids.map(() => "?").join(",");
+  const { rows } = await e.execute(`SELECT id FROM tcg_habilidad WHERE id IN (${marcas})`, ids);
+  if (rows.length !== ids.length) {
+    throw new TcgError("payload_invalido", 400, "Alguna de esas habilidades ya no existe.");
+  }
+}
+
 /**
- * Fija lo que lleva la carta de un VTuber. Con `habilidades` y `claves` en `null` la asignación sobra
- * (la carta vuelve a ser la generada) y se borra la fila.
+ * Fija lo que lleva la carta de un VTuber o de apoyo. Con `habilidades`, `claves` y `stats` en `null` la
+ * asignación sobra (la carta vuelve a ser la generada) y se borra la fila.
  */
 export async function asignarACarta(ejecutor, slug, cuerpo, autor = null, ahora = new Date()) {
   if (!esSlugDeFicha(slug)) {
@@ -194,29 +282,18 @@ export async function asignarACarta(ejecutor, slug, cuerpo, autor = null, ahora 
   const r = validarAsignacion(cuerpo);
   exigirValida(r);
   const e = await conTablas(ejecutor);
-  const { habilidades, claves } = r.asignacion;
-  if (habilidades?.length) {
-    const marcas = habilidades.map(() => "?").join(",");
-    const { rows } = await e.execute(`SELECT id FROM tcg_habilidad WHERE id IN (${marcas})`, habilidades);
-    if (rows.length !== habilidades.length) {
-      throw new TcgError("payload_invalido", 400, "Alguna de esas habilidades ya no existe.");
-    }
-  }
-  if (habilidades === null && claves === null) {
+  const { habilidades, claves, stats } = r.asignacion;
+  await exigirHabilidades(e, habilidades);
+  if (habilidades === null && claves === null && stats === null) {
     await e.execute("DELETE FROM tcg_asignacion WHERE slug = ?", [slug]);
     return null;
   }
+  const comoJson = (v) => (v === null ? null : JSON.stringify(v));
   await e.execute(
-    `INSERT INTO tcg_asignacion (slug, habilidades, claves, actualizado, autor) VALUES (?, ?, ?, ?, ?)
+    `INSERT INTO tcg_asignacion (slug, habilidades, claves, stats, actualizado, autor) VALUES (?, ?, ?, ?, ?, ?)
      ON CONFLICT (slug) DO UPDATE SET habilidades = excluded.habilidades, claves = excluded.claves,
-       actualizado = excluded.actualizado, autor = excluded.autor`,
-    [
-      slug,
-      habilidades === null ? null : JSON.stringify(habilidades),
-      claves === null ? null : JSON.stringify(claves),
-      ahora.toISOString(),
-      autor,
-    ],
+       stats = excluded.stats, actualizado = excluded.actualizado, autor = excluded.autor`,
+    [slug, comoJson(habilidades), comoJson(claves), comoJson(stats), ahora.toISOString(), autor],
   );
   const { rows } = await e.execute("SELECT * FROM tcg_asignacion WHERE slug = ?", [slug]);
   return filaAAsignacion(rows[0]);
@@ -226,7 +303,7 @@ export async function asignarACarta(ejecutor, slug, cuerpo, autor = null, ahora 
  * Lo que el JUEGO necesita de una página de fichas: por slug, las habilidades ya resueltas (objetos
  * completos, en orden) y las palabras clave. DOS consultas para toda la página, nunca una por carta.
  * Los datos guardados se revalidan: una fila corrupta se ignora en vez de romper la partida.
- * @returns {Promise<Map<string, { habilidades: object[] | null, claves: { id: string, n?: number }[] | null }>>}
+ * @returns {Promise<Map<string, { habilidades: object[] | null, claves: { id: string, n?: number }[] | null, stats: Record<string, number> | null }>>}
  */
 export async function asignacionesParaJuego(ejecutor, slugs) {
   const unicos = [...new Set(slugs)].filter(esSlugDeFicha);
@@ -240,15 +317,7 @@ export async function asignacionesParaJuego(ejecutor, slugs) {
   if (!as.length) {
     return salida;
   }
-  const { rows: hs } = await e.execute("SELECT * FROM tcg_habilidad");
-  const porId = new Map();
-  for (const f of hs) {
-    const h = filaAHabilidad(f);
-    const v = validarHabilidad(h);
-    if (v.ok) {
-      porId.set(h.id, v.habilidad);
-    }
-  }
+  const porId = await habilidadesValidas(e);
   for (const f of as) {
     const a = filaAAsignacion(f);
     const v = validarAsignacion(a);
@@ -258,6 +327,194 @@ export async function asignacionesParaJuego(ejecutor, slugs) {
     salida.set(a.slug, {
       habilidades: v.asignacion.habilidades?.map((id) => porId.get(id)).filter(Boolean) ?? null,
       claves: v.asignacion.claves,
+      stats: v.asignacion.stats,
+    });
+  }
+  return salida;
+}
+
+/** Las habilidades guardadas que siguen siendo válidas, por id (una fila corrupta se ignora). */
+async function habilidadesValidas(e) {
+  const { rows } = await e.execute("SELECT * FROM tcg_habilidad");
+  const porId = new Map();
+  for (const f of rows) {
+    const h = filaAHabilidad(f);
+    const v = validarHabilidad(h);
+    if (v.ok) {
+      porId.set(h.id, v.habilidad);
+    }
+  }
+  return porId;
+}
+
+// --- Armas creadas -------------------------------------------------------------------------
+
+const idDeArma = (id) => {
+  const n = Number(id);
+  if (!Number.isInteger(n) || n < 1) {
+    throw new TcgError("no_encontrado", 404, "Esa Arma no existe.");
+  }
+  return n;
+};
+
+async function leerArma(e, id) {
+  const { rows } = await e.execute(`SELECT ${COLUMNAS_ARMA} FROM tcg_arma WHERE id = ?`, [id]);
+  if (!rows[0]) {
+    throw new TcgError("no_encontrado", 404, "Esa Arma ya no existe.");
+  }
+  return filaAArma(rows[0]);
+}
+
+const valoresDeArma = (a) => [
+  a.nombre,
+  a.rareza,
+  a.coste,
+  a.salud,
+  a.ataque,
+  a.defensa,
+  JSON.stringify(a.efectos),
+  JSON.stringify(a.habilidades),
+  JSON.stringify(a.claves),
+  a.portador,
+  a.portadorNombre,
+];
+
+export async function crearArma(ejecutor, cuerpo, autor = null, ahora = new Date()) {
+  const r = validarArma(cuerpo);
+  exigirValida(r);
+  const e = await conTablas(ejecutor);
+  await exigirHabilidades(e, r.arma.habilidades);
+  const marca = ahora.toISOString();
+  const res = await e.execute(
+    `INSERT INTO tcg_arma (nombre, rareza, coste, salud, ataque, defensa, efectos, habilidades, claves, portador,
+       portador_nombre, creado, actualizado, autor) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [...valoresDeArma(r.arma), marca, marca, autor],
+  );
+  return leerArma(e, Number(res.lastInsertRowid));
+}
+
+export async function editarArma(ejecutor, id, cuerpo, autor = null, ahora = new Date()) {
+  const n = idDeArma(id);
+  const r = validarArma(cuerpo);
+  exigirValida(r);
+  const e = await conTablas(ejecutor);
+  await exigirHabilidades(e, r.arma.habilidades);
+  const res = await e.execute(
+    `UPDATE tcg_arma SET nombre = ?, rareza = ?, coste = ?, salud = ?, ataque = ?, defensa = ?, efectos = ?,
+       habilidades = ?, claves = ?, portador = ?, portador_nombre = ?, actualizado = ?, autor = ? WHERE id = ?`,
+    [...valoresDeArma(r.arma), ahora.toISOString(), autor, n],
+  );
+  if (!Number(res.rowsAffected)) {
+    throw new TcgError("no_encontrado", 404, "Esa Arma ya no existe.");
+  }
+  return leerArma(e, n);
+}
+
+/** Borra el Arma (y su imagen). Los mazos guardados que la tenían la pierden al jugar («ya no existe»). */
+export async function eliminarArma(ejecutor, id) {
+  const n = idDeArma(id);
+  const e = await conTablas(ejecutor);
+  const res = await e.execute("DELETE FROM tcg_arma WHERE id = ?", [n]);
+  if (!Number(res.rowsAffected)) {
+    throw new TcgError("no_encontrado", 404, "Esa Arma ya no existe.");
+  }
+  return { id: n };
+}
+
+/** Medidas máximas del arte de un Arma: el lienzo de la carta (720×1008, como el personaje). */
+export const IMAGEN_ARMA = { maxAncho: 1440, maxAlto: 2016, maxBytes: 1024 * 1024 };
+
+/**
+ * Guarda el arte del Arma: un WebP estático (el mantenedor lo convierte en el navegador, como los
+ * formularios), validado por su contenedor con `validarWebp` (sin `sharp` en producción).
+ */
+export async function guardarImagenDeArma(ejecutor, id, bytes, ahora = new Date()) {
+  const n = idDeArma(id);
+  // Solo binario: un cuerpo JSON (objeto o arreglo) no es una imagen aunque Buffer.from lo aceptara.
+  if (!(bytes instanceof Uint8Array)) {
+    throw new TcgError("imagen_invalida", 400, "La imagen debe llegar como WebP binario.");
+  }
+  const tamano = bytes.byteLength;
+  if (!(tamano > 0 && tamano <= IMAGEN_ARMA.maxBytes)) {
+    throw new TcgError("imagen_invalida", 400, "La imagen está vacía o pesa más de 1 MB.");
+  }
+  // Copia a un Buffer propio: lo que sigue ya no trabaja sobre el objeto que llegó en la petición.
+  const buf = Buffer.alloc(tamano);
+  buf.set(bytes);
+  let medidas;
+  try {
+    medidas = validarWebp(buf);
+  } catch (error) {
+    throw new TcgError("imagen_invalida", 400, error?.detail ?? error?.message ?? "Imagen no válida.");
+  }
+  if (medidas.ancho > IMAGEN_ARMA.maxAncho || medidas.alto > IMAGEN_ARMA.maxAlto) {
+    throw new TcgError("imagen_invalida", 400, `La imagen mide más de ${IMAGEN_ARMA.maxAncho}×${IMAGEN_ARMA.maxAlto}.`);
+  }
+  const e = await conTablas(ejecutor);
+  const version = ahora.getTime().toString(36);
+  const res = await e.execute("UPDATE tcg_arma SET imagen = ?, imagen_version = ?, actualizado = ? WHERE id = ?", [
+    buf,
+    version,
+    ahora.toISOString(),
+    n,
+  ]);
+  if (!Number(res.rowsAffected)) {
+    throw new TcgError("no_encontrado", 404, "Esa Arma ya no existe.");
+  }
+  return leerArma(e, n);
+}
+
+export async function quitarImagenDeArma(ejecutor, id, ahora = new Date()) {
+  const n = idDeArma(id);
+  const e = await conTablas(ejecutor);
+  await e.execute("UPDATE tcg_arma SET imagen = NULL, imagen_version = NULL, actualizado = ? WHERE id = ?", [
+    ahora.toISOString(),
+    n,
+  ]);
+  return leerArma(e, n);
+}
+
+/** Los bytes del arte (WebP) o `null`. Lo sirve `GET /api/game/armas/:id/imagen` a cualquiera. */
+export async function leerImagenDeArma(ejecutor, id) {
+  const n = Number(id);
+  if (!Number.isInteger(n) || n < 1) {
+    return null;
+  }
+  const e = await conTablas(ejecutor);
+  const { rows } = await e.execute("SELECT imagen, imagen_version FROM tcg_arma WHERE id = ?", [n]);
+  const f = rows[0];
+  if (!f?.imagen) {
+    return null;
+  }
+  const v = f.imagen;
+  const bytes = Buffer.isBuffer(v) ? v : Buffer.from(v instanceof ArrayBuffer ? new Uint8Array(v) : v);
+  return { bytes, version: String(f.imagen_version ?? "") };
+}
+
+/**
+ * Las Armas creadas como las usa el JUEGO: habilidades ya resueltas (objetos, en orden) y la URL de su
+ * arte. Dos consultas. Un Arma que ya no pasa la validación se omite en vez de romper la partida.
+ */
+export async function armasParaJuego(ejecutor) {
+  const e = await conTablas(ejecutor);
+  const { rows } = await e.execute(`SELECT ${COLUMNAS_ARMA} FROM tcg_arma ORDER BY id`);
+  if (!rows.length) {
+    return [];
+  }
+  const porId = await habilidadesValidas(e);
+  const salida = [];
+  for (const f of rows) {
+    const a = filaAArma(f);
+    const v = validarArma(a);
+    if (!v.ok) {
+      continue;
+    }
+    salida.push({
+      ...v.arma,
+      id: a.id,
+      codigo: a.codigo,
+      imagen: a.imagen,
+      habilidades: v.arma.habilidades.map((id) => porId.get(id)).filter(Boolean),
     });
   }
   return salida;

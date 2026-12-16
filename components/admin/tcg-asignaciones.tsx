@@ -8,24 +8,34 @@
  * clave). «Volver a la generada» borra la asignación entera.
  *
  * También vale para las cartas de apoyo (clave `sup-h1`, ver `claveDeApoyo`): palabras clave en
- * todas, habilidades solo en los Escenarios (el motor no dispara habilidades de Armas ni Hechizos).
+ * todas, habilidades en Escenarios y Armas (los Canjes no disparan habilidades).
+ * «Coste y stats» fija a mano el Coste (y la Salud, el Ataque y la Defensa de VTubers y Armas) sobre
+ * los generados; avisa si pasan el presupuesto o los topes de su Coste (`avisosDeBalance`), sin bloquear.
  * Al lado se dibuja la carta tal como quedará, y se avisa si una habilidad pide una facción que el
  * VTuber no tiene.
  */
 import { useEffect, useMemo, useState } from "react";
 
-import { CLAVES_ASIGNABLES, MAX_HABILIDADES_POR_CARTA } from "@/shared/tcg-habilidades.mjs";
-import { ApiError, api, type AsignacionTcgAdmin, type HabilidadTcgAdmin } from "@/lib/api";
-import { CARTAS_DE_APOYO, cartaDeFicha, cartasDeApoyo, claveDeApoyo, type FichaTcg } from "@/lib/tcg/cartas";
+import { CLAVES_ASIGNABLES, LIMITES_DE_STATS, MAX_HABILIDADES_POR_CARTA } from "@/shared/tcg-habilidades.mjs";
+import { ApiError, api, type AsignacionTcgAdmin, type HabilidadTcgAdmin, type StatsTcgAdmin } from "@/lib/api";
+import {
+  avisosDeBalance,
+  CARTAS_DE_APOYO,
+  cartaDeFicha,
+  cartasDeApoyo,
+  claveDeApoyo,
+  type AsignacionTcg,
+  type FichaTcg,
+} from "@/lib/tcg/cartas";
 import type { DefCarta } from "@/lib/tcg/tipos";
 import type { VtuberCard } from "@/lib/types";
 
 import { CartaPrevia } from "./tcg-carta-previa";
+import { SelectorClaves, type Clave } from "./tcg-claves";
 import { asignacionResuelta, borradorDe, faccionAjena, vistaPrevia } from "./tcg-formulario";
 import { ghostButton, inputClass, primaryButton } from "./ui";
 
 type Notify = (tipo: "ok" | "error", texto: string) => void;
-type Clave = { id: string; n?: number };
 /** `apoyo` = carta de apoyo (su `slug` es `claveDeApoyo(codigo)`); sin él, la ficha de un VTuber. */
 type Elegida = { slug: string; nombre: string; dex: number | null; apoyo?: DefCarta };
 
@@ -112,6 +122,7 @@ export function AsignacionesTcg({
                   Palabras clave:{" "}
                   {a.claves === null ? "generada" : a.claves.length ? a.claves.map(nombreDeClave).join(" · ") : "ninguna"}
                 </p>
+                {a.stats && <p className="text-xs text-dex-ink/80">Stats a mano: {resumenDeStats(a.stats)}</p>}
               </div>
               <button type="button" className={ghostButton} onClick={() => setElegida(e)}>
                 Editar
@@ -224,13 +235,16 @@ function EditorAsignacion({
 }>) {
   const [ids, setIds] = useState<number[] | null>(actual?.habilidades ?? null);
   const [claves, setClaves] = useState<Clave[] | null>(actual?.claves ?? null);
+  const [stats, setStats] = useState<StatsTcgAdmin | null>(actual?.stats ?? null);
   const [ocupado, setOcupado] = useState(false);
   /** La ficha como la ve el juego; `null` mientras llega o si no hay vista previa (Express local, sin personaje). */
   const [fichaTcg, setFichaTcg] = useState<FichaTcg | null>(null);
   const [sinVista, setSinVista] = useState(false);
   const apoyo = ficha.apoyo;
-  /** Armas y Hechizos no disparan habilidades: solo se les asignan palabras clave. */
-  const usaHabilidades = !apoyo || apoyo.tipo === "escenario";
+  /** Los Canjes no disparan habilidades: solo se les asignan palabras clave (y Coste). */
+  const usaHabilidades = !apoyo || apoyo.tipo !== "hechizo";
+  /** Qué stats se pueden fijar: todos en VTubers y Armas; solo el Coste en Canjes y Escenarios. */
+  const camposDeStats = (!apoyo || apoyo.tipo === "arma" ? ["coste", "salud", "ataque", "defensa"] : ["coste"]) as (keyof StatsTcgAdmin)[];
 
   useEffect(() => {
     if (apoyo) {
@@ -251,18 +265,32 @@ function EditorAsignacion({
     };
   }, [apoyo, ficha.slug, token]);
 
-  const resuelta = asignacionResuelta(usaHabilidades ? ids : null, claves, habilidades);
-  const previa: DefCarta | null = apoyo
-    ? (cartasDeApoyo({ [ficha.slug]: resuelta }).find((c) => c.codigo === apoyo.codigo) ?? null)
-    : fichaTcg
-      ? cartaDeFicha({ ...fichaTcg, tcg: resuelta })
-      : null;
+  const resuelta = asignacionResuelta(usaHabilidades ? ids : null, claves, habilidades, stats);
+  const cartaCon = (a: AsignacionTcg): DefCarta | null =>
+    apoyo
+      ? (cartasDeApoyo({ asignaciones: { [ficha.slug]: a } }).find((c) => c.codigo === apoyo.codigo) ?? null)
+      : fichaTcg
+        ? cartaDeFicha({ ...fichaTcg, tcg: a })
+        : null;
+  const previa = cartaCon(resuelta);
+  /** La misma carta con los stats generados: de ahí salen los números con los que arranca «A mano». */
+  const sinStats = cartaCon({ ...resuelta, stats: null });
+  const avisos = stats && previa ? avisosDeBalance(previa) : [];
+  const pasarAMano = () => {
+    if (stats) {
+      return;
+    }
+    setStats(sinStats ? Object.fromEntries(camposDeStats.map((c) => [c, sinStats[c]])) : {});
+  };
   const faccionesDeLaFicha = fichaTcg?.facciones.map((f) => f.slug) ?? [];
   /** Solo se avisa con la ficha cargada: sin ella no se sabe qué facciones tiene. */
   const ajena = (h: HabilidadTcgAdmin) => Boolean(fichaTcg) && faccionAjena(h, faccionesDeLaFicha);
   const ajenasMarcadas = habilidades.filter((h) => ids?.includes(h.id) && ajena(h));
 
-  const enviar = async (cuerpo: { habilidades: number[] | null; claves: Clave[] | null }, aviso: string) => {
+  const enviar = async (
+    cuerpo: { habilidades: number[] | null; claves: Clave[] | null; stats: StatsTcgAdmin | null },
+    aviso: string,
+  ) => {
     setOcupado(true);
     try {
       await api.asignarTcg(token, ficha.slug, cuerpo);
@@ -278,10 +306,6 @@ function EditorAsignacion({
   const alternarHabilidad = (id: number) => {
     const lista = ids ?? [];
     setIds(lista.includes(id) ? lista.filter((x) => x !== id) : [...lista, id].slice(0, MAX_HABILIDADES_POR_CARTA));
-  };
-  const alternarClave = (id: string, numero: boolean) => {
-    const lista = claves ?? [];
-    setClaves(lista.some((c) => c.id === id) ? lista.filter((c) => c.id !== id) : [...lista, numero ? { id, n: 2 } : { id }]);
   };
 
   return (
@@ -300,9 +324,14 @@ function EditorAsignacion({
               Habilidades (hasta {MAX_HABILIDADES_POR_CARTA}, en el orden en que las marques)
             </legend>
             <Modo generada={ids === null} onGenerada={() => setIds(null)} onElegidas={() => setIds(ids ?? [])} />
-            {apoyo && (
+            {apoyo?.tipo === "escenario" && (
               <p className="text-xs text-dex-muted">
                 En un Escenario solo se activan las habilidades Continuas y las de inicio de turno.
+              </p>
+            )}
+            {apoyo?.tipo === "arma" && (
+              <p className="text-xs text-dex-muted">
+                Las usa quien porta el Arma; las «Al entrar» se activan al equiparla.
               </p>
             )}
             {ids !== null &&
@@ -340,52 +369,70 @@ function EditorAsignacion({
           </fieldset>
         ) : (
           <p className="text-xs text-dex-muted">
-            Las Armas y los Canjes no usan habilidades (resuelven su efecto al jugarse): aquí solo se cambian sus
-            palabras clave.
+            Los Canjes no usan habilidades (resuelven su efecto al jugarse): aquí solo se cambian sus palabras clave y
+            su Coste.
           </p>
         )}
 
         <fieldset className="space-y-2">
           <legend className="text-xs uppercase tracking-[0.14em] text-dex-muted">Palabras clave (hasta 3)</legend>
           <Modo generada={claves === null} onGenerada={() => setClaves(null)} onElegidas={() => setClaves(claves ?? [])} />
-          {claves !== null && (
+          {claves !== null && <SelectorClaves claves={claves} onCambio={setClaves} />}
+        </fieldset>
+
+        <fieldset className="space-y-2">
+          <legend className="text-xs uppercase tracking-[0.14em] text-dex-muted">
+            Coste{camposDeStats.length > 1 ? (apoyo ? " y bonus del Arma" : " y stats") : ""}
+          </legend>
+          <Modo
+            generada={stats === null}
+            onGenerada={() => setStats(null)}
+            onElegidas={pasarAMano}
+            etiquetas={["Generados", "A mano"]}
+          />
+          {stats !== null && (
             <div className="flex flex-wrap gap-2">
-              {CLAVES_ASIGNABLES.map((info) => {
-                const marcada = claves.find((c) => c.id === info.id);
+              {camposDeStats.map((campo) => {
+                const { max, etiqueta } = LIMITES_DE_STATS[campo];
+                const min = campo === "salud" && !apoyo ? 1 : 0;
                 return (
-                  <div
-                    key={info.id}
-                    className={`flex items-center gap-1 rounded-lg border px-2 py-1 text-sm ${
-                      marcada ? "border-dex-accent text-dex-ink" : "border-dex-line text-dex-muted"
-                    }`}
-                  >
-                    <label className="flex items-center gap-1">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(marcada)}
-                        disabled={!marcada && claves.length >= 3}
-                        onChange={() => alternarClave(info.id, info.numero)}
-                      />
-                      <b>{info.etiqueta}</b>
-                    </label>
-                    {marcada && info.numero && (
-                      <input
-                        type="number"
-                        min={1}
-                        max={9}
-                        aria-label={`Valor de ${info.etiqueta}`}
-                        className="w-12 rounded border border-dex-line bg-dex-void px-1 text-dex-ink"
-                        // 0 (campo borrado) se muestra vacío para poder escribir otro número.
-                        value={marcada.n === undefined ? 1 : marcada.n || ""}
-                        onChange={(ev) =>
-                          setClaves(claves.map((c) => (c.id === info.id ? { ...c, n: Number(ev.target.value) } : c)))
+                  <label key={campo} className="w-20 text-[11px] text-dex-muted">
+                    {etiqueta}
+                    <input
+                      type="number"
+                      min={min}
+                      max={max}
+                      className={inputClass}
+                      value={stats[campo] ?? ""}
+                      placeholder={sinStats ? String(sinStats[campo]) : ""}
+                      onChange={(ev) => {
+                        const resto = { ...stats };
+                        if (ev.target.value === "") {
+                          delete resto[campo];
+                        } else {
+                          resto[campo] = Number(ev.target.value);
                         }
-                      />
-                    )}
-                  </div>
+                        setStats(resto);
+                      }}
+                    />
+                  </label>
                 );
               })}
             </div>
+          )}
+          {stats !== null && (
+            <p className="text-xs text-dex-muted">
+              Un campo vacío sigue saliendo generado.
+              {!apoyo && " Cambiar el Coste cambia la rareza (sale del Coste), pero no vuelve a repartir los stats."}
+            </p>
+          )}
+          {avisos.length > 0 && (
+            <ul role="status" className="space-y-1 rounded-lg border border-amber-400/50 bg-amber-400/10 p-2 text-xs text-amber-200">
+              {avisos.map((a) => (
+                <li key={a}>⚠ {a}</li>
+              ))}
+              <li>Puedes guardar igual: es solo un aviso de balance.</li>
+            </ul>
           )}
         </fieldset>
 
@@ -404,7 +451,10 @@ function EditorAsignacion({
             className={primaryButton}
             disabled={ocupado}
             onClick={() =>
-              void enviar({ habilidades: usaHabilidades ? ids : null, claves }, `Carta de ${ficha.nombre} guardada.`)
+              void enviar(
+                { habilidades: usaHabilidades ? ids : null, claves, stats: stats && Object.keys(stats).length ? stats : null },
+                `Carta de ${ficha.nombre} guardada.`,
+              )
             }
           >
             Guardar carta
@@ -415,7 +465,7 @@ function EditorAsignacion({
               className={ghostButton}
               disabled={ocupado}
               onClick={() =>
-                void enviar({ habilidades: null, claves: null }, `${ficha.nombre} vuelve a la carta generada.`)
+                void enviar({ habilidades: null, claves: null, stats: null }, `${ficha.nombre} vuelve a la carta generada.`)
               }
             >
               Volver a la generada
@@ -441,20 +491,30 @@ function EditorAsignacion({
   );
 }
 
+/** «Coste 5 · 4/3/2» (Salud/Ataque/Defensa; «–» = generado). */
+function resumenDeStats(s: StatsTcgAdmin): string {
+  const partes = [s.coste !== undefined ? `Coste ${s.coste}` : ""];
+  if (s.salud !== undefined || s.ataque !== undefined || s.defensa !== undefined) {
+    partes.push([s.salud, s.ataque, s.defensa].map((v) => v ?? "–").join("/"));
+  }
+  return partes.filter(Boolean).join(" · ");
+}
+
 function Modo({
   generada,
   onGenerada,
   onElegidas,
-}: Readonly<{ generada: boolean; onGenerada: () => void; onElegidas: () => void }>) {
+  etiquetas = ["Generada", "Elegidas a mano"],
+}: Readonly<{ generada: boolean; onGenerada: () => void; onElegidas: () => void; etiquetas?: [string, string] }>) {
   const clase = (activo: boolean) =>
     `rounded-lg border px-3 py-1 text-xs ${activo ? "border-dex-accent text-dex-ink" : "border-dex-line text-dex-muted"}`;
   return (
     <div className="flex gap-2" role="group">
       <button type="button" aria-pressed={generada} className={clase(generada)} onClick={onGenerada}>
-        Generada
+        {etiquetas[0]}
       </button>
       <button type="button" aria-pressed={!generada} className={clase(!generada)} onClick={onElegidas}>
-        Elegidas a mano
+        {etiquetas[1]}
       </button>
     </div>
   );

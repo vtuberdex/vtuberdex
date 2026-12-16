@@ -30,8 +30,14 @@ function puntuarJugada(e: Estado, j: JugadorId, a: Extract<Accion, { tipo: "juga
   switch (def.tipo) {
     case "vtuber":
       return 20 + def.coste * 3 + def.salud + def.ataque + def.defensa;
-    case "arma":
-      return objetivo ? 12 + ataqueEfectivo(e, objetivo.uid) + def.ataque * 2 : -1;
+    case "arma": {
+      if (!objetivo) {
+        return -1;
+      }
+      // Bonus (el Ataque pesa doble), efectos al equiparla y habilidades que suma a quien la porta.
+      const efectos = def.efectos.reduce((t, ef) => t + valorEfecto(e, j, ef, objetivo, objetivo), 0);
+      return 12 + ataqueEfectivo(e, objetivo.uid) + def.ataque * 2 + def.defensa + def.salud + def.habilidades.length * 3 + efectos;
+    }
     case "escenario":
       return jug.escenario ? -1 : 15;
     case "hechizo":

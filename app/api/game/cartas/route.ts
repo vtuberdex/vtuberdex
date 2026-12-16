@@ -4,7 +4,7 @@
  *
  * `?q=&page=` pagina el catálogo (24 por página) y `?slugs=a,b` trae las de un mazo guardado.
  * Mismas defensas que el catálogo: sesión de visitante y el cupo de fichas por red. `apoyo` lleva lo
- * asignado en el mantenedor a las cartas de apoyo (el cliente arma con `cartasDeApoyo`).
+ * del mantenedor para las cartas de apoyo: asignaciones y Armas creadas (el cliente arma con `cartasDeApoyo`).
  */
 import { redDeLaPeticion, respuestaAgotada } from "@/lib/anti-scraping.mjs";
 import { CACHE_CON_SESION, exigirSesion } from "@/lib/sesion-visitante.mjs";

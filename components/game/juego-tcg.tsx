@@ -459,7 +459,10 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
               if (!e || !v) {
                 return;
               }
-              const indice = habilidadesDe(e, v).findIndex((h) => h.activador === "una_vez_por_turno");
+              // La primera «1 vez por turno» sin usar (la del VTuber o, detrás, la de su Arma).
+              const lista = habilidadesDe(e, v);
+              const libre = lista.findIndex((h, i) => h.activador === "una_vez_por_turno" && !v.habilidadesUsadas.includes(i));
+              const indice = libre >= 0 ? libre : lista.findIndex((h) => h.activador === "una_vez_por_turno");
               if (indice >= 0) {
                 aplicar({ tipo: "habilidad", jugador: 0, uid, indice });
               } else {

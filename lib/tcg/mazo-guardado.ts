@@ -27,8 +27,15 @@ export function totalDe(m: MazoGuardado): number {
   return [...Object.values(m.vtubers), ...Object.values(m.apoyo)].reduce((a, n) => a + n, 0);
 }
 
-/** Motivos por los que el mazo no sirve para jugar (lista vacía = listo). */
-export function problemasDelMazo(m: MazoGuardado, reglas: Reglas = REGLAS_POR_DEFECTO): string[] {
+/**
+ * Motivos por los que el mazo no sirve para jugar (lista vacía = listo). `apoyos` = las cartas de apoyo
+ * vigentes (con las Armas creadas en el mantenedor, `cartasDeApoyo`).
+ */
+export function problemasDelMazo(
+  m: MazoGuardado,
+  reglas: Reglas = REGLAS_POR_DEFECTO,
+  apoyos: DefCarta[] = CARTAS_DE_APOYO,
+): string[] {
   const problemas: string[] = [];
   const total = totalDe(m);
   if (total < reglas.mazoMinimo) {
@@ -46,10 +53,13 @@ export function problemasDelMazo(m: MazoGuardado, reglas: Reglas = REGLAS_POR_DE
       problemas.push(`${clave}: ${n} copias (máximo ${reglas.copiasMaximas}).`);
     }
   }
-  const apoyoConocido = new Set(CARTAS_DE_APOYO.map((c) => c.codigo));
+  const apoyoConocido = new Map(apoyos.map((c) => [c.codigo, c]));
   for (const codigo of Object.keys(m.apoyo)) {
-    if (!apoyoConocido.has(codigo)) {
+    const def = apoyoConocido.get(codigo);
+    if (!def) {
       problemas.push(`La carta ${codigo} ya no existe.`);
+    } else if (def.portador && !m.vtubers[def.portador]) {
+      problemas.push(`${def.nombre} solo la porta ${def.portadorNombre ?? "su VTuber"}: añádelo al mazo o quítala.`);
     }
   }
   return problemas;
