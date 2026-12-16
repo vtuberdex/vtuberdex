@@ -560,7 +560,8 @@ function rutasDeSolicitudes({ router, db, imageRoot, solicitudes, requireAdmin }
     "/admin/tcg/armas/:id/imagen",
     requireAdmin,
     express.raw({ type: () => true, limit: 1024 * 1024 }),
-    tcg((req) => guardarImagenDeArma(solicitudes, req.params.id, req.body)),
+    // `express.json` corre antes: un cuerpo JSON llega como objeto y no como Buffer.
+    tcg((req) => guardarImagenDeArma(solicitudes, req.params.id, Buffer.isBuffer(req.body) ? req.body : null)),
   );
   router.delete(
     "/admin/tcg/armas/:id/imagen",

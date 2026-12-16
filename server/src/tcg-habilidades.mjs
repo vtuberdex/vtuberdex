@@ -430,9 +430,14 @@ export const IMAGEN_ARMA = { maxAncho: 1440, maxAlto: 2016 };
  */
 export async function guardarImagenDeArma(ejecutor, id, bytes, ahora = new Date()) {
   const n = idDeArma(id);
+  // Solo binario: un cuerpo JSON (objeto o arreglo) no es una imagen aunque Buffer.from lo aceptara.
+  if (!Buffer.isBuffer(bytes) && !(bytes instanceof Uint8Array)) {
+    throw new TcgError("imagen_invalida", 400, "La imagen debe llegar como WebP binario.");
+  }
+  const buf = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes);
   let medidas;
   try {
-    medidas = validarWebp(bytes);
+    medidas = validarWebp(buf);
   } catch (error) {
     throw new TcgError("imagen_invalida", 400, error?.detail ?? error?.message ?? "Imagen no válida.");
   }
@@ -442,7 +447,7 @@ export async function guardarImagenDeArma(ejecutor, id, bytes, ahora = new Date(
   const e = await conTablas(ejecutor);
   const version = ahora.getTime().toString(36);
   const res = await e.execute("UPDATE tcg_arma SET imagen = ?, imagen_version = ?, actualizado = ? WHERE id = ?", [
-    Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes),
+    buf,
     version,
     ahora.toISOString(),
     n,
