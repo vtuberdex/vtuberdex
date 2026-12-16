@@ -1,6 +1,8 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
 import { describe, expect, it } from "vitest";
 
+import { mapaDeMadres } from "@/shared/facciones-madre.mjs";
+
 import { cartaDeFicha, type FichaTcg } from "./cartas";
 import { compartenFaccion, linajeDeFicha, nombreDeFaccion, madresDe, raizDe } from "./facciones";
 import { encajaEnMazo, fueraDeFaccion, problemasDelMazo, type MazoGuardado } from "./mazo-guardado";
@@ -134,6 +136,20 @@ describe("subfacciones en el TCG", () => {
     expect(nombreDeFaccion({ slug: "terran", label: "Terran", icono: null })).toBe("Terran");
     const def = cartaDeFicha({ ...ficha("n", "terran"), facciones: [sub("Glovecaller (Elfs)", "Glovecaller"), { slug: "terran", label: "Terran", icono: null }] });
     expect(def.nombresFaccion).toEqual(["Glovecaller › Elfs", "Terran"]);
+  });
+
+  it("«Netherbane» y «Netherbane (Oni)» comparten facción aunque falte la madre guardada", () => {
+    const madreDe = mapaDeMadres([
+      { slug: "netherbane", label: "Netherbane" },
+      { slug: "netherbane-oni", label: "Netherbane (Oni)" },
+    ]);
+    const conMadres = (slug: string, ...fs: string[]): FichaTcg => ({
+      ...ficha(slug),
+      facciones: fs.map((s) => ({ slug: s, label: s, icono: null, madres: madresDe(s, madreDe) })),
+    });
+    const oni = cartaDeFicha(conMadres("oni", "netherbane-oni", "abyssal"));
+    const nether = cartaDeFicha(conMadres("nether", "netherbane", "terran"));
+    expect(compartenFaccion(oni.facciones, nether.facciones)).toBe(true);
   });
 
   it("sin datos de madres (base vieja) cada facción vale sola, como antes", () => {

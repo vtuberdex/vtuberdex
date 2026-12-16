@@ -12,6 +12,7 @@
 import { valorEquilibrado } from "./equilibrio.mjs";
 import { GRADOS, GRADO_DE_BAJA, numeroDeCertificado } from "../../shared/premium.mjs";
 import { ocultarFichaDeteriorada } from "../../shared/ficha-deteriorada.mjs";
+import { familiaDe, mapaDeMadres } from "../../shared/facciones-madre.mjs";
 import { normalizeText } from "./text.mjs";
 
 const SORT_SQL = {
@@ -351,7 +352,7 @@ function filtroDeEtiquetas(f, kind, values) {
  * empaquetada abierta en solo lectura puede no tenerla. Como `tienePremium`, solo se recuerda el SÍ.
  */
 const conMadres = new WeakSet();
-export function tieneSubfacciones(db) {
+function tieneSubfacciones(db) {
   if (conMadres.has(db)) {
     return true;
   }
@@ -367,9 +368,10 @@ export function tieneSubfacciones(db) {
 
 /**
  * Filtro por facción. Una SUBFACCIÓN cuenta como su madre (la misma regla que `tieneFaccion` y el
- * TCG): filtrar por la madre trae también a las fichas de sus subfacciones, a cualquier profundidad
- * (CTE recursiva con tope de saltos: un ciclo en los datos no la cuelga). Filtrar por una hija trae
- * solo a la hija y a sus propias subfacciones.
+ * TCG): filtrar por la madre trae también a las fichas de sus subfacciones, a cualquier profundidad;
+ * filtrar por una hija trae solo a la hija y a sus propias subfacciones. La madre sale de
+ * `parent_id` y, si falta, del NOMBRE («Netherbane (Oni)» → Netherbane; `mapaDeMadres`).
+ * Las facciones son unas pocas decenas: se resuelve la familia en JS y el SQL solo compara ids.
  */
 function filtroDeFacciones(db, f, factions) {
   if (factions.length === 0) {
@@ -379,22 +381,34 @@ function filtroDeFacciones(db, f, factions) {
   if (list.length === 0) {
     return;
   }
-  const marcas = list.map(() => "?").join(",");
-  const elegidas = `SELECT id FROM faction WHERE slug IN (${marcas}) OR lower(label) IN (${marcas})`;
-  const familia = tieneSubfacciones(db)
-    ? `WITH RECURSIVE familia(id, saltos) AS (
-          SELECT id, 0 FROM (${elegidas})
-          UNION
-          SELECT hija.id, familia.saltos + 1 FROM faction hija
-            JOIN familia ON hija.parent_id = familia.id
-           WHERE familia.saltos < 32
-        ) SELECT id FROM familia`
-    : elegidas;
+  const todas = filasDeFacciones(db);
+  const pedidas = new Set(list);
+  const elegidas = todas
+    .filter((x) => pedidas.has(String(x.slug).toLowerCase()) || pedidas.has(String(x.label).trim().toLowerCase()))
+    .map((x) => x.slug);
+  const familia = new Set(familiaDe(elegidas, todas, mapaDeMadres(todas)));
+  const ids = todas.filter((x) => familia.has(x.slug)).map((x) => Number(x.id));
+  if (ids.length === 0) {
+    f.where.push("0");
+    return;
+  }
   f.where.push(`EXISTS (
         SELECT 1 FROM vtuber_faction vf
-        WHERE vf.vtuber_id = v.id AND vf.faction_id IN (${familia})
+        WHERE vf.vtuber_id = v.id AND vf.faction_id IN (${ids.map(() => "?").join(",")})
       )`);
-  f.args.push(...list, ...list);
+  f.args.push(...ids);
+}
+
+/** Todas las facciones con el slug de su madre guardada (sin la columna, ninguna tiene). */
+export function filasDeFacciones(db) {
+  return tieneSubfacciones(db)
+    ? db
+        .prepare(
+          `SELECT f.id, f.slug, f.label, madre.slug AS parentSlug
+             FROM faction f LEFT JOIN faction madre ON madre.id = f.parent_id`,
+        )
+        .all()
+    : db.prepare("SELECT id, slug, label, NULL AS parentSlug FROM faction").all();
 }
 
 /**

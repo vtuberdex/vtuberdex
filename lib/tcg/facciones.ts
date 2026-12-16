@@ -9,22 +9,13 @@
  *  - «Glovecaller (Elfs)» comparte con «Glovecaller» (la madre) y viceversa;
  *  - dos hermanas («Glovecaller (Elfs)» y «Glovecaller (Orcs)») comparten por la madre común.
  */
-import type { FichaTcg } from "./cartas";
+import { cadenaDeMadres } from "@/shared/facciones-madre.mjs";
 
-/** Tope de saltos al subir por las madres: un ciclo en los datos no cuelga nada. */
-const MAX_SALTOS = 32;
+import type { FichaTcg } from "./cartas";
 
 /** Mapa `{hija: madre}` → la cadena de madres de `slug`, de la más cercana a la más lejana. */
 export function madresDe(slug: string, madreDe: Record<string, string>): string[] {
-  const cadena: string[] = [];
-  const vistas = new Set([slug]);
-  let actual = madreDe[slug];
-  while (actual && !vistas.has(actual) && cadena.length < MAX_SALTOS) {
-    cadena.push(actual);
-    vistas.add(actual);
-    actual = madreDe[actual];
-  }
-  return cadena;
+  return cadenaDeMadres(slug, madreDe);
 }
 
 /** Las facciones de la ficha y todas sus madres, sin repetir (las propias primero). */

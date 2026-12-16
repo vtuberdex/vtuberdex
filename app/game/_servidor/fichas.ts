@@ -23,7 +23,8 @@ import {
 } from "@/lib/tcg/cartas";
 import { madresDe } from "@/lib/tcg/facciones";
 import { urlDelLibro } from "@/lib/variante-libro.mjs";
-import { searchVtubers } from "@/server/src/search.mjs";
+import { mapaDeMadres } from "@/shared/facciones-madre.mjs";
+import { filasDeFacciones, searchVtubers } from "@/server/src/search.mjs";
 import { armasParaJuego, asignacionesParaJuego } from "@/server/src/tcg-habilidades.mjs";
 
 type Item = {
@@ -63,7 +64,7 @@ const valida = (c: Item) => fichaJugable({ slug: c.slug, grado: c.premium?.grade
  */
 export async function cargarFichasTcg(red: string | null, pedido: PedidoFichas): Promise<RespuestaFichas> {
   const db = await dbConDiario({ ttlMs: 2000 });
-  const { madreDe, nombreDeMadre } = mapaDeMadres(db);
+  const { madreDe, nombreDeMadre } = mapaDeFacciones(db);
   let items: Item[];
   let total: number;
   if (pedido.tipo === "azar") {
@@ -156,30 +157,17 @@ export async function cargarFichasTcg(red: string | null, pedido: PedidoFichas):
 }
 
 /**
- * Mapa `{subfacción: madre}` del catálogo (`faction.parent_id`), el mismo que usa el validador de
- * habilidades, y el nombre visible de cada madre (la carta escribe «Madre › Hija»). La base empaquetada
- * abierta en solo lectura puede no tener la columna todavía (la crea una migración): entonces no hay
- * subfacciones y cada facción vale sola, como antes.
+ * Mapa `{subfacción: madre}` del catálogo y el nombre visible de cada madre (la carta escribe
+ * «Madre › Hija»). La madre sale de `parent_id` y, si falta, del NOMBRE: «Netherbane (Oni)» sin madre
+ * guardada sigue siendo de Netherbane (`mapaDeMadres`, la misma regla que el filtro del catálogo).
  */
-function mapaDeMadres(db: { prepare: (sql: string) => { all: () => Record<string, unknown>[] } }): {
-  madreDe: Record<string, string>;
-  nombreDeMadre: Record<string, string>;
-} {
-  const madreDe: Record<string, string> = {};
-  const nombreDeMadre: Record<string, string> = {};
-  try {
-    for (const fila of db
-      .prepare(
-        `SELECT hija.slug AS hija, madre.slug AS madre, madre.label AS madreLabel
-           FROM faction hija JOIN faction madre ON madre.id = hija.parent_id`,
-      )
-      .all()) {
-      madreDe[String(fila.hija)] = String(fila.madre);
-      nombreDeMadre[String(fila.hija)] = String(fila.madreLabel);
-    }
-  } catch {
-    // Sin `parent_id`: sin subfacciones.
-  }
+function mapaDeFacciones(db: unknown): { madreDe: Record<string, string>; nombreDeMadre: Record<string, string> } {
+  const filas = filasDeFacciones(db) as { slug: string; label: string; parentSlug: string | null }[];
+  const madreDe = mapaDeMadres(filas);
+  const etiqueta = new Map(filas.map((f) => [f.slug, f.label]));
+  const nombreDeMadre = Object.fromEntries(
+    Object.entries(madreDe).map(([hija, madre]) => [hija, etiqueta.get(madre) ?? madre]),
+  );
   return { madreDe, nombreDeMadre };
 }
 

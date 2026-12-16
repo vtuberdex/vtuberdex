@@ -319,6 +319,24 @@ test("filtrar por una facción madre trae también a sus subfacciones (y no al r
   }
 });
 
+test("una subfacción sin madre guardada cuenta como la facción de su nombre", () => {
+  // «Netherbane (Oni)» creada en el mantenedor sin marcar la madre (huérfana).
+  const oni = db
+    .prepare("INSERT INTO faction (slug, label, vtuber_count) VALUES ('netherbane-oni', 'Netherbane (Oni)', 0) RETURNING id")
+    .get();
+  const mizuno = db.prepare("SELECT id FROM vtuber WHERE slug = 'mizuno-arkss'").get();
+  db.prepare("INSERT INTO vtuber_faction (vtuber_id, faction_id, position) VALUES (?, ?, 0)").run(mizuno.id, oni.id);
+  try {
+    const slugsDe = (factions) =>
+      searchVtubers(db, { factions, perPage: 100 }).items.map((c) => c.slug).sort();
+    assert.deepEqual(slugsDe(["netherbane"]), ["gkuro-monochrome", "mizuno-arkss"]);
+    assert.deepEqual(slugsDe(["netherbane-oni"]), ["mizuno-arkss"]);
+  } finally {
+    db.prepare("DELETE FROM vtuber_faction WHERE faction_id = ?").run(oni.id);
+    db.prepare("DELETE FROM faction WHERE id = ?").run(oni.id);
+  }
+});
+
 test("withFaction deja solo las fichas con facción (insignias del TCG)", () => {
   const todas = searchVtubers(db, { perPage: 100 });
   const conFaccion = searchVtubers(db, { withFaction: true, perPage: 100 });
