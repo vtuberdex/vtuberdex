@@ -8,6 +8,11 @@
 
 import type { Reglas } from "./reglas";
 
+/**
+ * Tipos de carta (mad, 2026-12-16): VTubers, Accesorios (Armas), Canjes y Escenarios, cada uno en
+ * las 4 rarezas. «hechizo» es el id interno de los Canjes (los mazos guardados ya lo usan): en
+ * pantalla se lee «Canje» (`NOMBRE_TIPO`).
+ */
 export type TipoCarta = "vtuber" | "arma" | "escenario" | "hechizo";
 export type Rareza = "normal" | "rara" | "epica" | "legendaria";
 export type Activador =
@@ -15,7 +20,11 @@ export type Activador =
   | "una_vez_por_turno"
   | "continua"
   | "al_hiatus"
-  | "inicio_turno";
+  | "inicio_turno"
+  /** Al declarar un ataque con este VTuber (antes de que se resuelva). */
+  | "al_atacar"
+  /** Cuando este VTuber recibe daño y sigue en mesa. */
+  | "al_recibir_dano";
 /** Palabras clave (ver `palabras-clave.ts`, donde está qué hace cada una). */
 export type PalabraClave =
   | "debut"
@@ -27,7 +36,13 @@ export type PalabraClave =
   | "vod"
   | "clipped"
   | "donacion"
-  | "resub";
+  | "resub"
+  /** Provocación: los ataques rivales tienen que ir primero contra él. */
+  | "guardia"
+  /** Si tumba a un VTuber en combate, el daño que sobra va a los PV del rival. */
+  | "arrollar"
+  /** Puede atacar N veces por turno. */
+  | "ataque_multiple";
 export type JugadorId = 0 | 1;
 
 /** A quién toca un efecto sin objetivo elegido. */
@@ -39,7 +54,17 @@ export type Alcance =
   | "otros_propios_faccion" // los demás VTubers propios que comparten facción con la fuente
   | "rival_aleatorio"
   | "todos_rivales"
+  | "rival_mas_fuerte" // el VTuber rival de más Ataque
   | "objetivo"; // lo eligió quien jugó la carta
+
+/** De dónde sale o adónde va una carta en los efectos de zonas. */
+export type Origen = "mano" | "mazo" | "hiatus";
+export type Destino = "mano" | "arriba" | "fondo" | "barajar";
+export type Lado = "propio" | "rival";
+/** Contra qué protege una Inmunidad: un tipo de carta o una facción (`faccion` en el efecto). */
+export type Contra = TipoCarta | "faccion";
+/** Qué impide «Restringir» al rival durante su próximo turno. */
+export type Restriccion = "atacar" | "habilidades" | "invocar" | "robar";
 
 /** Efectos que el motor sabe ejecutar. El texto impreso se genera a partir de esto. */
 export type Efecto =
@@ -55,7 +80,57 @@ export type Efecto =
   | { tipo: "destruir"; maxAtaque: number; alcance: Alcance }
   | { tipo: "recuperar_del_hiatus"; faccion?: string }
   /** Aura continua: +n Ataque mientras la fuente está en juego (y cumple su requisito). */
-  | { tipo: "aura_ataque"; n: number; alcance: Alcance };
+  | { tipo: "aura_ataque"; n: number; alcance: Alcance }
+  // --- mano y mazo ---
+  | { tipo: "descartar"; n: number }
+  | { tipo: "descartar_rival"; n: number }
+  | { tipo: "buscar"; tipoCarta: TipoCarta; faccion?: string }
+  | { tipo: "mirar_tope"; n: number }
+  | { tipo: "reordenar_tope"; n: number }
+  | { tipo: "filtrar"; n: number }
+  | { tipo: "moler"; n: number; lado: Lado }
+  | { tipo: "reciclar"; n: number; destino: Destino }
+  | { tipo: "mirar_mano" }
+  // --- mesa y zonas ---
+  /** Pone en juego gratis un VTuber de Coste ≤ n desde `origen`. */
+  | { tipo: "invocar"; n: number; origen: Origen }
+  | { tipo: "token"; n: number }
+  | { tipo: "enviar_al_hiatus"; alcance: Alcance }
+  | { tipo: "devolver"; alcance: Alcance; destino: Destino }
+  | { tipo: "girar"; alcance: Alcance }
+  | { tipo: "preparar"; alcance: Alcance }
+  /** Toma un VTuber rival de Coste ≤ n hasta el final del turno (puede atacar con él). */
+  | { tipo: "tomar_prestado"; n: number }
+  /** Toma un VTuber rival de Coste ≤ n para siempre. */
+  | { tipo: "robar_control"; n: number }
+  | { tipo: "desterrar"; alcance: Alcance }
+  | { tipo: "desterrar_hiatus"; n: number }
+  /** Reemplaza a la fuente por un VTuber de `origen` de Coste hasta n más. */
+  | { tipo: "transformar"; n: number; origen: Origen }
+  // --- stats y daño ---
+  /** −n Ataque permanente; si llega a 0, al Hiatus. */
+  | { tipo: "bajar_ataque"; n: number; alcance: Alcance }
+  /** −1 Ataque por cada VTuber propio que comparte facción con la fuente (ella incluida); a 0, al Hiatus. */
+  | { tipo: "bajar_ataque_faccion"; alcance: Alcance }
+  | { tipo: "bajar_defensa"; n: number; alcance: Alcance }
+  | { tipo: "curar"; n: number; alcance: Alcance }
+  /** Continua: los VTubers de `alcance` no reciben efectos de cartas de ese tipo (o facción). */
+  | { tipo: "inmunidad"; contra: Contra; faccion?: string; alcance: Alcance }
+  // --- recursos ---
+  | { tipo: "viewers_permanentes"; n: number }
+  | { tipo: "descuento"; n: number }
+  | { tipo: "impuesto"; n: number }
+  | { tipo: "drenar"; n: number }
+  // --- control y turno ---
+  | { tipo: "anular" }
+  | { tipo: "restringir"; que: Restriccion }
+  | { tipo: "sellar"; n: number; alcance: Alcance }
+  | { tipo: "paralizar"; n: number; alcance: Alcance }
+  | { tipo: "cegar"; n: number }
+  /** Coste: manda al Hiatus a otro VTuber propio; si no hay, el resto de la habilidad no se resuelve. */
+  | { tipo: "sacrificar" }
+  /** La fuente copia stats impresos y habilidades del VTuber más caro de `origen` (mesa o Hiatus). */
+  | { tipo: "copiar"; origen: "mesa" | "hiatus" };
 
 /**
  * Indie: siempre activa. Facción: se activa si OTRO VTuber propio en mesa comparte alguna de las
@@ -108,6 +183,22 @@ export type DefCarta = {
   dex?: number;
   /** De dónde salieron los stats (manual, rpg, atributos, arquetipo): se muestra en la carta. */
   origenStats?: string;
+  /**
+   * Arma legendaria: solo la puede portar el VTuber de esta ficha (slug). Las armas Épicas, Raras y
+   * Normales no lo llevan: las porta cualquiera (mad, 2026-12-16).
+   */
+  portador?: string;
+  /** Nombre del portador, para la carta («Solo para Fulana»). */
+  portadorNombre?: string;
+  /** Token creado por un efecto: no viene de ningún mazo y al salir de la mesa desaparece. */
+  token?: boolean;
+};
+
+export const NOMBRE_TIPO: Record<TipoCarta, string> = {
+  vtuber: "VTuber",
+  arma: "Accesorio · Arma",
+  escenario: "Escenario",
+  hechizo: "Canje",
 };
 
 export type CartaEnJuego = {
@@ -129,6 +220,41 @@ export type VtuberEnMesa = {
   arma: string | null; // uid del arma unida
   armaDef: string | null;
   habilidadesUsadas: number[]; // índices de «1 vez por turno» ya usadas este turno
+  /** Ataques hechos este turno (Ataque múltiple). */
+  ataquesTurno?: number;
+  /**
+   * Estados: turnos de su controlador que le quedan (se descuenta al acabar cada turno de quien lo
+   * controla). Sellada = no ataca, no bloquea ni usa habilidades; Parálisis = no ataca ni bloquea.
+   */
+  sellado?: number;
+  paralizado?: number;
+  /** Dueño real si otro jugador lo controla (Robar control / Tomar prestado). */
+  dueno?: JugadorId;
+  /** Tomado prestado: vuelve a su dueño al final del turno. */
+  prestado?: boolean;
+  /** Copiar: código de la carta cuyas habilidades usa en lugar de las propias. */
+  copia?: string;
+};
+
+/**
+ * Marcas de un jugador que duran hasta el final de SU próximo turno (o hasta gastarse): las pone
+ * casi siempre el rival. Todas en 0 = nada pendiente.
+ */
+export type Marcas = {
+  /** Sus cartas cuestan N más. */
+  impuesto: number;
+  /** Empieza su turno con N Viewers menos. */
+  drenaje: number;
+  /** Su próxima carta de este turno cuesta N menos (la pone él mismo). */
+  descuento: number;
+  /** Se anula su próximo Canje o habilidad. */
+  anular: number;
+  /** Turnos que le quedan con la mano a ciegas. */
+  cegado: number;
+  sinAtacar: number;
+  sinHabilidades: number;
+  sinInvocar: number;
+  sinRobar: number;
 };
 
 export type Jugador = {
@@ -147,6 +273,9 @@ export type Jugador = {
   jugadasTurno: number;
   /** Cartas que ya volvieron del Hiatus con VOD (una vez por partida cada una). */
   vodUsados: string[];
+  /** Fuera del juego (Desterrar): no vuelven por ningún efecto. */
+  desterradas?: CartaEnJuego[];
+  marcas?: Marcas;
 };
 
 export type Pendiente =
@@ -174,7 +303,11 @@ export type Evento =
   | { tipo: "mulligan"; jugador: JugadorId; cartas: number }
   | { tipo: "fin"; ganador: JugadorId | null; motivo: string }
   /** Aviso corto que la mesa muestra flotando en el lado de `jugador` (p. ej. «Resub: 2 cartas al mazo»). */
-  | { tipo: "aviso"; texto: string; jugador?: JugadorId };
+  | { tipo: "aviso"; texto: string; jugador?: JugadorId; uid?: string }
+  /** Un VTuber cambia de lado (Robar control / Tomar prestado / vuelve a su dueño). */
+  | { tipo: "control"; uid: string; jugador: JugadorId }
+  /** Sale de la mesa sin pasar por el Hiatus (Devolver, Desterrar, Transformar). */
+  | { tipo: "retirar"; jugador: JugadorId; uid: string; destino: "mano" | "mazo" | "fuera" };
 
 export type Estado = {
   reglas: Reglas;

@@ -4,7 +4,7 @@
  * se recalculan desde el catálogo, nada de lo que mande el navegador se cree) o, sin mazo, con 12
  * VTubers al azar del catálogo más apoyo, como la partida contra la IA.
  */
-import { armarMazo, cartaDeFicha, cartasDeApoyo } from "@/lib/tcg/cartas";
+import { armarMazo, armasLegendarias, cartaDeFicha, cartasDeApoyo } from "@/lib/tcg/cartas";
 import { leerMazo, mazoDesdeGuardado, problemasDelMazo } from "@/lib/tcg/mazo-guardado";
 import { REGLAS_POR_DEFECTO } from "@/lib/tcg/reglas";
 import { ErrorDeSala, type MazoDeSala } from "@/lib/tcg/salas";
@@ -43,7 +43,7 @@ export async function mazoParaSala(red: string, mazoCrudo: unknown): Promise<Maz
   if (vtubers.length < 4) {
     throw new ErrorDeSala("sin_cartas", 503, "No se pudieron cargar las fichas del catálogo.");
   }
-  return { defs: [...vtubers, ...apoyos], codigos: armarMazo(vtubers, apoyos, Math.random) };
+  return { defs: [...vtubers, ...armasLegendarias(vtubers), ...apoyos], codigos: armarMazo(vtubers, apoyos, Math.random, 40, true) };
 }
 
 /** Tope de salas creadas por red (memoria del proceso, como las salas). */

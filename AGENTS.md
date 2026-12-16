@@ -267,6 +267,12 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
 - **Palabras clave** (lista de Ritcher Code, 2026-12-15): nombre y explicación viven UNA vez en `lib/tcg/palabras-clave.ts`.
   En la carta va solo el nombre en negrita sobre la habilidad (`lineaDeClaves`); la explicación, en la ayuda y junto a la
   carta ampliada. Clipped = jugar al defender, antes de decidir el bloqueo (la única ventana de respuesta del motor).
+- **Catálogo ampliado de efectos** (lista de mad, 2026-12-16): mano/mazo, zonas, stats, Viewers, control y estados (Sellada,
+  Parálisis, Ceguera). Un efecto nuevo se añade en TRES sitios a la vez: `Efecto` (`tipos.ts`), `resolverEfectoNuevo` (`motor.ts`)
+  y `TIPOS_DE_EFECTO` (`shared/tcg-habilidades.mjs`, con su texto en `textoDeEfecto` de `cartas.ts`); el test del formulario
+  comprueba que cada tipo nace válido y redactado. Las elecciones del jugador (qué descartar, qué buscar) se resuelven solas con
+  una regla fija que dice la carta. Estados y marcas de turno (`Marcas`) se descuentan en `cerrarTurno`. «Canje» = id `hechizo`.
+  Arma legendaria = `portador` (slug): solo la equipa ese VTuber (`armaLegendariaDe`).
 
 ## Inscripción, baja y términos: formularios públicos con cola de revisión
 
