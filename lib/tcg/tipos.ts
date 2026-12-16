@@ -36,7 +36,7 @@ export type Alcance =
   | "otro_propio_aleatorio"
   | "propio_aleatorio"
   | "todos_propios"
-  | "otros_propios_faccion" // los demás VTubers propios de la facción del requisito
+  | "otros_propios_faccion" // los demás VTubers propios que comparten facción con la fuente
   | "rival_aleatorio"
   | "todos_rivales"
   | "objetivo"; // lo eligió quien jugó la carta
@@ -57,9 +57,11 @@ export type Efecto =
   /** Aura continua: +n Ataque mientras la fuente está en juego (y cumple su requisito). */
   | { tipo: "aura_ataque"; n: number; alcance: Alcance };
 
-export type Requisito =
-  | { tipo: "indie" }
-  | { tipo: "faccion"; faccion: string; n: number };
+/**
+ * Indie: siempre activa. Facción: se activa si OTRO VTuber propio en mesa comparte alguna de las
+ * facciones de quien tiene la habilidad (no hay facción fija ni conteo).
+ */
+export type Requisito = { tipo: "indie" } | { tipo: "faccion" };
 
 export type Habilidad = {
   nombre: string;

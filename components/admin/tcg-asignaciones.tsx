@@ -49,14 +49,12 @@ export function AsignacionesTcg({
   token,
   habilidades,
   asignaciones,
-  etiquetaFaccion,
   notify,
   onCambio,
 }: Readonly<{
   token: string;
   habilidades: HabilidadTcgAdmin[];
   asignaciones: AsignacionTcgAdmin[];
-  etiquetaFaccion: (slug: string) => string;
   notify: Notify;
   onCambio: () => Promise<void>;
 }>) {
@@ -77,7 +75,6 @@ export function AsignacionesTcg({
           ficha={elegida}
           actual={asignaciones.find((a) => a.slug === elegida.slug) ?? null}
           habilidades={habilidades}
-          etiquetaFaccion={etiquetaFaccion}
           notify={notify}
           onListo={async () => {
             await onCambio();
@@ -213,7 +210,6 @@ function EditorAsignacion({
   ficha,
   actual,
   habilidades,
-  etiquetaFaccion,
   notify,
   onListo,
   onCancelar,
@@ -222,7 +218,6 @@ function EditorAsignacion({
   ficha: Elegida;
   actual: AsignacionTcgAdmin | null;
   habilidades: HabilidadTcgAdmin[];
-  etiquetaFaccion: (slug: string) => string;
   notify: Notify;
   onListo: () => Promise<void>;
   onCancelar: () => void;
@@ -329,14 +324,11 @@ function EditorAsignacion({
                           <b>{h.nombre}</b>
                           {ids.includes(h.id) && ids.length > 1 ? ` (${ids.indexOf(h.id) + 1}.ª)` : ""}
                           <span className="block text-xs text-dex-ink/75">
-                            {vistaPrevia(
-                              borradorDe(h),
-                              h.requisito.tipo === "faccion" ? etiquetaFaccion(h.requisito.faccion) : undefined,
-                            )}
+                            {vistaPrevia(borradorDe(h))}
                           </span>
-                          {ajena(h) && h.requisito.tipo === "faccion" && (
+                          {ajena(h) && (
                             <span className="block text-xs text-amber-300">
-                              ⚠ Pide {etiquetaFaccion(h.requisito.faccion)} y este VTuber no es de esa facción.
+                              ⚠ Es de Facción y este VTuber no tiene facciones: nunca se activará.
                             </span>
                           )}
                         </span>

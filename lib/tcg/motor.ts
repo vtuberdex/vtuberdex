@@ -193,15 +193,30 @@ export function buscarEnMesa(
   return null;
 }
 
-export function requisitoCumplido(e: Estado, j: JugadorId, r: Requisito): boolean {
+/**
+ * Requisito de una habilidad. Indie: siempre. Facción (mad, 2026-12-16): hace falta OTRO VTuber
+ * propio en mesa que comparta alguna de las facciones (hasta 2) del que tiene la habilidad.
+ * `fuente` es el uid del VTuber dueño de la habilidad (null para Escenarios y Hechizos, que no
+ * tienen facción: su requisito de facción nunca se cumple).
+ */
+export function requisitoCumplido(e: Estado, j: JugadorId, r: Requisito, fuente: string | null): boolean {
   if (r.tipo === "indie") {
     return true;
   }
-  return contarFaccion(e, j, r.faccion) >= r.n;
+  return aliadosDeFaccion(e, j, fuente).length > 0;
 }
 
-export function contarFaccion(e: Estado, j: JugadorId, faccion: string): number {
-  return e.jugadores[j].mesa.filter((v) => defDe(e, v.def).facciones.includes(faccion)).length;
+/** Los demás VTubers propios que comparten al menos una facción con `fuente`. */
+export function aliadosDeFaccion(e: Estado, j: JugadorId, fuente: string | null): VtuberEnMesa[] {
+  const yo = fuente ? e.jugadores[j].mesa.find((v) => v.uid === fuente) : undefined;
+  if (!yo) {
+    return [];
+  }
+  const mias = defDe(e, yo.def).facciones;
+  if (!mias.length) {
+    return [];
+  }
+  return e.jugadores[j].mesa.filter((v) => v.uid !== yo.uid && defDe(e, v.def).facciones.some((f) => mias.includes(f)));
 }
 
 function aurasDe(e: Estado, j: JugadorId): { fuente: string | null; h: Habilidad }[] {
@@ -233,14 +248,14 @@ export function ataqueEfectivo(e: Estado, uid: string): number {
   const { jugador, v } = en;
   let total = v.ataque + v.ataqueTemporal;
   for (const { fuente, h } of aurasDe(e, jugador)) {
-    if (!requisitoCumplido(e, jugador, h.requisito)) {
+    if (!requisitoCumplido(e, jugador, h.requisito, fuente)) {
       continue;
     }
     for (const ef of h.efectos) {
       if (ef.tipo !== "aura_ataque") {
         continue;
       }
-      if (aplicaAura(e, ef.alcance, fuente, v, h.requisito)) {
+      if (aplicaAura(e, jugador, ef.alcance, fuente, v)) {
         total += ef.n;
       }
     }
@@ -248,24 +263,14 @@ export function ataqueEfectivo(e: Estado, uid: string): number {
   return Math.max(0, total);
 }
 
-function aplicaAura(
-  e: Estado,
-  alcance: Alcance,
-  fuente: string | null,
-  v: VtuberEnMesa,
-  req: Requisito,
-): boolean {
+function aplicaAura(e: Estado, j: JugadorId, alcance: Alcance, fuente: string | null, v: VtuberEnMesa): boolean {
   switch (alcance) {
     case "todos_propios":
       return true;
     case "propio":
       return fuente === v.uid;
     case "otros_propios_faccion":
-      return (
-        fuente !== v.uid &&
-        req.tipo === "faccion" &&
-        defDe(e, v.def).facciones.includes(req.faccion)
-      );
+      return aliadosDeFaccion(e, j, fuente).some((x) => x.uid === v.uid);
     default:
       return false;
   }
@@ -489,14 +494,8 @@ function objetivosDeAlcance(e: Estado, alcance: Alcance, ctx: Contexto): VtuberE
     }
     case "todos_propios":
       return [...propios];
-    case "otros_propios_faccion": {
-      const req = ctx.requisito;
-      return req?.tipo === "faccion"
-        ? propios.filter(
-            (v) => v.uid !== ctx.fuente && defDe(e, v.def).facciones.includes(req.faccion),
-          )
-        : [];
-    }
+    case "otros_propios_faccion":
+      return aliadosDeFaccion(e, ctx.jugador, ctx.fuente);
     case "rival_aleatorio": {
       const v = elegir(e, rivales);
       return v ? [v] : [];
@@ -591,7 +590,7 @@ function dispararHabilidades(
     if (h.activador !== activador || e.fase === "fin") {
       return;
     }
-    if (!requisitoCumplido(e, j, h.requisito)) {
+    if (!requisitoCumplido(e, j, h.requisito, fuente)) {
       return;
     }
     ev.push({ tipo: "habilidad", jugador: j, uid: fuente ?? def.codigo, nombre: h.nombre });
@@ -610,11 +609,11 @@ function comprobarMuertes(e: Estado, ev: Evento[]) {
       for (const v of muertos) {
         hubo = true;
         const def = defDe(e, v.def);
-        // «Al Hiatus» mira el requisito con la carta aún en mesa (cuenta para sí misma), pero se
+        // «Al Hiatus» mira el requisito con la carta aún en mesa (sus aliados siguen ahí), pero se
         // resuelve DESPUÉS de sacarla: si su efecto causa más daño, la comprobación anidada ya no
         // la vuelve a ver muerta (sin esto, un efecto de daño al morir entraba en bucle).
         const alMorir = def.habilidades.filter(
-          (h) => h.activador === "al_hiatus" && requisitoCumplido(e, j, h.requisito),
+          (h) => h.activador === "al_hiatus" && requisitoCumplido(e, j, h.requisito, v.uid),
         );
         const idx = jug.mesa.findIndex((x) => x.uid === v.uid);
         if (idx >= 0) {
@@ -984,8 +983,8 @@ export function aplicarAccion(original: Estado, accion: Accion): Resultado {
       if (v.habilidadesUsadas.includes(accion.indice)) {
         return fallo(original, "Ya la usaste este turno.");
       }
-      if (!requisitoCumplido(e, j, h.requisito)) {
-        return fallo(original, "No cumples el requisito de facción.");
+      if (!requisitoCumplido(e, j, h.requisito, v.uid)) {
+        return fallo(original, "Necesitas otro VTuber en tu mesa que comparta facción con este.");
       }
       v.habilidadesUsadas.push(accion.indice);
       ev.push({ tipo: "habilidad", jugador: j, uid: v.uid, nombre: h.nombre });
@@ -1066,7 +1065,7 @@ export function accionesLegales(e: Estado, j: JugadorId): Accion[] {
       if (
         h.activador === "una_vez_por_turno" &&
         !v.habilidadesUsadas.includes(i) &&
-        requisitoCumplido(e, j, h.requisito)
+        requisitoCumplido(e, j, h.requisito, v.uid)
       ) {
         lista.push({ tipo: "habilidad", jugador: j, uid: v.uid, indice: i });
       }

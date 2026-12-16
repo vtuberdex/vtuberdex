@@ -9,6 +9,7 @@ import {
   ataqueEfectivo,
   calcularDano,
   crearPartida,
+  requisitoCumplido,
   validarMazo,
 } from "./motor";
 import { REGLAS_POR_DEFECTO } from "./reglas";
@@ -268,25 +269,33 @@ describe("cartas de apoyo y habilidades", () => {
     expect(e.jugadores[0].mesa[0].arma).toBe(arma.uid);
   });
 
-  it("una habilidad de Facción solo funciona con el requisito en mesa", () => {
+  it("una habilidad de Facción se activa con otro VTuber propio que comparta alguna de sus facciones", () => {
     const lider = vt("L", 1, 3, 1, 1, {
-      facciones: ["glitchborn"],
+      facciones: ["glitchborn", "neon"],
       habilidades: [
         {
           nombre: "Estandarte",
           activador: "continua",
-          requisito: { tipo: "faccion", faccion: "glitchborn", n: 2 },
+          requisito: { tipo: "faccion" },
           efectos: [{ tipo: "aura_ataque", n: 1, alcance: "otros_propios_faccion" }],
           texto: "",
         },
       ],
     });
-    const aliada = vt("G", 1, 3, 2, 1, { facciones: ["glitchborn"] });
+    // Comparte solo la SEGUNDA facción del líder: también cuenta.
+    const aliada = vt("G", 1, 3, 2, 1, { facciones: ["neon"] });
+    const ajena = vt("X", 1, 3, 2, 1, { facciones: ["otra"] });
     const e = empezar(partida());
-    enMesa(e, 0, lider);
+    const l = enMesa(e, 0, lider);
+    const x = enMesa(e, 0, ajena);
+    expect(requisitoCumplido(e, 0, { tipo: "faccion" }, l)).toBe(false); // solo, o con una ajena: no
+    expect(ataqueEfectivo(e, x)).toBe(2);
     const g = enMesa(e, 0, aliada);
-    expect(ataqueEfectivo(e, g)).toBe(3); // 2 + aura (2 de la facción en mesa)
-    e.jugadores[0].mesa.shift();
+    expect(requisitoCumplido(e, 0, { tipo: "faccion" }, l)).toBe(true);
+    expect(ataqueEfectivo(e, g)).toBe(3); // 2 + aura del líder
+    expect(ataqueEfectivo(e, x)).toBe(2); // no comparte facción: sin aura
+    expect(ataqueEfectivo(e, l)).toBe(1); // el aura es para los otros
+    e.jugadores[0].mesa = e.jugadores[0].mesa.filter((v) => v.uid !== l);
     expect(ataqueEfectivo(e, g)).toBe(2);
   });
 

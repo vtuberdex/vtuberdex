@@ -184,7 +184,7 @@ export function disponer(e: Estado, ui: EstadoUi, Z: Zonas = ZONAS_ANCHAS): Pues
           (h, idx) =>
             h.activador === "una_vez_por_turno" &&
             !v.habilidadesUsadas.includes(idx) &&
-            requisitoCumplido(e, 0, h.requisito),
+            requisitoCumplido(e, 0, h.requisito, v.uid),
         );
         halo = puedeAtacar(e, v.uid) ? COLORES.jugable : habilidad ? COLORES.habilidad : null;
       }

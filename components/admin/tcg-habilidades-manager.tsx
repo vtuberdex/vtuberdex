@@ -65,10 +65,6 @@ export function TcgHabilidadesManager({
   }, [cargar]);
 
   const usos = useMemo(() => usosPorHabilidad(asignaciones), [asignaciones]);
-  const etiquetaFaccion = useCallback(
-    (slug: string) => factions.find((f) => f.slug === slug)?.label ?? slug,
-    [factions],
-  );
 
   const abrir = (h: HabilidadTcgAdmin | null) => {
     setEditando(h ? h.id : "nueva");
@@ -144,7 +140,6 @@ export function TcgHabilidadesManager({
             borrador={borrador}
             onCambio={setBorrador}
             factions={factions}
-            etiquetaFaccion={etiquetaFaccion}
             nueva={editando === "nueva"}
             ocupado={ocupado}
             onGuardar={() => void guardar()}
@@ -164,7 +159,7 @@ export function TcgHabilidadesManager({
                   <div className="min-w-0">
                     <p className="font-semibold text-dex-ink">{h.nombre}</p>
                     <p className="text-xs text-dex-ink/80">
-                      {vistaPrevia(borradorDe(h), h.requisito.tipo === "faccion" ? etiquetaFaccion(h.requisito.faccion) : undefined)}
+                      {vistaPrevia(borradorDe(h))}
                     </p>
                     <p className="mt-1 text-[11px] text-dex-muted">
                       {usos.get(h.id) ? `En ${usos.get(h.id)} carta${usos.get(h.id) === 1 ? "" : "s"}` : "Sin asignar"}
@@ -213,7 +208,6 @@ export function TcgHabilidadesManager({
         token={token}
         habilidades={habilidades}
         asignaciones={asignaciones}
-        etiquetaFaccion={etiquetaFaccion}
         notify={notify}
         onCambio={cargar}
       />
@@ -225,7 +219,6 @@ function EditorHabilidad({
   borrador,
   onCambio,
   factions,
-  etiquetaFaccion,
   nueva,
   ocupado,
   onGuardar,
@@ -234,7 +227,6 @@ function EditorHabilidad({
   borrador: Borrador;
   onCambio: (b: Borrador) => void;
   factions: FactionRow[];
-  etiquetaFaccion: (slug: string) => string;
   nueva: boolean;
   ocupado: boolean;
   onGuardar: () => void;
@@ -243,7 +235,7 @@ function EditorHabilidad({
   const req = borrador.requisito;
   const cambiarEfecto = (i: number, e: EfectoBorrador) =>
     onCambio({ ...borrador, efectos: borrador.efectos.map((x, j) => (j === i ? e : x)) });
-  const texto = vistaPrevia(borrador, req.tipo === "faccion" ? etiquetaFaccion(req.faccion) : undefined);
+  const texto = vistaPrevia(borrador);
 
   return (
     <form
@@ -287,43 +279,19 @@ function EditorHabilidad({
                 requisito:
                   ev.target.value === "indie"
                     ? { tipo: "indie" }
-                    : { tipo: "faccion", faccion: factions[0]?.slug ?? "", n: 1 },
+                    : { tipo: "faccion" },
               })
             }
           >
             <option value="indie">Indie (sin requisito)</option>
-            <option value="faccion">Facción</option>
+            <option value="faccion">Facción (con un aliado que comparta facción)</option>
           </select>
         </Field>
         {req.tipo === "faccion" && (
-          <div className="grid grid-cols-[1fr_auto] gap-2">
-            <Field label="Facción">
-              <select
-                className={inputClass}
-                value={req.faccion}
-                onChange={(ev) => onCambio({ ...borrador, requisito: { ...req, faccion: ev.target.value } })}
-              >
-                {factions.map((f) => (
-                  <option key={f.slug} value={f.slug}>
-                    {f.label}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="En mesa">
-              <select
-                className={inputClass}
-                value={req.n}
-                onChange={(ev) => onCambio({ ...borrador, requisito: { ...req, n: Number(ev.target.value) } })}
-              >
-                {[1, 2, 3].map((n) => (
-                  <option key={n} value={n}>
-                    {n}+
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </div>
+          <p className="self-end text-xs text-dex-muted sm:pb-2">
+            Se activa si hay otro VTuber tuyo en mesa que comparta alguna de las facciones (hasta 2) de quien
+            la tiene.
+          </p>
         )}
       </div>
 
