@@ -435,7 +435,7 @@ export async function guardarImagenDeArma(ejecutor, id, bytes, ahora = new Date(
     throw new TcgError("imagen_invalida", 400, "La imagen debe llegar como WebP binario.");
   }
   // Copia a un Buffer propio: lo que sigue ya no trabaja sobre el objeto que llegó en la petición.
-  const buf = Buffer.alloc(bytes.length);
+  const buf = Buffer.alloc(bytes.byteLength);
   buf.set(bytes);
   let medidas;
   try {
