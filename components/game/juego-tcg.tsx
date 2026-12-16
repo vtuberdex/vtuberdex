@@ -596,9 +596,16 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
           <VinetaDano golpe={golpes[0]} />
           <BannerTurno estado={estado} />
           {bloqueo && paso?.tipo === "responder" ? <VinetaAlarma /> : null}
-          {/* Pila de avisos arriba al centro: turno, qué hacer, ataque y errores. Nunca tapa la mesa propia ni la mano. */}
-          <div className="pointer-events-none absolute left-1/2 top-[66px] z-10 flex w-max max-w-[96vw] -translate-x-1/2 flex-col items-center gap-1.5 sm:top-[76px] sm:max-w-[min(560px,56vw)] [@media(max-height:500px)]:left-2 [@media(max-height:500px)]:top-[74px] [@media(max-height:500px)]:max-w-[60vw] [@media(max-height:500px)]:translate-x-0 [@media(max-height:500px)]:items-start">
+          {/*
+            Turno y guía de jugada AL COSTADO (mad: «ensucian e invaden mucho»): en escritorio, a la
+            izquierda entre los dos Escenarios; en el teléfono, arriba entre el panel rival y el menú.
+          */}
+          <div className="pointer-events-none absolute left-[172px] right-[56px] top-2 z-10 flex flex-col items-start gap-1 sm:left-4 sm:right-auto sm:top-1/2 sm:w-[236px] sm:-translate-y-1/2 sm:gap-1.5 [@media(max-height:500px)]:w-[25vw]">
             {paso ? <IndicadorTurno estado={estado} paso={paso} jugadaRival={ultimaJugadaRival(estado)} /> : null}
+            {!pasoTuto && tips && paso && paso.tipo !== "responder" && !inspeccion ? <GuiaJugada paso={paso} /> : null}
+          </div>
+          {/* Arriba al centro solo lo urgente: te atacan, el tutorial y los errores. */}
+          <div className="pointer-events-none absolute left-1/2 top-[66px] z-10 flex w-max max-w-[96vw] -translate-x-1/2 flex-col items-center gap-1.5 sm:top-[76px] sm:max-w-[min(560px,56vw)] [@media(max-height:500px)]:left-auto [@media(max-height:500px)]:right-20 [@media(max-height:500px)]:top-[64px] [@media(max-height:500px)]:max-w-[56vw] [@media(max-height:500px)]:translate-x-0 [@media(max-height:500px)]:items-end">
             {bloqueo && atacante && paso?.tipo === "responder" ? (
               <AlertaAtaque
                 paso={paso}
@@ -613,8 +620,6 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
                 alSaltar={cerrarTutorial}
                 alSiguiente={() => setTutorial((h) => (h ? new Set([...h, pasoTuto.id]) : h))}
               />
-            ) : tips && paso && paso.tipo !== "responder" && !inspeccion ? (
-              <GuiaJugada paso={paso} />
             ) : null}
             {aviso ? <Aviso texto={aviso} clave={avisoClave} tono={aviso === "Enlace copiado" ? "ok" : "error"} /> : null}
           </div>
