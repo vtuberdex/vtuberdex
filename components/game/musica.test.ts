@@ -6,12 +6,19 @@ import { describe, expect, it } from "vitest";
 import { leerVolumen, PISTAS, siguientePista, VOLUMEN_INICIAL } from "./musica";
 
 describe("música de fondo", () => {
-  it("recorre la lista y vuelve a empezar tras la última", () => {
-    const orden = [0];
-    for (let i = 0; i < PISTAS.length; i++) {
-      orden.push(siguientePista(orden[orden.length - 1]));
+  it("elige la siguiente al azar, nunca repite la que sonaba y puede salir cualquier otra", () => {
+    for (let actual = 0; actual < PISTAS.length; actual++) {
+      const salidas = new Set<number>();
+      for (let paso = 0; paso < 20; paso++) {
+        const n = siguientePista(actual, PISTAS.length, () => paso / 20);
+        expect(n).not.toBe(actual);
+        expect(n).toBeGreaterThanOrEqual(0);
+        expect(n).toBeLessThan(PISTAS.length);
+        salidas.add(n);
+      }
+      expect(salidas.size).toBe(PISTAS.length - 1);
     }
-    expect(orden).toEqual([0, 1, 2, 3, 4, 0]);
+    expect(siguientePista(0, 1)).toBe(0);
   });
 
   it("cada pista existe en public/ y tiene su crédito", () => {

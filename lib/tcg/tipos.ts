@@ -70,6 +70,8 @@ export type Habilidad = {
   efectos: Efecto[];
   /** Texto para la carta. */
   texto: string;
+  /** Descripción del efecto escrita a mano en el mantenedor (reemplaza la generada en `texto`). */
+  textoPropio?: string;
 };
 
 /** Qué objetivo pide la carta al jugarla. */
@@ -171,7 +173,8 @@ export type Evento =
   | { tipo: "turno"; jugador: JugadorId; turno: number }
   | { tipo: "mulligan"; jugador: JugadorId; cartas: number }
   | { tipo: "fin"; ganador: JugadorId | null; motivo: string }
-  | { tipo: "aviso"; texto: string };
+  /** Aviso corto que la mesa muestra flotando en el lado de `jugador` (p. ej. «Resub: 2 cartas al mazo»). */
+  | { tipo: "aviso"; texto: string; jugador?: JugadorId };
 
 export type Estado = {
   reglas: Reglas;

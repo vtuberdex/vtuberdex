@@ -375,7 +375,8 @@ function EditorAsignacion({
                         max={9}
                         aria-label={`Valor de ${info.etiqueta}`}
                         className="w-12 rounded border border-dex-line bg-dex-void px-1 text-dex-ink"
-                        value={marcada.n ?? 1}
+                        // 0 (campo borrado) se muestra vacío para poder escribir otro número.
+                        value={marcada.n === undefined ? 1 : marcada.n || ""}
                         onChange={(ev) =>
                           setClaves(claves.map((c) => (c.id === info.id ? { ...c, n: Number(ev.target.value) } : c)))
                         }

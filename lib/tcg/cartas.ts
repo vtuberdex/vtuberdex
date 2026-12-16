@@ -7,7 +7,8 @@
  *
  *  - Coste 1–8: fichas con stats RPG por percentil de `power_score`; el resto por hash del slug.
  *    Ambos siguen la curva objetivo 10/18/20/18/14/10/6/4 %.
- *  - Presupuesto = 2 × Coste + 5 puntos para Salud + Ataque + Defensa, cada uno entre 1 y 9.
+ *  - Presupuesto = ⌊1,5 × Coste⌋ + 4 puntos para Salud + Ataque + Defensa, con topes por Coste
+ *    (`topesDeStats`). Antes era 2 × Coste + 5 y solo con el tope de 9: ver `presupuestoBase`.
  *  - Reparto por CASCADA de fuentes: ajuste manual > stats RPG > bonos de facción > arquetipo por
  *    hash del slug (5 perfiles). Todo esto sigue SIN confirmar en el reglamento: las tablas están
  *    aquí arriba para ajustarlas sin tocar la lógica.
@@ -114,17 +115,45 @@ export function costeDe(ficha: FichaTcg): number {
   return 1 + CURVA_COSTE.findIndex((corte) => p < corte);
 }
 
-/** Reparte `total` puntos según `pesos` con cada stat entre 1 y 9; el exceso pasa al siguiente. */
-export function repartir(total: number, pesos: readonly number[]): [number, number, number] {
+/**
+ * Puntos de stats de un VTuber según su Coste. Ritcher Code (2026-12-16) vio cartas «muy altas en
+ * ataque, vida y defensa»: con 2 × Coste + 5 un Coste 1 traía 7 puntos (3/2/2 contra los 30 PV) y
+ * 65 cartas llegaban a Ataque 9, algunas ya con Coste 5. Ahora crece 1,5 por Coste:
+ * C1 5 · C2 7 · C3 8 · C4 10 · C5 11 · C6 13 · C7 14 · C8 16 (−20 % a −24 % arriba).
+ */
+export function presupuestoBase(coste: number): number {
+  return Math.floor(1.5 * coste) + 4;
+}
+
+/**
+ * Tope de cada stat [Salud, Ataque, Defensa] según el Coste: nada de Ataque 9 en un Coste 5. El
+ * Ataque va un punto por debajo porque es lo que acaba partidas (la Defensa ya hace de escudo).
+ * C1 3/2/3 · C3 5/4/5 · C5 7/6/7 · C7+ 9/8-9/9.
+ */
+export function topesDeStats(coste: number): [number, number, number] {
+  const t = Math.min(9, coste + 2);
+  return [t, Math.min(9, coste + 1), t];
+}
+
+/**
+ * Reparte `total` puntos según `pesos` con cada stat entre 1 y su tope (9 por defecto); el exceso pasa
+ * al siguiente. Si todos tocan techo, lo que sobra se pierde (con los topes de `topesDeStats` no pasa:
+ * suman 3 × Coste + 5, siempre más que el presupuesto).
+ */
+export function repartir(
+  total: number,
+  pesos: readonly number[],
+  topes: readonly number[] = [9, 9, 9],
+): [number, number, number] {
   const suma = pesos.reduce((a, b) => a + b, 0) || 1;
   const crudos = pesos.map((p) => (total * p) / suma);
-  const valores = crudos.map((c) => Math.max(1, Math.min(9, Math.floor(c))));
+  const valores = crudos.map((c, i) => Math.max(1, Math.min(topes[i], Math.floor(c))));
   let resto = total - valores.reduce((a, b) => a + b, 0);
   const orden = [0, 1, 2].sort((a, b) => crudos[b] - Math.floor(crudos[b]) - (crudos[a] - Math.floor(crudos[a])));
   let vueltas = 0;
   while (resto !== 0 && vueltas < 50) {
     for (const i of orden) {
-      if (resto > 0 && valores[i] < 9) {
+      if (resto > 0 && valores[i] < topes[i]) {
         valores[i] += 1;
         resto -= 1;
       } else if (resto < 0 && valores[i] > 1) {
@@ -165,15 +194,35 @@ export function pesosDe(ficha: FichaTcg): { pesos: number[]; origen: string; arq
 
 // --- texto de efectos ---------------------------------------------------------------------
 
-const ALCANCE_TEXTO: Record<string, string> = {
-  propio: "este VTuber",
-  otro_propio_aleatorio: "otro VTuber propio al azar",
-  propio_aleatorio: "un VTuber propio al azar",
-  todos_propios: "tus VTubers",
-  otros_propios_faccion: "tus otros VTubers que comparten su facción",
-  rival_aleatorio: "un VTuber rival al azar",
-  todos_rivales: "todos los VTubers rivales",
-  objetivo: "el VTuber elegido",
+/**
+ * Cómo se nombra a quién afecta un efecto. Redacción revisada tras las pruebas de Ritcher Code
+ * (2026-12-16: «hay muchas cartas mal redactadas»): antes salían frases de ficha técnica como
+ * «Este VTuber: +2 Defensa.» u «Otro VTuber propio al azar: +1 Ataque este turno.». Ahora cada
+ * efecto es una oración con verbo, y el alcance sabe si es uno o varios (gana/ganan).
+ */
+const ALCANCE_TEXTO: Record<string, { texto: string; plural: boolean }> = {
+  propio: { texto: "este VTuber", plural: false },
+  otro_propio_aleatorio: { texto: "otro de tus VTubers al azar", plural: false },
+  propio_aleatorio: { texto: "uno de tus VTubers al azar", plural: false },
+  todos_propios: { texto: "tus VTubers", plural: true },
+  otros_propios_faccion: { texto: "tus otros VTubers que comparten su facción", plural: true },
+  rival_aleatorio: { texto: "un VTuber rival al azar", plural: false },
+  todos_rivales: { texto: "todos los VTubers rivales", plural: true },
+  objetivo: { texto: "el VTuber elegido", plural: false },
+};
+
+const alcanceDe = (a: string) => ALCANCE_TEXTO[a] ?? { texto: "este VTuber", plural: false };
+
+/** «a» + alcance, con la contracción del español («a el VTuber» → «al VTuber»). */
+const aAlcance = (a: string) => {
+  const t = alcanceDe(a).texto;
+  return t.startsWith("el ") ? `al ${t.slice(3)}` : `a ${t}`;
+};
+
+/** «Este VTuber gana +2 de Defensa.» / «Tus VTubers ganan +1 de Ataque este turno.» */
+const gana = (alcance: string, mejora: string) => {
+  const a = alcanceDe(alcance);
+  return `${mayus(a.texto)} ${a.plural ? "ganan" : "gana"} ${mejora}.`;
 };
 
 export function textoDeEfecto(ef: Efecto): string {
@@ -181,28 +230,29 @@ export function textoDeEfecto(ef: Efecto): string {
     case "robar":
       return ef.n === 1 ? "Roba 1 carta." : `Roba ${ef.n} cartas.`;
     case "danar_jugador":
-      return `Quita ${ef.n} PV al rival.`;
+      return `El rival pierde ${ef.n} PV.`;
     case "curar_jugador":
-      return `Recupera ${ef.n} PV.`;
+      return `Recuperas ${ef.n} PV.`;
     case "danar":
-      return `${mayus(ALCANCE_TEXTO[ef.alcance])} recibe ${ef.n} de daño.`;
+      return `Haz ${ef.n} de daño ${aAlcance(ef.alcance)}.`;
     case "ataque_temporal":
-      return `${mayus(ALCANCE_TEXTO[ef.alcance])}: +${ef.n} Ataque este turno.`;
+      return gana(ef.alcance, `+${ef.n} de Ataque este turno`);
     case "ataque":
-      return `${mayus(ALCANCE_TEXTO[ef.alcance])}: +${ef.n} Ataque.`;
+      return gana(ef.alcance, `+${ef.n} de Ataque`);
     case "defensa":
-      return `${mayus(ALCANCE_TEXTO[ef.alcance])}: +${ef.n} Defensa.`;
+      return gana(ef.alcance, `+${ef.n} de Defensa`);
     case "salud":
-      return `${mayus(ALCANCE_TEXTO[ef.alcance])}: +${ef.n} Salud.`;
+      return gana(ef.alcance, `+${ef.n} de Salud`);
     case "viewers":
-      return `+${ef.n} Viewers este turno.`;
+      return `Ganas ${ef.n} Viewers extra este turno.`;
     case "destruir":
-      return `Envía al Hiatus ${ALCANCE_TEXTO[ef.alcance]} si tiene Ataque ${ef.maxAtaque} o menos.`;
+      return `Manda al Hiatus ${aAlcance(ef.alcance)} si su Ataque es ${ef.maxAtaque} o menos.`;
     case "recuperar_del_hiatus":
-      return "Devuelve a tu mano el último VTuber de la facción que llegó a tu Hiatus.";
-    case "aura_ataque":
-      // Singular para los alcances de UN VTuber («Este VTuber tiene»), plural para los de varios.
-      return `${mayus(ALCANCE_TEXTO[ef.alcance])} ${/propio$|aleatorio$|objetivo$/.test(ef.alcance) ? "tiene" : "tienen"} +${ef.n} Ataque.`;
+      return "Devuelve a tu mano el último VTuber de su facción que llegó a tu Hiatus.";
+    case "aura_ataque": {
+      const a = alcanceDe(ef.alcance);
+      return `${mayus(a.texto)} ${a.plural ? "tienen" : "tiene"} +${ef.n} de Ataque.`;
+    }
   }
 }
 
@@ -210,16 +260,31 @@ const mayus = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 const ACTIVADOR_TEXTO: Record<Habilidad["activador"], string> = {
   al_entrar: "Al entrar",
-  una_vez_por_turno: "1 vez por turno",
-  continua: "Continua",
-  al_hiatus: "Al Hiatus",
+  una_vez_por_turno: "Una vez por turno",
+  continua: "Siempre",
+  al_hiatus: "Al ir al Hiatus",
   inicio_turno: "Al inicio de tu turno",
 };
 
-/** «Facción» = se activa con otro VTuber propio que comparta alguna de sus facciones. */
-export function textoDeHabilidad(h: Omit<Habilidad, "texto">): string {
-  const req = h.requisito.tipo === "indie" ? "Indie" : "Facción";
-  return `${ACTIVADOR_TEXTO[h.activador]} · ${req}: ${h.efectos.map(textoDeEfecto).join(" ")}`;
+/** Largo máximo del texto escrito a mano en el mantenedor (cabe en la caja de la carta). */
+export const MAX_TEXTO_PROPIO = 160;
+
+/**
+ * Texto impreso de una habilidad: «Al entrar · Facción: Roba 2 cartas.». «Facción» = se activa con
+ * otro VTuber propio que comparta alguna de sus facciones. Las cartas de apoyo (escenarios) no
+ * llevan requisito: «Indie» ahí no significa nada, así que se omite (`sinRequisito`).
+ *
+ * `textoPropio` (escrito en el mantenedor) reemplaza SOLO la descripción del efecto: el «cuándo» y
+ * el requisito siguen saliendo de los menús, porque son lo que el motor ejecuta y no pueden mentir.
+ */
+export function textoDeHabilidad(
+  h: Omit<Habilidad, "texto"> & { textoPropio?: string },
+  opciones: { sinRequisito?: boolean } = {},
+): string {
+  const cuando = ACTIVADOR_TEXTO[h.activador];
+  const cabecera = opciones.sinRequisito ? cuando : `${cuando} · ${h.requisito.tipo === "indie" ? "Indie" : "Facción"}`;
+  const propio = h.textoPropio?.trim();
+  return `${cabecera}: ${propio || h.efectos.map(textoDeEfecto).join(" ")}`;
 }
 
 // --- habilidades generadas ----------------------------------------------------------------
@@ -359,11 +424,11 @@ export function cartaDeFicha(ficha: FichaTcg): DefCarta {
   // Las habilidades de Facción fuertes (3+) y las palabras clave fuertes restan 1 punto cada una.
   const presupuesto = Math.max(
     3,
-    2 * coste + 5 - (fuerte ? 1 : 0) - claves.filter((c) => CLAVES_FUERTES.has(c.p)).length,
+    presupuestoBase(coste) - (fuerte ? 1 : 0) - claves.filter((c) => CLAVES_FUERTES.has(c.p)).length,
   );
   const [salud, ataque, defensa] = manual
     ? [manual.salud, manual.ataque, manual.defensa]
-    : repartir(presupuesto, fuente.pesos);
+    : repartir(presupuesto, fuente.pesos, topesDeStats(coste));
   const palabrasClave: DefCarta["palabrasClave"] = claves.map((c) => c.p);
   const conNumero = claves.filter((c) => c.n);
   const valoresClave = conNumero.length ? Object.fromEntries(conNumero.map((c) => [c.p, c.n])) : undefined;
@@ -414,13 +479,13 @@ function apoyo(
   const bonus =
     tipo === "arma"
       ? [
-          resto.salud ? `+${resto.salud} Salud` : "",
-          resto.ataque ? `+${resto.ataque} Ataque` : "",
-          resto.defensa ? `+${resto.defensa} Defensa` : "",
+          resto.salud ? `+${resto.salud} de Salud` : "",
+          resto.ataque ? `+${resto.ataque} de Ataque` : "",
+          resto.defensa ? `+${resto.defensa} de Defensa` : "",
         ].filter(Boolean)
       : [];
   const texto = [
-    bonus.length ? `Únela a un VTuber propio: ${bonus.join(", ")}.` : "",
+    bonus.length ? `Equípala a uno de tus VTubers: ${bonus.join(", ")}.` : "",
     ...(resto.textoExtra ? [resto.textoExtra] : []),
     ...efectos.map(textoDeEfecto),
     ...habilidades.map((h) => h.texto),
@@ -448,7 +513,7 @@ function apoyo(
 
 function habilidadApoyo(nombre: string, activador: Habilidad["activador"], efectos: Efecto[]): Habilidad {
   const base = { nombre, activador, requisito: { tipo: "indie" } as Requisito, efectos };
-  return { ...base, texto: textoDeHabilidad(base) };
+  return { ...base, texto: textoDeHabilidad(base, { sinRequisito: true }) };
 }
 
 type BaseApoyo = [string, DefCarta["tipo"], string, number, Rareza, Partial<DefCarta> & { textoExtra?: string }];
@@ -490,7 +555,7 @@ const APOYO_BASE: BaseApoyo[] = [
   ["SUP-H6", "hechizo", "Donación sorpresa", 2, "normal", {
     palabrasClave: ["donacion"],
     valoresClave: { donacion: 5 },
-    textoExtra: "Recupera 5 PV.",
+    textoExtra: "Recuperas 5 PV.",
   }],
   ["SUP-H7", "hechizo", "Tren del hype", 3, "rara", {
     palabrasClave: ["hype_train"],
@@ -503,13 +568,13 @@ const APOYO_BASE: BaseApoyo[] = [
     palabrasClave: ["resub"],
     valoresClave: { resub: 4 },
     efectos: [{ tipo: "robar", n: 1 }],
-    textoExtra: "Devuelve 4 cartas del Hiatus al mazo.",
+    textoExtra: "Devuelve 4 cartas de tu Hiatus al mazo.",
   }],
   ["SUP-H10", "hechizo", "Mensaje con donación", 1, "normal", {
     palabrasClave: ["clipped", "donacion"],
     valoresClave: { donacion: 3 },
     objetivo: "vtuber_propio",
-    textoExtra: "Cura 3 de Salud a un VTuber propio.",
+    textoExtra: "Cura 3 de Salud a uno de tus VTubers.",
   }],
   ["SUP-H11", "hechizo", "Clip destacado", 3, "epica", {
     palabrasClave: ["vod"],
@@ -535,7 +600,7 @@ function conAsignacion(
   if (a.habilidades && tipo === "escenario") {
     salida.habilidades = a.habilidades.map((h) => ({
       ...h,
-      texto: textoDeHabilidad(h),
+      texto: textoDeHabilidad(h, { sinRequisito: true }),
     }));
   }
   if (a.claves) {

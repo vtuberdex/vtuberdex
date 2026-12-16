@@ -207,6 +207,42 @@ describe("palabras clave", () => {
     expect(e.jugadores[0].mazo.length).toBe(mazo + 4 - 1);
   });
 
+  it("Donación sin objetivo y con PV llenos cura al VTuber propio más herido", () => {
+    const donante = vt("D", 1, 2, 1, 1, { palabrasClave: ["donacion"], valoresClave: { donacion: 3 } });
+    let e = partida([BASICA, donante]);
+    e.jugadores[0].viewers = 5;
+    const poco = enMesa(e, 0, vt("P", 2, 5, 1, 1), { salud: 4 });
+    const mucho = enMesa(e, 0, vt("M", 2, 6, 1, 1), { salud: 1 });
+    const r = aplicarAccion(e, { tipo: "jugar", jugador: 0, uid: enMano(e, 0, donante) });
+    expect(r.error).toBeUndefined();
+    e = r.estado;
+    expect(e.jugadores[0].pv).toBe(e.reglas.pvInicial);
+    expect(e.jugadores[0].mesa.find((v) => v.uid === mucho)?.salud).toBe(4);
+    expect(e.jugadores[0].mesa.find((v) => v.uid === poco)?.salud).toBe(4);
+    expect(r.eventos).toContainEqual({ tipo: "mejora", uid: mucho, stat: "salud", n: 3 });
+  });
+
+  it("Donación y Resub sin nada que hacer avisan en vez de no hacer nada", () => {
+    const donante = vt("D", 1, 2, 1, 1, { palabrasClave: ["donacion"], valoresClave: { donacion: 2 } });
+    const ola = CARTAS_DE_APOYO.find((c) => c.codigo === "SUP-H9") as DefCarta;
+    const e = partida([BASICA, donante, ola]);
+    e.jugadores[0].viewers = 9;
+    e.jugadores[0].hiatus = [];
+    const r1 = aplicarAccion(e, { tipo: "jugar", jugador: 0, uid: enMano(e, 0, donante) });
+    expect(r1.eventos).toContainEqual({ tipo: "aviso", jugador: 0, texto: "Donación: nada que curar" });
+    const r2 = aplicarAccion(r1.estado, { tipo: "jugar", jugador: 0, uid: enMano(r1.estado, 0, ola) });
+    expect(r2.eventos).toContainEqual({ tipo: "aviso", jugador: 0, texto: "Resub: Hiatus vacío" });
+  });
+
+  it("Resub avisa cuántas cartas volvieron al mazo", () => {
+    const ola = CARTAS_DE_APOYO.find((c) => c.codigo === "SUP-H9") as DefCarta;
+    const e = partida([BASICA, ola]);
+    e.jugadores[0].viewers = 5;
+    e.jugadores[0].hiatus.push({ uid: "x1", def: "B", dueno: 0 });
+    const r = aplicarAccion(e, { tipo: "jugar", jugador: 0, uid: enMano(e, 0, ola) });
+    expect(r.eventos).toContainEqual({ tipo: "aviso", jugador: 0, texto: "Resub: +1 al mazo" });
+  });
+
   it("las cartas de ficha reparten palabras clave y no imprimen su explicación", () => {
     const fichas: FichaTcg[] = Array.from({ length: 300 }, (_, i) => ({
       slug: `v-${i}`, nombre: `V${i}`, dex: i + 1, color: null, imagen: null, facciones: [], stats: null, powerScore: null, premium: null, habilidades: [],

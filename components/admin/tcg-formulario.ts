@@ -16,6 +16,8 @@ export type Borrador = {
   activador: string;
   requisito: { tipo: "indie" } | { tipo: "faccion" };
   efectos: EfectoBorrador[];
+  /** Redacción propia del efecto en la carta (vacío = la generada). */
+  textoPropio: string;
 };
 
 export const BORRADOR_VACIO: Borrador = {
@@ -23,10 +25,17 @@ export const BORRADOR_VACIO: Borrador = {
   activador: "al_entrar",
   requisito: { tipo: "indie" },
   efectos: [{ tipo: "robar", n: 1 }],
+  textoPropio: "",
 };
 
 export function borradorDe(h: HabilidadTcgAdmin): Borrador {
-  return { nombre: h.nombre, activador: h.activador, requisito: h.requisito, efectos: h.efectos };
+  return {
+    nombre: h.nombre,
+    activador: h.activador,
+    requisito: h.requisito,
+    efectos: h.efectos,
+    textoPropio: h.textoPropio ?? "",
+  };
 }
 
 /** Alcance con el que nace cada tipo: el que tiene sentido más a menudo (un aura sobre sí mismo apenas se usa). */

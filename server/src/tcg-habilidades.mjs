@@ -7,8 +7,9 @@
  * sin él), igual que `rechazos.mjs`, y lo comparten el Express local y las rutas de Next.
  *
  * Tablas:
- *  - `tcg_habilidad`: `{ nombre, activador, requisito (JSON), efectos (JSON) }`, validada con
- *    `validarHabilidad` (`shared/tcg-habilidades.mjs`): el motor la ejecuta tal cual, sin texto libre.
+ *  - `tcg_habilidad`: `{ nombre, activador, requisito (JSON), efectos (JSON), texto_propio }`, validada con
+ *    `validarHabilidad` (`shared/tcg-habilidades.mjs`): el motor ejecuta los efectos tal cual; `texto_propio`
+ *    (opcional) solo cambia cómo se LEE el efecto en la carta.
  *  - `tcg_asignacion`: por slug de ficha, qué habilidades (ids en orden) y qué palabras clave lleva la
  *    carta. `null` en una columna = esa parte sale como siempre (generada por `cartas.ts`).
  *
@@ -38,7 +39,25 @@ const DDL = `
   );
 `;
 
-const conTablas = preparadorDeTablas(DDL);
+const propias = preparadorDeTablas(DDL);
+const columnasAnadidas = new WeakMap();
+/** `CREATE TABLE IF NOT EXISTS` no añade columnas: una tabla anterior al texto propio la recibe aquí. */
+async function conTablas(ejecutor) {
+  const e = await propias(ejecutor);
+  if (!columnasAnadidas.has(ejecutor)) {
+    columnasAnadidas.set(
+      ejecutor,
+      Promise.resolve(e.execute("ALTER TABLE tcg_habilidad ADD COLUMN texto_propio TEXT")).catch((error) => {
+        if (!/duplicate column name/i.test(String(error?.message ?? error))) {
+          columnasAnadidas.delete(ejecutor);
+          throw error;
+        }
+      }),
+    );
+  }
+  await columnasAnadidas.get(ejecutor);
+  return e;
+}
 
 /** Error con status HTTP y código, como `SolicitudError`. */
 export class TcgError extends Error {
@@ -68,6 +87,7 @@ const filaAHabilidad = (f) => ({
   activador: String(f.activador),
   requisito: json(f.requisito, { tipo: "indie" }),
   efectos: json(f.efectos, []),
+  ...(f.texto_propio ? { textoPropio: String(f.texto_propio) } : {}),
   actualizado: String(f.actualizado),
 });
 
@@ -115,9 +135,9 @@ export async function crearHabilidad(ejecutor, cuerpo, autor = null, ahora = new
   const h = r.habilidad;
   const marca = ahora.toISOString();
   const res = await e.execute(
-    `INSERT INTO tcg_habilidad (nombre, activador, requisito, efectos, creado, actualizado, autor)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    [h.nombre, h.activador, JSON.stringify(h.requisito), JSON.stringify(h.efectos), marca, marca, autor],
+    `INSERT INTO tcg_habilidad (nombre, activador, requisito, efectos, texto_propio, creado, actualizado, autor)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [h.nombre, h.activador, JSON.stringify(h.requisito), JSON.stringify(h.efectos), h.textoPropio ?? null, marca, marca, autor],
   );
   return leerHabilidad(e, Number(res.lastInsertRowid));
 }
@@ -129,9 +149,9 @@ export async function editarHabilidad(ejecutor, id, cuerpo, autor = null, ahora 
   const e = await conTablas(ejecutor);
   const h = r.habilidad;
   const res = await e.execute(
-    `UPDATE tcg_habilidad SET nombre = ?, activador = ?, requisito = ?, efectos = ?, actualizado = ?, autor = ?
-     WHERE id = ?`,
-    [h.nombre, h.activador, JSON.stringify(h.requisito), JSON.stringify(h.efectos), ahora.toISOString(), autor, n],
+    `UPDATE tcg_habilidad SET nombre = ?, activador = ?, requisito = ?, efectos = ?, texto_propio = ?, actualizado = ?,
+     autor = ? WHERE id = ?`,
+    [h.nombre, h.activador, JSON.stringify(h.requisito), JSON.stringify(h.efectos), h.textoPropio ?? null, ahora.toISOString(), autor, n],
   );
   if (!Number(res.rowsAffected)) {
     throw new TcgError("no_encontrado", 404, "Esa habilidad ya no existe.");

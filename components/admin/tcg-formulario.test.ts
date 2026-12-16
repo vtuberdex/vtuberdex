@@ -41,6 +41,13 @@ describe("formulario de habilidades TCG", () => {
     expect(vistaPrevia({ ...BORRADOR_VACIO, nombre: "Saludo" })).toBe("Al entrar · Indie: Roba 1 carta.");
   });
 
+  it("el texto propio reemplaza solo la descripción del efecto, no el cuándo ni el requisito", () => {
+    expect(vistaPrevia({ ...BORRADOR_VACIO, nombre: "Saludo", textoPropio: "Saluda al chat y roba." })).toBe(
+      "Al entrar · Indie: Saluda al chat y roba.",
+    );
+    expect(vistaPrevia({ ...BORRADOR_VACIO, nombre: "Saludo", textoPropio: "   " })).toBe("Al entrar · Indie: Roba 1 carta.");
+  });
+
   it("cuenta en cuántas cartas está cada habilidad", () => {
     const usos = usosPorHabilidad([{ habilidades: [1, 2] }, { habilidades: [2] }, { habilidades: null }]);
     expect(usos.get(1)).toBe(1);
