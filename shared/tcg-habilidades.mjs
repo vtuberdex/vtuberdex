@@ -307,52 +307,179 @@ export function validarHabilidad(crudo) {
   return { ok: true, habilidad };
 }
 
+/** Palabras clave `[{ id, n? }]` limpias, sin repetir y con su número donde lo piden (hasta 3). */
+function validarClaves(crudas, errores) {
+  if (!Array.isArray(crudas) || crudas.length > 3) {
+    errores.push({ ruta: "claves", mensaje: "Hasta 3 palabras clave." });
+    return null;
+  }
+  const claves = [];
+  crudas.forEach((c, i) => {
+    const info = CLAVE_POR_ID.get(c?.id);
+    if (!info) {
+      errores.push({ ruta: `claves.${i}.id`, mensaje: "Palabra clave desconocida." });
+    } else if (claves.some((x) => x.id === info.id)) {
+      errores.push({ ruta: `claves.${i}.id`, mensaje: "Palabra clave repetida." });
+    } else if (info.numero && !entero(c.n, 1, 9)) {
+      errores.push({ ruta: `claves.${i}.n`, mensaje: `${info.etiqueta} necesita un número de 1 a 9.` });
+    } else {
+      claves.push(info.numero ? { id: info.id, n: c.n } : { id: info.id });
+    }
+  });
+  return claves;
+}
+
+/** Ids de habilidades del catálogo (en orden, sin repetir, hasta `MAX_HABILIDADES_POR_CARTA`). */
+function validarIdsDeHabilidad(crudos, errores) {
+  if (
+    !Array.isArray(crudos) ||
+    crudos.length > MAX_HABILIDADES_POR_CARTA ||
+    !crudos.every((id) => entero(id, 1, Number.MAX_SAFE_INTEGER)) ||
+    new Set(crudos).size !== crudos.length
+  ) {
+    errores.push({ ruta: "habilidades", mensaje: `Hasta ${MAX_HABILIDADES_POR_CARTA} habilidades distintas.` });
+    return null;
+  }
+  return [...crudos];
+}
+
 /**
- * Valida lo que se asigna a una carta de VTuber:
+ * Coste y stats que se pueden fijar a mano (mad, 2026-12-16: «poder modificar los stats y coste»).
+ * Un dígito, como se imprimen. En un Arma son el bonus y pueden ser 0; la Salud de un VTuber nunca
+ * baja de 1 (con 0 entraría muerto): eso lo asegura `cartaDeFicha`.
+ */
+export const LIMITES_DE_STATS = {
+  coste: { min: 0, max: 9, etiqueta: "Coste" },
+  salud: { min: 0, max: 9, etiqueta: "Salud" },
+  ataque: { min: 0, max: 9, etiqueta: "Ataque" },
+  defensa: { min: 0, max: 9, etiqueta: "Defensa" },
+};
+const CAMPOS_DE_STATS = Object.keys(LIMITES_DE_STATS);
+
+/**
+ * Stats fijados a mano sobre los de la carta: `{ coste?, salud?, ataque?, defensa? }`. Solo los campos
+ * presentes mandan; los demás siguen saliendo como siempre. Un objeto sin campos = `null` (sin ajuste).
+ */
+function validarStats(crudo, errores) {
+  if (crudo === null || crudo === undefined) {
+    return null;
+  }
+  if (typeof crudo !== "object" || Array.isArray(crudo)) {
+    errores.push({ ruta: "stats", mensaje: "Stats no válidos." });
+    return null;
+  }
+  const stats = {};
+  for (const campo of CAMPOS_DE_STATS) {
+    const v = crudo[campo];
+    if (v === undefined || v === null || v === "") {
+      continue;
+    }
+    const { min, max, etiqueta } = LIMITES_DE_STATS[campo];
+    if (!entero(v, min, max)) {
+      errores.push({ ruta: `stats.${campo}`, mensaje: `${etiqueta} va de ${min} a ${max}.` });
+      continue;
+    }
+    stats[campo] = v;
+  }
+  return Object.keys(stats).length ? stats : null;
+}
+
+/**
+ * Valida lo que se asigna a una carta (de VTuber o de apoyo):
  *  - `habilidades`: ids (en orden) o `null` = usar la habilidad generada automáticamente.
  *  - `claves`: `[{ id, n? }]` o `null` = usar la palabra clave generada. `[]` = sin palabras clave.
- * @returns {{ ok: true, asignacion: { habilidades: number[] | null, claves: { id: string, n?: number }[] | null } } | { ok: false, errores: { ruta: string, mensaje: string }[] }}
+ *  - `stats`: `{ coste?, salud?, ataque?, defensa? }` o `null` = los generados (ver `validarStats`).
+ * @returns {{ ok: true, asignacion: { habilidades: number[] | null, claves: { id: string, n?: number }[] | null, stats: Record<string, number> | null } } | { ok: false, errores: { ruta: string, mensaje: string }[] }}
  */
 export function validarAsignacion(crudo) {
   const errores = [];
   const a = crudo && typeof crudo === "object" ? crudo : {};
-  let habilidades = null;
-  if (a.habilidades !== null && a.habilidades !== undefined) {
-    if (
-      !Array.isArray(a.habilidades) ||
-      a.habilidades.length > MAX_HABILIDADES_POR_CARTA ||
-      !a.habilidades.every((id) => entero(id, 1, Number.MAX_SAFE_INTEGER)) ||
-      new Set(a.habilidades).size !== a.habilidades.length
-    ) {
-      errores.push({ ruta: "habilidades", mensaje: `Hasta ${MAX_HABILIDADES_POR_CARTA} habilidades distintas.` });
+  const habilidades =
+    a.habilidades === null || a.habilidades === undefined ? null : validarIdsDeHabilidad(a.habilidades, errores);
+  const claves = a.claves === null || a.claves === undefined ? null : validarClaves(a.claves, errores);
+  const stats = validarStats(a.stats, errores);
+  if (errores.length) {
+    return { ok: false, errores };
+  }
+  return { ok: true, asignacion: { habilidades, claves, stats } };
+}
+
+/** Rarezas de carta (la de un VTuber sale de su Coste; la de un Arma creada se elige). */
+export const RAREZAS = [
+  { id: "normal", etiqueta: "Normal" },
+  { id: "rara", etiqueta: "Rara" },
+  { id: "epica", etiqueta: "Épica" },
+  { id: "legendaria", etiqueta: "Legendaria" },
+];
+const RAREZA_IDS = ids(RAREZAS);
+export const MAX_NOMBRE_ARMA = 40;
+export const MAX_NOMBRE_PORTADOR = 80;
+
+/**
+ * Valida un Arma (Accesorio) creada en el mantenedor. Lo que hace en la partida:
+ *  - `salud`/`ataque`/`defensa`: el bonus al equiparla (0-9 cada uno).
+ *  - `efectos`: se resuelven UNA vez al equiparla («Este VTuber» = quien la porta). Sin continuos.
+ *  - `habilidades`: ids del catálogo; las porta quien la lleve (al atacar, al recibir daño, auras…).
+ *  - `portador`: slug de la ficha que puede equiparla (las legendarias de un VTuber); `null` = cualquiera.
+ * La imagen va aparte (`PUT …/imagen`), porque son bytes.
+ */
+export function validarArma(crudo) {
+  const errores = [];
+  const a = crudo && typeof crudo === "object" ? crudo : {};
+  const nombre = typeof a.nombre === "string" ? a.nombre.trim().replace(/\s+/g, " ") : "";
+  if (!nombre || nombre.length > MAX_NOMBRE_ARMA) {
+    errores.push({ ruta: "nombre", mensaje: `El nombre va de 1 a ${MAX_NOMBRE_ARMA} caracteres.` });
+  }
+  if (!RAREZA_IDS.has(a.rareza)) {
+    errores.push({ ruta: "rareza", mensaje: "Elige la rareza." });
+  }
+  const numeros = {};
+  for (const campo of CAMPOS_DE_STATS) {
+    const { min, max, etiqueta } = LIMITES_DE_STATS[campo];
+    if (!entero(a[campo], min, max)) {
+      errores.push({ ruta: campo, mensaje: `${etiqueta} va de ${min} a ${max}.` });
     } else {
-      habilidades = [...a.habilidades];
+      numeros[campo] = a[campo];
     }
   }
-  let claves = null;
-  if (a.claves !== null && a.claves !== undefined) {
-    if (!Array.isArray(a.claves) || a.claves.length > 3) {
-      errores.push({ ruta: "claves", mensaje: "Hasta 3 palabras clave." });
+  const efectos = [];
+  if (!Array.isArray(a.efectos ?? []) || (a.efectos ?? []).length > MAX_EFECTOS) {
+    errores.push({ ruta: "efectos", mensaje: `Hasta ${MAX_EFECTOS} efectos al equiparla.` });
+  } else {
+    (a.efectos ?? []).forEach((e, i) => {
+      const res = validarEfecto(e, i);
+      if (res.error) {
+        errores.push(res.error);
+      } else if (EFECTOS_CONTINUOS.has(res.efecto.tipo)) {
+        errores.push({ ruta: `efectos.${i}`, mensaje: "El aura y la inmunidad van en una habilidad «Siempre», no al equipar." });
+      } else {
+        efectos.push(res.efecto);
+      }
+    });
+  }
+  const habilidades = validarIdsDeHabilidad(a.habilidades ?? [], errores) ?? [];
+  const claves = validarClaves(a.claves ?? [], errores) ?? [];
+  let portador = null;
+  let portadorNombre = null;
+  if (a.portador !== null && a.portador !== undefined && a.portador !== "") {
+    if (!esSlugDeFicha(a.portador)) {
+      errores.push({ ruta: "portador", mensaje: "Elige un VTuber del catálogo como portador." });
     } else {
-      claves = [];
-      a.claves.forEach((c, i) => {
-        const info = CLAVE_POR_ID.get(c?.id);
-        if (!info) {
-          errores.push({ ruta: `claves.${i}.id`, mensaje: "Palabra clave desconocida." });
-        } else if (claves.some((x) => x.id === info.id)) {
-          errores.push({ ruta: `claves.${i}.id`, mensaje: "Palabra clave repetida." });
-        } else if (info.numero && !entero(c.n, 1, 9)) {
-          errores.push({ ruta: `claves.${i}.n`, mensaje: `${info.etiqueta} necesita un número de 1 a 9.` });
-        } else {
-          claves.push(info.numero ? { id: info.id, n: c.n } : { id: info.id });
-        }
-      });
+      portador = a.portador;
+      const n = typeof a.portadorNombre === "string" ? a.portadorNombre.trim().slice(0, MAX_NOMBRE_PORTADOR) : "";
+      portadorNombre = n || null;
     }
+  }
+  if (Object.keys(numeros).length === CAMPOS_DE_STATS.length && !numeros.salud && !numeros.ataque && !numeros.defensa && !efectos.length && !habilidades.length) {
+    errores.push({ ruta: "efectos", mensaje: "El Arma no hace nada: dale un bonus, un efecto o una habilidad." });
   }
   if (errores.length) {
     return { ok: false, errores };
   }
-  return { ok: true, asignacion: { habilidades, claves } };
+  return {
+    ok: true,
+    arma: { nombre, rareza: a.rareza, ...numeros, efectos, habilidades, claves, portador, portadorNombre },
+  };
 }
 
 export const esSlugDeFicha = (slug) => typeof slug === "string" && SLUG.test(slug);

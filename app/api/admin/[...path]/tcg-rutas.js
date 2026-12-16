@@ -11,10 +11,15 @@ import { ejecutorDeSolicitudes } from "../../../../lib/solicitudes.mjs";
 import {
   TcgError,
   asignarACarta,
+  crearArma,
   crearHabilidad,
+  editarArma,
   editarHabilidad,
+  eliminarArma,
   eliminarHabilidad,
+  guardarImagenDeArma,
   listarTcg,
+  quitarImagenDeArma,
 } from "../../../../server/src/tcg-habilidades.mjs";
 
 import { cargarFichasTcg } from "../../../game/_servidor/fichas";
@@ -77,7 +82,40 @@ export async function editarHabilidadRuta(request, id, usuario) {
 export const eliminarHabilidadRuta = (id) =>
   responder((e) => eliminarHabilidad(e, id), "eliminar");
 
-/** `PUT /api/admin/tcg/asignaciones/:slug` — `{ habilidades: number[] | null, claves: [...] | null }`. */
+/** `POST /api/admin/tcg/armas` — crea un Arma (`validarArma`). */
+export async function crearArmaRuta(request, usuario) {
+  const cuerpo = await request.json().catch(() => null);
+  return responder((e) => crearArma(e, cuerpo, usuario.username), "crear arma");
+}
+
+/** `PATCH /api/admin/tcg/armas/:id` */
+export async function editarArmaRuta(request, id, usuario) {
+  const cuerpo = await request.json().catch(() => null);
+  return responder((e) => editarArma(e, id, cuerpo, usuario.username), "editar arma");
+}
+
+/** `DELETE /api/admin/tcg/armas/:id` */
+export const eliminarArmaRuta = (id) => responder((e) => eliminarArma(e, id), "eliminar arma");
+
+/** Tope del cuerpo de la imagen: el WebP que arma el navegador pesa hasta 900 KB (nginx corta en 1 MB). */
+const MAX_BYTES_IMAGEN = 1024 * 1024;
+
+/** `PUT /api/admin/tcg/armas/:id/imagen` — el arte (WebP) en el cuerpo, tal cual. */
+export async function subirImagenArmaRuta(request, id) {
+  const bytes = Buffer.from(await request.arrayBuffer());
+  if (bytes.length > MAX_BYTES_IMAGEN) {
+    return NextResponse.json({ error: "imagen_invalida", detail: "La imagen pesa más de 1 MB." }, { status: 400 });
+  }
+  return responder((e) => guardarImagenDeArma(e, id, bytes), "imagen de arma");
+}
+
+/** `DELETE /api/admin/tcg/armas/:id/imagen` */
+export const quitarImagenArmaRuta = (id) => responder((e) => quitarImagenDeArma(e, id), "quitar imagen de arma");
+
+/**
+ * `PUT /api/admin/tcg/asignaciones/:slug` — `{ habilidades: number[] | null, claves: [...] | null,
+ * stats: { coste?, salud?, ataque?, defensa? } | null }`.
+ */
 export async function asignarRuta(request, slug, usuario) {
   const cuerpo = await request.json().catch(() => null);
   return responder(
