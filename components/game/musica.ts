@@ -25,9 +25,17 @@ const CLAVE_VOLUMEN = "vtd-tcg-musica-volumen";
 const CLAVE_PAUSA = "vtd-tcg-musica-pausa";
 export const VOLUMEN_INICIAL = 0.35;
 
-/** Índice de la pista que sigue; tras la última vuelve a la primera. */
-export function siguientePista(actual: number, total = PISTAS.length): number {
-  return total > 0 ? (actual + 1) % total : 0;
+/**
+ * Índice de la pista que sigue, AL AZAR (mad, 2026-12-16: «haz que la música sea aleatoria»), sin
+ * repetir la que acaba de sonar. `azar` se inyecta para probarlo.
+ */
+export function siguientePista(actual: number, total = PISTAS.length, azar: () => number = Math.random): number {
+  if (total <= 1) {
+    return 0;
+  }
+  // Se elige entre las otras `total - 1` y se salta la actual: misma probabilidad para cada una.
+  const k = Math.floor(azar() * (total - 1));
+  return k >= actual ? k + 1 : k;
 }
 
 /** Volumen guardado (0–1); si falta o no es un número, el inicial. */
@@ -67,6 +75,11 @@ export type ControlMusica = {
 export function useMusica(mudo: boolean): ControlMusica {
   const audio = useRef<HTMLAudioElement | null>(null);
   const [indice, setIndice] = useState(0);
+  // La primera también al azar; en un efecto (no en el estado inicial) para que el servidor y el
+  // primer render del navegador coincidan.
+  useEffect(() => {
+    setIndice(Math.floor(Math.random() * PISTAS.length));
+  }, []);
   const [volumen, setVolumen] = useState(VOLUMEN_INICIAL);
   const [pausada, setPausada] = useState(false);
   const [sonando, setSonando] = useState(false);
