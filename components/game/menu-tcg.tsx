@@ -10,7 +10,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
-import { cartasDeApoyo, type AsignacionTcg, type FichaTcg } from "@/lib/tcg/cartas";
+import { cartasDeApoyo, type ApoyoTcg, type FichaTcg } from "@/lib/tcg/cartas";
 import { CLAVE_MAZO, leerMazo, mazoDesdeGuardado, problemasDelMazo, totalDe, type MazoGuardado } from "@/lib/tcg/mazo-guardado";
 import { asegurarSesion } from "@/lib/sesion-cliente";
 import { REGLAS_POR_DEFECTO } from "@/lib/tcg/reglas";
@@ -54,8 +54,8 @@ export function JuegoTcg({
 }: {
   fichas: FichaTcg[];
   esperaS: number | null;
-  /** Lo asignado en el mantenedor a las cartas de apoyo. */
-  apoyo?: Record<string, AsignacionTcg>;
+  /** Lo del mantenedor para las cartas de apoyo: asignaciones y Armas creadas. */
+  apoyo?: ApoyoTcg;
 }) {
   const apoyos = useMemo(() => cartasDeApoyo(apoyo), [apoyo]);
   const [modo, setModo] = useState<Modo>({ tipo: "menu" });

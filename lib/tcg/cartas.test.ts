@@ -198,14 +198,14 @@ describe("cartas de apoyo con lo asignado en el mantenedor", () => {
   });
 
   it("un Escenario toma las habilidades asignadas", () => {
-    const e1 = cartasDeApoyo({ [claveDeApoyo("SUP-E1")]: { habilidades: [aura], claves: null } }).find((c) => c.codigo === "SUP-E1")!;
+    const e1 = cartasDeApoyo({ asignaciones: { [claveDeApoyo("SUP-E1")]: { habilidades: [aura], claves: null } } }).find((c) => c.codigo === "SUP-E1")!;
     expect(e1.habilidades.map((h) => h.nombre)).toEqual(["Público entregado"]);
     expect(e1.texto).toContain("Siempre: Tus VTubers tienen +2 de Ataque.");
   });
 
   it("un Hechizo ignora habilidades pero cambia sus palabras clave y suelta el texto que las explicaba", () => {
     const original = CARTAS_DE_APOYO.find((c) => c.codigo === "SUP-H6")!;
-    const h6 = cartasDeApoyo({ "sup-h6": { habilidades: [aura], claves: [{ id: "clipped" }, { id: "donacion", n: 2 }] } }).find(
+    const h6 = cartasDeApoyo({ asignaciones: { "sup-h6": { habilidades: [aura], claves: [{ id: "clipped" }, { id: "donacion", n: 2 }] } } }).find(
       (c) => c.codigo === "SUP-H6",
     )!;
     expect(h6.habilidades).toEqual(original.habilidades);

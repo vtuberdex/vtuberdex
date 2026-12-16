@@ -12,10 +12,18 @@ import { gastarFichas } from "@/lib/anti-scraping.mjs";
 import { dbConDiario } from "@/lib/diario.mjs";
 import { aplicarReemplazosALista } from "@/lib/ediciones.mjs";
 import { ejecutorDeSolicitudes } from "@/lib/solicitudes.mjs";
-import { CARTAS_DE_APOYO, claveDeApoyo, fichaJugable, type AsignacionTcg, type FichaTcg } from "@/lib/tcg/cartas";
+import {
+  CARTAS_DE_APOYO,
+  claveDeApoyo,
+  fichaJugable,
+  type ApoyoTcg,
+  type ArmaCreada,
+  type AsignacionTcg,
+  type FichaTcg,
+} from "@/lib/tcg/cartas";
 import { urlDelLibro } from "@/lib/variante-libro.mjs";
 import { searchVtubers } from "@/server/src/search.mjs";
-import { asignacionesParaJuego } from "@/server/src/tcg-habilidades.mjs";
+import { armasParaJuego, asignacionesParaJuego } from "@/server/src/tcg-habilidades.mjs";
 
 type Item = {
   id: number;
@@ -133,8 +141,17 @@ async function asignacionesDe(slugs: string[]): Promise<Map<string, unknown>> {
   }
 }
 
-/** Lo asignado en el mantenedor a las cartas de apoyo, por `claveDeApoyo` (para `cartasDeApoyo`). */
-export async function cargarApoyoTcg(): Promise<Record<string, AsignacionTcg>> {
+/**
+ * Lo del mantenedor para las cartas de apoyo (para `cartasDeApoyo`): lo asignado a las de diseño, por
+ * `claveDeApoyo`, y las Armas creadas. Si el almacén falla, la partida sigue con las de diseño.
+ */
+export async function cargarApoyoTcg(): Promise<ApoyoTcg> {
   const mapa = await asignacionesDe(CARTAS_DE_APOYO.map((c) => claveDeApoyo(c.codigo)));
-  return Object.fromEntries(mapa) as Record<string, AsignacionTcg>;
+  let armas: ArmaCreada[] = [];
+  try {
+    armas = (await armasParaJuego(await ejecutorDeSolicitudes())) as ArmaCreada[];
+  } catch (error) {
+    console.error(`[game] sin Armas del mantenedor: ${(error as Error).message}`);
+  }
+  return { asignaciones: Object.fromEntries(mapa) as Record<string, AsignacionTcg>, armas };
 }

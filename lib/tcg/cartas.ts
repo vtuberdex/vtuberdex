@@ -54,10 +54,45 @@ export type FichaTcg = {
   tcg?: AsignacionTcg | null;
 };
 
-/** Habilidades (ya resueltas, sin texto) y palabras clave asignadas desde el mantenedor. */
+/** Coste y stats fijados a mano en el mantenedor: solo los campos presentes mandan sobre los generados. */
+export type StatsManuales = Partial<Record<"coste" | "salud" | "ataque" | "defensa", number>>;
+
+/** Habilidades (ya resueltas, sin texto), palabras clave y stats asignados desde el mantenedor. */
 export type AsignacionTcg = {
   habilidades: Omit<Habilidad, "texto">[] | null;
   claves: { id: PalabraClave; n?: number }[] | null;
+  /** `null` o ausente = Coste y stats generados. */
+  stats?: StatsManuales | null;
+};
+
+/**
+ * Arma (Accesorio) creada en el mantenedor (`tcg_arma`), como la manda el servidor al juego: habilidades
+ * ya resueltas y la URL de su arte. Entra como carta de apoyo `ARM-<id>` (`cartasDeApoyo`).
+ */
+export type ArmaCreada = {
+  id: number;
+  codigo: string;
+  nombre: string;
+  rareza: Rareza;
+  coste: number;
+  salud: number;
+  ataque: number;
+  defensa: number;
+  /** Se resuelven al equiparla («Este VTuber» = quien la porta). */
+  efectos: Efecto[];
+  /** Las usa quien la porta, como si fueran suyas (`habilidadesDe` del motor). */
+  habilidades: Omit<Habilidad, "texto">[];
+  claves: { id: PalabraClave; n?: number }[];
+  /** Slug de la única ficha que la puede equipar; `null` = cualquiera. */
+  portador: string | null;
+  portadorNombre: string | null;
+  imagen: string | null;
+};
+
+/** Lo del mantenedor que cambia las cartas de apoyo: asignaciones (por `claveDeApoyo`) y Armas creadas. */
+export type ApoyoTcg = {
+  asignaciones: Record<string, AsignacionTcg>;
+  armas: ArmaCreada[];
 };
 
 // --- perillas (sin confirmar en el reglamento) --------------------------------------------
@@ -525,25 +560,33 @@ export function codigoDeFicha(dex: number): string {
 
 /** Carta de VTuber a partir de una ficha. */
 export function cartaDeFicha(ficha: FichaTcg): DefCarta {
-  const coste = costeDe(ficha);
-  const generada = habilidadDe(ficha, coste);
+  const costeGenerado = costeDe(ficha);
+  const generada = habilidadDe(ficha, costeGenerado);
   const manual = AJUSTES_MANUALES[ficha.slug];
+  const ajuste = ficha.tcg?.stats ?? null;
+  // El Coste fijado a mano manda (y con él la rareza); los stats que no se fijaron salen como siempre,
+  // con el presupuesto del Coste GENERADO: cambiar solo el Coste no reparte otra vez la carta.
+  const coste = ajuste?.coste ?? costeGenerado;
   const fuente = pesosDe(ficha);
   const asignadas = habilidadesAsignadas(ficha);
   const claves = ficha.tcg?.claves
     ? ficha.tcg.claves.map((c) => ({ p: c.id, n: c.n }))
-    : [claveDe(ficha, coste, fuente.pesos)].filter((c): c is { p: PalabraClave; n?: number } => c !== null);
+    : [claveDe(ficha, costeGenerado, fuente.pesos)].filter((c): c is { p: PalabraClave; n?: number } => c !== null);
   const habilidades = asignadas ?? (generada.h ? [generada.h] : []);
   // Las asignadas a mano no llevan nivel: solo cuenta la generada de nivel 3.
   const fuerte = !asignadas && generada.fuerte;
   // Las habilidades de Facción fuertes (3+) y las palabras clave fuertes restan 1 punto cada una.
   const presupuesto = Math.max(
     3,
-    presupuestoBase(coste) - (fuerte ? 1 : 0) - claves.filter((c) => CLAVES_FUERTES.has(c.p)).length,
+    presupuestoBase(costeGenerado) - (fuerte ? 1 : 0) - claves.filter((c) => CLAVES_FUERTES.has(c.p)).length,
   );
-  const [salud, ataque, defensa] = manual
+  const [saludBase, ataqueBase, defensaBase] = manual
     ? [manual.salud, manual.ataque, manual.defensa]
-    : repartir(presupuesto, fuente.pesos, topesDeStats(coste));
+    : repartir(presupuesto, fuente.pesos, topesDeStats(costeGenerado));
+  const salud = Math.max(1, ajuste?.salud ?? saludBase);
+  const ataque = ajuste?.ataque ?? ataqueBase;
+  const defensa = ajuste?.defensa ?? defensaBase;
+  const ajustada = Boolean(ajuste && Object.keys(ajuste).length);
   const palabrasClave: DefCarta["palabrasClave"] = claves.map((c) => c.p);
   const conNumero = claves.filter((c) => c.n);
   const valoresClave = conNumero.length ? Object.fromEntries(conNumero.map((c) => [c.p, c.n])) : undefined;
@@ -574,8 +617,42 @@ export function cartaDeFicha(ficha: FichaTcg): DefCarta {
       .filter((f) => f.icono)
       .map((f) => ({ faccion: f.label, icono: f.icono as string })),
     dex: ficha.dex,
-    origenStats: manual ? "manual" : fuente.origen,
+    origenStats: manual || ajustada ? "manual" : fuente.origen,
   };
+}
+
+// --- balance ------------------------------------------------------------------------------
+
+/**
+ * Avisos de balance de una carta con stats fijados a mano (el mantenedor los muestra; no bloquean:
+ * decide quien diseña). VTuber: suma frente al presupuesto de su Coste (`presupuestoBase`) y cada stat
+ * frente a su tope (`topesDeStats`). Arma: el bonus frente a la regla de las de diseño (Coste + 1
+ * puntos; Coste + 2 si solo la porta un VTuber), sin contar efectos ni habilidades.
+ */
+export function avisosDeBalance(def: Pick<DefCarta, "tipo" | "coste" | "salud" | "ataque" | "defensa" | "portador">): string[] {
+  const avisos: string[] = [];
+  const suma = def.salud + def.ataque + def.defensa;
+  if (def.tipo === "vtuber") {
+    const tope = presupuestoBase(def.coste);
+    if (suma > tope) {
+      avisos.push(`Suma ${suma} puntos y el presupuesto de Coste ${def.coste} es ${tope} (+${suma - tope}).`);
+    }
+    const topes = topesDeStats(def.coste);
+    (["Salud", "Ataque", "Defensa"] as const).forEach((nombre, i) => {
+      const v = [def.salud, def.ataque, def.defensa][i];
+      if (v > topes[i]) {
+        avisos.push(`${nombre} ${v} pasa el tope de Coste ${def.coste} (${topes[i]}).`);
+      }
+    });
+  } else if (def.tipo === "arma") {
+    const tope = def.coste + (def.portador ? 2 : 1);
+    if (suma > tope) {
+      avisos.push(
+        `Da ${suma} puntos de bonus y un Arma de Coste ${def.coste} da hasta ${tope}${def.portador ? " (con portador)" : ""} (+${suma - tope}).`,
+      );
+    }
+  }
+  return avisos;
 }
 
 // --- cartas de apoyo (nombres y efectos originales) ---------------------------------------
@@ -601,7 +678,11 @@ function apoyo(
       : [];
   const quien = resto.portador ? (resto.portadorNombre ?? "su VTuber") : "uno de tus VTubers";
   const texto = [
-    bonus.length ? `Equípala a ${quien}: ${bonus.join(", ")}.` : "",
+    bonus.length
+      ? `Equípala a ${quien}: ${bonus.join(", ")}.`
+      : tipo === "arma" && resto.portador
+        ? `Solo la puede portar ${quien}.`
+        : "",
     ...(resto.textoExtra ? [resto.textoExtra] : []),
     ...efectos.map(textoDeEfecto),
     ...habilidades.map((h) => h.texto),
@@ -763,9 +844,9 @@ const APOYO_BASE: BaseApoyo[] = [
 
 /**
  * Lo asignado en el mantenedor a una carta de apoyo (clave: su código en minúsculas, `sup-h1`).
- * Las habilidades solo cuentan en los Escenarios: el motor no dispara habilidades de Armas ni
- * Hechizos (esos resuelven `efectos`). Cambiar las palabras clave quita el texto extra que las
- * explicaba («Recupera 5 PV.»), que dejaría de ser cierto.
+ * Las habilidades cuentan en los Escenarios y en las Armas (las usa quien la porta); los Canjes no
+ * disparan habilidades (resuelven `efectos`). Cambiar las palabras clave quita el texto extra que las
+ * explicaba («Recupera 5 PV.»), que dejaría de ser cierto. `stats` fija Coste y, en Armas, el bonus.
  */
 function conAsignacion(
   tipo: DefCarta["tipo"],
@@ -776,11 +857,18 @@ function conAsignacion(
     return resto;
   }
   const salida = { ...resto };
-  if (a.habilidades && tipo === "escenario") {
+  if (a.habilidades && (tipo === "escenario" || tipo === "arma")) {
     salida.habilidades = a.habilidades.map((h) => ({
       ...h,
-      texto: textoDeHabilidad(h, { sinRequisito: true }),
+      texto: textoDeHabilidad(h, { sinRequisito: tipo === "escenario" }),
     }));
+  }
+  if (a.stats && tipo === "arma") {
+    for (const stat of ["salud", "ataque", "defensa"] as const) {
+      if (a.stats[stat] !== undefined) {
+        salida[stat] = a.stats[stat];
+      }
+    }
   }
   if (a.claves) {
     salida.palabrasClave = a.claves.map((c) => c.id);
@@ -794,11 +882,34 @@ function conAsignacion(
 /** Clave de una carta de apoyo en `tcg_asignacion` (la de un VTuber es su slug). */
 export const claveDeApoyo = (codigo: string) => codigo.toLowerCase();
 
-/** Las cartas de apoyo con lo asignado en el mantenedor (sin argumento: las de diseño). */
-export function cartasDeApoyo(asignaciones?: Record<string, AsignacionTcg | null> | null): DefCarta[] {
-  return APOYO_BASE.map(([codigo, tipo, nombre, coste, rareza, resto]) =>
-    apoyo(codigo, tipo, nombre, coste, rareza, conAsignacion(tipo, resto, asignaciones?.[claveDeApoyo(codigo)])),
-  );
+/**
+ * Las cartas de apoyo con lo del mantenedor: las de diseño con lo asignado y, después, las Armas creadas.
+ * Sin argumento: solo las de diseño, tal cual.
+ */
+export function cartasDeApoyo(datos?: Partial<ApoyoTcg> | null): DefCarta[] {
+  const asignaciones = datos?.asignaciones;
+  const base = APOYO_BASE.map(([codigo, tipo, nombre, coste, rareza, resto]) => {
+    const a = asignaciones?.[claveDeApoyo(codigo)];
+    return apoyo(codigo, tipo, nombre, a?.stats?.coste ?? coste, rareza, conAsignacion(tipo, resto, a));
+  });
+  return [...base, ...(datos?.armas ?? []).map(cartaDeArmaCreada)];
+}
+
+/** Carta de un Arma creada en el mantenedor (mismo formato y texto que las de diseño). */
+export function cartaDeArmaCreada(a: ArmaCreada): DefCarta {
+  const conNumero = a.claves.filter((c) => c.n);
+  return apoyo(a.codigo, "arma", a.nombre, a.coste, a.rareza, {
+    salud: a.salud,
+    ataque: a.ataque,
+    defensa: a.defensa,
+    objetivo: "vtuber_propio",
+    efectos: a.efectos,
+    habilidades: a.habilidades.map((h) => ({ ...h, texto: textoDeHabilidad(h) })),
+    palabrasClave: a.claves.map((c) => c.id),
+    valoresClave: conNumero.length ? Object.fromEntries(conNumero.map((c) => [c.id, c.n])) : undefined,
+    ...(a.portador ? { portador: a.portador, portadorNombre: a.portadorNombre ?? undefined } : {}),
+    ...(a.imagen ? { imagen: a.imagen } : {}),
+  });
 }
 
 export const CARTAS_DE_APOYO: DefCarta[] = cartasDeApoyo();
@@ -851,17 +962,22 @@ export function armarMazo(
       mazo.push(v.codigo);
     }
   }
-  // Una copia del Arma legendaria de cada Legendario del mazo (sus defs: `armasLegendarias`).
-  for (const arma of conLegendarias ? armasLegendarias(vtubers.slice(0, 12)) : []) {
+  // Una copia del Arma legendaria de cada Legendario del mazo (sus defs: `armasLegendarias`) y de las
+  // Armas creadas en el mantenedor para un VTuber del mazo (ya vienen en `apoyos`).
+  const enMazo = new Set(vtubers.slice(0, 12).map((v) => v.slug));
+  const deSuPortador = apoyos.filter((a) => a.portador && enMazo.has(a.portador));
+  for (const arma of conLegendarias ? [...armasLegendarias(vtubers.slice(0, 12)), ...deSuPortador] : []) {
     if (mazo.length < total) {
       mazo.push(arma.codigo);
     }
   }
+  // Un Arma con portador solo entra si su VTuber está en el mazo (si no, sería una carta muerta).
+  const sueltas = apoyos.filter((a) => !a.portador);
   const cuenta = new Map<string, number>();
   let guardia = 0;
-  while (mazo.length < total && apoyos.length && guardia < 1000) {
+  while (mazo.length < total && sueltas.length && guardia < 1000) {
     guardia += 1;
-    const a = apoyos[Math.floor(azar() * apoyos.length)];
+    const a = sueltas[Math.floor(azar() * sueltas.length)];
     const n = cuenta.get(a.codigo) ?? 0;
     if (n >= 2 && guardia < 900) {
       continue;

@@ -279,12 +279,18 @@ export function aliadosDeFaccion(e: Estado, j: JugadorId, fuente: string | null)
   return e.jugadores[j].mesa.filter((v) => v.uid !== yo.uid && defDe(e, v.def).facciones.some((f) => mias.includes(f)));
 }
 
-/** Habilidades que usa un VTuber en mesa: las suyas o, si copió a otro, las copiadas. Sellado: ninguna. */
+/**
+ * Habilidades que usa un VTuber en mesa: las suyas (o, si copió a otro, las copiadas) y, detrás, las de
+ * su Arma (las Armas creadas en el mantenedor pueden traer habilidades: las usa quien la porta). Los
+ * índices de la acción «habilidad» cuentan sobre esta lista. Sellado: ninguna.
+ */
 export function habilidadesDe(e: Estado, v: VtuberEnMesa): Habilidad[] {
   if (sellado(v)) {
     return [];
   }
-  return defDe(e, v.copia ?? v.def).habilidades;
+  const propias = defDe(e, v.copia ?? v.def).habilidades;
+  const deArma = v.armaDef ? (e.defs[v.armaDef]?.habilidades ?? []) : [];
+  return deArma.length ? [...propias, ...deArma] : propias;
 }
 
 export const sellado = (v: VtuberEnMesa) => (v.sellado ?? 0) > 0;
@@ -772,9 +778,11 @@ function dispararHabilidades(
   def: DefCarta,
   activador: Habilidad["activador"],
   ev: Evento[],
+  /** Solo estas (las de un Arma al equiparla); sin ellas, las de la fuente o de `def`. */
+  soloEstas?: Habilidad[],
 ) {
   const v = fuente ? e.jugadores[j].mesa.find((x) => x.uid === fuente) : undefined;
-  const lista = v ? habilidadesDe(e, v) : def.habilidades;
+  const lista = soloEstas ?? (v ? habilidadesDe(e, v) : def.habilidades);
   lista.forEach((h) => {
     if (h.activador !== activador || e.fase === "fin") {
       return;
@@ -1167,6 +1175,10 @@ function jugarCarta(e: Estado, j: JugadorId, accion: Extract<Accion, { tipo: "ju
       }
     }
     resolverEfectos(e, def.efectos, { jugador: j, fuente: v.uid, objetivo: v.uid, origen: "arma" }, ev);
+    // Habilidades «Al entrar» del Arma: se disparan al equiparla, a nombre de quien la porta.
+    if (def.habilidades.length && !sellado(v)) {
+      dispararHabilidades(e, j, v.uid, defDe(e, v.def), "al_entrar", ev, def.habilidades);
+    }
     clavesAlJugar(e, j, def, accion.objetivo, ev);
   } else if (def.tipo === "escenario") {
     if (jug.escenario) {
