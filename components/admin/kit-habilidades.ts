@@ -26,6 +26,7 @@ import {
   tieneFaccion,
   validarKit,
 } from "@/shared/habilidades.mjs";
+import { mapaDeMadres } from "@/shared/facciones-madre.mjs";
 
 export type Ataque = "base" | "magico" | "ninguno";
 export type Verbo = "obtienes" | "aplicas";
@@ -190,19 +191,14 @@ export function kitDesdeHabilidades(skills: SkillForm[]): KitForm {
  * Mapa `{slug de la subfacción: slug de su madre}` a partir del catálogo de facciones.
  *
  * Es el único puente entre el mantenedor y los estados: la relación vive en la base
- * (`faction.parent_id`), no en el nombre. Sin este mapa, una subfacción no acredita los estados
- * exclusivos de su madre.
+ * (`faction.parent_id`). Sin este mapa, una subfacción no acredita los estados exclusivos de su
+ * madre. Si una facción no tiene madre guardada pero su NOMBRE la dice («Netherbane (Oni)»), cuenta
+ * igual: la misma regla que el juego y el filtro del catálogo (`mapaDeMadres`).
  */
 export function mapaSubfacciones(
-  facciones: Array<{ slug: string; parentSlug?: string | null }>,
+  facciones: Array<{ slug: string; label?: string | null; parentSlug?: string | null }>,
 ): Record<string, string> {
-  const mapa: Record<string, string> = {};
-  for (const faccion of facciones ?? []) {
-    if (faccion.slug && faccion.parentSlug) {
-      mapa[faccion.slug] = faccion.parentSlug;
-    }
-  }
-  return mapa;
+  return mapaDeMadres(facciones ?? []);
 }
 
 /**

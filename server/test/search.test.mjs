@@ -331,6 +331,10 @@ test("una subfacción sin madre guardada cuenta como la facción de su nombre", 
       searchVtubers(db, { factions, perPage: 100 }).items.map((c) => c.slug).sort();
     assert.deepEqual(slugsDe(["netherbane"]), ["gkuro-monochrome", "mizuno-arkss"]);
     assert.deepEqual(slugsDe(["netherbane-oni"]), ["mizuno-arkss"]);
+    // El contador de la madre es lo que trae filtrar por ella: suma a la subfacción.
+    const cuenta = (slug) => facetCounts(db).factions.find((b) => b.slug === slug)?.count;
+    assert.equal(cuenta("netherbane"), 2);
+    assert.equal(cuenta("netherbane-oni"), 1);
   } finally {
     db.prepare("DELETE FROM vtuber_faction WHERE faction_id = ?").run(oni.id);
     db.prepare("DELETE FROM faction WHERE id = ?").run(oni.id);

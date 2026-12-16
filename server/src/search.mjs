@@ -12,7 +12,7 @@
 import { valorEquilibrado } from "./equilibrio.mjs";
 import { GRADOS, GRADO_DE_BAJA, numeroDeCertificado } from "../../shared/premium.mjs";
 import { ocultarFichaDeteriorada } from "../../shared/ficha-deteriorada.mjs";
-import { familiaDe, mapaDeMadres } from "../../shared/facciones-madre.mjs";
+import { cadenaDeMadres, familiaDe, mapaDeMadres } from "../../shared/facciones-madre.mjs";
 import { normalizeText } from "./text.mjs";
 
 const SORT_SQL = {
@@ -572,15 +572,28 @@ export function facetCounts(db, params = {}) {
     )
     .all(...baseArgs);
 
-  const factions = db
-    .prepare(
-      `SELECT f.slug, f.label AS name, COUNT(DISTINCT v.id) AS count
-         FROM vtuber v JOIN vtuber_faction vf ON vf.vtuber_id = v.id
-         JOIN faction f ON f.id = vf.faction_id
-         ${baseSql}
-        GROUP BY f.id ORDER BY count DESC, f.label ASC`,
-    )
-    .all(...baseArgs);
+  // Una subfacción cuenta también para su madre (como el filtro): el contador de la madre es lo que
+  // trae filtrar por ella. El linaje (facción → ella y sus madres) se resuelve en JS porque la madre
+  // puede salir del nombre, pero se pasa como tabla VALUES y el CONTEO sigue en SQLite.
+  const filasFaccion = filasDeFacciones(db);
+  const madres = mapaDeMadres(filasFaccion);
+  const linaje = filasFaccion.flatMap((f) =>
+    [f.slug, ...cadenaDeMadres(f.slug, madres)].map((ancestro) => [f.slug, ancestro]),
+  );
+  const factions = linaje.length
+    ? db
+        .prepare(
+          `WITH linaje(slug, ancestro) AS (VALUES ${linaje.map(() => "(?, ?)").join(", ")})
+           SELECT fa.slug, fa.label AS name, COUNT(DISTINCT v.id) AS count
+             FROM vtuber v JOIN vtuber_faction vf ON vf.vtuber_id = v.id
+             JOIN faction f ON f.id = vf.faction_id
+             JOIN linaje l ON l.slug = f.slug
+             JOIN faction fa ON fa.slug = l.ancestro
+             ${baseSql}
+            GROUP BY fa.id ORDER BY count DESC, fa.label ASC`,
+        )
+        .all(...linaje.flat(), ...baseArgs)
+    : [];
 
   const totals = db
     .prepare(
