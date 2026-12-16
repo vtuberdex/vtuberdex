@@ -21,6 +21,7 @@ import type { Estado, Evento } from "@/lib/tcg/tipos";
 import { ALTO, ANCHO, dibujarCarta, dibujarDorso } from "./dibujar-carta";
 import { COLORES, disponer, ZONAS_ANCHAS, ZONAS_VERTICALES, type EstadoUi, type Puesto, type Zonas } from "./disposicion";
 import { crearEscenario, PALETA, texturaHalo, texturaSombra, type Escenario } from "./escenario-3d";
+import { crearEscritorio, type Escritorio } from "./escritorio-3d";
 import { imagenesDeCarta, imagenLista } from "./imagenes";
 
 export type Callbacks = {
@@ -166,6 +167,8 @@ export class MesaTres {
   private texSombra = texturaSombra();
   private zonas: Zonas = ZONAS_ANCHAS;
   private escenario: Escenario = crearEscenario(ZONAS_ANCHAS);
+  /** Escritorio de streamer alrededor del tapete (solo en pantallas anchas: en vertical no se ve). */
+  private escritorio: Escritorio | null = crearEscritorio();
   private ondas: Onda[] = [];
   private fantasmas: { malla: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>; t0: number }[] = [];
   private calma = reducirMovimiento();
@@ -180,6 +183,12 @@ export class MesaTres {
   /** Sacudida de cámara (golpe directo a los PV): marca de inicio y fuerza. */
   private sacudida: { t0: number; fuerza: number } | null = null;
   private baseCamara = new THREE.Vector3();
+  /** Punto al que mira la cámara (se re-aplica cada cuadro por el paralaje). */
+  private mirada = new THREE.Vector3(0, 0, 0.95);
+  /** Paralaje con el ratón (solo escritorio, puntero fino y sin «reducir movimiento»). */
+  private paralajeActivo = false;
+  private paralajeObjetivo = new THREE.Vector2();
+  private paralaje = new THREE.Vector2();
   private raycaster = new THREE.Raycaster();
   private puntero = new THREE.Vector2();
   private estado: Estado | null = null;
@@ -214,6 +223,9 @@ export class MesaTres {
     this.escena.background = new THREE.Color(PALETA.tinta);
     this.escena.fog = new THREE.Fog(PALETA.tinta, 18, 34);
     this.escena.add(this.escenario.grupo);
+    if (this.escritorio) {
+      this.escena.add(this.escritorio.grupo);
+    }
 
     const lienzoDorso = document.createElement("canvas");
     lienzoDorso.width = ANCHO * ESCALA_TEXTURA;
@@ -260,6 +272,8 @@ export class MesaTres {
     el.addEventListener("pointerup", this.alSoltar);
     el.addEventListener("pointercancel", this.alCancelar);
     el.addEventListener("pointerleave", this.alSalir);
+    window.addEventListener("pointermove", this.alMoverParalaje, { passive: true });
+    document.documentElement.addEventListener("mouseleave", this.alSalirDeLaVentana);
 
     this.observador = new ResizeObserver(() => this.redimensionar());
     this.observador.observe(contenedor);
@@ -429,7 +443,7 @@ export class MesaTres {
       const distancia = Math.max(11.56, 13.4 / (2 * tanH));
       const angulo = Math.atan2(10.2, 6.4);
       this.camara.position.set(0, distancia * Math.sin(angulo), 0.95 + distancia * Math.cos(angulo));
-      this.camara.lookAt(0, 0, 0.95);
+      this.mirada.set(0, 0, 0.95);
     } else {
       // Móvil (de pie o apaisado): encuadre AJUSTADO a lo que importa, no a todo el tapete. La
       // cámara se acerca hasta que la zona útil toca el borde más estrecho de la pantalla.
@@ -444,9 +458,20 @@ export class MesaTres {
       const alto = (zona.zMax - zona.zMin) * Math.sin(angulo);
       const distancia = Math.max(zona.mediaX / tanH, alto / 2 / tanV);
       this.camara.position.set(0, distancia * Math.sin(angulo), centro + distancia * Math.cos(angulo));
-      this.camara.lookAt(0, 0, centro);
+      this.mirada.set(0, 0, centro);
     }
+    this.camara.lookAt(this.mirada);
     this.baseCamara.copy(this.camara.position);
+    this.paralajeActivo =
+      !Z.vertical &&
+      h >= 560 &&
+      !this.calma &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(pointer: fine)").matches;
+    if (!this.paralajeActivo) {
+      this.paralaje.set(0, 0);
+      this.paralajeObjetivo.set(0, 0);
+    }
     this.camara.updateProjectionMatrix();
   }
 
@@ -456,6 +481,15 @@ export class MesaTres {
     this.escenario.destruir();
     this.escenario = crearEscenario(Z);
     this.escena.add(this.escenario.grupo);
+    if (this.escritorio) {
+      this.escena.remove(this.escritorio.grupo);
+      this.escritorio.destruir();
+      this.escritorio = null;
+    }
+    if (!Z.vertical) {
+      this.escritorio = crearEscritorio();
+      this.escena.add(this.escritorio.grupo);
+    }
     this.mazos.forEach((m, i) => m.position.set(Z.mazo.x, 0, Z.mazo.z[i]));
     this.sincronizar();
   }
@@ -1057,9 +1091,21 @@ export class MesaTres {
       g.malla.position.y += dt * 0.5;
     }
     this.escenario.animar(t, dt, this.estado?.activo === 1 ? -1 : 1);
+    this.escritorio?.animar(this.calma ? 0 : t);
+    if (this.paralajeActivo) {
+      // Suavizado independiente de los FPS: la cámara «flota» hacia donde apunta el ratón.
+      this.paralaje.lerp(this.paralajeObjetivo, 1 - Math.exp(-dt * 4));
+      this.camara.position.copy(this.baseCamara);
+      // Recorrido corto a propósito: con 0.75 la mano se iba hacia el borde al llevar el ratón a una esquina.
+      this.camara.position.x += this.paralaje.x * 0.4;
+      this.camara.position.y += this.paralaje.y * 0.2;
+      this.camara.lookAt(this.mirada);
+    }
     if (this.sacudida) {
       const f = (ahora - this.sacudida.t0) / 380;
-      this.camara.position.copy(this.baseCamara);
+      if (!this.paralajeActivo) {
+        this.camara.position.copy(this.baseCamara);
+      }
       if (f >= 1) {
         this.sacudida = null;
       } else if (f >= 0) {
@@ -1304,6 +1350,25 @@ export class MesaTres {
     this.sincronizar();
   };
 
+  /**
+   * Paralaje: se escucha en la VENTANA, no en el lienzo, porque el HUD (paneles, botones) tapa
+   * partes del lienzo y la cámara se quedaba quieta al pasar el ratón por encima.
+   */
+  private alMoverParalaje = (ev: PointerEvent) => {
+    if (!this.paralajeActivo || ev.pointerType !== "mouse" || this.arrastre) {
+      // Arrastrando se congela, para que la carta no «resbale» bajo el cursor.
+      return;
+    }
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const x = ((ev.clientX - r.left) / r.width) * 2 - 1;
+    const y = -((ev.clientY - r.top) / r.height) * 2 + 1;
+    this.paralajeObjetivo.set(THREE.MathUtils.clamp(x, -1, 1), THREE.MathUtils.clamp(y, -1, 1));
+  };
+
+  private alSalirDeLaVentana = () => {
+    this.paralajeObjetivo.set(0, 0);
+  };
+
   private alSalir = () => {
     if (!this.arrastre && this.ui.encima) {
       this.ui.encima = null;
@@ -1331,6 +1396,8 @@ export class MesaTres {
     this.vivo = false;
     cancelAnimationFrame(this.cuadro);
     this.observador.disconnect();
+    window.removeEventListener("pointermove", this.alMoverParalaje);
+    document.documentElement.removeEventListener("mouseleave", this.alSalirDeLaVentana);
     this.reloj.dispose();
     for (const o of [...this.cartas.values()]) {
       this.quitar(o);
@@ -1349,6 +1416,7 @@ export class MesaTres {
       w.malla.material.dispose();
     }
     this.escenario.destruir();
+    this.escritorio?.destruir();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }
