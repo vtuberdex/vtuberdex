@@ -431,7 +431,8 @@ export const IMAGEN_ARMA = { maxAncho: 1440, maxAlto: 2016 };
 export async function guardarImagenDeArma(ejecutor, id, bytes, ahora = new Date()) {
   const n = idDeArma(id);
   // Solo binario: un cuerpo JSON (objeto o arreglo) no es una imagen aunque Buffer.from lo aceptara.
-  if (!Buffer.isBuffer(bytes) && !(bytes instanceof Uint8Array)) {
+  // `instanceof` (y no `Buffer.isBuffer`) porque es la guarda que reconoce CodeQL. Un Buffer es un Uint8Array.
+  if (!(bytes instanceof Uint8Array)) {
     throw new TcgError("imagen_invalida", 400, "La imagen debe llegar como WebP binario.");
   }
   const buf = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes);
