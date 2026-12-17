@@ -16,6 +16,13 @@ import { PISTAS, type ControlMusica } from "./musica";
 import type { Estado, JugadorId } from "@/lib/tcg/tipos";
 
 export const ESTILOS_HUD = `
+@keyframes tcg-acercar{from{opacity:0;transform:scale(.28)}to{opacity:1;transform:scale(1)}}
+@media (min-width: 768px) and (hover: hover) and (pointer: fine){
+  .tcg-lectura{display:grid;animation:tcg-acercar 190ms cubic-bezier(.2,.8,.2,1) 150ms both}
+}
+@media (prefers-reduced-motion: reduce){
+  .tcg-lectura{animation:none}
+}
 @keyframes golpe{0%{opacity:0;transform:translateY(6px) scale(.8)}15%{opacity:1;transform:translateY(0) scale(1.2)}100%{opacity:0;transform:translateY(-30px) scale(1)}}
 @keyframes vivo{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.7)}}
 @keyframes banda{0%{transform:translateY(10px) scale(.92);opacity:0}18%,78%{transform:translateY(0);opacity:1}100%{transform:translateY(-10px);opacity:0}}
