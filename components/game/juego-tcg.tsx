@@ -125,17 +125,17 @@ function VistaCarta({ def, estado, uid }: { def: DefCarta; estado: Estado; uid: 
   const ref = useLienzoCarta(def, estado, uid);
   const claves = explicaciones(def);
   return (
-    <div className="flex items-start gap-3">
+    <div className="relative flex flex-col items-center gap-2">
       <canvas
         ref={ref}
-        width={ANCHO * 1.5}
-        height={ALTO * 1.5}
-        className="h-auto w-[min(270px,38vw)] drop-shadow-[0_20px_40px_rgba(0,0,0,0.7)]"
+        width={ANCHO * 2}
+        height={ALTO * 2}
+        className="h-auto w-[min(480px,48vw,54dvh)] rounded-[6%] shadow-[0_24px_60px_#080417cc,0_0_28px_#ffdd993d]"
         aria-label={`${def.nombre}: ${def.texto}`}
         role="img"
       />
       {claves.length ? (
-        <dl className="mt-2 flex w-56 flex-col gap-2 rounded-xl bg-[#120b24]/90 p-3 text-xs leading-snug text-[#c9bdf5] shadow-[inset_0_0_0_1px_rgba(201,189,245,0.18)] backdrop-blur">
+        <dl className="absolute left-[calc(100%+12px)] top-0 flex w-[min(230px,22vw)] flex-col gap-2 rounded-xl border border-[#ffdba580] bg-[#120b24]/95 p-3 text-sm leading-snug text-[#e8defc] shadow-lg">
           {claves.map((c) => (
             <div key={c.titulo}>
               <dt className="font-bold text-[#f3efff]">{c.titulo}</dt>
@@ -264,7 +264,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
       setAvisoClave((k) => k + 1);
     }
   }, []);
-  const [encima, setEncima] = useState<string | null>(null);
+  const [encima, setEncima] = useState<{ uid: string; x: number; y: number } | null>(null);
   const [inspeccion, setInspeccion] = useState<string | null>(null);
   const [opciones, setOpciones] = useState(false);
   // Tutorial de la primera partida (solo contra la IA): pasos hechos, o null si no hay tutorial.
@@ -568,7 +568,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
     return () => clearTimeout(t);
   }, [aviso, avisoClave, setAviso]);
 
-  const vista = useMemo(() => cartaVisible(estado, encima), [estado, encima]);
+  const vista = useMemo(() => cartaVisible(estado, encima?.uid ?? null), [estado, encima]);
   const inspeccionada = useMemo(() => cartaVisible(estado, inspeccion), [estado, inspeccion]);
 
   if (!suficientes) {
@@ -743,8 +743,12 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
             </ol>
           ) : null}
 
-          {vista ? (
-            <div className="pointer-events-none absolute left-3 top-1/2 hidden -translate-y-1/2 sm:block">
+          {vista && encima && !inspeccion && !miEleccion && !ayuda && estado.fase !== "fin" ? (
+            <div
+              key={vista.uid}
+              className="tcg-lectura pointer-events-none absolute inset-0 z-20 hidden place-items-center"
+              style={{ transformOrigin: `${encima.x}px ${encima.y}px` }}
+            >
               <VistaCarta def={vista.def} estado={estado} uid={vista.uid} />
             </div>
           ) : null}

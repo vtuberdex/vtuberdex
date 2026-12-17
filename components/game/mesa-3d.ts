@@ -21,6 +21,7 @@ import type { Estado, Evento } from "@/lib/tcg/tipos";
 import { ALTO, ANCHO, dibujarCarta, dibujarDorso } from "./dibujar-carta";
 import { COLORES, disponer, ZONAS_ANCHAS, ZONAS_VERTICALES, type EstadoUi, type Puesto, type Zonas } from "./disposicion";
 import { crearEscenario, PALETA, texturaHalo, texturaSombra, type Escenario } from "./escenario-3d";
+import { Magia } from "./magia-3d";
 import { crearEscritorio } from "./escritorio-3d";
 import { imagenesDeCarta, imagenLista } from "./imagenes";
 
@@ -29,7 +30,7 @@ export type Callbacks = {
   /** Sin `objetivo`, a los PV del rival; con él, contra ese VTuber rival. */
   atacar(uid: string, objetivo?: string): void;
   habilidad(uid: string): void;
-  encima(uid: string | null): void;
+  encima(carta: { uid: string; x: number; y: number } | null): void;
   /** Mantener pulsada una carta (o tocarla en táctil si no tiene otra acción): verla ampliada. */
   inspeccionar(uid: string): void;
 };
@@ -197,15 +198,8 @@ export class MesaTres {
   private textoRotulo = "";
   private flotantes: Flotante[] = [];
   private chispas: Chispas[] = [];
-  /** Sacudida de cámara (golpe directo a los PV): marca de inicio y fuerza. */
-  private sacudida: { t0: number; fuerza: number } | null = null;
-  private baseCamara = new THREE.Vector3();
-  /** Punto al que mira la cámara (se re-aplica cada cuadro por el paralaje). */
-  private mirada = new THREE.Vector3(0, 0, 0.95);
-  /** Paralaje con el ratón (solo escritorio, puntero fino y sin «reducir movimiento»). */
-  private paralajeActivo = false;
-  private paralajeObjetivo = new THREE.Vector2();
-  private paralaje = new THREE.Vector2();
+  private readonly magia = new Magia(this.escena, this.calma);
+  private mirada = new THREE.Vector3();
   private raycaster = new THREE.Raycaster();
   private puntero = new THREE.Vector2();
   private estado: Estado | null = null;
@@ -289,9 +283,6 @@ export class MesaTres {
     el.addEventListener("pointerup", this.alSoltar);
     el.addEventListener("pointercancel", this.alCancelar);
     el.addEventListener("pointerleave", this.alSalir);
-    window.addEventListener("pointermove", this.alMoverParalaje, { passive: true });
-    document.documentElement.addEventListener("mouseleave", this.alSalirDeLaVentana);
-
     this.observador = new ResizeObserver(() => this.redimensionar());
     this.observador.observe(contenedor);
     this.redimensionar();
@@ -479,17 +470,6 @@ export class MesaTres {
       this.mirada.set(0, 0, centro);
     }
     this.camara.lookAt(this.mirada);
-    this.baseCamara.copy(this.camara.position);
-    this.paralajeActivo =
-      !Z.vertical &&
-      h >= 560 &&
-      !this.calma &&
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(pointer: fine)").matches;
-    if (!this.paralajeActivo) {
-      this.paralaje.set(0, 0);
-      this.paralajeObjetivo.set(0, 0);
-    }
     this.camara.updateProjectionMatrix();
   }
 
@@ -651,6 +631,10 @@ export class MesaTres {
 
   /** Recibe el estado nuevo y los eventos que lo produjeron. */
   actualizar(e: Estado, eventos: Evento[] = []) {
+    if (eventos.length && !this.arrastre) {
+      this.ui.encima = null;
+      this.cb.encima(null);
+    }
     this.estado = e;
     this.sincronizar();
     for (const ev of eventos) {
@@ -719,20 +703,21 @@ export class MesaTres {
         const o = this.cartas.get(ev.atacante);
         if (o) {
           const destino = this.puntoDeJugador(ev.jugador === 0 ? 1 : 0);
+          this.magia.lanzar(o.grupo.position, destino);
           o.embestida = { t0: ahora, dir: destino.sub(o.grupo.position).multiplyScalar(0.6) };
         }
         break;
       }
       case "choque": {
-        // Ataque a una carta: el atacante embiste contra ella y salta el rótulo.
+        // Ataque a una carta: el daño ya lleva su cifra sobre el blanco.
         const o = this.cartas.get(ev.atacante);
         const b = this.cartas.get(ev.objetivo);
         if (o && b) {
           o.embestida = { t0: ahora, dir: b.grupo.position.clone().sub(o.grupo.position).multiplyScalar(0.6) };
+          this.magia.lanzar(o.grupo.position, b.grupo.position);
           b.colorDestello = PALETA.coral;
           b.destello = ahora + 180;
           this.onda(b.grupo.position, PALETA.coral, 1.6, 520, 200);
-          this.flotar(b.grupo.position, "¡Choque!", PALETA.coral, 0.6);
         }
         break;
       }
@@ -741,10 +726,14 @@ export class MesaTres {
         if (o) {
           o.temblor = ahora;
           const total = ev.aDefensa + ev.aSalud;
-          if (total > 0) {
-            this.onda(o.grupo.position, ev.aSalud ? PALETA.coral : "#7dd3fc", 1.1, 450, 120);
+          if (ev.aDefensa > 0) {
+            this.magia.emitir("escudo", o.grupo.position, 120);
+          }
+          if (ev.aSalud > 0) {
+            this.magia.emitir("impacto", o.grupo.position, ev.aDefensa ? 460 : 210);
           }
           if (total > 0) {
+            this.onda(o.grupo.position, ev.aSalud ? PALETA.coral : "#7dd3fc", 1.1, 450, 120);
             this.flotar(o.grupo.position, `−${total}`, ev.aSalud ? PALETA.coral : "#7dd3fc");
           }
         }
@@ -753,6 +742,8 @@ export class MesaTres {
       case "mejora": {
         const o = this.cartas.get(ev.uid);
         if (o) {
+          const motivo = ev.stat === "defensa" ? "escudo" : ev.stat === "salud" ? "cura" : "habilidad";
+          this.magia.emitir(ev.n < 0 ? "impacto" : motivo, o.grupo.position);
           const nombre = ev.stat === "ataque" ? "ATQ" : ev.stat === "defensa" ? "DEF" : "SAL";
           // Las bajadas (Bajar Ataque/Defensa) salen en rojo y con signo menos.
           this.flotar(o.grupo.position, ev.n < 0 ? `−${-ev.n} ${nombre}` : `+${ev.n} ${nombre}`, ev.n < 0 ? PALETA.coral : PALETA.menta);
@@ -764,6 +755,7 @@ export class MesaTres {
         if (o) {
           const def = this.estado ? defDe(this.estado, o.def) : null;
           this.estallar(o.grupo.position, colorDeRareza(def?.rareza), 70, 2.6);
+          this.magia.emitir("despedida", o.grupo.position);
           this.quemar(o);
         }
         break;
@@ -771,30 +763,29 @@ export class MesaTres {
       case "jugar": {
         const p = this.cartas.get(ev.uid)?.puesto;
         if (p) {
-          const punto = new THREE.Vector3(p.x, 0, p.z);
+          const objetivo = ev.objetivo ? this.cartas.get(ev.objetivo)?.puesto : null;
+          const lugar = p.zona === "hiatus" ? objetivo : p;
+          const punto = new THREE.Vector3(lugar?.x ?? 0, 0, lugar?.z ?? this.zonas.mesa[ev.jugador]);
+          this.magia.emitir(p.zona === "hiatus" ? "habilidad" : "invocacion", punto, 120);
           this.estallar(punto, PALETA.menta, 36, 1.4);
           this.onda(punto, PALETA.menta, 1.5, 600, 160);
           const o = this.cartas.get(ev.uid);
           if (o && p.zona === "mesa") {
             o.aterrizaje = ahora + 160;
-            if (!this.calma && !this.sacudida) {
-              this.sacudida = { t0: ahora + 160, fuerza: 0.05 };
-            }
           }
         }
         break;
       }
       case "dano_jugador": {
-        if (!this.calma) {
-          this.sacudida = { t0: ahora, fuerza: Math.min(0.35, 0.06 + ev.n * 0.03) };
-        }
         const lugar = new THREE.Vector3(0, 0, ev.jugador === 0 ? this.zonas.mesa[0] + 1.6 : this.zonas.mesa[1] - 1.6);
+        this.magia.emitir("impacto", lugar, 200);
         this.onda(lugar, PALETA.coral, 3.2, 700, 0);
         this.flotar(lugar, `−${ev.n}`, PALETA.coral, 1.15);
         break;
       }
       case "curar_jugador": {
         const lugar = new THREE.Vector3(0, 0, ev.jugador === 0 ? this.zonas.mesa[0] + 1.6 : this.zonas.mesa[1] - 1.6);
+        this.magia.emitir("cura", lugar);
         this.onda(lugar, PALETA.menta, 2.6, 650, 0);
         this.flotar(lugar, `+${ev.n} PV`, PALETA.menta, 1.0);
         break;
@@ -803,6 +794,7 @@ export class MesaTres {
         // Aviso sobre una carta concreta (¡Sellada!, Girado, Copia a…): flota sobre ella con un destello.
         const sobre = ev.uid ? this.cartas.get(ev.uid) : undefined;
         if (sobre) {
+          this.magia.emitir("habilidad", sobre.grupo.position);
           sobre.colorDestello = "#ffd27a";
           sobre.destello = ahora;
           this.flotar(sobre.grupo.position, ev.texto, "#ffd27a", 0.6);
@@ -814,6 +806,17 @@ export class MesaTres {
         this.flotar(lugar, ev.texto, "#ffd27a", 0.75);
         break;
       }
+      case "retirar":
+      case "control": {
+        const o = this.cartas.get(ev.uid);
+        if (o) {
+          this.magia.emitir("despedida", o.grupo.position);
+          if (ev.tipo === "control") {
+            this.magia.emitir("invocacion", new THREE.Vector3(o.puesto.x, 0, o.puesto.z), 230);
+          }
+        }
+        break;
+      }
       case "turno": {
         // Barrido del cambio de turno: una onda grande cruza el lado de quien empieza.
         const z = ev.jugador === 0 ? this.zonas.mesa[0] + 0.6 : this.zonas.mesa[1] - 0.6;
@@ -823,6 +826,7 @@ export class MesaTres {
       case "habilidad": {
         const o = this.cartas.get(ev.uid);
         if (o) {
+          this.magia.emitir("habilidad", o.grupo.position);
           o.colorDestello = COLORES.habilidad;
           o.destello = ahora;
           this.flotar(o.grupo.position, ev.nombre, PALETA.bruma, 0.55);
@@ -835,6 +839,9 @@ export class MesaTres {
   }
 
   private estallar(pos: THREE.Vector3, color: string, n: number, fuerza: number) {
+    if (this.calma) {
+      return;
+    }
     const posiciones = new Float32Array(n * 3);
     const vel = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) {
@@ -847,7 +854,8 @@ export class MesaTres {
     geo.setAttribute("position", new THREE.BufferAttribute(posiciones, 3));
     const mat = new THREE.PointsMaterial({
       color,
-      size: 0.16,
+      map: this.magia.brillo(),
+      size: 0.27,
       transparent: true,
       opacity: 1,
       blending: THREE.AdditiveBlending,
@@ -899,12 +907,12 @@ export class MesaTres {
   }
 
   /**
-   * Número o rótulo que salta sobre una carta. Las cifras cortas (−3, +2) van sobre una estrella
-   * de impacto y entran con rebote (escala 0.3 → 1.25 → 1): se leen de un vistazo, como en los TCG
+   * Número o rótulo que salta sobre una carta. Las cifras cortas (−3, +2) van sobre una placa
+   * de cristal y entran con rebote (escala 0.3 → 1.25 → 1): se leen de un vistazo, como en los TCG
    * digitales. Los rótulos largos (nombre de habilidad) entran sin estrella.
    */
   private flotar(pos: THREE.Vector3, texto: string, color: string, escala = 0.8) {
-    const golpe = texto.length <= 7;
+    const golpe = /^[+−]/.test(texto) && texto.length <= 7;
     const c = document.createElement("canvas");
     c.width = 512;
     c.height = golpe ? 256 : 128;
@@ -913,22 +921,19 @@ export class MesaTres {
     const cy = c.height / 2;
     if (golpe) {
       ctx.save();
-      ctx.translate(cx, cy);
+      const ancho = Math.min(474, 98 + texto.length * 66);
       ctx.beginPath();
-      const puntas = 12;
-      for (let i = 0; i <= puntas * 2; i++) {
-        const r = i % 2 === 0 ? 118 : 84;
-        const a = (i / (puntas * 2)) * Math.PI * 2 - Math.PI / 2;
-        ctx.lineTo(Math.cos(a) * r * 1.35, Math.sin(a) * r);
-      }
-      ctx.closePath();
-      ctx.fillStyle = color;
+      ctx.roundRect(cx - ancho / 2, 51, ancho, 154, 65);
+      ctx.fillStyle = "#130e2eee";
       ctx.shadowColor = color;
-      ctx.shadowBlur = 30;
+      ctx.shadowBlur = 23;
       ctx.fill();
-      ctx.shadowBlur = 0;
       ctx.lineWidth = 8;
-      ctx.strokeStyle = "rgba(18,11,36,0.9)";
+      ctx.strokeStyle = color;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "#ffe4b2";
       ctx.stroke();
       ctx.restore();
     }
@@ -947,16 +952,17 @@ export class MesaTres {
         ctx.font = `800 ${tam}px "Saira Condensed", system-ui, sans-serif`;
       }
     }
-    ctx.strokeText(t, cx, cy + 6);
+    const limite = golpe ? Math.min(430, 54 + texto.length * 66) : 480;
+    ctx.strokeText(t, cx, cy + 6, limite);
     ctx.fillStyle = golpe ? "#ffffff" : color;
-    ctx.fillText(t, cx, cy + 6);
+    ctx.fillText(t, cx, cy + 6, limite);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
     const tam = golpe ? new THREE.Vector2(2.3 * escala, 1.15 * escala) : new THREE.Vector2(4 * escala, escala);
     sprite.scale.set(tam.x * 0.3, tam.y * 0.3, 1);
     sprite.renderOrder = 20;
-    const base = pos.clone().add(new THREE.Vector3(0, 1.2, 0));
+    const base = pos.clone().add(new THREE.Vector3(0, 1.2, -0.26));
     sprite.position.copy(base);
     this.escena.add(sprite);
     this.flotantes.push({ sprite, t0: performance.now(), base, escala: tam, golpe });
@@ -1132,28 +1138,7 @@ export class MesaTres {
     }
     this.escenario.animar(this.calma ? 0 : t, dt, this.estado?.activo === 1 ? -1 : 1, this.calma);
     this.escritorio.animar(this.calma ? 0 : t);
-    if (this.paralajeActivo) {
-      // Suavizado independiente de los FPS: la cámara «flota» hacia donde apunta el ratón.
-      this.paralaje.lerp(this.paralajeObjetivo, 1 - Math.exp(-dt * 4));
-      this.camara.position.copy(this.baseCamara);
-      // Recorrido corto a propósito: con 0.75 la mano se iba hacia el borde al llevar el ratón a una esquina.
-      this.camara.position.x += this.paralaje.x * 0.4;
-      this.camara.position.y += this.paralaje.y * 0.2;
-      this.camara.lookAt(this.mirada);
-    }
-    if (this.sacudida) {
-      const f = (ahora - this.sacudida.t0) / 380;
-      if (!this.paralajeActivo) {
-        this.camara.position.copy(this.baseCamara);
-      }
-      if (f >= 1) {
-        this.sacudida = null;
-      } else if (f >= 0) {
-        const a = this.sacudida.fuerza * (1 - f);
-        this.camara.position.x += Math.sin(f * 55) * a;
-        this.camara.position.y += Math.cos(f * 47) * a * 0.6;
-      }
-    }
+    this.magia.animar(ahora);
     this.actualizarFlecha();
     this.renderer.render(this.escena, this.camara);
   };
@@ -1290,6 +1275,7 @@ export class MesaTres {
     } else {
       this.arrastre = { tipo: "toque", uid: o.uid, inicio, punto, movio: false, tactil };
     }
+    this.cb.encima(null);
     this.renderer.domElement.setPointerCapture(ev.pointerId);
     // Mantener pulsado sin mover = leer la carta ampliada (en el teléfono no hay «pasar por encima»).
     this.cancelarPulsacion();
@@ -1321,7 +1307,9 @@ export class MesaTres {
     const uid = o?.uid ?? null;
     if (uid !== this.ui.encima) {
       this.ui.encima = uid;
-      this.cb.encima(uid);
+      // El blanco del arrastre se sigue calculando aunque no haya una carta ampliada.
+      const centro = !a && ev.pointerType === "mouse" && o && !o.puesto.dorso ? this.proyectar(o.uid) : null;
+      this.cb.encima(centro && uid ? { uid, ...centro } : null);
       this.sincronizar();
     }
     this.renderer.domElement.style.cursor = o?.puesto.interactivo ? "pointer" : "default";
@@ -1338,6 +1326,7 @@ export class MesaTres {
     const a = this.arrastre;
     this.arrastre = null;
     this.ui.arrastrando = null;
+    this.ui.encima = null;
     this.cancelarPulsacion();
     if (a?.inspeccion) {
       this.sincronizar();
@@ -1387,26 +1376,8 @@ export class MesaTres {
     this.cancelarPulsacion();
     this.arrastre = null;
     this.ui.arrastrando = null;
+    this.ui.encima = null;
     this.sincronizar();
-  };
-
-  /**
-   * Paralaje: se escucha en la VENTANA, no en el lienzo, porque el HUD (paneles, botones) tapa
-   * partes del lienzo y la cámara se quedaba quieta al pasar el ratón por encima.
-   */
-  private alMoverParalaje = (ev: PointerEvent) => {
-    if (!this.paralajeActivo || ev.pointerType !== "mouse" || this.arrastre) {
-      // Arrastrando se congela, para que la carta no «resbale» bajo el cursor.
-      return;
-    }
-    const r = this.renderer.domElement.getBoundingClientRect();
-    const x = ((ev.clientX - r.left) / r.width) * 2 - 1;
-    const y = -((ev.clientY - r.top) / r.height) * 2 + 1;
-    this.paralajeObjetivo.set(THREE.MathUtils.clamp(x, -1, 1), THREE.MathUtils.clamp(y, -1, 1));
-  };
-
-  private alSalirDeLaVentana = () => {
-    this.paralajeObjetivo.set(0, 0);
   };
 
   private alSalir = () => {
@@ -1436,8 +1407,15 @@ export class MesaTres {
     this.vivo = false;
     cancelAnimationFrame(this.cuadro);
     this.observador.disconnect();
-    window.removeEventListener("pointermove", this.alMoverParalaje);
-    document.documentElement.removeEventListener("mouseleave", this.alSalirDeLaVentana);
+    for (const { sprite } of this.flotantes) {
+      sprite.material.map?.dispose();
+      sprite.material.dispose();
+    }
+    for (const { puntos } of this.chispas) {
+      puntos.geometry.dispose();
+      (puntos.material as THREE.PointsMaterial).dispose();
+    }
+    this.magia.destruir();
     this.reloj.dispose();
     for (const o of [...this.cartas.values()]) {
       this.quitar(o);
