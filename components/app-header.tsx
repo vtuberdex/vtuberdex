@@ -21,10 +21,10 @@ import { useI18n } from "@/lib/i18n";
 export function AppHeader() {
   const { t } = useI18n();
   return (
-    <header className="sticky top-0 z-30 border-b border-dex-line/80 bg-dex-void/85 backdrop-blur">
+    <header className="dex-cabecera sticky top-0 z-30 border-b border-dex-line/80 bg-dex-void/85 backdrop-blur">
       <div className="mx-auto flex h-14 w-full max-w-[1600px] items-center gap-2 px-3 sm:gap-4 sm:px-6 lg:px-8">
         <SideMenu />
-        <Link href="/" className="flex items-center gap-2.5">
+        <Link href="/" className="dex-marca flex items-center gap-2.5">
           <span className="font-heading text-sm uppercase tracking-[0.08em] text-dex-ink sm:text-base sm:tracking-[0.2em]">
             VTuberDex
           </span>

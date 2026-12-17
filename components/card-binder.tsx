@@ -49,6 +49,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import { marcarAbriendo } from "@/lib/abriendo-detalle";
+import { EsquinasDelObservatorio } from "@/components/observatorio";
 import { useI18n } from "@/lib/i18n";
 import type { VtuberCard } from "@/lib/types";
 import * as CFG from "@/components/card3d-config";
@@ -353,7 +354,7 @@ export function CardBinder({
       data-columnas={columnas}
     >
       <div
-        className="relative mx-auto select-none"
+        className="dex-album relative mx-auto select-none"
         style={{
           aspectRatio: `${frameW} / ${pageH}`,
           // El libro se limita por ALTURA además de por ancho: con el viewport ancho y bajo
@@ -390,6 +391,7 @@ export function CardBinder({
             )}
           </WebGLBoundary>
         )}
+        <EsquinasDelObservatorio />
         <ul className="sr-only">
           {items
             .filter((card) => !esFichaDeteriorada(card))
@@ -425,7 +427,7 @@ export function CardBinder({
           ›
         </button>
       </div>
-      <p className="mt-1 text-center font-mono text-xs text-dex-muted">
+      <p className="dex-folio mt-1 text-center font-mono text-xs text-dex-muted">
         {t("libro.pagina", { page, total: pageCount })}
         <span className="hidden sm:inline">
           {" "}

@@ -1,0 +1,357 @@
+/* El layout también contiene formularios. Solo el catálogo y la ficha activan el observatorio. */
+.dex-grid:has(.dex-cielo) {
+  --dex-luz: var(--color-dex-accent);
+  --dex-violeta: #a855f7;
+  --dex-metal: #e4c69c;
+  --dex-cristal: color-mix(in srgb, var(--color-dex-panel) 92%, transparent);
+  --dex-bisel: inset 0 1px 0 #ffffff12, 0 5px 14px #0004;
+  --dex-borde: color-mix(in srgb, var(--dex-luz) 26%, var(--color-dex-line));
+}
+
+.dex-grid:has(.dex-cielo)::before {
+  display: none;
+}
+
+/* Dos mitades ancladas a los bordes conservan los objetos a diferentes proporciones.
+   El fundido central absorbe el recorte sin deformar la ilustración ni medir la ventana en JS. */
+.dex-cielo {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 100%, #181952, #080d29 60%, var(--color-dex-void));
+}
+
+.dex-cielo::before, .dex-cielo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("/observatorio/biblioteca.webp") left center / cover no-repeat;
+  mask-image: linear-gradient(to right, black 26%, transparent 51%);
+}
+
+.dex-cielo::after {
+  background-position: right center;
+  mask-image: linear-gradient(to left, black 26%, transparent 51%);
+}
+
+@media (max-aspect-ratio: 6/5) {
+  .dex-cielo::before, .dex-cielo::after {
+    background-image: url("/observatorio/biblioteca-vertical.webp");
+    background-size: 100% auto;
+    background-position: center top;
+    mask-image: linear-gradient(black, transparent 44%);
+  }
+  .dex-cielo::after {
+    background-position: center bottom;
+    mask-image: linear-gradient(transparent 52%, black);
+  }
+}
+
+.dex-luceros {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background:
+    radial-gradient(circle, #fff9dc 0.8px, transparent 1.6px) 0 0 / 197px 131px,
+    radial-gradient(circle, var(--dex-luz) 0.8px, transparent 1.7px) 14px 3px / 307px 241px;
+  opacity: .42;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dex-luceros { animation: dex-titilar 5s ease-in-out infinite alternate; }
+  @keyframes dex-titilar { from { opacity: .16; } to { opacity: .76; } }
+}
+
+.dex-grid:has(.dex-cielo) .dex-cabecera {
+  background: linear-gradient(100deg, #10172bee, #080b19f5 55%, #17122aee);
+  border-image: linear-gradient(90deg, transparent, var(--dex-luz), var(--dex-violeta), transparent) 1;
+  box-shadow: 0 4px 18px #04061766;
+}
+
+.dex-grid:has(.dex-cielo) .dex-marca {
+  text-shadow: 0 0 15px #5eead455;
+}
+
+@media (min-width: 40rem) {
+  .dex-grid:has(.dex-cielo) .dex-marca::before {
+    content: "";
+    width: 1.4rem;
+    aspect-ratio: 1;
+    background: linear-gradient(135deg, white 15%, var(--dex-luz) 45%, var(--dex-violeta));
+    clip-path: polygon(50% 0, 62% 37%, 100% 50%, 62% 63%, 50% 100%, 38% 63%, 0 50%, 38% 37%);
+  }
+}
+
+.dex-grid:has(.dex-cielo) footer {
+  background: var(--dex-cristal);
+}
+
+.dex-controles {
+  position: relative;
+  z-index: 2;
+}
+
+.dex-controles .dex-busqueda, .dex-acciones :is(select, button:not([aria-pressed])) {
+  background: linear-gradient(120deg, #111d30f5, #111127f5);
+  border-color: var(--dex-borde);
+  border-radius: .75rem;
+  box-shadow: var(--dex-bisel);
+}
+
+.dex-busqueda > svg, .dex-ficha .dex-ruta a {
+  color: var(--dex-luz);
+}
+
+.dex-controles .dex-busqueda:focus-within, .dex-acciones :is(button, select):focus-visible {
+  border-color: var(--dex-luz);
+  box-shadow: var(--dex-glow);
+}
+
+.dex-controles :is([role="status"], label), .dex-folio {
+  color: var(--color-dex-ink);
+  text-shadow: 0 1px 4px var(--color-dex-void);
+}
+
+.dex-controles [role="status"] {
+  width: fit-content;
+  border-radius: .5rem;
+  background: #080d29d9;
+  padding-inline: .5rem;
+}
+
+.dex-acciones label > span {
+  background: var(--dex-cristal);
+  padding: .25rem .4rem;
+  border-radius: .5rem;
+}
+
+.dex-acciones select { background-color: var(--color-dex-panel); }
+.dex-acciones button[aria-pressed="false"] { background-color: var(--dex-cristal); }
+
+/* Los grabados no añaden padding, borde ni altura al contenedor que calcula el libro. */
+.dex-album {
+  isolation: isolate;
+  border-radius: 1rem;
+  background:
+    radial-gradient(ellipse, #11163540 35%, #080c22b8),
+    linear-gradient(115deg, #5eead40d, transparent 40%, #a855f714);
+  box-shadow: inset 0 0 0 1px #e4c69c47, inset 0 0 36px #05060a99, 0 10px 32px #03051877;
+}
+
+.dex-grabados {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  color: var(--dex-metal);
+}
+
+.dex-grabados svg {
+  position: absolute;
+  width: clamp(2rem, 7%, 4.75rem);
+  filter: drop-shadow(0 0 4px #080d29);
+}
+
+.dex-grabados .superior-der { right: 0; transform: scaleX(-1); }
+.dex-grabados .inferior-izq { bottom: 0; transform: scaleY(-1); }
+.dex-grabados .inferior-der { bottom: 0; right: 0; transform: scale(-1); }
+
+.dex-album > button, .dex-paginas button {
+  color: var(--color-dex-ink);
+  background: var(--dex-cristal);
+  border-color: var(--dex-borde);
+  box-shadow: var(--dex-bisel);
+}
+
+.dex-album > button {
+  width: clamp(1.8rem, 4%, 2.75rem);
+  aspect-ratio: 1;
+  padding: 0;
+  color: var(--dex-luz);
+  font-size: 1.6rem;
+}
+
+.dex-paginas button[aria-current="page"] {
+  color: var(--color-dex-void);
+  background: var(--dex-luz);
+  box-shadow: var(--dex-glow);
+  font-weight: 700;
+}
+
+:is(.dex-album, .dex-paginas) button:enabled:hover,
+.dex-acciones :is(select, button:not([aria-pressed])):hover {
+  border-color: var(--dex-luz);
+  box-shadow: var(--dex-glow);
+}
+
+.dex-folio {
+  width: fit-content;
+  margin-inline: auto;
+  background: #080d29db;
+  border-radius: .625rem;
+  padding-inline: .75rem;
+}
+
+.dex-ficha {
+  --dex-borde: color-mix(in srgb, var(--dex-luz) 29%, var(--color-dex-line));
+  --dex-reflejo: color-mix(in srgb, var(--dex-primario) 12%, var(--color-dex-panel));
+  --dex-halo: color-mix(in srgb, var(--dex-secundario) 24%, transparent);
+}
+
+.dex-ficha .dex-luceros {
+  box-shadow: inset 0 0 18vw var(--dex-halo);
+}
+
+.dex-ruta, .dex-numero, .dex-vecinos a {
+  width: fit-content;
+  background-color: var(--dex-cristal);
+  border: 1px solid var(--dex-borde);
+  border-radius: .75rem;
+  box-shadow: var(--dex-bisel);
+  padding: .5rem .85rem;
+  color: var(--color-dex-ink);
+}
+
+.dex-numero { color: var(--dex-luz); }
+.dex-ruta a:hover, .dex-vecinos a:hover { text-decoration: underline; }
+
+.dex-retrato {
+  border-color: var(--dex-borde);
+  box-shadow: 0 0 40px var(--dex-halo), 0 12px 36px #05060aaa;
+  isolation: isolate;
+}
+
+.dex-retrato::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 42%, var(--dex-halo));
+}
+
+.dex-retrato .dex-grabados svg { width: 15%; }
+
+.dex-vitrina > section {
+  background: var(--dex-cristal);
+  border-color: var(--dex-borde);
+}
+
+@media (max-width: 63.99rem) {
+  .dex-vitrina { display: contents; }
+  .dex-retrato { width: min(100%, 27rem); justify-self: center; }
+  .dex-vitrina > section { order: 1; margin-top: 0; }
+}
+
+@media (min-width: 64rem) and (min-height: 48rem) {
+  .dex-vitrina { position: sticky; top: 4.5rem; }
+}
+
+.dex-datos {
+  overflow-wrap: anywhere;
+  --color-dex-muted: #b6bfd4;
+}
+
+.dex-datos :is(.dex-identidad, section.rounded-2xl, .dex-vecinos a) {
+  background-color: var(--dex-cristal);
+  border-color: var(--dex-borde);
+  box-shadow: var(--dex-bisel), 0 10px 30px #02051466;
+}
+
+.dex-datos section.rounded-2xl {
+  background-image: linear-gradient(125deg, var(--dex-reflejo), transparent 64%);
+}
+
+.dex-datos .dex-identidad {
+  position: relative;
+  isolation: isolate;
+  background-color: var(--color-dex-panel);
+}
+
+.dex-identidad::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  z-index: -1;
+  pointer-events: none;
+  background: repeating-radial-gradient(circle at 94% 0%, transparent 0 34px, var(--dex-luz) 35px, transparent 36px 53px);
+  mask-image: radial-gradient(ellipse at right top, #0005, transparent 55%);
+}
+
+.dex-identidad h1 { text-shadow: 0 0 18px var(--dex-halo); }
+.dex-identidad .dex-frase {
+  border-inline-start: 2px solid var(--dex-luz);
+  padding-inline-start: 1rem;
+}
+
+.dex-datos h2 {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  font-family: var(--font-display);
+  color: var(--dex-luz);
+}
+
+.dex-datos h2::before {
+  content: "";
+  width: .52rem;
+  aspect-ratio: 1;
+  flex-shrink: 0;
+  transform: rotate(45deg);
+  border: 1px solid var(--dex-luz);
+  box-shadow: 0 0 8px var(--dex-halo);
+}
+
+.dex-datos [role="progressbar"] > div {
+  box-shadow: inset 0 1px 0 #fff7, 0 0 10px var(--dex-halo);
+}
+
+.dex-datos :is(li, a).rounded-xl { background-color: #05060a66; }
+.dex-datos :is(li, a).rounded-xl:hover { border-color: var(--dex-luz); }
+
+@media (max-width: 47.99rem) {
+  .dex-acciones { gap: .375rem; }
+  .dex-acciones label > span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+  .dex-acciones label { flex: 1; min-width: 0; }
+  .dex-acciones select { min-width: 0; width: 100%; }
+  .dex-paginas {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-inline: auto;
+    width: min(100%, 21rem);
+    gap: .25rem;
+  }
+  .dex-paginas .dex-numeros {
+    display: flex;
+    grid-column: 1 / -1;
+    grid-row: 1;
+    justify-content: center;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .25rem;
+  }
+  .dex-paginas button { padding-inline: .45rem; min-width: 1.8rem; }
+
+  .dex-datos :is(.dex-identidad, section.rounded-2xl) { padding: 1rem; }
+  .dex-vecinos a { flex: 1; }
+}
+
+/* En teléfonos estrechos el enlace de inscripción puede ocupar dos líneas. */
+@media (max-width: 24rem) {
+  .dex-grid:has(.dex-cielo) .dex-cabecera > div {
+    padding-inline: .5rem;
+    gap: .25rem;
+  }
+  .dex-grid:has(.dex-cielo) .dex-marca span {
+    font-size: .75rem;
+    letter-spacing: .05em;
+  }
+  .dex-grid:has(.dex-cielo) .dex-cabecera a[href="/inscripcion"] {
+    padding: .375rem .5rem;
+    white-space: normal;
+    text-align: center;
+    text-wrap: balance;
+  }
+}
