@@ -18,7 +18,7 @@ import type { Estado, JugadorId } from "@/lib/tcg/tipos";
 export const ESTILOS_HUD = `
 @keyframes golpe{0%{opacity:0;transform:translateY(6px) scale(.8)}15%{opacity:1;transform:translateY(0) scale(1.2)}100%{opacity:0;transform:translateY(-30px) scale(1)}}
 @keyframes vivo{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.7)}}
-@keyframes banda{0%{transform:translateX(-110%) skewX(-12deg)}18%,78%{transform:translateX(0) skewX(-12deg)}100%{transform:translateX(110%) skewX(-12deg)}}
+@keyframes banda{0%{transform:translateY(10px) scale(.92);opacity:0}18%,78%{transform:translateY(0);opacity:1}100%{transform:translateY(-10px);opacity:0}}
 @keyframes letras{0%{opacity:0;letter-spacing:.4em}22%{opacity:1;letter-spacing:.02em}80%{opacity:1}100%{opacity:0}}
 @keyframes vineta{0%{opacity:.95}100%{opacity:0}}
 @keyframes orbe{0%,100%{box-shadow:0 0 0 0 rgba(79,240,200,.55),0 0 36px rgba(79,240,200,.45)}50%{box-shadow:0 0 0 10px rgba(79,240,200,0),0 0 52px rgba(79,240,200,.7)}}
@@ -151,8 +151,9 @@ export function PanelJugador({
     <div
       className="pointer-events-auto relative flex items-center gap-2.5 rounded-[18px] py-1.5 pl-1.5 pr-3 backdrop-blur-md transition-[box-shadow,background-color] duration-500 sm:gap-3"
       style={{
-        background: activo ? "linear-gradient(100deg, rgba(36,22,63,0.92), rgba(18,11,36,0.82))" : "rgba(18,11,36,0.72)",
-        boxShadow: activo ? `inset 0 0 0 1.5px ${color}, 0 0 28px ${color}40` : "inset 0 0 0 1px rgba(201,189,245,0.14)",
+        border: "3px solid transparent",
+        background: "linear-gradient(125deg,#302340f7,#101127fa 65%,#241831f7) padding-box, linear-gradient(135deg,#fff0c1,#a46345 30%,#ffeab9 58%,#9e5b44 83%,#ffdca0) border-box",
+        boxShadow: `inset 0 0 0 2px #160d26, inset 0 0 18px ${color}${activo ? "44" : "12"}, 0 4px 0 #693c37, 0 9px 16px #05051cc9`,
       }}
     >
       <AnilloPv pv={pv} max={estado.reglas.pvInicial} color={color} />
@@ -291,23 +292,23 @@ export function BannerTurno({ estado }: { estado: Estado }) {
   }
   const color = banda.mio ? COLOR.menta : COLOR.coral;
   return (
-    <div key={banda.clave} className="pointer-events-none absolute inset-x-0 top-[38%] flex justify-center overflow-hidden py-6" aria-live="polite">
+    <div key={banda.clave} className="pointer-events-none absolute inset-x-0 top-1/2 flex -translate-y-1/2 justify-center overflow-hidden py-3" aria-live="polite">
       <div
-        className="tcg-anim tcg-banda flex w-[120%] flex-col items-center py-4"
+        className="tcg-anim tcg-banda flex w-fit max-w-[86vw] flex-col items-center rounded-2xl px-4 py-2"
         style={{
           animation: "banda 2.2s cubic-bezier(.7,0,.3,1) forwards",
-          background: `linear-gradient(90deg, transparent, ${COLOR.tinta}e6 18%, ${COLOR.ciruela}f2 50%, ${COLOR.tinta}e6 82%, transparent)`,
-          boxShadow: `inset 0 2px 0 ${color}, inset 0 -2px 0 ${color}`,
+          background: `linear-gradient(115deg,#141328fa,#36203bfa,#101329fa)`,
+          boxShadow: `inset 0 0 0 2px #edbf89, inset 0 0 20px ${color}33, 0 4px 10px #08091cbb`,
         }}
       >
         <span
-          className="tcg-anim font-[family-name:var(--font-knewave)] text-5xl sm:text-7xl"
+          className="tcg-anim font-serif text-2xl font-bold sm:text-3xl"
           style={{ color, animation: "letras 2.2s ease-out forwards", textShadow: `0 0 24px ${color}99` }}
         >
           {banda.texto}
         </span>
         <span className="tcg-anim mt-1 max-w-[86vw] px-4 text-center text-sm text-[#f3efff] sm:text-base" style={{ animation: "letras 2.2s ease-out forwards" }}>
-          {banda.mio ? `Tienes ${viewers} Viewers para jugar cartas` : "Mira lo que juega: tus VTubers con marco de metal te protegen"}
+          {banda.mio ? `${viewers} ${viewers === 1 ? "Viewer disponible" : "Viewers disponibles"}` : "Mira lo que juega: tus VTubers con marco de metal te protegen"}
         </span>
       </div>
     </div>
@@ -340,11 +341,11 @@ export function BotonTurno({ miTurno, rivalJuega, sinJugadas, alPulsar }: { miTu
       disabled={!miTurno}
       onClick={alPulsar}
       aria-label={miTurno ? "Terminar turno" : rivalJuega ? "Turno rival" : "Espera"}
-      className="tcg-anim group relative flex h-20 w-20 flex-col items-center justify-center rounded-full text-center leading-tight transition-transform focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white enabled:hover:scale-105 enabled:active:scale-95 sm:h-24 sm:w-24 max-sm:h-[72px] max-sm:w-[72px] [@media(max-height:500px)]:h-16 [@media(max-height:500px)]:w-16"
+      className="tcg-anim group relative flex border-[3px] border-[#ffe3ab] outline-2 outline-[#9e6045] drop-shadow-[0_6px_2px_#180f21] h-20 w-20 flex-col items-center justify-center rounded-full text-center leading-tight transition-transform focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white enabled:hover:scale-105 enabled:active:scale-95 sm:h-24 sm:w-24 max-sm:h-[72px] max-sm:w-[72px] [@media(max-height:500px)]:h-16 [@media(max-height:500px)]:w-16"
       style={
         miTurno
           ? {
-              background: `radial-gradient(circle at 35% 30%, #b8ffeb, ${COLOR.menta} 45%, #1a9e82)`,
+              background: `radial-gradient(circle at 48% 38%, #dbfff4, ${COLOR.menta} 54%, #127d72 66%, #fff4bf 70%, #ab6645 74%, #422139)`,
               color: COLOR.tinta,
               animation: sinJugadas ? "orbe 1.6s ease-in-out infinite" : undefined,
               boxShadow: sinJugadas ? undefined : `0 0 30px ${COLOR.menta}66`,
@@ -352,8 +353,8 @@ export function BotonTurno({ miTurno, rivalJuega, sinJugadas, alPulsar }: { miTu
           : { background: "rgba(36,22,63,0.85)", color: "rgba(201,189,245,0.7)", boxShadow: "inset 0 0 0 1.5px rgba(201,189,245,0.25)" }
       }
     >
-      <span className="text-[11px] font-bold sm:text-xs">{miTurno ? "Terminar" : rivalJuega ? "Rival" : "Espera"}</span>
-      <span className="text-[11px] font-bold sm:text-xs">{miTurno ? "turno" : rivalJuega ? "jugando…" : "…"}</span>
+      <span className="font-serif text-xs font-bold sm:text-base">{miTurno ? "Terminar" : rivalJuega ? "Rival" : "Espera"}</span>
+      <span className="font-serif text-xs font-bold sm:text-base">{miTurno ? "turno" : rivalJuega ? "jugando…" : "…"}</span>
     </button>
   );
 }
@@ -570,7 +571,7 @@ export function BotonIcono({
       className={`flex h-9 w-9 items-center sm:h-10 sm:w-10 justify-center rounded-xl backdrop-blur-md transition hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white ${
         peligro ? "text-[#ff5c8a]" : activo ? "text-[#4ff0c8]" : "text-[#c9bdf5]"
       }`}
-      style={{ background: "rgba(18,11,36,0.72)", boxShadow: "inset 0 0 0 1px rgba(201,189,245,0.14)" }}
+      style={{ background: "linear-gradient(#34223fee,#13152df5)", boxShadow: "inset 0 0 0 1px #e6b97eab, 0 3px 6px #09062699" }}
     >
       {children}
     </button>
