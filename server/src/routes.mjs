@@ -548,7 +548,7 @@ function rutasDeSolicitudes({ router, db, imageRoot, solicitudes, requireAdmin }
       asignacion: await asignarACarta(solicitudes, req.params.slug, req.body, req.user.username),
     })),
   );
-  // Armas creadas en el mantenedor (mismas reglas que Next). La imagen llega como WebP crudo.
+  // Cartas creadas en el mantenedor (Armas, VTubers, Escenarios y Canjes; mismas reglas que Next). La imagen llega como WebP crudo.
   router.post("/admin/tcg/armas", requireAdmin, tcg((req) => crearArma(solicitudes, req.body, req.user.username)));
   router.patch(
     "/admin/tcg/armas/:id",

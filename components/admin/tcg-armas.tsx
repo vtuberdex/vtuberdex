@@ -1,23 +1,45 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
 "use client";
 /**
- * Armas (Accesorios) creadas en el mantenedor (mad, 2026-12-16: «crear nuevas armas con imágenes y
- * efectos»). Cada una entra al juego como carta de apoyo `ARM-<id>`: aparece en el constructor de mazos,
- * en los mazos al azar (IA y salas) y la IA sabe jugarla.
+ * Cartas creadas en el mantenedor. Empezó con las Armas (mad, 2026-12-16: «crear nuevas armas con
+ * imágenes y efectos») y desde 2026-12-17 crea también VTubers, Escenarios y Canjes (Ritcher Code vía
+ * mad: «dame la opción de crear nuevas cartas: VTubers, escenarios y cartas de canjes»). Cada una entra
+ * al juego como carta de apoyo (`ARM-`, `VTC-`, `ESC-` o `CNJ-<id>`): aparece en el constructor de
+ * mazos, en los mazos al azar (IA y salas) y la IA sabe jugarla. El tipo se elige al crearla y no cambia
+ * (el código depende de él y los mazos guardados lo usan).
  *
- *  - Bonus de Salud/Ataque/Defensa al equiparla y Coste.
- *  - Efectos al equiparla (los del catálogo, sin continuos): «Este VTuber» = quien la porta.
- *  - Habilidades del catálogo: las usa quien la porta (al atacar, al recibir daño, auras…).
- *  - Portador: si se elige un VTuber, solo él la puede equipar (las legendarias «de» alguien).
+ *  - VTuber: Coste, Salud, Ataque y Defensa impresos (la rareza sale del Coste, como en el catálogo),
+ *    hasta 2 facciones, habilidades del catálogo y palabras clave.
+ *  - Arma: bonus de Salud/Ataque/Defensa al equiparla, efectos al equiparla («Este VTuber» = quien la
+ *    porta), habilidades que usa quien la porta y portador opcional (las legendarias «de» alguien).
+ *  - Escenario: habilidades del catálogo que se disparen en un Escenario (al entrar, al inicio del turno o
+ *    siempre, Indie) y efectos al jugarlo.
+ *  - Canje: efectos al jugarlo y palabras clave (Clipped para jugarlo al defender). Para elegir objetivo,
+ *    los alcances «a tu elección».
  *  - Arte: archivo o URL; el navegador lo convierte a WebP 720×1008 (el lienzo de la carta), como los
  *    formularios públicos, y se sirve desde la propia web (la mesa 3D no puede usar imágenes sin CORS).
  */
 import { useEffect, useMemo, useState } from "react";
 
-import { MAX_EFECTOS, MAX_HABILIDADES_POR_CARTA, RAREZAS } from "@/shared/tcg-habilidades.mjs";
-import { ApiError, api, type ArmaTcgAdmin, type ArmaTcgBorrador, type HabilidadTcgAdmin } from "@/lib/api";
+import {
+  MAX_EFECTOS,
+  MAX_FACCIONES,
+  MAX_HABILIDADES_POR_CARTA,
+  RAREZAS,
+  TIPOS_CREABLES,
+  motivoHabilidadDeEscenario,
+} from "@/shared/tcg-habilidades.mjs";
+import {
+  ApiError,
+  api,
+  type ArmaTcgAdmin,
+  type ArmaTcgBorrador,
+  type HabilidadTcgAdmin,
+  type TipoCartaCreada,
+} from "@/lib/api";
 import { ErrorDeImagen, normalizarImagenDeSolicitud } from "@/lib/imagen-cliente";
-import { avisosDeBalance, cartaDeArmaCreada, type ArmaCreada } from "@/lib/tcg/cartas";
+import { avisosDeBalance, cartaDeCartaCreada, rarezaDe, type CartaCreada, type FichaTcg } from "@/lib/tcg/cartas";
+import { madresDe } from "@/lib/tcg/facciones";
 import type { DefCarta, Efecto, Habilidad, Rareza } from "@/lib/tcg/tipos";
 import type { FactionRow, VtuberCard } from "@/lib/types";
 
@@ -33,6 +55,7 @@ type Notify = (tipo: "ok" | "error", texto: string) => void;
 type Arte = { tipo: "actual"; url: string } | { tipo: "nueva"; blob: Blob; url: string } | { tipo: "ninguna" };
 
 export const ARMA_VACIA: ArmaTcgBorrador = {
+  tipo: "arma",
   nombre: "",
   rareza: "rara",
   coste: 2,
@@ -44,11 +67,43 @@ export const ARMA_VACIA: ArmaTcgBorrador = {
   claves: [],
   portador: null,
   portadorNombre: null,
+  facciones: [],
+};
+
+/** Con qué nace cada tipo: lo mínimo para que la vista previa ya muestre una carta jugable. */
+export const VACIA_POR_TIPO: Record<TipoCartaCreada, ArmaTcgBorrador> = {
+  arma: ARMA_VACIA,
+  vtuber: { ...ARMA_VACIA, tipo: "vtuber", rareza: "normal", coste: 3, salud: 3, ataque: 3, defensa: 2 },
+  escenario: { ...ARMA_VACIA, tipo: "escenario", ataque: 0, efectos: [{ tipo: "robar", n: 1 }] },
+  hechizo: { ...ARMA_VACIA, tipo: "hechizo", ataque: 0, efectos: [{ tipo: "danar", n: 2, alcance: "rival_elegido" }] },
 };
 
 const RAREZA_TEXTO: Record<string, string> = Object.fromEntries(RAREZAS.map((r) => [r.id, r.etiqueta]));
+const TIPO_TEXTO: Record<string, string> = Object.fromEntries(TIPOS_CREABLES.map((t) => [t.id, t.etiqueta]));
+const tipoDe = (a: { tipo?: TipoCartaCreada }): TipoCartaCreada => a.tipo ?? "arma";
+
+/**
+ * Lo que se manda al guardar: lo que no aplica al tipo, vacío (al cambiar de tipo en una carta nueva
+ * quedan restos del anterior). El servidor lo limpia igual (`validarCartaCreada`), pero así lo guardado
+ * es exactamente lo que se vio en la vista previa.
+ */
+export function paraGuardar(b: ArmaTcgBorrador): ArmaTcgBorrador {
+  const t = tipoDe(b);
+  return {
+    ...b,
+    salud: t === "arma" || t === "vtuber" ? b.salud : 0,
+    ataque: t === "arma" || t === "vtuber" ? b.ataque : 0,
+    defensa: t === "arma" || t === "vtuber" ? b.defensa : 0,
+    efectos: t === "vtuber" ? [] : b.efectos,
+    habilidades: t === "hechizo" ? [] : b.habilidades,
+    portador: t === "arma" ? b.portador : null,
+    portadorNombre: t === "arma" ? b.portadorNombre : null,
+    facciones: t === "vtuber" ? b.facciones : [],
+  };
+}
 
 const borradorDeArma = (a: ArmaTcgAdmin): ArmaTcgBorrador => ({
+  tipo: tipoDe(a),
   nombre: a.nombre,
   rareza: a.rareza,
   coste: a.coste,
@@ -60,29 +115,57 @@ const borradorDeArma = (a: ArmaTcgAdmin): ArmaTcgBorrador => ({
   claves: a.claves,
   portador: a.portador,
   portadorNombre: a.portadorNombre,
+  facciones: a.facciones ?? [],
 });
 
-/** La carta tal como saldrá en el juego (mismo `cartaDeArmaCreada`), o `null` si el borrador no se puede leer. */
+/**
+ * Las facciones de un VTuber creado como las de una ficha (nombre, emblema y madres), con la lista de
+ * facciones del mantenedor: lo mismo que hace `cargarApoyoTcg` para el juego.
+ */
+export function faccionesDeSlugs(slugs: string[], factions: FactionRow[]): FichaTcg["facciones"] {
+  const madreDe = Object.fromEntries(
+    factions.filter((f) => f.parentSlug).map((f) => [f.slug, f.parentSlug as string]),
+  );
+  const porSlug = new Map(factions.map((f) => [f.slug, f]));
+  return slugs.map((slug) => {
+    const f = porSlug.get(slug);
+    const madres = madresDe(slug, madreDe);
+    return {
+      slug,
+      label: f?.label ?? slug,
+      icono: f?.icon ? (f.icon.startsWith("/") || /^https?:/.test(f.icon) ? f.icon : `/${f.icon}`) : null,
+      ...(madres.length ? { madres, madreLabel: f?.parentLabel ?? madres[0] } : {}),
+    };
+  });
+}
+
+/** La carta tal como saldrá en el juego (mismo `cartaDeCartaCreada`), o `null` si el borrador no se puede leer. */
 export function cartaDeBorrador(
   b: ArmaTcgBorrador,
   habilidades: HabilidadTcgAdmin[],
   codigo: string,
   imagen: string | null,
+  factions: FactionRow[] = [],
 ): DefCarta | null {
   const porId = new Map(habilidades.map((h) => [h.id, h]));
+  const tipo = tipoDe(b);
+  const limpio = paraGuardar(b);
   try {
-    return cartaDeArmaCreada({
-      ...b,
+    return cartaDeCartaCreada({
+      ...limpio,
       id: 0,
+      tipo,
       codigo,
-      nombre: b.nombre.trim() || "Arma sin nombre",
-      rareza: b.rareza as Rareza,
-      efectos: b.efectos as Efecto[],
-      habilidades: b.habilidades
+      nombre: b.nombre.trim() || `${TIPO_TEXTO[tipo] ?? "Carta"} sin nombre`,
+      // La de un VTuber sale del Coste (como el servidor, `validarCartaCreada`).
+      rareza: tipo === "vtuber" ? rarezaDe(Number.isFinite(b.coste) ? b.coste : 0, null) : (b.rareza as Rareza),
+      facciones: faccionesDeSlugs(limpio.facciones, factions),
+      efectos: limpio.efectos as Efecto[],
+      habilidades: limpio.habilidades
         .map((id) => porId.get(id))
         .filter((h): h is HabilidadTcgAdmin => Boolean(h))
         .map((h) => borradorDe(h) as unknown as Omit<Habilidad, "texto">),
-      claves: b.claves as ArmaCreada["claves"],
+      claves: b.claves as CartaCreada["claves"],
       imagen,
     });
   } catch {
@@ -153,7 +236,7 @@ export function ArmasTcg({
       }
       await onCambio();
     } catch (e) {
-      notify("error", e instanceof ApiError ? e.message : "No se pudo eliminar el Arma.");
+      notify("error", e instanceof ApiError ? e.message : "No se pudo eliminar la carta.");
     } finally {
       setOcupado(false);
     }
@@ -163,15 +246,16 @@ export function ArmasTcg({
     <section aria-labelledby="tcg-armas-titulo">
       <div className="mb-3 flex items-center justify-between gap-3">
         <h2 id="tcg-armas-titulo" className="text-lg font-bold text-dex-ink">
-          Armas creadas
+          Cartas creadas
         </h2>
         <button type="button" className={primaryButton} onClick={() => setEditando("nueva")}>
-          + Nueva Arma
+          + Nueva carta
         </button>
       </div>
       <p className="mb-4 text-xs text-dex-muted">
-        Entran al juego como cartas de apoyo: se pueden poner en el mazo y salen en las partidas al azar. Las que
-        tienen portador solo las equipa ese VTuber (y solo entran al azar si él está en el mazo).
+        VTubers, Armas, Escenarios y Canjes nuevos. Entran al juego como las demás cartas: se pueden poner en el
+        mazo y salen en las partidas al azar. Las Armas con portador solo las equipa ese VTuber (y solo entran al
+        azar si él está en el mazo). Los VTubers creados cuentan como VTubers del mazo.
       </p>
 
       {editando !== null && (
@@ -194,7 +278,7 @@ export function ArmasTcg({
 
       {armas.length === 0 ? (
         <p className="rounded-xl border border-dashed border-dex-line p-6 text-center text-sm text-dex-muted">
-          Aún no hay Armas creadas. Crea la primera con «+ Nueva Arma».
+          Aún no hay cartas creadas. Crea la primera con «+ Nueva carta».
         </p>
       ) : (
         <ul className="divide-y divide-dex-line rounded-xl border border-dex-line">
@@ -214,12 +298,8 @@ export function ArmasTcg({
                       <span className="text-dex-muted">{a.codigo} </span>
                       {a.nombre}
                     </p>
-                    <p className="text-xs text-dex-ink/80">
-                      {RAREZA_TEXTO[a.rareza] ?? a.rareza} · Coste {a.coste} · +{a.salud}/+{a.ataque}/+{a.defensa}
-                      {a.efectos.length ? ` · ${a.efectos.length} efecto${a.efectos.length === 1 ? "" : "s"}` : ""}
-                      {a.habilidades.length ? ` · ${a.habilidades.length} habilidad${a.habilidades.length === 1 ? "" : "es"}` : ""}
-                    </p>
-                    {a.portador && (
+                    <p className="text-xs text-dex-ink/80">{resumenDe(a, factions)}</p>
+                    {tipoDe(a) === "arma" && a.portador && (
                       <p className="text-xs text-dex-muted">Solo para {a.portadorNombre ?? a.portador}</p>
                     )}
                   </div>
@@ -264,6 +344,26 @@ export function ArmasTcg({
   );
 }
 
+/** Una línea con lo que hace la carta, según su tipo. */
+function resumenDe(a: ArmaTcgAdmin, factions: FactionRow[]): string {
+  const tipo = tipoDe(a);
+  const partes = [TIPO_TEXTO[tipo] ?? tipo, RAREZA_TEXTO[a.rareza] ?? a.rareza, `Coste ${a.coste}`];
+  if (tipo === "vtuber") {
+    partes.push(`${a.salud}/${a.ataque}/${a.defensa}`);
+    const nombres = faccionesDeSlugs(a.facciones ?? [], factions).map((f) => f.label);
+    partes.push(nombres.length ? nombres.join(" y ") : "Sin facción");
+  } else if (tipo === "arma") {
+    partes.push(`+${a.salud}/+${a.ataque}/+${a.defensa}`);
+  }
+  if (a.efectos.length) {
+    partes.push(`${a.efectos.length} efecto${a.efectos.length === 1 ? "" : "s"}`);
+  }
+  if (a.habilidades.length) {
+    partes.push(`${a.habilidades.length} habilidad${a.habilidades.length === 1 ? "" : "es"}`);
+  }
+  return partes.join(" · ");
+}
+
 function EditorArma({
   token,
   arma,
@@ -290,6 +390,10 @@ function EditorArma({
   const [urlArte, setUrlArte] = useState("");
   const [cargandoArte, setCargandoArte] = useState(false);
   const [errorArte, setErrorArte] = useState<string | null>(null);
+  const tipo = tipoDe(b);
+  const nombreTipo = TIPO_TEXTO[tipo] ?? "Carta";
+  // `avisosDeBalance` solo mira stats: en Escenarios y Canjes no hay nada que avisar.
+  const conBonus = tipo === "arma" || tipo === "vtuber";
 
   // La URL local del arte nuevo se libera al cambiarlo o al cerrar.
   useEffect(() => {
@@ -302,10 +406,23 @@ function EditorArma({
   }, [arte]);
 
   const previa = useMemo(
-    () => cartaDeBorrador(b, habilidades, arma?.codigo ?? "ARM-?", arte.tipo === "ninguna" ? null : arte.url),
-    [b, habilidades, arma?.codigo, arte],
+    () =>
+      cartaDeBorrador(
+        b,
+        habilidades,
+        arma?.codigo ?? "NUEVA",
+        arte.tipo === "ninguna" ? null : arte.url,
+        factions,
+      ),
+    [b, habilidades, arma?.codigo, arte, factions],
   );
   const avisos = previa ? avisosDeBalance(previa) : [];
+
+  /** Al cambiar de tipo (solo en una carta nueva) se conserva lo común: nombre, Coste y rareza. */
+  const cambiarTipo = (nuevo: TipoCartaCreada) => {
+    const base = VACIA_POR_TIPO[nuevo];
+    setB({ ...base, nombre: b.nombre, coste: b.coste, rareza: nuevo === "vtuber" ? base.rareza : b.rareza, claves: b.claves });
+  };
 
   const ponerArte = async (obtener: () => Promise<Blob>) => {
     setCargandoArte(true);
@@ -321,12 +438,12 @@ function EditorArma({
     }
   };
 
-  const numero = (campo: "coste" | "salud" | "ataque" | "defensa", etiqueta: string) => (
+  const numero = (campo: "coste" | "salud" | "ataque" | "defensa", etiqueta: string, min = 0) => (
     <label className="w-20 text-[11px] text-dex-muted">
       {etiqueta}
       <input
         type="number"
-        min={0}
+        min={min}
         max={9}
         className={inputClass}
         value={Number.isFinite(b[campo]) ? b[campo] : ""}
@@ -339,7 +456,7 @@ function EditorArma({
     setOcupado(true);
     let id = arma?.id;
     try {
-      const guardada = await api.guardarArmaTcg(token, b, id);
+      const guardada = await api.guardarArmaTcg(token, paraGuardar(b), id);
       id = guardada.id;
       if (arte.tipo === "nueva") {
         await api.subirImagenArmaTcg(token, guardada.id, arte.blob);
@@ -350,9 +467,9 @@ function EditorArma({
       await onListo(guardada.id);
       onCerrar();
     } catch (e) {
-      const texto = e instanceof ApiError ? e.message : "No se pudo guardar el Arma.";
+      const texto = e instanceof ApiError ? e.message : "No se pudo guardar la carta.";
       // Creada pero sin arte: el editor sigue abierto sobre ella para reintentar la imagen.
-      notify("error", id && !arma ? `El Arma se creó, pero el arte no se subió: ${texto}` : texto);
+      notify("error", id && !arma ? `La carta se creó, pero el arte no se subió: ${texto}` : texto);
       if (id && !arma) {
         await onListo(id);
       }
@@ -369,6 +486,51 @@ function EditorArma({
         : [...b.habilidades, id].slice(0, MAX_HABILIDADES_POR_CARTA),
     });
 
+  const faccion = (i: number) => (
+    <label className="min-w-[12rem] flex-1 text-[11px] text-dex-muted">
+      Facción {i + 1}
+      <select
+        className={inputClass}
+        value={b.facciones[i] ?? ""}
+        disabled={i > 0 && !b.facciones[0]}
+        onChange={(ev) => {
+          const lista = [...b.facciones];
+          if (ev.target.value) {
+            lista[i] = ev.target.value;
+          } else {
+            lista.splice(i, 1);
+          }
+          setB({ ...b, facciones: [...new Set(lista.filter(Boolean))].slice(0, MAX_FACCIONES) });
+        }}
+      >
+        <option value="">Sin facción</option>
+        {factions.map((f) => (
+          <option key={f.slug} value={f.slug} disabled={b.facciones.includes(f.slug) && b.facciones[i] !== f.slug}>
+            {f.parentLabel ? `${f.parentLabel} › ${f.label}` : f.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+
+  const textoHabilidades: Record<TipoCartaCreada, { titulo: string; ayuda: string }> = {
+    vtuber: {
+      titulo: "Habilidades",
+      ayuda: "Del catálogo de arriba: las usa este VTuber como las de cualquier ficha (las de Facción piden un aliado que comparta facción).",
+    },
+    arma: {
+      titulo: "Habilidades de quien la porta",
+      ayuda:
+        "Del catálogo de arriba. Las «Al entrar» se activan al equiparla; «Al atacar», «Al recibir daño» y «Siempre» funcionan mientras la lleve.",
+    },
+    escenario: {
+      titulo: "Habilidades del Escenario",
+      ayuda:
+        "Del catálogo de arriba. Un Escenario solo dispara habilidades Indie «Al entrar», «Al inicio de tu turno» o «Siempre»: las demás salen bloqueadas.",
+    },
+    hechizo: { titulo: "", ayuda: "" },
+  };
+
   return (
     <form
       className="mb-5 grid gap-4 rounded-xl border border-dex-accent/50 bg-dex-void/40 p-4 lg:grid-cols-[minmax(0,1fr)_auto]"
@@ -378,7 +540,35 @@ function EditorArma({
       }}
     >
       <div className="min-w-0 space-y-4">
-        <h3 className="text-sm font-bold text-dex-ink">{arma ? `Editar ${arma.codigo}` : "Nueva Arma"}</h3>
+        <h3 className="text-sm font-bold text-dex-ink">{arma ? `Editar ${arma.codigo}` : "Nueva carta"}</h3>
+        {arma ? (
+          <p className="text-xs text-dex-muted">
+            Tipo: <b className="text-dex-ink">{nombreTipo}</b>. El tipo no se cambia: el código de la carta depende de
+            él y los mazos guardados lo usan.
+          </p>
+        ) : (
+          <fieldset>
+            <legend className="mb-1 text-xs uppercase tracking-[0.14em] text-dex-muted">Tipo de carta</legend>
+            <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Tipo de carta">
+              {TIPOS_CREABLES.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={tipo === t.id}
+                  className={
+                    tipo === t.id
+                      ? "rounded-lg border border-dex-accent bg-dex-accent/15 px-3 py-1.5 text-sm font-bold text-dex-ink"
+                      : ghostButton
+                  }
+                  onClick={() => cambiarTipo(t.id as TipoCartaCreada)}
+                >
+                  {t.etiqueta}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        )}
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Nombre">
             <input
@@ -386,33 +576,55 @@ function EditorArma({
               value={b.nombre}
               maxLength={40}
               onChange={(ev) => setB({ ...b, nombre: ev.target.value })}
-              placeholder="Micrófono dorado"
+              placeholder={{ vtuber: "Neo Kat", arma: "Micrófono dorado", escenario: "Plaza del chat", hechizo: "Baneo masivo" }[tipo]}
             />
           </Field>
-          <Field label="Rareza">
-            <select
-              className={inputClass}
-              value={b.rareza}
-              onChange={(ev) => setB({ ...b, rareza: ev.target.value as ArmaTcgBorrador["rareza"] })}
-            >
-              {RAREZAS.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.etiqueta}
-                </option>
-              ))}
-            </select>
-          </Field>
+          {tipo === "vtuber" ? (
+            <Field label="Rareza">
+              <p className="py-2 text-sm text-dex-ink">
+                {previa ? (RAREZA_TEXTO[previa.rareza] ?? previa.rareza) : "…"}{" "}
+                <span className="text-xs text-dex-muted">(sale del Coste, como en el catálogo)</span>
+              </p>
+            </Field>
+          ) : (
+            <Field label="Rareza">
+              <select
+                className={inputClass}
+                value={b.rareza}
+                onChange={(ev) => setB({ ...b, rareza: ev.target.value as ArmaTcgBorrador["rareza"] })}
+              >
+                {RAREZAS.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.etiqueta}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
         </div>
 
         <fieldset className="space-y-2">
-          <legend className="text-xs uppercase tracking-[0.14em] text-dex-muted">Coste y bonus al equiparla</legend>
+          <legend className="text-xs uppercase tracking-[0.14em] text-dex-muted">
+            {tipo === "arma" ? "Coste y bonus al equiparla" : tipo === "vtuber" ? "Coste y stats" : "Coste"}
+          </legend>
           <div className="flex flex-wrap gap-2">
             {numero("coste", "Coste")}
-            {numero("salud", "+Salud")}
-            {numero("ataque", "+Ataque")}
-            {numero("defensa", "+Defensa")}
+            {tipo === "arma" && (
+              <>
+                {numero("salud", "+Salud")}
+                {numero("ataque", "+Ataque")}
+                {numero("defensa", "+Defensa")}
+              </>
+            )}
+            {tipo === "vtuber" && (
+              <>
+                {numero("salud", "Salud", 1)}
+                {numero("ataque", "Ataque")}
+                {numero("defensa", "Defensa")}
+              </>
+            )}
           </div>
-          {avisos.length > 0 && (
+          {conBonus && avisos.length > 0 && (
             <ul role="status" className="space-y-1 rounded-lg border border-amber-400/50 bg-amber-400/10 p-2 text-xs text-amber-200">
               {avisos.map((a) => (
                 <li key={a}>⚠ {a}</li>
@@ -422,98 +634,134 @@ function EditorArma({
           )}
         </fieldset>
 
-        <fieldset className="space-y-2">
-          <legend className="text-xs uppercase tracking-[0.14em] text-dex-muted">
-            Efectos al equiparla (hasta {MAX_EFECTOS})
-          </legend>
-          <p className="text-xs text-dex-muted">Se resuelven una vez. «Este VTuber» es quien la porta.</p>
-          {b.efectos.map((e, i) => (
-            <FilaEfecto
-              key={i}
-              indice={i}
-              efecto={e}
-              factions={factions}
-              sinContinuos
-              onCambio={(nuevo) => setB({ ...b, efectos: b.efectos.map((x, j) => (j === i ? nuevo : x)) })}
-              onQuitar={() => setB({ ...b, efectos: b.efectos.filter((_, j) => j !== i) })}
-            />
-          ))}
-          {b.efectos.length < MAX_EFECTOS && (
-            <button
-              type="button"
-              className={ghostButton}
-              onClick={() => setB({ ...b, efectos: [...b.efectos, efectoDeTipo("curar")] })}
-            >
-              + Añadir efecto
-            </button>
-          )}
-        </fieldset>
+        {tipo === "vtuber" && (
+          <fieldset className="space-y-2">
+            <legend className="text-xs uppercase tracking-[0.14em] text-dex-muted">Facciones (hasta {MAX_FACCIONES})</legend>
+            <p className="text-xs text-dex-muted">
+              Como las de una ficha: activan sus habilidades de Facción y deciden si entra en un mazo de Facción. Una
+              subfacción cuenta como su madre.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {faccion(0)}
+              {faccion(1)}
+            </div>
+          </fieldset>
+        )}
 
-        <fieldset className="space-y-2">
-          <legend className="text-xs uppercase tracking-[0.14em] text-dex-muted">
-            Habilidades de quien la porta (hasta {MAX_HABILIDADES_POR_CARTA})
-          </legend>
-          <p className="text-xs text-dex-muted">
-            Del catálogo de arriba. Las «Al entrar» se activan al equiparla; «Al atacar», «Al recibir daño» y «Siempre»
-            funcionan mientras la lleve.
-          </p>
-          {habilidades.length === 0 ? (
-            <p className="text-xs text-dex-muted">Aún no hay habilidades creadas.</p>
-          ) : (
-            <ul className="max-h-56 space-y-1 overflow-y-auto pr-1">
-              {habilidades.map((h) => (
-                <li key={h.id}>
-                  <label className="flex items-start gap-2 text-sm text-dex-ink">
-                    <input
-                      type="checkbox"
-                      className="mt-1"
-                      checked={b.habilidades.includes(h.id)}
-                      disabled={!b.habilidades.includes(h.id) && b.habilidades.length >= MAX_HABILIDADES_POR_CARTA}
-                      onChange={() => alternarHabilidad(h.id)}
-                    />
-                    <span>
-                      <b>{h.nombre}</b>
-                      <span className="block text-xs text-dex-ink/75">{vistaPrevia(borradorDe(h))}</span>
-                    </span>
-                  </label>
-                </li>
-              ))}
-            </ul>
-          )}
-        </fieldset>
-
-        <fieldset className="space-y-2">
-          <legend className="text-xs uppercase tracking-[0.14em] text-dex-muted">Palabras clave (hasta 3)</legend>
-          <SelectorClaves claves={b.claves} onCambio={(claves) => setB({ ...b, claves })} />
-        </fieldset>
-
-        <fieldset className="space-y-2">
-          <legend className="text-xs uppercase tracking-[0.14em] text-dex-muted">Portador</legend>
-          {b.portador ? (
-            <p className="flex flex-wrap items-center gap-2 text-sm text-dex-ink">
-              Solo la equipa <b>{b.portadorNombre ?? b.portador}</b>
+        {tipo !== "vtuber" && (
+          <fieldset className="space-y-2">
+            <legend className="text-xs uppercase tracking-[0.14em] text-dex-muted">
+              {tipo === "arma" ? "Efectos al equiparla" : "Efectos al jugarla"} ({tipo === "hechizo" ? "1 a " : "hasta "}
+              {MAX_EFECTOS})
+            </legend>
+            <p className="text-xs text-dex-muted">
+              {tipo === "arma"
+                ? "Se resuelven una vez. «Este VTuber» es quien la porta."
+                : tipo === "hechizo"
+                  ? "Se resuelven al jugarlo y el Canje va al Hiatus. Para que el jugador elija el objetivo, usa «que elija el jugador»."
+                  : "Se resuelven una vez, al ponerlo en juego. Lo que dura mientras está en juego va en una habilidad «Siempre»."}
+            </p>
+            {b.efectos.map((e, i) => (
+              <FilaEfecto
+                key={i}
+                indice={i}
+                efecto={e}
+                factions={factions}
+                sinContinuos
+                sinFuente={tipo !== "arma"}
+                onCambio={(nuevo) => setB({ ...b, efectos: b.efectos.map((x, j) => (j === i ? nuevo : x)) })}
+                onQuitar={() => setB({ ...b, efectos: b.efectos.filter((_, j) => j !== i) })}
+              />
+            ))}
+            {b.efectos.length < MAX_EFECTOS && (
               <button
                 type="button"
                 className={ghostButton}
-                onClick={() => setB({ ...b, portador: null, portadorNombre: null })}
+                onClick={() =>
+                  setB({ ...b, efectos: [...b.efectos, tipo === "arma" ? efectoDeTipo("curar") : efectoDeTipo("robar")] })
+                }
               >
-                Cualquier VTuber
+                + Añadir efecto
               </button>
-            </p>
-          ) : (
-            <>
-              <p className="text-xs text-dex-muted">
-                Cualquier VTuber la puede equipar. Elige uno para que sea solo suya (como las Insignias legendarias).
-              </p>
-              <BuscadorDePortador token={token} onElegir={(slug, nombre) => setB({ ...b, portador: slug, portadorNombre: nombre })} />
-            </>
+            )}
+          </fieldset>
+        )}
+
+        {tipo !== "hechizo" && (
+          <fieldset className="space-y-2">
+            <legend className="text-xs uppercase tracking-[0.14em] text-dex-muted">
+              {textoHabilidades[tipo].titulo} (hasta {MAX_HABILIDADES_POR_CARTA})
+            </legend>
+            <p className="text-xs text-dex-muted">{textoHabilidades[tipo].ayuda}</p>
+            {habilidades.length === 0 ? (
+              <p className="text-xs text-dex-muted">Aún no hay habilidades creadas.</p>
+            ) : (
+              <ul className="max-h-56 space-y-1 overflow-y-auto pr-1">
+                {habilidades.map((h) => {
+                  const marcada = b.habilidades.includes(h.id);
+                  const motivo = tipo === "escenario" ? motivoHabilidadDeEscenario(h) : null;
+                  return (
+                    <li key={h.id}>
+                      <label className="flex items-start gap-2 text-sm text-dex-ink">
+                        <input
+                          type="checkbox"
+                          className="mt-1"
+                          checked={marcada}
+                          disabled={!marcada && (Boolean(motivo) || b.habilidades.length >= MAX_HABILIDADES_POR_CARTA)}
+                          onChange={() => alternarHabilidad(h.id)}
+                        />
+                        <span className={motivo && !marcada ? "opacity-60" : undefined}>
+                          <b>{h.nombre}</b>
+                          <span className="block text-xs text-dex-ink/75">{vistaPrevia(borradorDe(h))}</span>
+                          {motivo && <span className="block text-xs text-amber-200">{motivo}</span>}
+                        </span>
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </fieldset>
+        )}
+
+        <fieldset className="space-y-2">
+          <legend className="text-xs uppercase tracking-[0.14em] text-dex-muted">Palabras clave (hasta 3)</legend>
+          {tipo === "hechizo" && (
+            <p className="text-xs text-dex-muted">Clipped deja jugar el Canje al defender, antes de decidir el bloqueo.</p>
           )}
+          <SelectorClaves claves={b.claves} onCambio={(claves) => setB({ ...b, claves })} />
         </fieldset>
+
+        {tipo === "arma" && (
+          <fieldset className="space-y-2">
+            <legend className="text-xs uppercase tracking-[0.14em] text-dex-muted">Portador</legend>
+            {b.portador ? (
+              <p className="flex flex-wrap items-center gap-2 text-sm text-dex-ink">
+                Solo la equipa <b>{b.portadorNombre ?? b.portador}</b>
+                <button
+                  type="button"
+                  className={ghostButton}
+                  onClick={() => setB({ ...b, portador: null, portadorNombre: null })}
+                >
+                  Cualquier VTuber
+                </button>
+              </p>
+            ) : (
+              <>
+                <p className="text-xs text-dex-muted">
+                  Cualquier VTuber la puede equipar. Elige uno para que sea solo suya (como las Insignias legendarias).
+                </p>
+                <BuscadorDePortador token={token} onElegir={(slug, nombre) => setB({ ...b, portador: slug, portadorNombre: nombre })} />
+              </>
+            )}
+          </fieldset>
+        )}
 
         <fieldset className="space-y-2">
           <legend className="text-xs uppercase tracking-[0.14em] text-dex-muted">Arte</legend>
           <p className="text-xs text-dex-muted">
-            Se recorta a la carta (720×1008, anclado arriba) y se guarda como WebP. Sin arte se dibuja el icono de Arma.
+            Se recorta a la carta (720×1008, anclado arriba) y se guarda como WebP.{" "}
+            {tipo === "vtuber" ? "Sin arte se dibuja la inicial del nombre." : `Sin arte se dibuja el icono de ${nombreTipo}.`}
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <label className={`${ghostButton} cursor-pointer`}>
@@ -562,7 +810,7 @@ function EditorArma({
 
         <div className="flex flex-wrap gap-2">
           <button type="submit" className={primaryButton} disabled={ocupado || cargandoArte}>
-            {arma ? "Guardar cambios" : "Crear Arma"}
+            {arma ? "Guardar cambios" : `Crear ${nombreTipo}`}
           </button>
           <button type="button" className={ghostButton} onClick={onCerrar}>
             Cancelar

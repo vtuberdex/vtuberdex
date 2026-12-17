@@ -511,3 +511,197 @@ export function validarArma(crudo) {
 }
 
 export const esSlugDeFicha = (slug) => typeof slug === "string" && SLUG.test(slug);
+
+// --- Cartas creadas por tipo -----------------------------------------------------------------
+
+/**
+ * Tipos de carta que se crean en el mantenedor (Ritcher Code vía mad, 2026-12-17: «dame la opción de
+ * crear nuevas cartas: VTubers, escenarios y cartas de canjes»). Todas viven en `tcg_arma` (una sola
+ * tabla, columna `tipo`) y cada tipo tiene su prefijo de código. El de las Armas NO cambia (`ARM-<id>`):
+ * hay mazos guardados en los navegadores que ya lo usan. «hechizo» es el id interno de los Canjes.
+ */
+export const TIPOS_CREABLES = [
+  { id: "vtuber", etiqueta: "VTuber", prefijo: "VTC" },
+  { id: "arma", etiqueta: "Arma", prefijo: "ARM" },
+  { id: "escenario", etiqueta: "Escenario", prefijo: "ESC" },
+  { id: "hechizo", etiqueta: "Canje", prefijo: "CNJ" },
+];
+const PREFIJO_POR_TIPO = new Map(TIPOS_CREABLES.map((t) => [t.id, t.prefijo]));
+
+/** Código de la carta en el juego y en los mazos guardados: `VTC-3`, `ARM-3`, `ESC-3`, `CNJ-3`. */
+export const codigoDeCartaCreada = (tipo, id) => `${PREFIJO_POR_TIPO.get(tipo) ?? "ARM"}-${id}`;
+
+/** Facciones de un VTuber creado: como las fichas del catálogo, 0 a 2. */
+export const MAX_FACCIONES = 2;
+
+/**
+ * Cuándo se dispara una habilidad de Escenario. El motor solo las mira al jugarlo (`al_entrar`), al
+ * inicio del turno de su dueño y como aura (`continua`): un Escenario no ataca, no recibe daño ni va al
+ * Hiatus por combate, así que con otro activador la habilidad nunca se dispararía.
+ */
+export const ACTIVADORES_DE_ESCENARIO = ["al_entrar", "continua", "inicio_turno"];
+
+/**
+ * Efectos y alcances que necesitan un VTuber que los cause (la «fuente»). Un Canje o un Escenario se
+ * resuelven SIN fuente (`fuente: null` en el motor): «este VTuber» no toca a nadie, Transformar y Copiar
+ * no tienen a quién cambiar y la facción de nadie no cuenta aliados. Se rechazan en vez de imprimir una
+ * carta que no hace lo que dice.
+ */
+export const EFECTOS_CON_FUENTE = new Set(["transformar", "copiar", "bajar_ataque_faccion"]);
+export const ALCANCES_CON_FUENTE = new Set(["propio", "otros_propios_faccion"]);
+
+/** Por qué un efecto ya validado no sirve sin fuente (Canje, Escenario), o `null` si sirve. */
+export function motivoEfectoSinFuente(ef) {
+  if (EFECTOS_CON_FUENTE.has(ef?.tipo)) {
+    return "Ese efecto necesita un VTuber que lo cause: no sirve en un Canje ni en un Escenario.";
+  }
+  if (ALCANCES_CON_FUENTE.has(ef?.alcance)) {
+    return "«Este VTuber» y «Tus otros VTubers de la facción» necesitan un VTuber que lo cause: elige otro alcance.";
+  }
+  return null;
+}
+
+/** Por qué una habilidad del catálogo no funcionaría en un Escenario, o `null` si funciona. */
+export function motivoHabilidadDeEscenario(h) {
+  if (!ACTIVADORES_DE_ESCENARIO.includes(h?.activador)) {
+    return "Un Escenario solo dispara habilidades «Al entrar», «Al inicio de tu turno» o «Siempre».";
+  }
+  if (h?.requisito?.tipo !== "indie") {
+    return "Un Escenario no tiene facción: sus habilidades tienen que ser Indie.";
+  }
+  if ((h.efectos ?? []).some((ef) => motivoEfectoSinFuente(ef))) {
+    return "Esa habilidad usa «Este VTuber» u otro efecto que necesita un VTuber: en un Escenario no haría nada.";
+  }
+  return null;
+}
+
+/**
+ * Rareza de un VTuber según su Coste: la misma regla que `rarezaDe(coste, null)` de `lib/tcg/cartas.ts`
+ * (un VTuber del catálogo no elige rareza, sale de su Coste). Duplicada a propósito porque `shared/` no
+ * importa `lib/`; `cartas-creadas.test.ts` comprueba que ambas dan lo mismo.
+ */
+export function rarezaDeCoste(coste) {
+  return coste >= 8 ? "legendaria" : coste >= 6 ? "epica" : coste >= 4 ? "rara" : "normal";
+}
+
+const TIPO_CREABLE_IDS = new Set(TIPOS_CREABLES.map((t) => t.id));
+
+/** Efectos de un Canje o Escenario: validados, sin continuos y sin depender de una fuente. */
+function validarEfectosSinFuente(crudos, min, errores) {
+  const lista = crudos ?? [];
+  if (!Array.isArray(lista) || lista.length < min || lista.length > MAX_EFECTOS) {
+    errores.push({ ruta: "efectos", mensaje: min ? `Entre ${min} y ${MAX_EFECTOS} efectos.` : `Hasta ${MAX_EFECTOS} efectos.` });
+    return [];
+  }
+  const efectos = [];
+  lista.forEach((e, i) => {
+    const res = validarEfecto(e, i);
+    if (res.error) {
+      errores.push(res.error);
+    } else if (EFECTOS_CONTINUOS.has(res.efecto.tipo)) {
+      errores.push({ ruta: `efectos.${i}`, mensaje: "El aura y la inmunidad van en una habilidad «Siempre», no como efecto suelto." });
+    } else if (motivoEfectoSinFuente(res.efecto)) {
+      errores.push({ ruta: `efectos.${i}`, mensaje: motivoEfectoSinFuente(res.efecto) });
+    } else {
+      efectos.push(res.efecto);
+    }
+  });
+  return efectos;
+}
+
+/** Slugs de facción de un VTuber creado (0 a `MAX_FACCIONES`, sin repetir). */
+function validarFacciones(crudas, errores) {
+  const lista = crudas ?? [];
+  if (
+    !Array.isArray(lista) ||
+    lista.length > MAX_FACCIONES ||
+    !lista.every((s) => typeof s === "string" && SLUG.test(s)) ||
+    new Set(lista).size !== lista.length
+  ) {
+    errores.push({ ruta: "facciones", mensaje: `Hasta ${MAX_FACCIONES} facciones distintas del catálogo.` });
+    return [];
+  }
+  return [...lista];
+}
+
+/**
+ * Valida una carta creada en el mantenedor de cualquier tipo. Todas salen con la MISMA forma (la fila de
+ * `tcg_arma`): lo que no aplica a su tipo queda en 0, `[]` o `null`. Sin `tipo` = Arma (las filas y los
+ * clientes de antes no lo mandaban).
+ *  - Arma: `validarArma`.
+ *  - VTuber: nombre, Coste, Salud ≥ 1, Ataque, Defensa, habilidades (ids), palabras clave y facciones
+ *    (slugs). La rareza no se elige: sale del Coste, como en las del catálogo (`rarezaDeCoste`).
+ *  - Escenario: nombre, rareza, Coste, habilidades (ids; el servidor comprueba que sirvan en un
+ *    Escenario con `motivoHabilidadDeEscenario`) y efectos al jugarlo. Al menos una de las dos cosas.
+ *  - Canje: nombre, rareza, Coste, 1 a `MAX_EFECTOS` efectos y palabras clave (Clipped, Donación…). Sin
+ *    habilidades: un Canje se resuelve y va al Hiatus. Para elegir objetivo, los alcances «que elija el
+ *    jugador» (`rival_elegido`, `propio_elegido`): no hace falta un campo de objetivo aparte.
+ * @returns {{ ok: true, carta: { tipo: string, nombre: string, rareza: string, coste: number, salud: number, ataque: number, defensa: number, efectos: object[], habilidades: number[], claves: string[], portador: string | null, portadorNombre: string | null, facciones: string[] } } | { ok: false, errores: { ruta: string, mensaje: string }[] }}
+ */
+export function validarCartaCreada(crudo) {
+  const c = crudo && typeof crudo === "object" ? crudo : {};
+  const tipo = c.tipo ?? "arma";
+  if (!TIPO_CREABLE_IDS.has(tipo)) {
+    return { ok: false, errores: [{ ruta: "tipo", mensaje: "Elige el tipo de carta." }] };
+  }
+  if (tipo === "arma") {
+    const r = validarArma(c);
+    return r.ok ? { ok: true, carta: { tipo, ...r.arma, facciones: [] } } : r;
+  }
+  const errores = [];
+  const nombre = typeof c.nombre === "string" ? c.nombre.trim().replace(/\s+/g, " ") : "";
+  if (!nombre || nombre.length > MAX_NOMBRE_ARMA) {
+    errores.push({ ruta: "nombre", mensaje: `El nombre va de 1 a ${MAX_NOMBRE_ARMA} caracteres.` });
+  }
+  const { min, max, etiqueta } = LIMITES_DE_STATS.coste;
+  if (!entero(c.coste, min, max)) {
+    errores.push({ ruta: "coste", mensaje: `${etiqueta} va de ${min} a ${max}.` });
+  }
+  let rareza = c.rareza;
+  if (tipo === "vtuber") {
+    rareza = rarezaDeCoste(entero(c.coste, min, max) ? c.coste : 0);
+  } else if (!RAREZA_IDS.has(rareza)) {
+    errores.push({ ruta: "rareza", mensaje: "Elige la rareza." });
+  }
+  const carta = {
+    tipo,
+    nombre,
+    rareza,
+    coste: c.coste,
+    salud: 0,
+    ataque: 0,
+    defensa: 0,
+    efectos: [],
+    habilidades: [],
+    claves: validarClaves(c.claves ?? [], errores) ?? [],
+    portador: null,
+    portadorNombre: null,
+    facciones: [],
+  };
+  if (tipo === "vtuber") {
+    for (const campo of ["salud", "ataque", "defensa"]) {
+      const { max: tope, etiqueta: nombreStat } = LIMITES_DE_STATS[campo];
+      // Con Salud 0 entraría muerto a la mesa: un VTuber necesita al menos 1.
+      const minimo = campo === "salud" ? 1 : LIMITES_DE_STATS[campo].min;
+      if (!entero(c[campo], minimo, tope)) {
+        errores.push({ ruta: campo, mensaje: `${nombreStat} va de ${minimo} a ${tope}.` });
+      } else {
+        carta[campo] = c[campo];
+      }
+    }
+    carta.habilidades = validarIdsDeHabilidad(c.habilidades ?? [], errores) ?? [];
+    carta.facciones = validarFacciones(c.facciones, errores);
+  } else if (tipo === "escenario") {
+    carta.habilidades = validarIdsDeHabilidad(c.habilidades ?? [], errores) ?? [];
+    carta.efectos = validarEfectosSinFuente(c.efectos, 0, errores);
+    if (!errores.length && !carta.habilidades.length && !carta.efectos.length) {
+      errores.push({ ruta: "efectos", mensaje: "El Escenario no hace nada: dale una habilidad o un efecto al jugarlo." });
+    }
+  } else {
+    carta.efectos = validarEfectosSinFuente(c.efectos, 1, errores);
+  }
+  if (errores.length) {
+    return { ok: false, errores };
+  }
+  return { ok: true, carta };
+}

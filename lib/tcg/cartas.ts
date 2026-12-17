@@ -91,11 +91,16 @@ export type AsignacionTcg = {
 };
 
 /**
- * Arma (Accesorio) creada en el mantenedor (`tcg_arma`), como la manda el servidor al juego: habilidades
- * ya resueltas y la URL de su arte. Entra como carta de apoyo `ARM-<id>` (`cartasDeApoyo`).
+ * Carta creada en el mantenedor (`tcg_arma`), como la manda el servidor al juego: habilidades ya
+ * resueltas y la URL de su arte. Nació para las Armas (de ahí el nombre); desde 2026-12-17 `tipo` dice
+ * si es un Arma, un VTuber, un Escenario o un Canje. Entra como carta de apoyo `ARM-<id>`, `VTC-<id>`,
+ * `ESC-<id>` o `CNJ-<id>` (`cartasDeApoyo` → `cartaDeCartaCreada`). Lo que no aplica a su tipo llega en
+ * 0 o vacío (`validarCartaCreada` de `shared/tcg-habilidades.mjs`).
  */
 export type ArmaCreada = {
   id: number;
+  /** Sin tipo = Arma (lo que mandaba el servidor antes de los demás tipos). */
+  tipo?: "arma" | "vtuber" | "escenario" | "hechizo";
   codigo: string;
   nombre: string;
   rareza: Rareza;
@@ -112,12 +117,24 @@ export type ArmaCreada = {
   portador: string | null;
   portadorNombre: string | null;
   imagen: string | null;
+  /**
+   * Solo VTuber: sus facciones como las de una ficha (nombre, emblema y madres: el servidor del juego
+   * las completa en `cargarApoyoTcg` y el mantenedor con su lista de facciones).
+   */
+  facciones?: FichaTcg["facciones"];
 };
 
-/** Lo del mantenedor que cambia las cartas de apoyo: asignaciones (por `claveDeApoyo`) y Armas creadas. */
+/** Cualquier carta creada en el mantenedor (mismo tipo que `ArmaCreada`, con nombre de lo que es hoy). */
+export type CartaCreada = ArmaCreada;
+
+/**
+ * Lo del mantenedor que cambia las cartas de apoyo: asignaciones (por `claveDeApoyo`) y cartas creadas.
+ * `armas` lleva TODAS las creadas (VTubers, Escenarios y Canjes también): el nombre se quedó de cuando
+ * solo había Armas y lo comparten el servidor, la API del constructor y la página del juego.
+ */
 export type ApoyoTcg = {
   asignaciones: Record<string, AsignacionTcg>;
-  armas: ArmaCreada[];
+  armas: CartaCreada[];
 };
 
 // --- perillas (sin confirmar en el reglamento) --------------------------------------------
@@ -921,7 +938,7 @@ function conAsignacion(
 export const claveDeApoyo = (codigo: string) => codigo.toLowerCase();
 
 /**
- * Las cartas de apoyo con lo del mantenedor: las de diseño con lo asignado y, después, las Armas creadas.
+ * Las cartas de apoyo con lo del mantenedor: las de diseño con lo asignado y, después, las cartas creadas (Armas, VTubers, Escenarios y Canjes).
  * Sin argumento: solo las de diseño, tal cual.
  */
 export function cartasDeApoyo(datos?: Partial<ApoyoTcg> | null): DefCarta[] {
@@ -930,7 +947,66 @@ export function cartasDeApoyo(datos?: Partial<ApoyoTcg> | null): DefCarta[] {
     const a = asignaciones?.[claveDeApoyo(codigo)];
     return apoyo(codigo, tipo, nombre, a?.stats?.coste ?? coste, rareza, conAsignacion(tipo, resto, a));
   });
-  return [...base, ...(datos?.armas ?? []).map(cartaDeArmaCreada)];
+  return [...base, ...(datos?.armas ?? []).map(cartaDeCartaCreada)];
+}
+
+const valoresDe = (claves: CartaCreada["claves"]) => {
+  const conNumero = claves.filter((c) => c.n);
+  return conNumero.length ? Object.fromEntries(conNumero.map((c) => [c.id, c.n])) : undefined;
+};
+
+/**
+ * Carta de cualquier carta creada en el mantenedor, según su tipo (Ritcher Code vía mad, 2026-12-17:
+ * «crear nuevas cartas: VTubers, escenarios y cartas de canjes»):
+ *  - Arma: `cartaDeArmaCreada`.
+ *  - Escenario: habilidades sin «Indie/Facción» (como las de diseño, `sinRequisito`) y efectos al jugarlo.
+ *  - Canje: efectos al resolverse; sin objetivo al jugarlo (los alcances «a tu elección» preguntan solos).
+ *  - VTuber: stats impresos tal cual, sus facciones como LINAJE (igual que `cartaDeFicha`, para que una
+ *    subfacción comparta con su madre) y sus habilidades. No tiene slug ni dex: no es una ficha del
+ *    catálogo, así que no trae Insignia legendaria ni puede ser portador de un Arma.
+ */
+export function cartaDeCartaCreada(c: CartaCreada): DefCarta {
+  const tipo = c.tipo ?? "arma";
+  const claves = {
+    palabrasClave: c.claves.map((k) => k.id),
+    valoresClave: valoresDe(c.claves),
+    ...(c.imagen ? { imagen: c.imagen } : {}),
+  };
+  if (tipo === "escenario") {
+    return apoyo(c.codigo, "escenario", c.nombre, c.coste, c.rareza, {
+      ...claves,
+      efectos: c.efectos,
+      habilidades: c.habilidades.map((h) => ({ ...h, texto: textoDeHabilidad(h, { sinRequisito: true }) })),
+    });
+  }
+  if (tipo === "hechizo") {
+    return apoyo(c.codigo, "hechizo", c.nombre, c.coste, c.rareza, { ...claves, efectos: c.efectos });
+  }
+  if (tipo === "vtuber") {
+    const facciones = c.facciones ?? [];
+    const habilidades = c.habilidades.map((h) => ({ ...h, texto: textoDeHabilidad(h) }));
+    return {
+      codigo: c.codigo,
+      tipo: "vtuber",
+      nombre: c.nombre,
+      coste: c.coste,
+      rareza: c.rareza,
+      // Como en `cartaDeFicha`: con 0 de Salud entraría muerto.
+      salud: Math.max(1, c.salud),
+      ataque: c.ataque,
+      defensa: c.defensa,
+      facciones: linajeDeFicha({ facciones }),
+      habilidades,
+      ...claves,
+      objetivo: "ninguno",
+      efectos: [],
+      texto: habilidades.map((h) => h.texto).join("\n"),
+      nombresFaccion: facciones.map(nombreDeFaccion),
+      emblemas: facciones.filter((f) => f.icono).map((f) => ({ faccion: f.label, icono: f.icono as string })),
+      origenStats: "manual",
+    };
+  }
+  return cartaDeArmaCreada(c);
 }
 
 /** Carta de un Arma creada en el mantenedor (mismo formato y texto que las de diseño). */

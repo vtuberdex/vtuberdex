@@ -9,15 +9,20 @@
  * Al crear un mazo se elige el modo: **Indie** (todo el catálogo) o **Facción** (primero una carta
  * insignia; luego solo salen las VTubers que comparten alguna de sus facciones). El filtro se vuelve a
  * comprobar al validar el mazo, en el menú y en el servidor de salas (`problemasDelMazo`).
+ *
+ * Los VTubers CREADOS en el mantenedor (`VTC-<id>`) llegan con las cartas de apoyo (no son fichas del
+ * catálogo) pero se ofrecen en la pestaña VTubers, en la primera página y con el mismo filtro de Facción
+ * y de búsqueda; en el mazo se guardan por código, en `apoyo`.
  */
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { fetchConSesion } from "@/lib/sesion-cliente";
 import { cartaDeFicha, cartasDeApoyo, type ApoyoTcg, type FichaTcg } from "@/lib/tcg/cartas";
-import { linajeDeFicha, nombreDeFaccion } from "@/lib/tcg/facciones";
+import { compartenFaccion, linajeDeFicha, nombreDeFaccion } from "@/lib/tcg/facciones";
 import {
   CLAVE_MAZO,
+  creadosFueraDeFaccion,
   fueraDeFaccion,
   leerMazo,
   mazoVacio,
@@ -88,7 +93,7 @@ export function ConstructorMazo() {
   const [aviso, setAviso] = useState<string | null>(null);
   /** Fichas conocidas (de las páginas vistas y del mazo guardado), por slug. */
   const [conocidas, setConocidas] = useState<Map<string, FichaTcg>>(new Map());
-  // Cartas de apoyo con lo del mantenedor (asignaciones y Armas creadas; llega con cada página de /api/game/cartas).
+  // Cartas de apoyo con lo del mantenedor (asignaciones y cartas creadas; llega con cada página de /api/game/cartas).
   const apoyos = useMemo(() => cartasDeApoyo(pagina?.apoyo), [pagina?.apoyo]);
 
   const recordar = useCallback((fichas: FichaTcg[]) => {
@@ -216,14 +221,31 @@ export function ConstructorMazo() {
 
   const quitarFueraDeFaccion = () => {
     setMazo((m) => {
-      const fuera = new Set(fueraDeFaccion(m, conocidas.values()));
-      return { ...m, vtubers: Object.fromEntries(Object.entries(m.vtubers).filter(([slug]) => !fuera.has(slug))) };
+      const fuera = new Set([...fueraDeFaccion(m, conocidas.values()), ...creadosFueraDeFaccion(m, conocidas.values(), apoyos)]);
+      return {
+        ...m,
+        vtubers: Object.fromEntries(Object.entries(m.vtubers).filter(([slug]) => !fuera.has(slug))),
+        apoyo: Object.fromEntries(Object.entries(m.apoyo).filter(([codigo]) => !fuera.has(codigo))),
+      };
     });
   };
 
   const total = totalDe(mazo);
   const problemas = problemasDelMazo(mazo, REGLAS_POR_DEFECTO, apoyos, fichasDelMazo ? conocidas.values() : undefined);
-  const fuera = new Set(fueraDeFaccion(mazo, conocidas.values()));
+  const fuera = new Set([...fueraDeFaccion(mazo, conocidas.values()), ...creadosFueraDeFaccion(mazo, conocidas.values(), apoyos)]);
+  // VTubers creados en el mantenedor: van en la pestaña VTubers (primera página), con el filtro de
+  // Facción de la insignia y la búsqueda por nombre; el resto del apoyo, en su pestaña.
+  const texto = busqueda.toLowerCase();
+  const vtubersCreados =
+    page === 1
+      ? apoyos.filter(
+          (c) =>
+            c.tipo === "vtuber" &&
+            (modo !== "faccion" || (filtro !== null && compartenFaccion(filtro, c.facciones))) &&
+            (!texto || c.nombre.toLowerCase().includes(texto)),
+        )
+      : [];
+  const apoyoSinVtubers = apoyos.filter((c) => c.tipo !== "vtuber");
   const filas = [
     ...Object.entries(mazo.vtubers).map(([slug, n]) => {
       const f = conocidas.get(slug);
@@ -446,8 +468,11 @@ export function ConstructorMazo() {
             {pestana === "vtubers"
               ? consulta === null
                 ? null
-                : defsPagina.map(({ ficha, def }) => tarjeta("vtubers", ficha.slug, def))
-              : apoyos.map((def) => tarjeta("apoyo", def.codigo, def))}
+                : [
+                    ...vtubersCreados.map((def) => tarjeta("apoyo", def.codigo, def)),
+                    ...defsPagina.map(({ ficha, def }) => tarjeta("vtubers", ficha.slug, def)),
+                  ]
+              : apoyoSinVtubers.map((def) => tarjeta("apoyo", def.codigo, def))}
           </ul>
           {pestana === "vtubers" && consulta !== null ? paginador : null}
         </section>
@@ -492,7 +517,7 @@ export function ConstructorMazo() {
           <ul className="mt-3 flex flex-col gap-1 text-sm">
             {filas.map((f) => {
               const esInsignia = f.tipo === "vtubers" && modo === "faccion" && f.clave === mazo.insignia;
-              const noEncaja = f.tipo === "vtubers" && fuera.has(f.clave);
+              const noEncaja = fuera.has(f.clave);
               return (
                 <li
                   key={`${f.tipo}-${f.clave}`}

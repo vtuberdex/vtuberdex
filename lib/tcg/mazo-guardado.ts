@@ -13,6 +13,10 @@
  *    valen las VTubers que comparten alguna de sus facciones. Las cartas de apoyo no se filtran.
  *    Las SUBFACCIONES cuentan como su madre (como en el catálogo): con una insignia de «Glovecaller
  *    (Elfs)» valen las de Glovecaller y las de sus otras subfacciones, y al revés.
+ *
+ * Los VTubers CREADOS en el mantenedor (`VTC-<id>`, 2026-12-17) no son fichas del catálogo (no tienen
+ * slug): van en `apoyo` por código, como las demás cartas creadas, pero cuentan como VTubers para el
+ * mínimo del mazo y en modo Facción tienen que compartir facción con la insignia.
  */
 import { CARTAS_DE_APOYO, cartaDeFicha, type FichaTcg } from "./cartas";
 import { compartenFaccion, linajeDeFicha } from "./facciones";
@@ -29,7 +33,7 @@ export type MazoGuardado = {
   insignia?: string;
   /** slug → copias */
   vtubers: Record<string, number>;
-  /** código de apoyo (`SUP-A1`) → copias */
+  /** código de apoyo (`SUP-A1`, o de una carta creada: `ARM-3`, `VTC-3`…) → copias */
   apoyo: Record<string, number>;
 };
 
@@ -81,13 +85,29 @@ export function fueraDeFaccion(m: MazoGuardado, fichas: Iterable<FichaTcg>): str
   });
 }
 
+/**
+ * Códigos de los VTubers creados del mazo (en `apoyo`) que NO comparten facción con la insignia. Igual
+ * que `fueraDeFaccion`, pero con su carta (`apoyos`): su linaje ya viene en `DefCarta.facciones`.
+ */
+export function creadosFueraDeFaccion(m: MazoGuardado, fichas: Iterable<FichaTcg>, apoyos: DefCarta[]): string[] {
+  const facciones = faccionesDeInsignia(m, fichas);
+  if (!facciones) {
+    return [];
+  }
+  const porCodigo = new Map(apoyos.map((c) => [c.codigo, c]));
+  return Object.keys(m.apoyo).filter((codigo) => {
+    const def = porCodigo.get(codigo);
+    return def?.tipo === "vtuber" && !compartenFaccion(facciones, def.facciones);
+  });
+}
+
 export function totalDe(m: MazoGuardado): number {
   return [...Object.values(m.vtubers), ...Object.values(m.apoyo)].reduce((a, n) => a + n, 0);
 }
 
 /**
  * Motivos por los que el mazo no sirve para jugar (lista vacía = listo). `apoyos` = las cartas de apoyo
- * vigentes (con las Armas creadas en el mantenedor, `cartasDeApoyo`). `fichas` = las fichas que se
+ * vigentes (con las cartas creadas en el mantenedor, `cartasDeApoyo`). `fichas` = las fichas que se
  * conocen del mazo: con ellas se comprueba el filtro de Facción (sin ellas, solo que haya insignia).
  */
 export function problemasDelMazo(
@@ -110,8 +130,11 @@ export function problemasDelMazo(
       } else if (!facciones.length) {
         problemas.push("La carta insignia no tiene facción: elige otra.");
       } else {
-        const nombres = new Map(lista.map((f) => [f.slug, f.nombre]));
-        const fuera = fueraDeFaccion(m, lista);
+        const nombres = new Map<string, string>([
+          ...lista.map((f) => [f.slug, f.nombre] as const),
+          ...apoyos.map((c) => [c.codigo, c.nombre] as const),
+        ]);
+        const fuera = [...fueraDeFaccion(m, lista), ...creadosFueraDeFaccion(m, lista, apoyos)];
         if (fuera.length) {
           problemas.push(`No comparten facción con la insignia: ${fuera.map((s) => nombres.get(s) ?? s).join(", ")}.`);
         }
@@ -125,7 +148,12 @@ export function problemasDelMazo(
   if (total > reglas.mazoMaximo) {
     problemas.push(`Sobran ${total - reglas.mazoMaximo} cartas (máximo ${reglas.mazoMaximo}).`);
   }
-  const vtubers = Object.values(m.vtubers).reduce((a, n) => a + n, 0);
+  const apoyoConocido = new Map(apoyos.map((c) => [c.codigo, c]));
+  // Los VTubers creados en el mantenedor van en `apoyo` (no tienen slug), pero son VTubers.
+  const creados = Object.entries(m.apoyo)
+    .filter(([codigo]) => apoyoConocido.get(codigo)?.tipo === "vtuber")
+    .reduce((a, [, n]) => a + n, 0);
+  const vtubers = Object.values(m.vtubers).reduce((a, n) => a + n, 0) + creados;
   if (vtubers < 8) {
     problemas.push("Pon al menos 8 VTubers: sin ellas no hay con qué atacar.");
   }
@@ -134,7 +162,6 @@ export function problemasDelMazo(
       problemas.push(`${clave}: ${n} copias (máximo ${reglas.copiasMaximas}).`);
     }
   }
-  const apoyoConocido = new Map(apoyos.map((c) => [c.codigo, c]));
   for (const codigo of Object.keys(m.apoyo)) {
     const def = apoyoConocido.get(codigo);
     if (!def) {
