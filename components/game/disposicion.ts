@@ -47,7 +47,7 @@ export type EstadoUi = {
  * Dos disposiciones de la mesa. La ANCHA (escritorio y móvil apaisado) pone Escenario, Hiatus y
  * mazo a los costados. En VERTICAL (móvil de pie) los costados no caben a un tamaño legible, así que
  * van en una fila entre tu mesa y tu mano (y la del rival, en espejo), la mesa se estrecha y la mano
- * se agranda solapando las cartas: la cámara puede acercarse el doble y las cartas se leen.
+ * se ajusta al ancho útil sin tapar los costes ni los nombres.
  */
 export type Zonas = {
   vertical: boolean;
@@ -79,7 +79,7 @@ export const ZONAS_ANCHAS: Zonas = {
   escalaMano: 1,
   escalaManoRival: 0.8,
   anchoMano: 7.6,
-  pasoManoMax: 1.05,
+  pasoManoMax: 1.14,
 };
 
 export const ZONAS_VERTICALES: Zonas = {
@@ -93,9 +93,17 @@ export const ZONAS_VERTICALES: Zonas = {
   consola: { ancho: 2.85, alto: 0.88 },
   escalaMano: 1.2,
   escalaManoRival: 0.55,
-  anchoMano: 4.45,
+  anchoMano: 5.3,
   pasoManoMax: 1.0,
 };
+
+/** Reserva aire a ambos lados de cada carta, incluso cuando un robo supera el límite de turno. */
+export function distribuirMano(zonas: Zonas, cantidad: number, propia: boolean) {
+  const limite = propia ? zonas.escalaMano : zonas.escalaManoRival;
+  const ancho = propia ? zonas.anchoMano : zonas.vertical ? 5.1 : 6.1;
+  const paso = Math.min(zonas.pasoManoMax, limite * 1.14, ancho / Math.max(cantidad, 1));
+  return { paso, escala: Math.min(limite, paso / 1.18) };
+}
 
 /** Compatibilidad: la disposición ancha. */
 export const ZONAS = ZONAS_ANCHAS;
@@ -135,7 +143,7 @@ export function disponer(e: Estado, ui: EstadoUi, Z: Zonas = ZONAS_ANCHAS): Pues
 
     // Mano
     const n = jug.mano.length;
-    const paso = j === 0 ? Math.min(Z.pasoManoMax, Z.anchoMano / Math.max(1, n)) : Math.min(1.05, 7.6 / Math.max(1, n)) * (Z.vertical ? 0.55 : 1);
+    const { paso, escala } = distribuirMano(Z, n, j === 0);
     jug.mano.forEach((c, i) => {
       const x = (i - (n - 1) / 2) * paso;
       if (j === 0) {
@@ -146,12 +154,12 @@ export function disponer(e: Estado, ui: EstadoUi, Z: Zonas = ZONAS_ANCHAS): Pues
           uid: c.uid,
           def: c.def,
           x,
-          y: 1.1 + i * 0.012 + (encima ? 0.55 : 0),
-          z: Z.mano[0] + Math.abs(x) * 0.04 - (encima ? (Z.vertical ? 0.4 : 0.55) : 0),
-          // Más acostadas (mad: «están muy levantadas»); al pasar encima se alzan para leerla.
-          inclinacion: encima ? 0.85 : 0.55,
-          giro: encima ? 0 : -x * 0.045,
-          escala: Z.escalaMano * (encima ? (Z.vertical ? 1.12 : 1.3) : 1),
+          y: 1.1 + (encima ? 0.12 : 0),
+          z: Z.mano[0] + Math.abs(x) * 0.025 - (encima ? 0.12 : 0),
+          // La lectura ampliada vive en el HUD. El puntero solo levanta la carta sin ensancharla.
+          inclinacion: encima ? 0.62 : 0.55,
+          giro: -x * 0.012,
+          escala,
           dorso: cegado,
           zona: "mano",
           dueno: 0,
@@ -162,12 +170,12 @@ export function disponer(e: Estado, ui: EstadoUi, Z: Zonas = ZONAS_ANCHAS): Pues
         puestos.push({
           uid: c.uid,
           def: c.def,
-          x: x * 0.8,
-          y: 0.35 + i * 0.01,
+          x,
+          y: 0.35,
           z: Z.mano[1] - Math.abs(x) * 0.03,
           inclinacion: 0.35,
-          giro: x * 0.04,
-          escala: Z.escalaManoRival,
+          giro: x * 0.012,
+          escala,
           dorso: true,
           zona: "mano",
           dueno: 1,

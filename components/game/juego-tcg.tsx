@@ -28,7 +28,7 @@ import { useMusica } from "./musica";
 import { SelectorEleccion } from "./selector-eleccion";
 import { imagenesDeCarta } from "./imagenes";
 import type { MesaTres } from "./mesa-3d";
-import { fijarSilencio, silenciado, sonarEventos } from "./sonidos";
+import { conectarSonido, fijarSilencio, silenciado, sonarEventos, sonarInteraccion } from "./sonidos";
 
 /** localStorage: "no" si el jugador ocultó los tips (guía de jugada y tutorial). */
 const CLAVE_TIPS = "tcg-tips";
@@ -130,7 +130,7 @@ function VistaCarta({ def, estado, uid }: { def: DefCarta; estado: Estado; uid: 
         ref={ref}
         width={ANCHO * 2}
         height={ALTO * 2}
-        className="h-auto w-[min(480px,48vw,54dvh)] rounded-[6%] shadow-[0_24px_60px_#080417cc,0_0_28px_#ffdd993d]"
+        className="h-auto w-[min(400px,41vw,45dvh)] rounded-[6%] shadow-[0_24px_60px_#080417cc,0_0_28px_#ffdd993d]"
         aria-label={`${def.nombre}: ${def.texto}`}
         role="img"
       />
@@ -321,6 +321,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
 
   useEffect(() => {
     setMudo(silenciado());
+    return conectarSonido();
   }, []);
   // Música de fondo en bucle (arranca con el primer toque; el altavoz la silencia con todo lo demás).
   const musica = useMusica(mudo);
@@ -403,6 +404,9 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
     if (!actual) {
       return;
     }
+    if (accion.jugador === 0 && ["aceptar_mano", "pasar", "terminar_turno"].includes(accion.tipo)) {
+      sonarInteraccion("confirmar");
+    }
     if (online) {
       if (accion.jugador !== 0) {
         return;
@@ -410,6 +414,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
       pedirSala(online, version.current, accion)
         .then((v) => {
           if (v.error) {
+            sonarInteraccion("error");
             setAviso(v.error);
           }
           recibir(v);
@@ -423,6 +428,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
     const r = aplicarAccion(actual, accion);
     if (r.error) {
       if (accion.jugador === 0) {
+        sonarInteraccion("error");
         setAviso(r.error);
       }
       return;
@@ -474,6 +480,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
               }
             },
             encima: setEncima,
+            tomar: () => sonarInteraccion("tomar"),
             inspeccionar: setInspeccion,
           });
           if (estadoRef.current) {
@@ -523,10 +530,10 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
 
   // Cada estado nuevo va a la mesa con los eventos que lo produjeron.
   useEffect(() => {
-    if (estado && mesa.current) {
+    if (estado) {
       const eventos = eventosPendientes.current;
       eventosPendientes.current = [];
-      mesa.current.actualizar(estado, eventos);
+      mesa.current?.actualizar(estado, eventos);
       sonarEventos(eventos, 0);
     }
   }, [estado]);
