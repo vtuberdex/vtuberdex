@@ -1,3 +1,4 @@
+// Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
 // ARCHIVO GENERADO desde la matriz de habilidades de Ritcher Code (matriz-tcg-vtuberdex.xlsx,
 // 2026-12-17). No se edita a mano: para cambiar la habilidad de una carta, asígnala en el mantenedor
 // (las asignaciones del admin mandan sobre esta tabla). Las 14 cartas protegidas no están aquí a
