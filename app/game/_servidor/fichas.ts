@@ -12,6 +12,7 @@ import { gastarFichas } from "@/lib/anti-scraping.mjs";
 import { dbConDiario } from "@/lib/diario.mjs";
 import { aplicarReemplazosALista } from "@/lib/ediciones.mjs";
 import { ejecutorDeSolicitudes } from "@/lib/solicitudes.mjs";
+import { asignacionConMatriz } from "@/lib/tcg/asignacion-matriz";
 import {
   CARTAS_DE_APOYO,
   claveDeApoyo,
@@ -149,7 +150,8 @@ export async function cargarFichasTcg(red: string | null, pedido: PedidoFichas):
       powerScore: c.powerScore,
       premium: c.premium?.grade ?? null,
       habilidades: habilidades.get(c.id) ?? [],
-      tcg: (asignaciones.get(c.slug) as AsignacionTcg | undefined) ?? null,
+      // Lo del mantenedor manda; si no asignó habilidades, las de la matriz de Ritcher (2026-12-17).
+      tcg: asignacionConMatriz(c.slug, (asignaciones.get(c.slug) as AsignacionTcg | undefined) ?? null),
     };
   });
   return { fichas, total, esperaS: null };

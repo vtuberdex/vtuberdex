@@ -162,6 +162,8 @@ export const TIPOS_DE_EFECTO = [
   { id: "paralizar", etiqueta: "Parálisis (turnos)", campos: ["n", "alcance"], grupo: "Control y turno" },
   { id: "cegar", etiqueta: "Ceguera (turnos)", campos: ["n"], grupo: "Control y turno" },
   { id: "sacrificar", etiqueta: "Sacrificio (coste)", campos: [], grupo: "Control y turno" },
+  // Coste en Viewers (matriz de Ritcher, 2026-12-17: «Transformar = pagar Viewers para subir stats»).
+  { id: "pagar_viewers", etiqueta: "Pagar Viewers (coste)", campos: ["n"], grupo: "Viewers" },
   { id: "copiar", etiqueta: "Copiar VTuber", campos: ["origenCopia"], grupo: "Control y turno" },
 ];
 
@@ -186,6 +188,11 @@ export const CLAVES_ASIGNABLES = [
 ];
 
 export const MAX_EFECTOS = 3;
+/**
+ * Efectos que son un coste: van primero y no cuentan para `MAX_EFECTOS`, para que «paga 2 Viewers:
+ * +2 Ataque, +2 Defensa y roba 1» siga cabiendo en una habilidad.
+ */
+export const EFECTOS_DE_COSTE = new Set(["sacrificar", "pagar_viewers"]);
 export const MAX_HABILIDADES_POR_CARTA = 3;
 export const MAX_NOMBRE = 40;
 /**
@@ -280,8 +287,10 @@ export function validarHabilidad(crudo) {
     errores.push({ ruta: "requisito", mensaje: "Elige Indie o Facción." });
   }
   const efectos = [];
-  if (!Array.isArray(h.efectos) || h.efectos.length === 0 || h.efectos.length > MAX_EFECTOS) {
-    errores.push({ ruta: "efectos", mensaje: `Entre 1 y ${MAX_EFECTOS} efectos.` });
+  // Un coste al principio no cuenta para el máximo (ver `EFECTOS_DE_COSTE`).
+  const conCoste = Array.isArray(h.efectos) && EFECTOS_DE_COSTE.has(h.efectos[0]?.tipo) ? 1 : 0;
+  if (!Array.isArray(h.efectos) || h.efectos.length === 0 || h.efectos.length > MAX_EFECTOS + conCoste) {
+    errores.push({ ruta: "efectos", mensaje: `Entre 1 y ${MAX_EFECTOS} efectos (más un coste al principio).` });
   } else {
     h.efectos.forEach((e, i) => {
       const res = validarEfecto(e, i);
@@ -305,6 +314,11 @@ export function validarHabilidad(crudo) {
     const iSac = efectos.findIndex((e) => e.tipo === "sacrificar");
     if (iSac > 0) {
       errores.push({ ruta: `efectos.${iSac}`, mensaje: "El Sacrificio es un coste: ponlo como primer efecto." });
+    }
+    // Pagar Viewers también es un coste: primero, para que sin Viewers no se resuelva nada más.
+    const iPago = efectos.findIndex((e) => e.tipo === "pagar_viewers");
+    if (iPago > 0) {
+      errores.push({ ruta: `efectos.${iPago}`, mensaje: "Pagar Viewers es un coste: ponlo como primer efecto." });
     }
   }
   const textoPropio = typeof h.textoPropio === "string" ? h.textoPropio.trim().replace(/\s+/g, " ") : "";

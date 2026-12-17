@@ -10,7 +10,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { ACTIVADORES, MAX_EFECTOS, MAX_TEXTO_PROPIO } from "@/shared/tcg-habilidades.mjs";
+import { ACTIVADORES, EFECTOS_DE_COSTE, MAX_EFECTOS, MAX_TEXTO_PROPIO } from "@/shared/tcg-habilidades.mjs";
 import { ApiError, api, type ArmaTcgAdmin, type AsignacionTcgAdmin, type HabilidadTcgAdmin } from "@/lib/api";
 import type { FactionRow } from "@/lib/types";
 
@@ -323,7 +323,8 @@ function EditorHabilidad({
             }
           />
         ))}
-        {borrador.efectos.length < MAX_EFECTOS && (
+        {/* Un coste al principio (Sacrificio, Pagar Viewers) no cuenta para el máximo. */}
+        {borrador.efectos.length < MAX_EFECTOS + (EFECTOS_DE_COSTE.has(borrador.efectos[0]?.tipo ?? "") ? 1 : 0) && (
           <button
             type="button"
             className={ghostButton}
