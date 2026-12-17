@@ -19,7 +19,7 @@ import { ataqueEfectivo, blancosDeAtaque, bloqueantes, defDe, estadosVisibles, r
 import type { Estado, Evento } from "@/lib/tcg/tipos";
 
 import { ALTO, ANCHO, dibujarCarta, dibujarDorso } from "./dibujar-carta";
-import { COLORES, disponer, ZONAS_ANCHAS, ZONAS_VERTICALES, type EstadoUi, type Puesto, type Zonas } from "./disposicion";
+import { COLORES, destinoDeAtaque, disponer, ZONAS_ANCHAS, ZONAS_VERTICALES, type EstadoUi, type Puesto, type Zonas } from "./disposicion";
 import { crearEscenario, PALETA, texturaHalo, texturaSombra, type Escenario } from "./escenario-3d";
 import { Magia } from "./magia-3d";
 import { crearEscritorio } from "./escritorio-3d";
@@ -1115,16 +1115,6 @@ export class MesaTres {
     this.cartas.delete(o.uid);
   }
 
-  /** VTuber rival bajo el puntero que este atacante puede elegir como blanco. */
-  private blancoBajoPuntero(atacante: string): ObjCarta | null {
-    const e = this.estado;
-    const o = this.ui.encima ? this.cartas.get(this.ui.encima) : undefined;
-    if (!e || !o || o.puesto.zona !== "mesa" || o.puesto.dueno !== 1) {
-      return null;
-    }
-    return blancosDeAtaque(e, atacante).includes(o.uid) ? o : null;
-  }
-
   private actualizarFlecha() {
     const a = this.arrastre;
     const e = this.estado;
@@ -1139,12 +1129,13 @@ export class MesaTres {
       desdeO = this.cartas.get(a.uid);
       const n = ataqueEfectivo(e, a.uid);
       const blancos = blancosDeAtaque(e, a.uid);
-      const blanco = this.blancoBajoPuntero(a.uid);
+      const destino = destinoDeAtaque(blancos, this.ui.encima, a.punto.z);
+      const blanco = destino ? this.cartas.get(destino) : undefined;
       if (blanco) {
         hasta = blanco.grupo.position.clone();
         const vuelta = ataqueEfectivo(e, blanco.uid);
         rotulo = vuelta > 0 ? `Pelean: le haces ${n}, te devuelve ${vuelta}` : `Pelean: le haces ${n}`;
-      } else if (a.punto.z < 0.2 && blancos.includes(null)) {
+      } else if (destino === null) {
         hasta = this.puntoDeJugador(1);
         rotulo = `Atacas a sus PV: −${n}`;
       } else {
@@ -1315,12 +1306,13 @@ export class MesaTres {
         }
       }
     } else if (a.tipo === "ataque" && a.movio) {
-      const blanco = this.blancoBajoPuntero(a.uid);
-      const punto = this.puntoEnMesa(0);
-      if (blanco) {
-        this.cb.atacar(a.uid, blanco.uid);
-      } else if (punto.z < 0.2 && blancosDeAtaque(e, a.uid).includes(null)) {
+      // El último movimiento puede no coincidir con la posición final de pointerup.
+      const carta = this.cartaBajoPuntero(a.uid);
+      const destino = destinoDeAtaque(blancosDeAtaque(e, a.uid), carta?.uid ?? null, this.puntoEnMesa().z);
+      if (destino === null) {
         this.cb.atacar(a.uid);
+      } else if (destino !== undefined) {
+        this.cb.atacar(a.uid, destino);
       }
     } else if (!a.movio) {
       const o = this.cartas.get(a.uid);
