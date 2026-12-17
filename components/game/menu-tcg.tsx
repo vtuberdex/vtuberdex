@@ -12,7 +12,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { cartasDeApoyo, type ApoyoTcg, type FichaTcg } from "@/lib/tcg/cartas";
 import { CLAVE_MAZO, leerMazo, mazoDesdeGuardado, problemasDelMazo, totalDe, type MazoGuardado } from "@/lib/tcg/mazo-guardado";
-import { asegurarSesion } from "@/lib/sesion-cliente";
+import { fetchConSesion } from "@/lib/sesion-cliente";
 import { REGLAS_POR_DEFECTO } from "@/lib/tcg/reglas";
 import type { DefCarta } from "@/lib/tcg/tipos";
 
@@ -23,8 +23,7 @@ type Modo = { tipo: "menu" } | { tipo: "ia"; mazo: MazoPropio | null; clave: num
 const CLAVE_SALA = "vtd-tcg-sala";
 
 async function cargarMazoPropio(m: MazoGuardado, apoyos: DefCarta[]): Promise<MazoPropio> {
-  await asegurarSesion();
-  const r = await fetch(`/api/game/cartas?slugs=${encodeURIComponent(Object.keys(m.vtubers).join(","))}`, { cache: "no-store" });
+  const r = await fetchConSesion(`/api/game/cartas?slugs=${encodeURIComponent(Object.keys(m.vtubers).join(","))}`, { cache: "no-store" });
   const datos = (await r.json().catch(() => ({}))) as { fichas?: FichaTcg[]; detail?: string };
   if (!r.ok || !datos.fichas) {
     throw new Error(r.status === 429 ? "Tu red vio muchas fichas en poco tiempo. Prueba en unos minutos." : "No se pudo cargar tu mazo.");
@@ -42,8 +41,7 @@ async function cargarMazoPropio(m: MazoGuardado, apoyos: DefCarta[]): Promise<Ma
 }
 
 async function postJson(url: string, cuerpo: unknown): Promise<{ codigo: string; token: string }> {
-  await asegurarSesion();
-  const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(cuerpo) });
+  const r = await fetchConSesion(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(cuerpo) });
   const datos = (await r.json().catch(() => ({}))) as { codigo?: string; token?: string; detail?: string };
   if (!r.ok || !datos.codigo || !datos.token) {
     throw new Error(datos.detail ?? "No se pudo conectar con la sala.");

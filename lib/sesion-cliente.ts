@@ -43,10 +43,19 @@ function resolverEnSegundoPlano(reto: string, bits: number): Promise<string> {
   });
 }
 
+/** Lo que ve quien juega o navega si no se pudo abrir la sesión (antes: «HTTP 429» a secas). */
+function errorDeSesion(status: number): Error {
+  return new Error(
+    status === 429
+      ? "Tu red abrió muchas sesiones en poco tiempo. Espera unos minutos y vuelve a intentarlo."
+      : `No se pudo abrir la sesión (HTTP ${status}).`,
+  );
+}
+
 async function abrir(): Promise<void> {
   const r = await fetch("/api/sesion", { cache: "no-store" });
   if (!r.ok) {
-    throw new Error(`HTTP ${r.status}`);
+    throw errorDeSesion(r.status);
   }
   const { reto, bits } = (await r.json()) as { reto: string; bits: number };
   const solucion = await resolverEnSegundoPlano(reto, bits);
@@ -56,7 +65,7 @@ async function abrir(): Promise<void> {
     body: JSON.stringify({ reto, solucion }),
   });
   if (!p.ok) {
-    throw new Error(`HTTP ${p.status}`);
+    throw errorDeSesion(p.status);
   }
 }
 
@@ -66,6 +75,26 @@ export function asegurarSesion(): Promise<void> {
     enCurso = null;
   });
   return enCurso;
+}
+
+/**
+ * `fetch` para rutas que exigen sesión de visitante: pide primero con la cookie que ya haya y SOLO
+ * ante `401 sesion_requerida` abre una sesión y repite la petición una vez (lo mismo que `request` en
+ * `lib/api.ts`). Llamar a `asegurarSesion()` antes de cada petición abría una sesión NUEVA cada vez
+ * y gastaba el tope por red (`MAX_SESIONES_POR_RED_HORA`, 30/h): el TCG llegaba a «HTTP 429» con
+ * unas pocas páginas del constructor y un par de partidas.
+ */
+export async function fetchConSesion(url: string, init?: RequestInit): Promise<Response> {
+  const r = await fetch(url, init);
+  if (r.status !== 401) {
+    return r;
+  }
+  const datos = (await r.clone().json().catch(() => null)) as { error?: string } | null;
+  if (datos?.error !== "sesion_requerida") {
+    return r;
+  }
+  await asegurarSesion();
+  return fetch(url, init);
 }
 
 /** Cada cuánto se renueva la cookie (vive 5 min): holgura para que no caduque entre dos renovaciones. */
