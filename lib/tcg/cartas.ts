@@ -255,6 +255,8 @@ const ALCANCE_TEXTO: Record<string, { texto: string; plural: boolean }> = {
   rival_aleatorio: { texto: "un VTuber rival al azar", plural: false },
   todos_rivales: { texto: "todos los VTubers rivales", plural: true },
   rival_mas_fuerte: { texto: "el VTuber rival de más Ataque", plural: false },
+  propio_elegido: { texto: "uno de tus VTubers a tu elección", plural: false },
+  rival_elegido: { texto: "un VTuber rival a tu elección", plural: false },
   objetivo: { texto: "el VTuber elegido", plural: false },
 };
 
@@ -323,7 +325,7 @@ export function textoDeEfecto(ef: Efecto): string {
     case "destruir":
       return `Manda al Hiatus ${aAlcance(ef.alcance)} si su Ataque es ${ef.maxAtaque} o menos.`;
     case "recuperar_del_hiatus":
-      return "Devuelve a tu mano el último VTuber de su facción que llegó a tu Hiatus.";
+      return `Elige un VTuber${ef.faccion ? " de su facción" : ""} de tu Hiatus y devuélvelo a tu mano.`;
     case "aura_ataque": {
       const a = alcanceDe(ef.alcance);
       return `${mayus(a.texto)} ${a.plural ? "tienen" : "tiene"} +${ef.n} de Ataque.`;
@@ -345,8 +347,8 @@ export function textoDeEfecto(ef: Efecto): string {
       return `Manda ${ef.n === 1 ? "la primera carta" : `las ${ef.n} primeras cartas`} ${ef.lado === "rival" ? "del mazo rival" : "de tu mazo"} al Hiatus.`;
     case "reciclar":
       return ef.destino === "mano"
-        ? `Devuelve a tu mano ${ef.n === 1 ? "la última carta" : `las ${ef.n} últimas cartas`} de tu Hiatus.`
-        : `Devuelve ${ef.n === 1 ? "la última carta" : `las ${ef.n} últimas cartas`} de tu Hiatus a tu mazo (${{ arriba: "arriba", fondo: "al fondo", barajar: "barajando" }[ef.destino]}).`;
+        ? `Elige ${cartas(ef.n)} de tu Hiatus y ${ef.n === 1 ? "devuélvela" : "devuélvelas"} a tu mano.`
+        : `Elige ${cartas(ef.n)} de tu Hiatus y ${ef.n === 1 ? "devuélvela" : "devuélvelas"} a tu mazo (${{ arriba: "arriba", fondo: "al fondo", barajar: "barajando" }[ef.destino]}).`;
     case "mirar_mano":
       return "Mira la mano del rival.";
     // --- mesa y zonas ---
@@ -369,7 +371,7 @@ export function textoDeEfecto(ef: Efecto): string {
     case "desterrar":
       return `Destierra ${aAlcance(ef.alcance)}: sale del juego para siempre.`;
     case "desterrar_hiatus":
-      return `Destierra ${ef.n === 1 ? "la última carta" : `las ${ef.n} últimas cartas`} del Hiatus rival.`;
+      return `Elige ${cartas(ef.n)} del Hiatus rival y ${ef.n === 1 ? "destiérrala" : "destiérralas"}.`;
     case "transformar":
       return `Transforma a este VTuber en otro de ${ORIGEN_TEXTO[ef.origen]} a tu elección, de Coste hasta ${ef.n} más.`;
     // --- stats y daño ---

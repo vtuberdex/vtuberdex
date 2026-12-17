@@ -33,7 +33,13 @@ export const ALCANCES = [
   { id: "rival_aleatorio", etiqueta: "Un VTuber rival al azar" },
   { id: "todos_rivales", etiqueta: "Todos los VTubers rivales" },
   { id: "rival_mas_fuerte", etiqueta: "El VTuber rival de más Ataque" },
+  { id: "propio_elegido", etiqueta: "Un VTuber propio que elija el jugador" },
+  { id: "rival_elegido", etiqueta: "Un VTuber rival que elija el jugador" },
 ];
+
+/** Alcances que preguntan al resolverse: un efecto continuo (aura, inmunidad) no puede usarlos. */
+export const ALCANCES_ELEGIDOS = ["propio_elegido", "rival_elegido"];
+const CONTINUOS = new Set(["aura_ataque", "inmunidad"]);
 
 /**
  * Opciones de los campos de lista que piden algunos efectos (además de `alcance`). El formulario
@@ -222,6 +228,9 @@ function validarEfecto(crudo, i) {
     } else if (campo === "alcance") {
       if (!ALCANCE_IDS.has(v)) {
         return { error: { ruta: `${ruta}.alcance`, mensaje: "Elige a quién afecta." } };
+      }
+      if (CONTINUOS.has(tipo.id) && ALCANCES_ELEGIDOS.includes(v)) {
+        return { error: { ruta: `${ruta}.alcance`, mensaje: "Un efecto continuo no puede pedir que el jugador elija." } };
       }
       limpio.alcance = v;
     } else if (campo === "faccion" && v !== undefined && v !== null && v !== "") {

@@ -714,7 +714,20 @@ function objetivosDeAlcance(e: Estado, alcance: Alcance, ctx: Contexto): VtuberE
       const en = ctx.objetivo ? buscarEnMesa(e, ctx.objetivo) : null;
       return en && libre(en.v) ? [en.v] : [];
     }
+    case "propio_elegido":
+    case "rival_elegido":
+      // Los elige el jugador con una elección (ver `pedirEleccion`); aquí solo llegan los continuos,
+      // que no pueden preguntar nada: no tocan a nadie.
+      return [];
   }
+}
+
+/** El efecto deja que el jugador elija a qué VTuber toca (y no es continuo, que no puede preguntar). */
+function alcanceElegido(ef: Efecto): boolean {
+  if (!("alcance" in ef) || ef.tipo === "aura_ataque" || ef.tipo === "inmunidad") {
+    return false;
+  }
+  return ef.alcance === "propio_elegido" || ef.alcance === "rival_elegido";
 }
 
 function resolverEfectos(e: Estado, efectos: Efecto[], ctx: Contexto, ev: Evento[]) {
@@ -730,7 +743,7 @@ function resolverEfectos(e: Estado, efectos: Efecto[], ctx: Contexto, ev: Evento
         return;
       }
     }
-    if (PIDEN_ELECCION.has(ef.tipo)) {
+    if (PIDEN_ELECCION.has(ef.tipo) || alcanceElegido(ef)) {
       // El jugador elige: si no hay nada que decidir se resuelve ya; si no, el resto de la habilidad
       // espera a su respuesta (y un Sacrificio sin víctima corta lo que queda).
       const r = pedirEleccion(e, ef, ctx, efectos.slice(i + 1), ev);
@@ -784,18 +797,6 @@ function resolverEfectos(e: Estado, efectos: Efecto[], ctx: Contexto, ev: Evento
           }
         }
         break;
-      case "recuperar_del_hiatus": {
-        for (let i = jug.hiatus.length - 1; i >= 0; i--) {
-          const def = defDe(e, jug.hiatus[i].def);
-          if (def.tipo === "vtuber" && (!ef.faccion || def.facciones.includes(ef.faccion))) {
-            const [carta] = jug.hiatus.splice(i, 1);
-            jug.mano.push(carta);
-            ev.push({ tipo: "robar", jugador: ctx.jugador, uid: carta.uid });
-            break;
-          }
-        }
-        break;
-      }
       case "aura_ataque":
       case "inmunidad":
         break; // continuos: los leen `ataqueEfectivo` y `esInmune`
@@ -1372,21 +1373,6 @@ function resolverEfectoNuevo(e: Estado, ef: Efecto, ctx: Contexto, ev: Evento[])
       aviso(`Moler: ${molidas.length} al Hiatus`, undefined, quien);
       break;
     }
-    case "reciclar": {
-      const movidas = jug.hiatus.splice(Math.max(0, jug.hiatus.length - ef.n));
-      for (const c of movidas.reverse()) {
-        jug.vodUsados = jug.vodUsados.filter((u) => u !== c.uid);
-        if (ef.destino === "mano") {
-          jug.mano.push(c);
-          ev.push({ tipo: "robar", jugador: j, uid: c.uid });
-        } else {
-          alMazo(e, j, c, ef.destino);
-        }
-      }
-      const donde = ef.destino === "mano" ? "a la mano" : "al mazo";
-      aviso(movidas.length ? `Recupera ${movidas.length} ${donde}` : "Hiatus vacío");
-      break;
-    }
     case "mirar_mano": {
       const mano = e.jugadores[r].mano;
       const nombres = mano.slice(0, 5).map((c) => nombreDe(e, c));
@@ -1448,13 +1434,6 @@ function resolverEfectoNuevo(e: Estado, ef: Efecto, ctx: Contexto, ev: Evento[])
         }
       }
       break;
-    case "desterrar_hiatus": {
-      const hiatus = e.jugadores[r].hiatus;
-      const fuera = hiatus.splice(Math.max(0, hiatus.length - ef.n));
-      (e.jugadores[r].desterradas ??= []).push(...fuera);
-      aviso(fuera.length ? `Destierra ${fuera.length} del Hiatus` : "Hiatus rival vacío", undefined, r);
-      break;
-    }
     // --- stats y daño ---
     case "bajar_ataque":
     case "bajar_ataque_faccion": {
@@ -1590,6 +1569,9 @@ const PIDEN_ELECCION = new Set<Efecto["tipo"]>([
   "tomar_prestado",
   "robar_control",
   "sacrificar",
+  "recuperar_del_hiatus",
+  "reciclar",
+  "desterrar_hiatus",
 ]);
 
 /** Hay elecciones sin responder (la partida espera la acción `elegir`). */
@@ -1620,6 +1602,30 @@ function prepararEleccion(e: Estado, el: Eleccion) {
   el.modo = "elegir";
   el.cartas = [];
   el.min = el.max = 0;
+  llenarOpciones(e, el, ef, j, r, jug, uno);
+  // Copias: las opciones NO pueden ser los mismos objetos que las cartas del mazo o la mano. Si lo
+  // fueran, al ocultar el mazo para mandar la partida por la red (`vistaDe`) también se ocultarían
+  // las opciones, y quien busca vería sus cartas boca abajo.
+  el.cartas = (el.cartas ?? []).map((c) => ({ ...c }));
+}
+
+function llenarOpciones(
+  e: Estado,
+  el: Eleccion,
+  ef: Efecto,
+  j: JugadorId,
+  r: JugadorId,
+  jug: Estado["jugadores"][number],
+  uno: (cartas: CartaEnJuego[], texto: string) => void,
+) {
+  if (alcanceElegido(ef)) {
+    const lado = (ef as { alcance: Alcance }).alcance === "rival_elegido" ? r : j;
+    const aptas = e.jugadores[lado].mesa
+      .filter((v) => !esInmune(e, v, el.ctx.origen, el.ctx.facciones))
+      .map((v) => ({ uid: v.uid, def: v.def, dueno: v.dueno ?? lado }));
+    uno(aptas, lado === j ? "Elige a cuál de tus VTubers le toca el efecto" : "Elige a qué VTuber rival le toca el efecto");
+    return;
+  }
   switch (ef.tipo) {
     case "descartar":
     case "filtrar": {
@@ -1711,6 +1717,29 @@ function prepararEleccion(e: Estado, el: Eleccion) {
       uno(aptas, "Elige qué VTuber tuyo sacrificar");
       break;
     }
+    case "recuperar_del_hiatus": {
+      const aptas = jug.hiatus.filter((c) => {
+        const d = defDe(e, c.def);
+        return d.tipo === "vtuber" && (!ef.faccion || d.facciones.includes(ef.faccion));
+      });
+      uno(aptas, "Elige qué VTuber de tu Hiatus vuelve a tu mano");
+      break;
+    }
+    case "reciclar": {
+      const k = Math.min(ef.n, jug.hiatus.length);
+      el.cartas = [...jug.hiatus];
+      el.min = el.max = k;
+      el.texto = `Elige ${plural(k, "carta", "cartas")} de tu Hiatus para devolver ${ef.destino === "mano" ? "a tu mano" : "a tu mazo"}`;
+      break;
+    }
+    case "desterrar_hiatus": {
+      const hiatus = e.jugadores[r].hiatus;
+      const k = Math.min(ef.n, hiatus.length);
+      el.cartas = [...hiatus];
+      el.min = el.max = k;
+      el.texto = `Elige ${plural(k, "carta", "cartas")} del Hiatus rival para desterrar`;
+      break;
+    }
     default:
       break;
   }
@@ -1742,6 +1771,16 @@ function aplicarEleccion(e: Estado, el: Eleccion, uids: string[], fondo: string[
     const i = c ? zona.findIndex((x) => x.uid === c.uid) : -1;
     return i < 0 ? null : zona.splice(i, 1)[0];
   };
+  if (alcanceElegido(ef)) {
+    const uid = elegidas[0]?.uid;
+    if (!uid || !buscarEnMesa(e, uid)) {
+      aviso("Nadie a quien aplicarlo");
+      return true;
+    }
+    // Se resuelve como si la carta lo hubiera elegido al jugarse (alcance «objetivo»).
+    resolverEfectos(e, [{ ...ef, alcance: "objetivo" } as Efecto], { ...el.ctx, objetivo: uid }, ev);
+    return true;
+  }
   switch (ef.tipo) {
     case "descartar":
     case "filtrar": {
@@ -1892,6 +1931,52 @@ function aplicarEleccion(e: Estado, el: Eleccion, uids: string[], fondo: string[
       comprobarMuertes(e, ev);
       return true;
     }
+    case "recuperar_del_hiatus": {
+      const carta = sacar(jug.hiatus, elegidas[0]);
+      if (!carta) {
+        aviso("Hiatus sin VTubers");
+        return true;
+      }
+      jug.mano.push(carta);
+      ev.push({ tipo: "robar", jugador: j, uid: carta.uid });
+      aviso(`Recupera: ${nombreDe(e, carta)}`);
+      anotar(e, `${nombreJugador(j)}: recupera a ${nombreDe(e, carta)} de su Hiatus.`);
+      return true;
+    }
+    case "reciclar": {
+      let n = 0;
+      for (const c of elegidas) {
+        const carta = sacar(jug.hiatus, c);
+        if (!carta) {
+          continue;
+        }
+        jug.vodUsados = jug.vodUsados.filter((u) => u !== carta.uid);
+        if (ef.destino === "mano") {
+          jug.mano.push(carta);
+          ev.push({ tipo: "robar", jugador: j, uid: carta.uid });
+        } else {
+          alMazo(e, j, carta, ef.destino);
+        }
+        n += 1;
+      }
+      const donde = ef.destino === "mano" ? "a la mano" : "al mazo";
+      aviso(n ? `Recupera ${n} ${donde}` : "Hiatus vacío");
+      return true;
+    }
+    case "desterrar_hiatus": {
+      const dest = e.jugadores[r];
+      let n = 0;
+      for (const c of elegidas) {
+        const carta = sacar(dest.hiatus, c);
+        if (carta) {
+          (dest.desterradas ??= []).push(carta);
+          anotar(e, `${nombreDe(e, carta)} queda desterrado del Hiatus (fuera del juego).`);
+          n += 1;
+        }
+      }
+      aviso(n ? `Destierra ${n} del Hiatus` : "Hiatus rival vacío", undefined, r);
+      return true;
+    }
     default:
       return true;
   }
@@ -2008,6 +2093,11 @@ export function respuestaPorDefecto(e: Estado): Extract<Accion, { tipo: "elegir"
   const ids = (lista: CartaEnJuego[]) => lista.map((c) => c.uid);
   const base = { tipo: "elegir" as const, jugador: el.jugador, id: el.id };
   const k = el.min ?? 0;
+  if (alcanceElegido(el.efecto)) {
+    // Rival: el que más pega. Propio: el que más pega también (buenos efectos al más útil).
+    const orden = [...cartas].sort((a, b) => ataqueEfectivo(e, b.uid) - ataqueEfectivo(e, a.uid));
+    return { ...base, uids: ids(orden.slice(0, k)) };
+  }
   switch (el.efecto.tipo) {
     case "mirar_tope": {
       // En el mazo propio quedan arriba las que podrá pagar; en el rival, al revés.

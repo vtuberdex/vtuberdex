@@ -5,11 +5,14 @@
  * editor de habilidades y el de Armas creadas («efectos al equiparla»): el mismo formato que valida
  * `shared/tcg-habilidades.mjs` en el servidor.
  */
-import { ALCANCES, OPCIONES_DE_CAMPO, TIPOS_DE_EFECTO } from "@/shared/tcg-habilidades.mjs";
+import { ALCANCES, ALCANCES_ELEGIDOS, OPCIONES_DE_CAMPO, TIPOS_DE_EFECTO } from "@/shared/tcg-habilidades.mjs";
 import type { FactionRow } from "@/lib/types";
 
 import { efectoDeTipo, etiquetaDelNumero, type EfectoBorrador } from "./tcg-formulario";
 import { ghostButton, inputClass } from "./ui";
+
+/** Efectos continuos: no pueden preguntar a quién (no hay momento en que el jugador elija). */
+const CONTINUO = new Set(["aura_ataque", "inmunidad"]);
 
 /** Efectos agrupados para el menú: los de siempre primero y luego el catálogo ampliado por familia. */
 const GRUPOS_DE_EFECTO: [string, (typeof TIPOS_DE_EFECTO)[number][]][] = agrupar(TIPOS_DE_EFECTO);
@@ -89,7 +92,7 @@ export function FilaEfecto({
             value={efecto.alcance}
             onChange={(ev) => onCambio({ ...efecto, alcance: ev.target.value })}
           >
-            {ALCANCES.map((a) => (
+            {ALCANCES.filter((a) => !CONTINUO.has(efecto.tipo) || !ALCANCES_ELEGIDOS.includes(a.id)).map((a) => (
               <option key={a.id} value={a.id}>
                 {a.etiqueta}
               </option>

@@ -55,6 +55,8 @@ export type Alcance =
   | "rival_aleatorio"
   | "todos_rivales"
   | "rival_mas_fuerte" // el VTuber rival de más Ataque
+  | "propio_elegido" // uno de tus VTubers, a elección del jugador al resolverse
+  | "rival_elegido" // un VTuber rival, a elección del jugador al resolverse
   | "objetivo"; // lo eligió quien jugó la carta
 
 /** De dónde sale o adónde va una carta en los efectos de zonas. */
