@@ -367,9 +367,10 @@ export function IndicadorTurno({ estado, paso, jugadaRival }: { estado: Estado; 
     return null;
   }
   const atacado = paso.tipo === "responder";
-  const mio = estado.activo === 0 && !estado.pendiente;
+  const eligo = paso.tipo === "elegir";
+  const mio = eligo || (estado.activo === 0 && !estado.pendiente && !estado.elecciones?.length);
   const color = atacado ? COLOR.coral : mio ? COLOR.menta : COLOR.coral;
-  const titulo = atacado ? "¡Te atacan!" : mio ? "Tu turno" : "Turno del rival";
+  const titulo = atacado ? "¡Te atacan!" : eligo ? "Te toca elegir" : mio ? "Tu turno" : "Turno del rival";
   return (
     <div className="flex max-w-full flex-col items-start gap-1" aria-live="polite">
       <div
@@ -406,6 +407,7 @@ const ICONO_PASO: Record<Paso["tipo"], string> = {
   habilidad: "✦",
   terminar: "✓",
   responder: "!",
+  elegir: "☰",
   esperar: "…",
   fin: "★",
 };
