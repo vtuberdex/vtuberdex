@@ -123,8 +123,8 @@ export const TIPOS_DE_EFECTO = [
   { id: "descartar", etiqueta: "Descartar de tu mano", campos: ["n"], grupo: "Mano y mazo" },
   { id: "descartar_rival", etiqueta: "El rival descarta al azar", campos: ["n"], grupo: "Mano y mazo" },
   { id: "buscar", etiqueta: "Buscar en tu mazo (tutor)", campos: ["tipoCarta", "faccion"], grupo: "Mano y mazo" },
-  { id: "mirar_tope", etiqueta: "Mirar tope (scry)", campos: ["n"], grupo: "Mano y mazo" },
-  { id: "reordenar_tope", etiqueta: "Reordenar tope", campos: ["n"], grupo: "Mano y mazo" },
+  { id: "mirar_tope", etiqueta: "Mirar y ordenar el tope (scry)", campos: ["n", "lado"], grupo: "Mano y mazo" },
+  { id: "reordenar_tope", etiqueta: "Reordenar tope", campos: ["n", "lado"], grupo: "Mano y mazo" },
   { id: "filtrar", etiqueta: "Robar y descartar (filtrar)", campos: ["n"], grupo: "Mano y mazo" },
   { id: "moler", etiqueta: "Moler (mazo → Hiatus)", campos: ["n", "lado"], grupo: "Mano y mazo" },
   { id: "reciclar", etiqueta: "Reciclar / rescatar del Hiatus", campos: ["n", "destino"], grupo: "Mano y mazo" },
@@ -140,6 +140,7 @@ export const TIPOS_DE_EFECTO = [
   { id: "desterrar", etiqueta: "Desterrar de la mesa", campos: ["alcance"], grupo: "Mesa y zonas" },
   { id: "desterrar_hiatus", etiqueta: "Desterrar del Hiatus rival", campos: ["n"], grupo: "Mesa y zonas" },
   { id: "transformar", etiqueta: "Transformar / evolucionar", campos: ["n", "origen"], grupo: "Mesa y zonas" },
+  { id: "tope_rival_boca_abajo", etiqueta: "Tope del mazo rival boca abajo en tu mesa", campos: [], grupo: "Mesa y zonas" },
   { id: "bajar_ataque", etiqueta: "−Ataque (a 0: al Hiatus)", campos: ["n", "alcance"], grupo: "Stats y daño" },
   { id: "bajar_ataque_faccion", etiqueta: "−Ataque por aliados de facción (a 0: al Hiatus)", campos: ["alcance"], grupo: "Stats y daño" },
   { id: "bajar_defensa", etiqueta: "−Defensa", campos: ["n", "alcance"], grupo: "Stats y daño" },
@@ -195,6 +196,9 @@ const EFECTO_POR_ID = new Map(TIPOS_DE_EFECTO.map((t) => [t.id, t]));
 const CLAVE_POR_ID = new Map(CLAVES_ASIGNABLES.map((c) => [c.id, c]));
 const SLUG = /^[a-z0-9][a-z0-9-]{0,59}$/;
 
+/** Campos que un efecto guardado antes puede no traer (se leen con este valor). */
+const VALOR_POR_DEFECTO = { mirar_tope: { lado: "propio" }, reordenar_tope: { lado: "propio" } };
+
 const entero = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
 
 /** Un efecto limpio (solo los campos de su tipo) o el motivo por el que no vale. */
@@ -228,7 +232,8 @@ function validarEfecto(crudo, i) {
     } else if (OPCIONES_DE_CAMPO[campo]) {
       // `origenCopia` es el menú de Copiar, pero se guarda como `origen` (lo que lee el motor).
       const clave = campo === "origenCopia" ? "origen" : campo;
-      const valor = crudo[clave];
+      // Mirar/Reordenar tope se guardaban sin `lado` (siempre el mazo propio): sin él, el propio.
+      const valor = crudo[clave] ?? VALOR_POR_DEFECTO[tipo.id]?.[clave];
       if (!OPCIONES_DE_CAMPO[campo].opciones.some((o) => o.id === valor)) {
         return { error: { ruta: `${ruta}.${clave}`, mensaje: `Elige: ${OPCIONES_DE_CAMPO[campo].etiqueta.toLowerCase()}.` } };
       }

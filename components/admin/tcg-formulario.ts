@@ -94,7 +94,8 @@ export function efectoDeTipo(tipo: string, previo?: EfectoBorrador): EfectoBorra
       const clave = (campo === "origenCopia" ? "origen" : campo) as keyof EfectoBorrador;
       const valido = (v: unknown) => info.opciones.some((o) => o.id === v);
       const previoValor = previo?.[clave];
-      const inicial = OPCION_INICIAL[campo];
+      // Mirar u ordenar el tope empieza en el mazo propio (Moler, en el rival).
+      const inicial = campo === "lado" && (tipo === "mirar_tope" || tipo === "reordenar_tope") ? "propio" : OPCION_INICIAL[campo];
       (efecto as Record<string, unknown>)[clave] = valido(previoValor)
         ? previoValor
         : valido(inicial)

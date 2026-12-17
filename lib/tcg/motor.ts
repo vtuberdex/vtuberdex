@@ -29,8 +29,10 @@ import type {
   Accion,
   Alcance,
   CartaEnJuego,
+  ContextoEfecto,
   DefCarta,
   Efecto,
+  Eleccion,
   Estado,
   Evento,
   Habilidad,
@@ -153,6 +155,29 @@ export const TOKEN_MOD: DefCarta = {
   token: true,
 };
 
+/**
+ * Carta boca abajo (Ritcher Code, 2026-12-17): la primera del mazo rival puesta en la mesa propia.
+ * Juega como un VTuber 1/1/1; la carta real va en `VtuberEnMesa.oculta` y, al salir de la mesa, se
+ * va al Hiatus de su dueño.
+ */
+export const TOKEN_BOCA_ABAJO: DefCarta = {
+  codigo: "TOK-BOCA",
+  tipo: "vtuber",
+  nombre: "Carta boca abajo",
+  coste: 0,
+  rareza: "normal",
+  salud: 1,
+  ataque: 1,
+  defensa: 1,
+  facciones: [],
+  habilidades: [],
+  palabrasClave: [],
+  objetivo: "ninguno",
+  efectos: [],
+  texto: "Una carta del mazo rival boca abajo. Al salir de la mesa va al Hiatus de su dueño.",
+  token: true,
+};
+
 /** Comprueba un mazo contra el reglamento. Devuelve los problemas (vacío = válido). */
 export function validarMazo(
   codigos: string[],
@@ -188,6 +213,7 @@ export function crearPartida(op: OpcionesPartida): Resultado {
     defs[d.codigo] = d;
   }
   defs[TOKEN_MOD.codigo] = TOKEN_MOD;
+  defs[TOKEN_BOCA_ABAJO.codigo] = TOKEN_BOCA_ABAJO;
   const e: Estado = {
     reglas,
     semilla: (op.semilla ?? 1) | 0,
@@ -411,6 +437,7 @@ export function puedeAtacar(e: Estado, uid: string): boolean {
     en &&
       e.fase === "juego" &&
       !e.pendiente &&
+      !hayElecciones(e) &&
       en.jugador === e.activo &&
       !en.v.agotado &&
       !en.v.enPreparacion &&
@@ -510,6 +537,9 @@ export function motivoParaNoJugar(e: Estado, j: JugadorId, uid: string): string 
   if (e.fase !== "juego") {
     return "La partida no está en juego.";
   }
+  if (hayElecciones(e)) {
+    return "Primero hay que terminar de elegir.";
+  }
   const jug = e.jugadores[j];
   const carta = jug.mano.find((c) => c.uid === uid) ?? cartasConVod(e, j).find((c) => c.uid === uid);
   if (!carta) {
@@ -582,6 +612,7 @@ function terminar(e: Estado, ganador: JugadorId | null, motivo: string, ev: Even
   }
   e.fase = "fin";
   e.pendiente = null;
+  e.elecciones = [];
   e.ganador = ganador;
   e.motivoFin = motivo;
   anotar(e, motivo);
@@ -647,15 +678,7 @@ function danarJugador(e: Estado, j: JugadorId, n: number, ev: Evento[]) {
   ev.push({ tipo: "dano_jugador", jugador: j, n });
 }
 
-type Contexto = {
-  jugador: JugadorId;
-  fuente: string | null;
-  objetivo?: string;
-  requisito?: Requisito;
-  /** Tipo de la carta que causa el efecto (para Inmunidad). */
-  origen?: TipoCarta;
-  facciones?: string[];
-};
+type Contexto = ContextoEfecto;
 
 function objetivosDeAlcance(e: Estado, alcance: Alcance, ctx: Contexto): VtuberEnMesa[] {
   // Los inmunes al tipo (o facción) de la carta que causa el efecto ni siquiera se eligen.
@@ -696,8 +719,25 @@ function objetivosDeAlcance(e: Estado, alcance: Alcance, ctx: Contexto): VtuberE
 
 function resolverEfectos(e: Estado, efectos: Efecto[], ctx: Contexto, ev: Evento[]) {
   const jug = e.jugadores[ctx.jugador];
-  for (const ef of efectos) {
+  for (let i = 0; i < efectos.length; i++) {
+    const ef = efectos[i];
     if (e.fase === "fin") {
+      return;
+    }
+    if (ef.tipo === "filtrar") {
+      robar(e, ctx.jugador, ef.n, ev);
+      if (terminada(e)) {
+        return;
+      }
+    }
+    if (PIDEN_ELECCION.has(ef.tipo)) {
+      // El jugador elige: si no hay nada que decidir se resuelve ya; si no, el resto de la habilidad
+      // espera a su respuesta (y un Sacrificio sin víctima corta lo que queda).
+      const r = pedirEleccion(e, ef, ctx, efectos.slice(i + 1), ev);
+      if (r === "sigue") {
+        continue;
+      }
+      comprobarMuertes(e, ev);
       return;
     }
     switch (ef.tipo) {
@@ -759,12 +799,6 @@ function resolverEfectos(e: Estado, efectos: Efecto[], ctx: Contexto, ev: Evento
       case "aura_ataque":
       case "inmunidad":
         break; // continuos: los leen `ataqueEfectivo` y `esInmune`
-      case "sacrificar":
-        if (!sacrificar(e, ctx, ev)) {
-          comprobarMuertes(e, ev);
-          return; // sin nada que sacrificar, el resto de la habilidad no se paga
-        }
-        break;
       default:
         resolverEfectoNuevo(e, ef, ctx, ev);
     }
@@ -837,6 +871,7 @@ function comprobarMuertes(e: Estado, ev: Evento[]) {
         if (!def.token) {
           e.jugadores[dueno].hiatus.push({ uid: v.uid, def: v.def, dueno });
         }
+        soltarOculta(e, v);
         ev.push({ tipo: "hiatus", jugador: j, uid: v.uid });
         anotar(e, `${def.nombre} se va al Hiatus.`);
         if (v.arma && v.armaDef) {
@@ -913,7 +948,10 @@ function cerrarTurno(e: Estado, j: JugadorId, ev: Evento[]) {
         dueno.mesa.push(v);
         ev.push({ tipo: "control", uid: v.uid, jugador: vuelveA });
       } else {
-        dueno.hiatus.push({ uid: v.uid, def: v.def, dueno: vuelveA });
+        if (!defDe(e, v.def).token) {
+          dueno.hiatus.push({ uid: v.uid, def: v.def, dueno: vuelveA });
+        }
+        soltarOculta(e, v);
         ev.push({ tipo: "hiatus", jugador: j, uid: v.uid });
       }
       anotar(e, `${defDe(e, v.def).nombre} vuelve con su dueño.`);
@@ -1205,9 +1243,11 @@ function jugarCarta(e: Estado, j: JugadorId, accion: Extract<Accion, { tipo: "ju
 
 // --- efectos del catálogo ampliado (mad, 2026-12-16) -------------------------------------------
 //
-// Las elecciones que el reglamento deja al jugador (qué carta descartar, cuál buscar…) se resuelven
-// solas con una regla fija y legible (la de mayor Coste, la más reciente…), igual que Raid. Así el
-// motor sigue siendo una función pura sin diálogos intermedios; cada una deja un aviso en la mesa.
+// Las elecciones que el reglamento deja al jugador (qué carta descartar, cuál buscar, en qué orden
+// dejar el tope del mazo…) las hace el jugador (Ritcher Code, 2026-12-17: «hay que quitar esos
+// efectos de coste mayor; la acción debe ser a elección del jugador»). El efecto deja una `Eleccion`
+// en `estado.elecciones` y la partida espera la acción `elegir`; ver «elecciones del jugador» más
+// abajo. Lo que es al azar por diseño (el descarte del rival, Raid) sigue siendo al azar.
 
 const nombreDe = (e: Estado, c: { def: string }) => defDe(e, c.def).nombre;
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
@@ -1220,12 +1260,12 @@ function porCosteDesc(e: Estado, lista: CartaEnJuego[]): CartaEnJuego[] {
     .map((x) => x.c);
 }
 
-/** Descarta de la mano de `j` las `n` cartas de mayor Coste (o al azar). Devuelve cuántas. */
-function descartarDeMano(e: Estado, j: JugadorId, n: number, alAzar: boolean, ev: Evento[]): number {
+/** Descarta `n` cartas al azar de la mano de `j` (el descarte que obliga al rival). Devuelve cuántas. */
+function descartarAlAzar(e: Estado, j: JugadorId, n: number, ev: Evento[]): number {
   const jug = e.jugadores[j];
   let hechas = 0;
   for (let i = 0; i < n && jug.mano.length; i++) {
-    const carta = alAzar ? (elegir(e, jug.mano) as CartaEnJuego) : porCosteDesc(e, jug.mano)[0];
+    const carta = elegir(e, jug.mano) as CartaEnJuego;
     jug.mano.splice(jug.mano.indexOf(carta), 1);
     jug.hiatus.push(carta);
     ev.push({ tipo: "descartar", jugador: j, uid: carta.uid });
@@ -1250,7 +1290,16 @@ function sacarDeMesa(e: Estado, v: VtuberEnMesa): CartaEnJuego | null {
   if (v.arma && v.armaDef) {
     e.jugadores[dueno].hiatus.push({ uid: v.arma, def: v.armaDef, dueno });
   }
+  soltarOculta(e, v);
   return defDe(e, v.def).token ? null : { uid: v.uid, def: v.def, dueno };
+}
+
+/** Una carta boca abajo que sale de la mesa: la carta real va al Hiatus de su dueño. */
+function soltarOculta(e: Estado, v: VtuberEnMesa) {
+  if (v.oculta) {
+    e.jugadores[v.oculta.dueno].hiatus.push(v.oculta);
+    v.oculta = undefined;
+  }
 }
 
 /** Pone una carta en un mazo: arriba, al fondo o barajada. */
@@ -1281,37 +1330,9 @@ function ponerEnMesa(e: Estado, j: JugadorId, carta: CartaEnJuego, ev: Evento[],
 
 const hayHueco = (e: Estado, j: JugadorId) => e.jugadores[j].mesa.length < e.reglas.mesaMaxima;
 
-/** Sacrificio: otro VTuber propio (el de menor Coste) va al Hiatus. false = no había ninguno. */
-function sacrificar(e: Estado, ctx: Contexto, ev: Evento[]): boolean {
-  const victima = e.jugadores[ctx.jugador].mesa
-    .filter((v) => v.uid !== ctx.fuente)
-    .sort((a, b) => defDe(e, a.def).coste - defDe(e, b.def).coste)[0];
-  if (!victima) {
-    ev.push({ tipo: "aviso", jugador: ctx.jugador, texto: "Sin VTuber que sacrificar" });
-    return false;
-  }
-  victima.salud = 0;
-  ev.push({ tipo: "aviso", jugador: ctx.jugador, uid: victima.uid, texto: "Sacrificio" });
-  anotar(e, `${nombreJugador(ctx.jugador)}: sacrifica a ${defDe(e, victima.def).nombre}.`);
-  comprobarMuertes(e, ev);
-  return true;
-}
-
-/** Toma un VTuber rival (Robar control / Tomar prestado): el de más Ataque con Coste ≤ n. */
-function tomarControl(e: Estado, ctx: Contexto, n: number, temporal: boolean, ev: Evento[]) {
-  const j = ctx.jugador;
+/** Toma el VTuber rival `v` (Robar control / Tomar prestado); quién lo elige lo decide `elecciones`. */
+function tomarControl(e: Estado, j: JugadorId, v: VtuberEnMesa, temporal: boolean, ev: Evento[]) {
   const r = rival(j);
-  if (!hayHueco(e, j)) {
-    ev.push({ tipo: "aviso", jugador: j, texto: "Mesa llena" });
-    return;
-  }
-  const v = e.jugadores[r].mesa
-    .filter((x) => defDe(e, x.def).coste <= n && !esInmune(e, x, ctx.origen, ctx.facciones))
-    .sort((a, b) => ataqueEfectivo(e, b.uid) - ataqueEfectivo(e, a.uid))[0];
-  if (!v) {
-    ev.push({ tipo: "aviso", jugador: j, texto: "Nada que tomar" });
-    return;
-  }
   const mesaR = e.jugadores[r].mesa;
   mesaR.splice(mesaR.indexOf(v), 1);
   const dueno = v.dueno ?? r;
@@ -1335,61 +1356,9 @@ function resolverEfectoNuevo(e: Estado, ef: Efecto, ctx: Contexto, ev: Evento[])
   const aviso = (texto: string, uid?: string, quien: JugadorId = j) => ev.push({ tipo: "aviso", jugador: quien, uid, texto });
   switch (ef.tipo) {
     // --- mano y mazo ---
-    case "descartar": {
-      const n = descartarDeMano(e, j, ef.n, false, ev);
-      aviso(n ? `Descarta ${plural(n, "carta", "cartas")}` : "Nada que descartar");
-      break;
-    }
     case "descartar_rival": {
-      const n = descartarDeMano(e, r, ef.n, true, ev);
+      const n = descartarAlAzar(e, r, ef.n, ev);
       aviso(n ? `El rival descarta ${n}` : "La mano rival está vacía", undefined, r);
-      break;
-    }
-    case "buscar": {
-      const aptas = jug.mazo.filter((c) => {
-        const d = defDe(e, c.def);
-        return d.tipo === ef.tipoCarta && (!ef.faccion || d.facciones.includes(ef.faccion));
-      });
-      // La de mayor Coste que podrás pagar el próximo turno; si no hay, la más barata.
-      const tope = jug.contadorViewers + 1;
-      const carta =
-        porCosteDesc(e, aptas).find((c) => defDe(e, c.def).coste <= tope) ?? porCosteDesc(e, aptas).at(-1);
-      if (!carta) {
-        aviso("Búsqueda: no hay ninguna");
-        break;
-      }
-      jug.mazo.splice(jug.mazo.indexOf(carta), 1);
-      jug.mano.push(carta);
-      barajar(e, jug.mazo);
-      ev.push({ tipo: "robar", jugador: j, uid: carta.uid });
-      aviso(`Busca: ${nombreDe(e, carta)}`);
-      anotar(e, `${nombreJugador(j)}: busca ${nombreDe(e, carta)} en su mazo.`);
-      break;
-    }
-    case "mirar_tope": {
-      // Scry: las que no podrás pagar el próximo turno bajan al fondo; las demás quedan arriba.
-      const tope = jug.mazo.splice(0, ef.n);
-      const pagable = (c: CartaEnJuego) => defDe(e, c.def).coste <= jug.contadorViewers + 1;
-      const arriba = tope.filter(pagable);
-      const fondo = tope.filter((c) => !pagable(c));
-      jug.mazo.unshift(...arriba);
-      jug.mazo.push(...fondo);
-      aviso(`Mira ${tope.length}: ${fondo.length} al fondo`);
-      break;
-    }
-    case "reordenar_tope": {
-      const tope = jug.mazo.splice(0, ef.n);
-      tope.sort((a, b) => defDe(e, a.def).coste - defDe(e, b.def).coste);
-      jug.mazo.unshift(...tope);
-      aviso(`Ordena ${plural(tope.length, "carta", "cartas")} del tope`);
-      break;
-    }
-    case "filtrar": {
-      robar(e, j, ef.n, ev);
-      if (!terminada(e)) {
-        descartarDeMano(e, j, ef.n, false, ev);
-        aviso(`Filtra ${plural(ef.n, "carta", "cartas")}`);
-      }
       break;
     }
     case "moler": {
@@ -1426,32 +1395,6 @@ function resolverEfectoNuevo(e: Estado, ef: Efecto, ctx: Contexto, ev: Evento[])
       break;
     }
     // --- mesa y zonas ---
-    case "invocar": {
-      if (!hayHueco(e, j) || marcasDe(jug).sinInvocar) {
-        aviso(marcasDe(jug).sinInvocar ? "Restringido: no invoca" : "Mesa llena");
-        break;
-      }
-      const zona = ef.origen === "mano" ? jug.mano : ef.origen === "mazo" ? jug.mazo : jug.hiatus;
-      const carta = porCosteDesc(
-        e,
-        zona.filter((c) => {
-          const d = defDe(e, c.def);
-          return d.tipo === "vtuber" && d.coste <= ef.n;
-        }),
-      )[0];
-      if (!carta) {
-        aviso("Invocar: no hay ninguno");
-        break;
-      }
-      zona.splice(zona.indexOf(carta), 1);
-      if (ef.origen === "mazo") {
-        barajar(e, jug.mazo);
-      }
-      aviso(`Invoca: ${nombreDe(e, carta)}`, carta.uid);
-      anotar(e, `${nombreJugador(j)}: invoca a ${nombreDe(e, carta)}.`);
-      ponerEnMesa(e, j, carta, ev);
-      break;
-    }
     case "token": {
       for (let i = 0; i < ef.n && hayHueco(e, j); i++) {
         e.defs[TOKEN_MOD.codigo] = TOKEN_MOD;
@@ -1493,12 +1436,6 @@ function resolverEfectoNuevo(e: Estado, ef: Efecto, ctx: Contexto, ev: Evento[])
         aviso("¡Listo para atacar!", v.uid);
       }
       break;
-    case "tomar_prestado":
-      tomarControl(e, ctx, ef.n, true, ev);
-      break;
-    case "robar_control":
-      tomarControl(e, ctx, ef.n, false, ev);
-      break;
     case "desterrar":
       for (const v of objetivosDeAlcance(e, ef.alcance, ctx)) {
         const quien = buscarEnMesa(e, v.uid)?.jugador ?? j;
@@ -1516,48 +1453,6 @@ function resolverEfectoNuevo(e: Estado, ef: Efecto, ctx: Contexto, ev: Evento[])
       const fuera = hiatus.splice(Math.max(0, hiatus.length - ef.n));
       (e.jugadores[r].desterradas ??= []).push(...fuera);
       aviso(fuera.length ? `Destierra ${fuera.length} del Hiatus` : "Hiatus rival vacío", undefined, r);
-      break;
-    }
-    case "transformar": {
-      const v = ctx.fuente ? jug.mesa.find((x) => x.uid === ctx.fuente) : undefined;
-      if (!v) {
-        break;
-      }
-      const actual = defDe(e, v.def);
-      const zona = ef.origen === "mano" ? jug.mano : ef.origen === "mazo" ? jug.mazo : jug.hiatus;
-      const carta = porCosteDesc(
-        e,
-        zona.filter((c) => {
-          const d = defDe(e, c.def);
-          return d.tipo === "vtuber" && d.codigo !== actual.codigo && d.coste <= actual.coste + ef.n;
-        }),
-      )[0];
-      if (!carta) {
-        aviso("Transformar: no hay en quién", v.uid);
-        break;
-      }
-      zona.splice(zona.indexOf(carta), 1);
-      if (ef.origen === "mazo") {
-        barajar(e, jug.mazo);
-      }
-      // El de antes va al Hiatus (sin disparar «al ir al Hiatus»); el nuevo hereda su sitio y su Arma.
-      jug.mesa.splice(jug.mesa.indexOf(v), 1);
-      if (!actual.token) {
-        e.jugadores[v.dueno ?? j].hiatus.push({ uid: v.uid, def: v.def, dueno: v.dueno ?? j });
-      }
-      ev.push({ tipo: "hiatus", jugador: j, uid: v.uid });
-      const nuevo = ponerEnMesa(e, j, carta, ev, !v.enPreparacion);
-      if (v.arma && v.armaDef) {
-        const arma = defDe(e, v.armaDef);
-        nuevo.arma = v.arma;
-        nuevo.armaDef = v.armaDef;
-        nuevo.salud += arma.salud;
-        nuevo.ataque += arma.ataque;
-        nuevo.defensa += arma.defensa;
-      }
-      nuevo.agotado = v.agotado;
-      aviso(`Se transforma en ${nombreDe(e, carta)}`, nuevo.uid);
-      anotar(e, `${actual.nombre} se transforma en ${nombreDe(e, carta)}.`);
       break;
     }
     // --- stats y daño ---
@@ -1655,23 +1550,311 @@ function resolverEfectoNuevo(e: Estado, ef: Efecto, ctx: Contexto, ev: Evento[])
       aviso("¡Ceguera! Mano a oscuras", undefined, r);
       break;
     }
-    case "copiar": {
-      const v = ctx.fuente ? jug.mesa.find((x) => x.uid === ctx.fuente) : undefined;
+    case "tope_rival_boca_abajo": {
+      const mazoR = e.jugadores[r].mazo;
+      if (!hayHueco(e, j) || !mazoR.length) {
+        aviso(mazoR.length ? "Mesa llena" : "El mazo rival está vacío");
+        break;
+      }
+      const carta = mazoR.shift() as CartaEnJuego;
+      e.defs[TOKEN_BOCA_ABAJO.codigo] = TOKEN_BOCA_ABAJO;
+      const v = ponerEnMesa(e, j, { uid: `t${e.siguienteUid++}`, def: TOKEN_BOCA_ABAJO.codigo, dueno: j }, ev);
+      v.oculta = carta;
+      aviso("Carta del rival boca abajo", v.uid);
+      anotar(e, `${nombreJugador(j)}: pone boca abajo en su mesa la primera carta del mazo rival.`);
+      break;
+    }
+    default:
+      break;
+  }
+}
+
+// --- elecciones del jugador (Ritcher Code, 2026-12-17) -------------------------------------
+//
+// Un efecto que pide elegir (qué descartar, qué buscar, en qué orden dejar el tope…) deja una
+// `Eleccion` en `estado.elecciones` y corta ahí su habilidad: el resto (`resto`) se resuelve cuando
+// llega la acción `elegir`. Si no hay nada que decidir (una sola opción, ninguna, o tantas como hay
+// que tomar) se resuelve sola en el acto, como antes. Mientras haya cola no se puede hacer otra cosa
+// que elegir (ni atacar, ni jugar, ni responder): `aplicarAccion` lo revisa primero.
+
+/** Efectos que dejan la decisión al jugador. */
+const PIDEN_ELECCION = new Set<Efecto["tipo"]>([
+  "descartar",
+  "filtrar",
+  "buscar",
+  "mirar_tope",
+  "reordenar_tope",
+  "invocar",
+  "transformar",
+  "copiar",
+  "tomar_prestado",
+  "robar_control",
+  "sacrificar",
+]);
+
+/** Hay elecciones sin responder (la partida espera la acción `elegir`). */
+export function hayElecciones(e: Estado): boolean {
+  return e.fase === "juego" && Boolean(e.elecciones?.length);
+}
+
+/** La elección que toca responder ahora (lista para mostrarse), o null. */
+export function eleccionActual(e: Estado): Eleccion | null {
+  const el = hayElecciones(e) ? (e.elecciones as Eleccion[])[0] : null;
+  return el?.preparada ? el : null;
+}
+
+const zonaDe = (e: Estado, j: JugadorId, origen: "mano" | "mazo" | "hiatus") => e.jugadores[j][origen];
+
+/** Llena las opciones de una elección con la partida de AHORA (lo que hay en mano, mazo, mesa…). */
+function prepararEleccion(e: Estado, el: Eleccion) {
+  const ef = el.efecto;
+  const j = el.jugador;
+  const r = rival(j);
+  const jug = e.jugadores[j];
+  const uno = (cartas: CartaEnJuego[], texto: string) => {
+    el.cartas = cartas;
+    el.min = el.max = cartas.length ? 1 : 0;
+    el.texto = texto;
+  };
+  el.preparada = true;
+  el.modo = "elegir";
+  el.cartas = [];
+  el.min = el.max = 0;
+  switch (ef.tipo) {
+    case "descartar":
+    case "filtrar": {
+      const k = Math.min(ef.n, jug.mano.length);
+      el.cartas = [...jug.mano];
+      el.min = el.max = k;
+      el.texto = `Elige ${plural(k, "carta", "cartas")} de tu mano para descartar`;
+      break;
+    }
+    case "buscar": {
+      const aptas = jug.mazo.filter((c) => {
+        const d = defDe(e, c.def);
+        return d.tipo === ef.tipoCarta && (!ef.faccion || d.facciones.includes(ef.faccion));
+      });
+      uno(aptas, "Elige qué carta buscar en tu mazo");
+      break;
+    }
+    case "mirar_tope":
+    case "reordenar_tope": {
+      // Las cartas salen del mazo mientras se eligen (así nada las roba en medio) y vuelven al responder.
+      const dueno = ef.lado === "rival" ? r : j;
+      const cartas = e.jugadores[dueno].mazo.splice(0, ef.n);
+      el.modo = "ordenar";
+      el.mazoDe = dueno;
+      el.alFondo = ef.tipo === "mirar_tope";
+      el.cartas = cartas;
+      el.min = el.max = cartas.length;
+      const deQuien = dueno === j ? "de tu mazo" : "del mazo rival";
+      el.texto = el.alFondo
+        ? `Ordena las cartas del tope ${deQuien}: las que bajes van al fondo`
+        : `Ordena las cartas del tope ${deQuien}`;
+      break;
+    }
+    case "invocar": {
+      if (!hayHueco(e, j) || marcasDe(jug).sinInvocar) {
+        break;
+      }
+      const aptas = zonaDe(e, j, ef.origen).filter((c) => {
+        const d = defDe(e, c.def);
+        return d.tipo === "vtuber" && d.coste <= ef.n;
+      });
+      uno(aptas, "Elige a qué VTuber invocar");
+      break;
+    }
+    case "transformar": {
+      const v = el.ctx.fuente ? jug.mesa.find((x) => x.uid === el.ctx.fuente) : undefined;
       if (!v) {
         break;
       }
-      const candidatas: string[] =
-        ef.origen === "mesa"
-          ? [...e.jugadores[0].mesa, ...e.jugadores[1].mesa].filter((x) => x.uid !== v.uid).map((x) => x.def)
-          : jug.hiatus.map((c) => c.def);
-      const elegido = candidatas
-        .map((c) => defDe(e, c))
-        .filter((d) => d.tipo === "vtuber" && !d.token && d.codigo !== v.def)
-        .sort((a, b) => b.coste - a.coste || b.ataque - a.ataque)[0];
-      if (!elegido) {
-        aviso("Nada que copiar", v.uid);
+      const actual = defDe(e, v.def);
+      const aptas = zonaDe(e, j, ef.origen).filter((c) => {
+        const d = defDe(e, c.def);
+        return d.tipo === "vtuber" && d.codigo !== actual.codigo && d.coste <= actual.coste + ef.n;
+      });
+      uno(aptas, `Elige en quién se transforma ${actual.nombre}`);
+      break;
+    }
+    case "copiar": {
+      const v = el.ctx.fuente ? jug.mesa.find((x) => x.uid === el.ctx.fuente) : undefined;
+      if (!v) {
         break;
       }
+      const candidatas: CartaEnJuego[] =
+        ef.origen === "mesa"
+          ? ([0, 1] as const).flatMap((q) =>
+              e.jugadores[q].mesa.filter((x) => x.uid !== v.uid).map((x) => ({ uid: x.uid, def: x.def, dueno: q })),
+            )
+          : [...jug.hiatus];
+      const aptas = candidatas.filter((c) => {
+        const d = defDe(e, c.def);
+        return d.tipo === "vtuber" && !d.token && d.codigo !== v.def;
+      });
+      uno(aptas, "Elige a qué VTuber copiar");
+      break;
+    }
+    case "tomar_prestado":
+    case "robar_control": {
+      if (!hayHueco(e, j)) {
+        break;
+      }
+      const aptas = e.jugadores[r].mesa
+        .filter((x) => defDe(e, x.def).coste <= ef.n && !esInmune(e, x, el.ctx.origen, el.ctx.facciones))
+        .map((x) => ({ uid: x.uid, def: x.def, dueno: r }));
+      uno(aptas, ef.tipo === "tomar_prestado" ? "Elige qué VTuber rival tomar prestado" : "Elige qué VTuber rival robar");
+      break;
+    }
+    case "sacrificar": {
+      const aptas = jug.mesa.filter((v) => v.uid !== el.ctx.fuente).map((v) => ({ uid: v.uid, def: v.def, dueno: j }));
+      uno(aptas, "Elige qué VTuber tuyo sacrificar");
+      break;
+    }
+    default:
+      break;
+  }
+}
+
+/** No hay nada que decidir: ninguna opción, o hay que tomarlas todas (o una sola que ordenar). */
+function sinDecision(el: Eleccion): boolean {
+  const n = el.cartas?.length ?? 0;
+  if (el.modo === "ordenar") {
+    return el.alFondo ? n === 0 : n <= 1;
+  }
+  return n <= (el.min ?? 0);
+}
+
+/**
+ * Aplica lo elegido (ya validado). Devuelve false si la habilidad se corta (Sacrificio sin víctima:
+ * el resto no se paga).
+ */
+function aplicarEleccion(e: Estado, el: Eleccion, uids: string[], fondo: string[], ev: Evento[]): boolean {
+  const ef = el.efecto;
+  const j = el.jugador;
+  const r = rival(j);
+  const jug = e.jugadores[j];
+  const aviso = (texto: string, uid?: string, quien: JugadorId = j) => ev.push({ tipo: "aviso", jugador: quien, uid, texto });
+  const opciones = el.cartas ?? [];
+  const elegidas = uids.map((u) => opciones.find((c) => c.uid === u)).filter((c): c is CartaEnJuego => Boolean(c));
+  /** Saca una carta elegida de su zona (si sigue ahí). */
+  const sacar = (zona: CartaEnJuego[], c: CartaEnJuego | undefined) => {
+    const i = c ? zona.findIndex((x) => x.uid === c.uid) : -1;
+    return i < 0 ? null : zona.splice(i, 1)[0];
+  };
+  switch (ef.tipo) {
+    case "descartar":
+    case "filtrar": {
+      let n = 0;
+      for (const c of elegidas) {
+        const carta = sacar(jug.mano, c);
+        if (!carta) {
+          continue;
+        }
+        jug.hiatus.push(carta);
+        ev.push({ tipo: "descartar", jugador: j, uid: carta.uid });
+        anotar(e, `${nombreJugador(j)}: descarta ${nombreDe(e, carta)}.`);
+        n += 1;
+      }
+      if (ef.tipo === "filtrar") {
+        aviso(`Filtra ${plural(ef.n, "carta", "cartas")}`);
+      } else {
+        aviso(n ? `Descarta ${plural(n, "carta", "cartas")}` : "Nada que descartar");
+      }
+      return true;
+    }
+    case "buscar": {
+      const carta = sacar(jug.mazo, elegidas[0]);
+      if (!carta) {
+        aviso("Búsqueda: no hay ninguna");
+        return true;
+      }
+      jug.mano.push(carta);
+      barajar(e, jug.mazo);
+      ev.push({ tipo: "robar", jugador: j, uid: carta.uid });
+      aviso(`Busca: ${nombreDe(e, carta)}`);
+      anotar(e, `${nombreJugador(j)}: busca ${nombreDe(e, carta)} en su mazo.`);
+      return true;
+    }
+    case "mirar_tope":
+    case "reordenar_tope": {
+      const dueno = el.mazoDe ?? j;
+      const porUid = (u: string) => opciones.find((c) => c.uid === u) as CartaEnJuego;
+      const abajo = fondo.map(porUid);
+      e.jugadores[dueno].mazo.unshift(...uids.map(porUid));
+      e.jugadores[dueno].mazo.push(...abajo);
+      if (ef.tipo === "mirar_tope") {
+        aviso(`Mira ${opciones.length}: ${abajo.length} al fondo`, undefined, dueno);
+      } else {
+        aviso(`Ordena ${plural(opciones.length, "carta", "cartas")} del tope`, undefined, dueno);
+      }
+      return true;
+    }
+    case "invocar": {
+      if (!hayHueco(e, j) || marcasDe(jug).sinInvocar) {
+        aviso(marcasDe(jug).sinInvocar ? "Restringido: no invoca" : "Mesa llena");
+        return true;
+      }
+      const carta = sacar(zonaDe(e, j, ef.origen), elegidas[0]);
+      if (!carta) {
+        aviso("Invocar: no hay ninguno");
+        return true;
+      }
+      if (ef.origen === "mazo") {
+        barajar(e, jug.mazo);
+      }
+      aviso(`Invoca: ${nombreDe(e, carta)}`, carta.uid);
+      anotar(e, `${nombreJugador(j)}: invoca a ${nombreDe(e, carta)}.`);
+      ponerEnMesa(e, j, carta, ev);
+      return true;
+    }
+    case "transformar": {
+      const v = el.ctx.fuente ? jug.mesa.find((x) => x.uid === el.ctx.fuente) : undefined;
+      if (!v) {
+        return true;
+      }
+      const actual = defDe(e, v.def);
+      const carta = sacar(zonaDe(e, j, ef.origen), elegidas[0]);
+      if (!carta) {
+        aviso("Transformar: no hay en quién", v.uid);
+        return true;
+      }
+      if (ef.origen === "mazo") {
+        barajar(e, jug.mazo);
+      }
+      // El de antes va al Hiatus (sin disparar «al ir al Hiatus»); el nuevo hereda su sitio y su Arma.
+      jug.mesa.splice(jug.mesa.indexOf(v), 1);
+      if (!actual.token) {
+        e.jugadores[v.dueno ?? j].hiatus.push({ uid: v.uid, def: v.def, dueno: v.dueno ?? j });
+      }
+      soltarOculta(e, v);
+      ev.push({ tipo: "hiatus", jugador: j, uid: v.uid });
+      const nuevo = ponerEnMesa(e, j, carta, ev, !v.enPreparacion);
+      if (v.arma && v.armaDef) {
+        const arma = defDe(e, v.armaDef);
+        nuevo.arma = v.arma;
+        nuevo.armaDef = v.armaDef;
+        nuevo.salud += arma.salud;
+        nuevo.ataque += arma.ataque;
+        nuevo.defensa += arma.defensa;
+      }
+      nuevo.agotado = v.agotado;
+      aviso(`Se transforma en ${nombreDe(e, carta)}`, nuevo.uid);
+      anotar(e, `${actual.nombre} se transforma en ${nombreDe(e, carta)}.`);
+      return true;
+    }
+    case "copiar": {
+      const v = el.ctx.fuente ? jug.mesa.find((x) => x.uid === el.ctx.fuente) : undefined;
+      if (!v) {
+        return true;
+      }
+      const c = elegidas[0];
+      const sigue = c && (ef.origen === "mesa" ? buscarEnMesa(e, c.uid) : jug.hiatus.some((x) => x.uid === c.uid));
+      if (!c || !sigue) {
+        aviso("Nada que copiar", v.uid);
+        return true;
+      }
+      const elegido = defDe(e, c.def);
       // Copia los stats impresos (más su Arma) y las habilidades; conserva sus palabras clave.
       const arma = v.armaDef ? defDe(e, v.armaDef) : null;
       v.salud = elegido.salud + (arma?.salud ?? 0);
@@ -1681,10 +1864,182 @@ function resolverEfectoNuevo(e: Estado, ef: Efecto, ctx: Contexto, ev: Evento[])
       v.habilidadesUsadas = [];
       aviso(`Copia a ${elegido.nombre}`, v.uid);
       anotar(e, `${defDe(e, v.def).nombre} copia a ${elegido.nombre}.`);
-      break;
+      return true;
+    }
+    case "tomar_prestado":
+    case "robar_control": {
+      if (!hayHueco(e, j)) {
+        aviso("Mesa llena");
+        return true;
+      }
+      const v = elegidas[0] ? e.jugadores[r].mesa.find((x) => x.uid === elegidas[0].uid) : undefined;
+      if (!v) {
+        aviso("Nada que tomar");
+        return true;
+      }
+      tomarControl(e, j, v, ef.tipo === "tomar_prestado", ev);
+      return true;
+    }
+    case "sacrificar": {
+      const victima = elegidas[0] ? jug.mesa.find((x) => x.uid === elegidas[0].uid) : undefined;
+      if (!victima) {
+        aviso("Sin VTuber que sacrificar");
+        return false; // sin nada que sacrificar, el resto de la habilidad no se paga
+      }
+      victima.salud = 0;
+      aviso("Sacrificio", victima.uid);
+      anotar(e, `${nombreJugador(j)}: sacrifica a ${defDe(e, victima.def).nombre}.`);
+      comprobarMuertes(e, ev);
+      return true;
     }
     default:
-      break;
+      return true;
+  }
+}
+
+/**
+ * Un efecto que pide elegir. «sigue»: se resolvió en el acto (no había nada que decidir) y la
+ * habilidad continúa; «corta»: el resto no se paga; «espera»: quedó en cola para el jugador.
+ */
+function pedirEleccion(e: Estado, ef: Efecto, ctx: Contexto, resto: Efecto[], ev: Evento[]): "sigue" | "corta" | "espera" {
+  const el: Eleccion = { id: e.siguienteUid++, jugador: ctx.jugador, efecto: ef, ctx: { ...ctx }, resto };
+  if (e.elecciones?.length) {
+    // Hay otra antes: esta se prepara cuando le toque (con la partida de ese momento).
+    e.elecciones.push(el);
+    return "espera";
+  }
+  prepararEleccion(e, el);
+  if (sinDecision(el)) {
+    return aplicarEleccion(e, el, (el.cartas ?? []).map((c) => c.uid), [], ev) ? "sigue" : "corta";
+  }
+  e.elecciones = [el];
+  return "espera";
+}
+
+/** Resuelve la primera elección de la cola con lo elegido y sigue con el resto de su habilidad. */
+function resolverCabeza(e: Estado, uids: string[], fondo: string[], ev: Evento[]) {
+  const [el, ...previas] = e.elecciones as Eleccion[];
+  e.elecciones = [];
+  const sigue = aplicarEleccion(e, el, uids, fondo, ev);
+  if (sigue && !terminada(e)) {
+    resolverEfectos(e, el.resto, el.ctx, ev);
+  }
+  comprobarMuertes(e, ev);
+  // Lo que abrió esta habilidad va antes que lo que ya esperaba (se resuelve de dentro hacia fuera).
+  e.elecciones = [...(e.elecciones ?? []), ...previas];
+}
+
+/** Prepara la siguiente elección; las que no piden decidir nada se resuelven solas. */
+function avanzarElecciones(e: Estado, ev: Evento[]) {
+  for (;;) {
+    if (terminada(e)) {
+      e.elecciones = [];
+      return;
+    }
+    const el = e.elecciones?.[0];
+    if (!el) {
+      continuarTrasElecciones(e, ev);
+      return;
+    }
+    if (!el.preparada) {
+      prepararEleccion(e, el);
+    }
+    if (!sinDecision(el)) {
+      return;
+    }
+    resolverCabeza(e, (el.cartas ?? []).map((c) => c.uid), [], ev);
+  }
+}
+
+/** Sin elecciones pendientes: si un ataque esperaba (abrió elecciones «al atacar»), sigue. */
+function continuarTrasElecciones(e: Estado, ev: Evento[]) {
+  const p = e.pendiente;
+  if (p?.tipo !== "respuesta") {
+    return;
+  }
+  if (!buscarEnMesa(e, p.atacante) || (p.objetivo && !buscarEnMesa(e, p.objetivo))) {
+    e.pendiente = null;
+    anotar(e, "El ataque se corta: el atacante o el blanco ya no está.");
+    return;
+  }
+  if (p.trasElegir) {
+    e.pendiente = { tipo: "respuesta", atacante: p.atacante, objetivo: p.objetivo, defensor: p.defensor };
+    if (!tieneRespuesta(e, p.defensor)) {
+      resolverAtaque(e, p.atacante, p.objetivo, ev);
+    }
+  }
+}
+
+/** Por qué una respuesta a la elección no vale (null = vale). */
+function errorDeEleccion(el: Eleccion, uids: string[], fondo: string[]): string | null {
+  const ids = new Set((el.cartas ?? []).map((c) => c.uid));
+  const todos = [...uids, ...fondo];
+  if (new Set(todos).size !== todos.length || todos.some((u) => !ids.has(u))) {
+    return "Esa carta no está entre las opciones.";
+  }
+  if (el.modo === "ordenar") {
+    if (todos.length !== ids.size) {
+      return "Hay que dejar todas las cartas en algún lugar.";
+    }
+    return !el.alFondo && fondo.length ? "Esta habilidad no manda cartas al fondo." : null;
+  }
+  if (fondo.length) {
+    return "Aquí no se manda nada al fondo.";
+  }
+  const min = el.min ?? 0;
+  const max = el.max ?? 0;
+  if (uids.length < min || uids.length > max) {
+    return min === max ? `Elige ${plural(min, "carta", "cartas")}.` : `Elige entre ${min} y ${max} cartas.`;
+  }
+  return null;
+}
+
+/**
+ * Lo que elegiría la regla fija de antes (la de mayor Coste que podrás pagar, ordenar de menor a
+ * mayor…): la usa la IA y sirve de sugerencia. null si no hay nada que elegir.
+ */
+export function respuestaPorDefecto(e: Estado): Extract<Accion, { tipo: "elegir" }> | null {
+  const el = eleccionActual(e);
+  if (!el) {
+    return null;
+  }
+  const cartas = el.cartas ?? [];
+  const coste = (c: CartaEnJuego) => defDe(e, c.def).coste;
+  const ids = (lista: CartaEnJuego[]) => lista.map((c) => c.uid);
+  const base = { tipo: "elegir" as const, jugador: el.jugador, id: el.id };
+  const k = el.min ?? 0;
+  switch (el.efecto.tipo) {
+    case "mirar_tope": {
+      // En el mazo propio quedan arriba las que podrá pagar; en el rival, al revés.
+      const mio = el.mazoDe === el.jugador;
+      const pagable = (c: CartaEnJuego) => coste(c) <= e.jugadores[el.mazoDe ?? el.jugador].contadorViewers + 1;
+      return { ...base, uids: ids(cartas.filter((c) => pagable(c) === mio)), fondo: ids(cartas.filter((c) => pagable(c) !== mio)) };
+    }
+    case "reordenar_tope": {
+      const orden = [...cartas].sort((a, b) => coste(a) - coste(b));
+      return { ...base, uids: ids(el.mazoDe === el.jugador ? orden : orden.reverse()) };
+    }
+    case "buscar": {
+      const tope = e.jugadores[el.jugador].contadorViewers + 1;
+      const desc = porCosteDesc(e, cartas);
+      const c = desc.find((x) => coste(x) <= tope) ?? desc.at(-1);
+      return { ...base, uids: c ? [c.uid] : [] };
+    }
+    case "copiar": {
+      const orden = [...cartas].sort((a, b) => coste(b) - coste(a) || defDe(e, b.def).ataque - defDe(e, a.def).ataque);
+      return { ...base, uids: ids(orden.slice(0, k)) };
+    }
+    case "tomar_prestado":
+    case "robar_control": {
+      const orden = [...cartas].sort((a, b) => ataqueEfectivo(e, b.uid) - ataqueEfectivo(e, a.uid));
+      return { ...base, uids: ids(orden.slice(0, k)) };
+    }
+    case "sacrificar": {
+      const orden = [...cartas].sort((a, b) => coste(a) - coste(b));
+      return { ...base, uids: ids(orden.slice(0, k)) };
+    }
+    default:
+      return { ...base, uids: ids(porCosteDesc(e, cartas).slice(0, k)) };
   }
 }
 
@@ -1736,6 +2091,29 @@ export function aplicarAccion(original: Estado, accion: Accion): Resultado {
       return { estado: e, eventos: ev };
     }
     return fallo(original, "Primero hay que decidir la mano inicial.");
+  }
+
+  if (hayElecciones(e)) {
+    const el = (e.elecciones as Eleccion[])[0];
+    if (accion.tipo !== "elegir") {
+      return fallo(original, j === el.jugador ? "Primero elige." : "Espera: tu rival está eligiendo.");
+    }
+    if (j !== el.jugador) {
+      return fallo(original, "No te toca elegir.");
+    }
+    if (accion.id !== el.id) {
+      return fallo(original, "Esa elección ya no está.");
+    }
+    const error = errorDeEleccion(el, accion.uids, accion.fondo ?? []);
+    if (error) {
+      return fallo(original, error);
+    }
+    resolverCabeza(e, accion.uids, accion.fondo ?? [], ev);
+    avanzarElecciones(e, ev);
+    return { estado: e, eventos: ev };
+  }
+  if (accion.tipo === "elegir") {
+    return fallo(original, "No hay nada que elegir.");
   }
 
   if (e.pendiente?.tipo === "respuesta") {
@@ -1817,6 +2195,11 @@ export function aplicarAccion(original: Estado, accion: Accion): Resultado {
       ev.push({ tipo: "ataque", jugador: j, atacante: v.uid, objetivo });
       dispararHabilidades(e, j, v.uid, defV, "al_atacar", ev);
       comprobarMuertes(e, ev);
+      if (hayElecciones(e)) {
+        // «Al atacar» pidió elegir: el ataque espera (ver `continuarTrasElecciones`).
+        e.pendiente = { tipo: "respuesta", atacante: v.uid, objetivo, defensor: rival(j), trasElegir: true };
+        return { estado: e, eventos: ev };
+      }
       if (terminada(e) || !buscarEnMesa(e, v.uid)) {
         return { estado: e, eventos: ev };
       }
@@ -1854,6 +2237,11 @@ export function accionesLegales(e: Estado, j: JugadorId): Accion[] {
       lista.push({ tipo: "mulligan", jugador: j });
     }
     return lista;
+  }
+  if (hayElecciones(e)) {
+    // Solo elige quien encabeza la cola; se ofrece la elección de la regla fija (ver la IA).
+    const porDefecto = respuestaPorDefecto(e);
+    return porDefecto && porDefecto.jugador === j ? [porDefecto] : [];
   }
   if (e.pendiente?.tipo === "respuesta") {
     if (e.pendiente.defensor !== j) {

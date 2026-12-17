@@ -85,8 +85,10 @@ export type Efecto =
   | { tipo: "descartar"; n: number }
   | { tipo: "descartar_rival"; n: number }
   | { tipo: "buscar"; tipoCarta: TipoCarta; faccion?: string }
-  | { tipo: "mirar_tope"; n: number }
-  | { tipo: "reordenar_tope"; n: number }
+  /** Mira las n del tope de un mazo (el propio si falta `lado`) y las ordena; puede bajar las que quiera al fondo. */
+  | { tipo: "mirar_tope"; n: number; lado?: Lado }
+  /** Ordena a gusto las n del tope de un mazo (el propio si falta `lado`). */
+  | { tipo: "reordenar_tope"; n: number; lado?: Lado }
   | { tipo: "filtrar"; n: number }
   | { tipo: "moler"; n: number; lado: Lado }
   | { tipo: "reciclar"; n: number; destino: Destino }
@@ -130,7 +132,9 @@ export type Efecto =
   /** Coste: manda al Hiatus a otro VTuber propio; si no hay, el resto de la habilidad no se resuelve. */
   | { tipo: "sacrificar" }
   /** La fuente copia stats impresos y habilidades del VTuber más caro de `origen` (mesa o Hiatus). */
-  | { tipo: "copiar"; origen: "mesa" | "hiatus" };
+  | { tipo: "copiar"; origen: "mesa" | "hiatus" }
+  /** Pone boca abajo en la mesa propia la primera carta del mazo rival (cuenta como un VTuber 1/1/1). */
+  | { tipo: "tope_rival_boca_abajo" };
 
 /**
  * Indie: siempre activa. Facción: se activa si OTRO VTuber propio en mesa comparte alguna de las
@@ -236,6 +240,8 @@ export type VtuberEnMesa = {
   prestado?: boolean;
   /** Copiar: código de la carta cuyas habilidades usa en lugar de las propias. */
   copia?: string;
+  /** Boca abajo: la carta real que esconde (de otro mazo); al salir de la mesa va al Hiatus de su dueño. */
+  oculta?: CartaEnJuego;
 };
 
 /**
@@ -283,8 +289,51 @@ export type Jugador = {
 export type Pendiente =
   | { tipo: "mulligan" }
   /** Ataque declarado; el defensor puede responder con Clipped o dejarlo pasar. `objetivo` null = PV. */
-  | { tipo: "respuesta"; atacante: string; objetivo: string | null; defensor: JugadorId }
+  | {
+      tipo: "respuesta";
+      atacante: string;
+      objetivo: string | null;
+      defensor: JugadorId;
+      /** El ataque espera a que se resuelvan las elecciones que abrió «al atacar». */
+      trasElegir?: boolean;
+    }
   | null;
+
+/** Con qué se resolvió un efecto: quién lo juega, desde qué carta y contra qué. */
+export type ContextoEfecto = {
+  jugador: JugadorId;
+  fuente: string | null;
+  objetivo?: string;
+  requisito?: Requisito;
+  /** Tipo de la carta que causa el efecto (para Inmunidad). */
+  origen?: TipoCarta;
+  facciones?: string[];
+};
+
+/**
+ * Una elección que el efecto deja al jugador (qué descartar, qué buscar, en qué orden dejar el
+ * tope…). Mientras haya alguna en cola, la única acción posible es `elegir` de quien encabeza la
+ * cola. Las que esperan detrás se preparan al llegar adelante (con la partida de ese momento).
+ */
+export type Eleccion = {
+  id: number;
+  jugador: JugadorId;
+  /** El efecto que la pide (su `tipo` dice qué se elige). */
+  efecto: Efecto;
+  ctx: ContextoEfecto;
+  /** Lo que queda de la habilidad: se resuelve después de elegir. */
+  resto: Efecto[];
+  preparada?: boolean;
+  /** elegir: marcar entre `min` y `max` cartas. ordenar: dejar todas en el orden que quiera. */
+  modo?: "elegir" | "ordenar";
+  texto?: string;
+  cartas?: CartaEnJuego[];
+  min?: number;
+  max?: number;
+  /** ordenar: de qué jugador es el mazo y si se pueden bajar cartas al fondo. */
+  mazoDe?: JugadorId;
+  alFondo?: boolean;
+};
 
 export type Fase = "mulligan" | "juego" | "fin";
 
@@ -325,6 +374,8 @@ export type Estado = {
   motivoFin: string | null;
   siguienteUid: number;
   registro: string[];
+  /** Elecciones pendientes (ver `Eleccion`); la primera es la que toca. */
+  elecciones?: Eleccion[];
 };
 
 export type Accion =
@@ -337,6 +388,11 @@ export type Accion =
   /** El defensor deja que el ataque se resuelva (no juega Clipped). */
   | { tipo: "pasar"; jugador: JugadorId }
   | { tipo: "terminar_turno"; jugador: JugadorId }
-  | { tipo: "rendirse"; jugador: JugadorId };
+  | { tipo: "rendirse"; jugador: JugadorId }
+  /**
+   * Responde la primera elección de la cola. elegir: `uids` son las cartas marcadas. ordenar: `uids`
+   * quedan arriba (la primera, en el tope) y `fondo` baja al fondo del mazo en ese orden.
+   */
+  | { tipo: "elegir"; jugador: JugadorId; id: number; uids: string[]; fondo?: string[] };
 
 export type Resultado = { estado: Estado; eventos: Evento[]; error?: string };
