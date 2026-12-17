@@ -80,7 +80,7 @@ export function SearchBar({
 
   return (
     <div className="relative w-full">
-      <div className="flex items-center gap-3 rounded-xl border border-dex-line bg-dex-panel/80 px-4 py-3 backdrop-blur focus-within:border-dex-accent/70">
+      <div className="dex-busqueda flex items-center gap-3 rounded-xl border border-dex-line bg-dex-panel/80 px-4 py-3 backdrop-blur focus-within:border-dex-accent/70">
         <svg
           className="h-5 w-5 shrink-0 text-dex-muted"
           viewBox="0 0 24 24"

@@ -41,7 +41,7 @@ export function Pagination({
 
   return (
     <nav
-      className="mt-4 flex flex-wrap items-center justify-center gap-2"
+      className="dex-paginas mt-4 flex flex-wrap items-center justify-center gap-2"
       aria-label={t("paginacion.etiqueta")}
     >
       <button
@@ -52,41 +52,43 @@ export function Pagination({
       >
         {t("paginacion.anterior")}
       </button>
-      {pages[0] > 1 && (
-        <>
+      <div className="dex-numeros contents">
+        {pages[0] > 1 && (
+          <>
+            <button
+              type="button"
+              onClick={() => onPage(1)}
+              className={buttonClass(page === 1)}
+            >
+              1
+            </button>
+            {pages[0] > 2 && <span className="text-dex-muted">…</span>}
+          </>
+        )}
+        {pages.map((value) => (
           <button
+            key={value}
             type="button"
-            onClick={() => onPage(1)}
-            className={buttonClass(page === 1)}
+            onClick={() => onPage(value)}
+            aria-current={value === page ? "page" : undefined}
+            className={buttonClass(value === page)}
           >
-            1
+            {value}
           </button>
-          {pages[0] > 2 && <span className="text-dex-muted">…</span>}
-        </>
-      )}
-      {pages.map((value) => (
-        <button
-          key={value}
-          type="button"
-          onClick={() => onPage(value)}
-          aria-current={value === page ? "page" : undefined}
-          className={buttonClass(value === page)}
-        >
-          {value}
-        </button>
-      ))}
-      {ultima < pageCount && (
-        <>
-          {ultima < pageCount - 1 && <span className="text-dex-muted">…</span>}
-          <button
-            type="button"
-            onClick={() => onPage(pageCount)}
-            className={buttonClass(page === pageCount)}
-          >
-            {pageCount}
-          </button>
-        </>
-      )}
+        ))}
+        {ultima < pageCount && (
+          <>
+            {ultima < pageCount - 1 && <span className="text-dex-muted">…</span>}
+            <button
+              type="button"
+              onClick={() => onPage(pageCount)}
+              className={buttonClass(page === pageCount)}
+            >
+              {pageCount}
+            </button>
+          </>
+        )}
+      </div>
       <button
         type="button"
         onClick={() => onPage(page + 1)}

@@ -21,6 +21,7 @@ import type {
   SearchParams,
   SortKey,
 } from "@/lib/types";
+import { CieloDelObservatorio } from "@/components/observatorio";
 import { CardBinder } from "@/components/card-binder";
 import { BINDER } from "@/components/card3d-config";
 import { FilterPanel } from "@/components/filter-panel";
@@ -88,12 +89,13 @@ export function CatalogPage({
       data-catalogo
       className="mx-auto w-full max-w-[1600px] px-4 pb-1 pt-3 sm:px-6 lg:px-8"
     >
+      <CieloDelObservatorio />
       {/* Los filtros no ocupan una columna fija: viven en un panel que se abre a demanda
           (hoja inferior en celular, cajón lateral en escritorio) para que las cartas tengan
           el ancho completo. */}
       <VrtonBanners>
         <main className="min-w-0">
-          <div className="mb-4 space-y-3">
+          <div className="dex-controles mb-4 space-y-3">
             {/* Buscador a la izquierda; filtros, orden y Premium agrupados a la derecha. */}
             <div className="flex flex-col gap-3 md:flex-row md:items-start">
               <div className="min-w-0 flex-1">
@@ -105,7 +107,7 @@ export function CatalogPage({
                 />
               </div>
 
-              <div className="flex shrink-0 flex-wrap items-center gap-2 md:ml-auto md:h-[50px]">
+              <div className="dex-acciones flex shrink-0 flex-wrap items-center gap-2 md:ml-auto md:min-h-[50px]">
                 <BotonFiltros cuenta={filterCount} onAbrir={abrirFiltros} />
                 <SortSelect value={params.sort} onChange={ordenar} />
                 {/*

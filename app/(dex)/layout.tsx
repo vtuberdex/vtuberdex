@@ -1,4 +1,5 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
+import "./observatorio.css";
 import { AbriendoDetalle } from "@/components/abriendo-detalle";
 import { AppFooter } from "@/components/app-footer";
 import { AppHeader } from "@/components/app-header";

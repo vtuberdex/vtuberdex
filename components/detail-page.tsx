@@ -17,6 +17,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { loadImage } from "@/components/card-texture/imagen";
 import { imagenesDeCartas } from "@/lib/cache-paginas";
 
+import { CieloDelObservatorio, EsquinasDelObservatorio } from "@/components/observatorio";
 import { VoiceButton } from "@/components/voice-button";
 import { limpiarAbriendo } from "@/lib/abriendo-detalle";
 import { rutaDelCatalogo } from "@/lib/volver-al-catalogo";
@@ -24,7 +25,7 @@ import { rutaDelCatalogo } from "@/lib/volver-al-catalogo";
 import { api, type LikeResumen } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { nombreDePais } from "@/lib/i18n/nombres";
-import { cardPalette, gradientCss, mixHex, rgba } from "@/lib/color";
+import { cardPalette, gradientCss, luminance, mixHex, rgba } from "@/lib/color";
 import type { VtuberDetail, Neighbors } from "@/lib/types";
 import { INTENSITY } from "@/components/card3d-config";
 import { SkillList } from "@/components/skill-list";
@@ -180,14 +181,27 @@ export function DetailPage({
   }
 
   const palette = cardPalette(data.themeColor, data.secondaryColor);
+  // El primario original pinta la carta. Los rótulos deben leerse incluso en fichas de color negro.
+  const lectura = {
+    accent: luminance(palette.accent) >= 0.4 ? palette.accent : mixHex(palette.accent, "#ffffff", 0.67),
+    secondary: mixHex(palette.secondary, "#ffffff", 0.45),
+  };
 
   return (
-    <article className="mx-auto max-w-[1600px] px-4 pb-20 pt-6 sm:px-6 lg:px-8">
+    <article
+      className="dex-ficha mx-auto max-w-[1600px] px-4 pb-20 pt-6 sm:px-6 lg:px-8"
+      style={{
+        "--dex-luz": lectura.accent,
+        "--dex-primario": palette.accent,
+        "--dex-secundario": palette.secondary,
+      } as React.CSSProperties}
+    >
+      <CieloDelObservatorio />
       <VrtonBanners>
         <div className="mx-auto w-full min-w-0 max-w-[1400px]">
           {Tuner ? <Tuner /> : null}
 
-          <nav className="mb-5 flex items-center gap-3 text-xs text-dex-muted">
+          <nav className="dex-ruta mb-5 flex items-center gap-3 text-xs text-dex-muted">
             <Link
               href={volverA}
               className="hover:text-dex-ink"
@@ -201,11 +215,11 @@ export function DetailPage({
             </span>
           </nav>
 
-          <div className="grid gap-8 lg:grid-cols-[minmax(300px,440px)_1fr]">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(300px,34%)_minmax(0,1fr)] lg:gap-8">
             {/* Carta 3D */}
-            <div className="lg:sticky lg:top-6 lg:self-start">
+            <div className="dex-vitrina min-w-0 lg:self-start">
               <div
-                className="relative overflow-hidden rounded-3xl border border-dex-line p-3"
+                className="dex-retrato relative overflow-hidden rounded-2xl border border-dex-line p-3"
                 /**
                  * Fondo del contenedor: derivado del color PRIMARIO del VTuber, en
                  * oscuro pero no negro.
@@ -219,6 +233,7 @@ export function DetailPage({
                   background: `linear-gradient(160deg, ${palette.deep} 0%, ${mixHex(palette.accent, "#05060a", 0.92)} 42%, ${mixHex(palette.accent, "#080a10", 0.95)} 100%)`,
                 }}
               >
+                <EsquinasDelObservatorio />
                 {/* La voz vive sobre el borde de la carta: es de la carta, no un dato más de la ficha. */}
                 <div className="absolute right-3 top-3 z-10">
                   <VoiceButton slug={data.slug} flotante />
@@ -245,22 +260,22 @@ export function DetailPage({
             </div>
 
             {/* Datos */}
-            <div className="min-w-0 space-y-6">
+            <div className="dex-datos min-w-0 space-y-5">
               <header
-                className="rounded-2xl border border-dex-line p-5"
+                className="dex-identidad rounded-2xl border border-dex-line p-5"
                 style={{
-                  background: gradientCss(
+                  backgroundImage: gradientCss(
                     rgba(palette.accent, 0.12),
                     rgba(palette.secondary, 0.08),
                   ),
                 }}
               >
                 <div className="flex flex-wrap items-start gap-4">
-                  <span className="rounded-lg bg-black/50 px-3 py-1.5 font-mono text-sm font-bold text-white">
+                  <span className="dex-numero rounded-lg px-3 py-1.5 font-mono text-sm font-bold">
                     #{String(data.dexNumber).padStart(3, "0")}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <h1 className="text-3xl font-extrabold leading-tight text-dex-ink sm:text-4xl">
+                    <h1 className="font-heading text-3xl font-normal leading-tight text-dex-ink sm:text-4xl">
                       {data.name}
                     </h1>
                     <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-dex-muted">
@@ -293,23 +308,23 @@ export function DetailPage({
                   />
                 </div>
 
-                <TextosDeLaFicha data={data} acento={palette.accent} />
+                <TextosDeLaFicha data={data} acento={lectura.accent} />
 
                 {/* Tipos: facciones + grupos + artistas */}
                 <TiposDeLaFicha data={data} palette={palette} />
               </header>
 
               <div className="grid gap-6 xl:grid-cols-2">
-                <ProfileGrid profile={data.profile} palette={palette} />
+                <ProfileGrid profile={data.profile} palette={lectura} />
                 <StatBars
                   stats={data.stats}
-                  palette={palette}
+                  palette={lectura}
                   level={data.level}
                   experience={data.experience}
                 />
               </div>
 
-              <SkillList skills={data.skills} palette={palette} />
+              <SkillList skills={data.skills} palette={lectura} />
 
               <RedesDeLaFicha data={data} palette={palette} />
 
@@ -482,7 +497,7 @@ function TextosDeLaFicha({
   return (
     <>
       {data.phrase && (
-        <div className="mt-4 max-w-3xl">
+        <div className="dex-frase mt-4 max-w-3xl">
           <TextoTraducible
             texto={data.phrase}
             className="text-sm leading-relaxed text-dex-ink/90"
@@ -539,7 +554,7 @@ function TiposDeLaFicha({
           )}`}
           className="rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wide text-black/85"
           style={{
-            background: gradientCss(palette.accent, palette.secondary),
+            background: gradientCss(palette.sheen, mixHex(palette.secondary, "#ffffff", 0.55)),
           }}
         >
           {faction}
@@ -569,7 +584,7 @@ function TiposDeLaFicha({
 /** Navegación entre vecinos de la dex. */
 function VecinosDeLaFicha({ neighbors }: Readonly<{ neighbors: Neighbors }>) {
   return (
-    <nav className="flex items-center justify-between gap-3 border-t border-dex-line pt-5 text-sm">
+    <nav className="dex-vecinos flex items-center justify-between gap-3 text-sm">
       {neighbors.prev ? (
         <Link
           href={`/v/${neighbors.prev.slug}`}
