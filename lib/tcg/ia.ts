@@ -11,6 +11,8 @@ import {
   buscarEnMesa,
   defDe,
   habilidadesDe,
+  hayElecciones,
+  respuestaPorDefecto,
   rival,
 } from "./motor";
 import { tiene, valorClave } from "./palabras-clave";
@@ -219,6 +221,8 @@ export function valorEfecto(
     }
     case "copiar":
       return 5;
+    case "tope_rival_boca_abajo":
+      return r.mazo.length && jug.mesa.length < e.reglas.mesaMaxima ? 5 + (r.mazo.length <= 5 ? 4 : 0) : -6;
     default:
       return 1;
   }
@@ -278,6 +282,11 @@ export function decidirAccion(e: Estado, j: JugadorId): Accion | null {
   const legales = accionesLegales(e, j);
   if (!legales.length) {
     return null;
+  }
+  if (hayElecciones(e)) {
+    // Elige con la regla fija de antes (la carta de mayor Coste que puede pagar, etc.).
+    const eleccion = respuestaPorDefecto(e);
+    return eleccion && eleccion.jugador === j ? eleccion : null;
   }
   if (e.fase === "mulligan") {
     const baratas = e.jugadores[j].mano.filter((c) => defDe(e, c.def).coste <= 3).length;

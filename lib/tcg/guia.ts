@@ -8,7 +8,7 @@
  * (jugar → atacar → habilidad → terminar), y la vista la muestra siempre en tu turno.
  * Puro: lo prueba `guia.test.ts` sin DOM.
  */
-import { accionesLegales, ataqueEfectivo, bloqueantes, buscarEnMesa, defDe } from "./motor";
+import { accionesLegales, ataqueEfectivo, bloqueantes, buscarEnMesa, defDe, eleccionActual, hayElecciones } from "./motor";
 import { textoPara } from "./vista";
 import type { Estado, JugadorId } from "./tipos";
 
@@ -19,6 +19,7 @@ export type Paso =
   | { tipo: "habilidad"; texto: string }
   | { tipo: "terminar"; texto: string }
   | { tipo: "responder"; texto: string; dano: number; blanco: string | null }
+  | { tipo: "elegir"; texto: string }
   | { tipo: "esperar"; texto: string }
   | { tipo: "fin"; texto: string };
 
@@ -30,6 +31,12 @@ export function siguientePaso(e: Estado, j: JugadorId = 0): Paso {
     return e.jugadores[j].manoAceptada
       ? { tipo: "esperar", texto: "Esperando a que tu rival elija su mano." }
       : { tipo: "mulligan", texto: "Mira tu mano: acéptala o cámbiala por una nueva con una carta menos." };
+  }
+  if (hayElecciones(e)) {
+    const el = eleccionActual(e);
+    return el && el.jugador === j
+      ? { tipo: "elegir", texto: `${el.texto ?? "Elige"}.` }
+      : { tipo: "esperar", texto: "Tu rival está eligiendo." };
   }
   if (e.pendiente?.tipo === "respuesta") {
     if (e.pendiente.defensor !== j) {

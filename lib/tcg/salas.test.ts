@@ -79,5 +79,10 @@ describe("salas online", () => {
     expect(accionValida({ tipo: "habilidad", uid: "c1", indice: -1 })).toBeNull();
     expect(accionValida({ tipo: "pasar" })).toEqual({ tipo: "pasar", jugador: 0 });
     expect(accionValida({ tipo: "atacar", uid: "a", objetivo: "b", x: 1 })).toEqual({ tipo: "atacar", jugador: 0, uid: "a", objetivo: "b" });
+    expect(accionValida({ tipo: "elegir", id: 4, uids: ["c1"], fondo: ["c2"], jugador: 1 })).toEqual({ tipo: "elegir", jugador: 0, id: 4, uids: ["c1"], fondo: ["c2"] });
+    expect(accionValida({ tipo: "elegir", id: 4, uids: ["c1"] })).toEqual({ tipo: "elegir", jugador: 0, id: 4, uids: ["c1"] });
+    expect(accionValida({ tipo: "elegir", id: "4", uids: [] })).toBeNull();
+    expect(accionValida({ tipo: "elegir", id: 4, uids: [3] })).toBeNull();
+    expect(accionValida({ tipo: "elegir", id: 4, uids: Array(41).fill("c") })).toBeNull();
   });
 });

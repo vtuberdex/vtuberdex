@@ -14,7 +14,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { armarMazo, armasLegendarias, CARTAS_DE_APOYO, cartaDeFicha, type FichaTcg } from "@/lib/tcg/cartas";
 import { decidirAccion } from "@/lib/tcg/ia";
-import { accionesLegales, aplicarAccion, buscarEnMesa, cartasConVod, costeEfectivo, crearPartida, defDe, habilidadesDe, motivoParaNoJugar } from "@/lib/tcg/motor";
+import { accionesLegales, aplicarAccion, buscarEnMesa, cartasConVod, costeEfectivo, crearPartida, defDe, eleccionActual, habilidadesDe, motivoParaNoJugar } from "@/lib/tcg/motor";
 import { explicaciones, PALABRAS_CLAVE } from "@/lib/tcg/palabras-clave";
 import { NOMBRE_TIPO, type Accion, type DefCarta, type Estado, type Evento, type JugadorId } from "@/lib/tcg/tipos";
 import { textoPara } from "@/lib/tcg/vista";
@@ -25,6 +25,7 @@ import { asegurarManoJugable, avanzarTutorial, CLAVE_TUTORIAL, pasoTutorial } fr
 
 import { AlertaAtaque, Aviso, BannerTurno, BotonIcono, BotonTurno, ESTILOS_HUD, GuiaJugada, ICONOS, IndicadorTurno, PanelJugador, PanelMusica, Confeti, TarjetaTutorial, VinetaAlarma, VinetaDano } from "./hud-tcg";
 import { useMusica } from "./musica";
+import { SelectorEleccion } from "./selector-eleccion";
 import { imagenesDeCarta } from "./imagenes";
 import type { MesaTres } from "./mesa-3d";
 import { fijarSilencio, silenciado, sonarEventos } from "./sonidos";
@@ -230,7 +231,10 @@ function cartaVisible(estado: Estado | null, uid: string | null) {
   if (!estado || !uid || estado.jugadores[1].mano.some((c) => c.uid === uid)) {
     return null;
   }
+  // Lo que estás eligiendo (cartas de un mazo, por ejemplo) también se puede ampliar.
+  const eligiendo = estado.elecciones?.[0]?.jugador === 0 ? (estado.elecciones[0].cartas ?? []) : [];
   const todas = [
+    ...eligiendo,
     ...estado.jugadores.flatMap((p) => [...p.mano, ...p.hiatus, ...(p.escenario ? [p.escenario] : [])]),
     ...estado.jugadores.flatMap((p) =>
       p.mesa.flatMap((v) => [{ uid: v.uid, def: v.def }, ...(v.arma && v.armaDef ? [{ uid: v.arma, def: v.armaDef }] : [])]),
@@ -532,11 +536,14 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
     if (!estado || estado.fase === "fin" || online) {
       return;
     }
+    const cabeza = estado.elecciones?.[0];
     const leToca =
       (estado.fase === "mulligan" && !estado.jugadores[1].manoAceptada) ||
       (estado.fase === "juego" &&
-        ((estado.pendiente?.tipo === "respuesta" && estado.pendiente.defensor === 1) ||
-          (!estado.pendiente && estado.activo === 1)));
+        (cabeza
+          ? cabeza.jugador === 1
+          : (estado.pendiente?.tipo === "respuesta" && estado.pendiente.defensor === 1) ||
+            (!estado.pendiente && estado.activo === 1)));
     if (!leToca) {
       return;
     }
@@ -573,9 +580,13 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
     );
   }
 
-  const bloqueo = estado?.pendiente?.tipo === "respuesta" && estado.pendiente.defensor === 0 ? estado.pendiente : null;
+  // Lo que te toca elegir (descartar, buscar, ordenar el tope…): mientras tanto no se juega nada más.
+  const eleccion = estado ? eleccionActual(estado) : null;
+  const miEleccion = eleccion?.jugador === 0 ? eleccion : null;
+  const eligiendo = Boolean(estado?.elecciones?.length);
+  const bloqueo = !eligiendo && estado?.pendiente?.tipo === "respuesta" && estado.pendiente.defensor === 0 ? estado.pendiente : null;
   const atacante = bloqueo && estado ? buscarEnMesa(estado, bloqueo.atacante) : null;
-  const miTurno = estado?.fase === "juego" && estado.activo === 0 && !estado.pendiente;
+  const miTurno = estado?.fase === "juego" && estado.activo === 0 && !estado.pendiente && !eligiendo;
   const paso = estado ? siguientePaso(estado, 0) : null;
   const pasoTuto = estado && tutorial && tips ? pasoTutorial(estado, tutorial) : null;
   // El último paso mostrado (aunque ahora no aplique): su «hecho» se comprueba con la jugada siguiente.
@@ -790,6 +801,15 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
                 Reclamar victoria
               </button>
             </div>
+          ) : null}
+
+          {miEleccion && estado.fase === "juego" ? (
+            <SelectorEleccion
+              estado={estado}
+              eleccion={miEleccion}
+              inspeccionar={setInspeccion}
+              responder={(uids, fondo) => aplicar({ tipo: "elegir", jugador: 0, id: miEleccion.id, uids, fondo })}
+            />
           ) : null}
 
           {inspeccionada ? (

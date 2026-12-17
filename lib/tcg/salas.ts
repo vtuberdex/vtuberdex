@@ -236,7 +236,7 @@ export function actuarEnSala(
   return vista(s, j, desde, ahora);
 }
 
-const TIPOS = new Set(["mulligan", "aceptar_mano", "jugar", "habilidad", "atacar", "pasar", "terminar_turno", "rendirse", "reclamar"]);
+const TIPOS = new Set(["mulligan", "aceptar_mano", "jugar", "habilidad", "atacar", "pasar", "terminar_turno", "rendirse", "reclamar", "elegir"]);
 const uid = (x: unknown) => typeof x === "string" && x.length <= 40;
 
 /** Reconstruye la acción con SOLO los campos que su tipo admite (nada extra llega al motor). */
@@ -266,6 +266,19 @@ export function accionValida(cruda: unknown): Accion | { tipo: "reclamar" } | nu
       return a.objetivo === undefined
         ? { tipo: "atacar", jugador: 0, uid: a.uid as string }
         : { tipo: "atacar", jugador: 0, uid: a.uid as string, objetivo: a.objetivo as string };
+    case "elegir": {
+      const lista = (x: unknown) => Array.isArray(x) && x.length <= 40 && x.every(uid);
+      if (!Number.isInteger(a.id) || !lista(a.uids) || (a.fondo !== undefined && !lista(a.fondo))) {
+        return null;
+      }
+      return {
+        tipo: "elegir",
+        jugador: 0,
+        id: a.id as number,
+        uids: [...(a.uids as string[])],
+        ...(a.fondo === undefined ? {} : { fondo: [...(a.fondo as string[])] }),
+      };
+    }
     case "reclamar":
       return { tipo: "reclamar" };
     default:

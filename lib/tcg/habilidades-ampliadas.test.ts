@@ -17,8 +17,10 @@ import {
   marcasDe,
   objetivosDe,
   puedeAtacar,
+  respuestaPorDefecto,
 } from "./motor";
 import type { Accion, DefCarta, Efecto, Estado, Habilidad, JugadorId, VtuberEnMesa } from "./tipos";
+import { CARTA_OCULTA, vistaDe } from "./vista";
 
 function vt(codigo: string, coste: number, salud: number, ataque: number, defensa: number, extra: Partial<DefCarta> = {}): DefCarta {
   return {
@@ -99,15 +101,42 @@ function jugarCanje(e: Estado, efectos: Efecto[], extra: Partial<DefCarta> = {},
 
 const vtuberEn = (e: Estado, j: JugadorId, uid: string) => e.jugadores[j].mesa.find((v) => v.uid === uid);
 
+/** Responde la elección que está esperando (la del jugador que la tiene). */
+function elegir(e: Estado, uids: string[], fondo?: string[]) {
+  const el = e.elecciones?.[0];
+  if (!el) {
+    throw new Error("No hay elección");
+  }
+  return aplicarAccion(e, { tipo: "elegir", jugador: el.jugador, id: el.id, uids, ...(fondo ? { fondo } : {}) });
+}
+
+/** Quién tiene que actuar ahora (para los bucles IA contra IA). */
+function quienActua(e: Estado): JugadorId {
+  if (e.fase === "mulligan") {
+    return e.jugadores[0].manoAceptada ? 1 : 0;
+  }
+  if (e.elecciones?.length) {
+    return e.elecciones[0].jugador;
+  }
+  return e.pendiente?.tipo === "respuesta" ? e.pendiente.defensor : e.activo;
+}
+
 describe("mano y mazo", () => {
-  it("Descartar tira las de mayor Coste y Descartar rival quita cartas al azar", () => {
+  it("Descartar deja elegir qué cartas (no la de mayor Coste) y Descartar rival quita cartas al azar", () => {
     const e = partida();
-    const cara = vt("CARA", 7, 3, 3, 3);
-    enMano(e, 0, cara);
+    const cara = enMano(e, 0, vt("CARA", 7, 3, 3, 3));
+    const barata = e.jugadores[0].mano[0].uid;
     const antes = e.jugadores[1].mano.length;
-    const r = jugarCanje(e, [{ tipo: "descartar", n: 1 }, { tipo: "descartar_rival", n: 2 }]);
+    let r = jugarCanje(e, [{ tipo: "descartar", n: 1 }, { tipo: "descartar_rival", n: 2 }]);
     expect(r.error).toBeUndefined();
-    expect(r.estado.jugadores[0].hiatus.some((c) => c.def === "CARA")).toBe(true);
+    // La habilidad espera: el descarte del rival va después de elegir.
+    expect(r.estado.elecciones?.[0]).toMatchObject({ jugador: 0, min: 1, max: 1 });
+    expect(r.estado.jugadores[1].mano.length).toBe(antes);
+    r = elegir(r.estado, [barata]);
+    expect(r.error).toBeUndefined();
+    expect(r.estado.elecciones).toEqual([]);
+    expect(r.estado.jugadores[0].hiatus.some((c) => c.uid === barata)).toBe(true);
+    expect(r.estado.jugadores[0].mano.some((c) => c.uid === cara)).toBe(true);
     expect(r.estado.jugadores[1].mano.length).toBe(antes - 2);
     expect(r.eventos.some((ev) => ev.tipo === "aviso" && ev.texto.includes("descarta"))).toBe(true);
   });
@@ -122,25 +151,70 @@ describe("mano y mazo", () => {
     expect(r.estado.jugadores[0].mazo.some((c) => c.uid === "z1")).toBe(false);
   });
 
-  it("Scry manda al fondo lo impagable, Reordenar pone lo barato arriba", () => {
+  it("Buscar con varias opciones deja elegir cuál (aunque no sea la más cara)", () => {
+    const e = partida();
+    e.defs.ARMA = { ...vt("ARMA", 1, 0, 1, 0), tipo: "arma", objetivo: "vtuber_propio" };
+    e.defs.ARMA2 = { ...vt("ARMA2", 2, 0, 2, 0), tipo: "arma", objetivo: "vtuber_propio" };
+    e.jugadores[0].mazo.push({ uid: "z1", def: "ARMA", dueno: 0 }, { uid: "z2", def: "ARMA2", dueno: 0 });
+    let r = jugarCanje(e, [{ tipo: "buscar", tipoCarta: "arma" }]);
+    expect(r.estado.elecciones?.[0].cartas?.map((c) => c.uid).sort()).toEqual(["z1", "z2"]);
+    expect(respuestaPorDefecto(r.estado)?.uids).toEqual(["z2"]);
+    r = elegir(r.estado, ["z1"]);
+    expect(r.estado.jugadores[0].mano.some((c) => c.uid === "z1")).toBe(true);
+    expect(r.estado.jugadores[0].mazo.some((c) => c.uid === "z2")).toBe(true);
+  });
+
+  it("Scry: el jugador ordena el tope y elige qué va al fondo; Reordenar deja el orden que quiera", () => {
     const e = partida();
     e.defs.CARA = vt("CARA", 8, 1, 1, 1);
-    const mazo = e.jugadores[0].mazo;
-    mazo.unshift({ uid: "caro", def: "CARA", dueno: 0 });
+    e.jugadores[0].mazo.unshift({ uid: "caro", def: "CARA", dueno: 0 });
+    const segunda = e.jugadores[0].mazo[1].uid;
+    const total = e.jugadores[0].mazo.length;
     let r = jugarCanje(e, [{ tipo: "mirar_tope", n: 2 }]);
-    expect(r.estado.jugadores[0].mazo.at(-1)?.uid).toBe("caro");
+    expect(r.estado.elecciones?.[0]).toMatchObject({ modo: "ordenar", alFondo: true, mazoDe: 0 });
+    // Mientras se eligen, las cartas no están en el mazo.
+    expect(r.estado.jugadores[0].mazo.length).toBe(total - 2);
+    // Se queda la cara arriba (aunque no pueda pagarla) y manda la otra al fondo.
+    r = elegir(r.estado, ["caro"], [segunda]);
+    expect(r.error).toBeUndefined();
+    expect(r.estado.jugadores[0].mazo[0].uid).toBe("caro");
+    expect(r.estado.jugadores[0].mazo.at(-1)?.uid).toBe(segunda);
+    expect(r.estado.jugadores[0].mazo.length).toBe(total);
+
     const e2 = partida();
     e2.defs.CARA = vt("CARA", 8, 1, 1, 1);
     e2.jugadores[0].mazo.unshift({ uid: "caro", def: "CARA", dueno: 0 });
+    const [a, b, c] = e2.jugadores[0].mazo.slice(0, 3).map((x) => x.uid);
     r = jugarCanje(e2, [{ tipo: "reordenar_tope", n: 3 }]);
-    expect(r.estado.jugadores[0].mazo[2].uid).toBe("caro");
+    expect(elegir(r.estado, [b, c], [a]).error).toBe("Esta habilidad no manda cartas al fondo.");
+    expect(elegir(r.estado, [b, c]).error).toBe("Hay que dejar todas las cartas en algún lugar.");
+    r = elegir(r.estado, [b, a, c]);
+    expect(r.estado.jugadores[0].mazo.slice(0, 3).map((x) => x.uid)).toEqual([b, a, c]);
     expect(r.estado.jugadores[0].mazo.length).toBe(e2.jugadores[0].mazo.length);
+  });
+
+  it("Scry del mazo rival: el jugador decide qué le deja arriba al rival y qué le baja", () => {
+    const e = partida();
+    const [a, b, c] = e.jugadores[1].mazo.slice(0, 3).map((x) => x.uid);
+    let r = jugarCanje(e, [{ tipo: "mirar_tope", n: 3, lado: "rival" }]);
+    expect(r.estado.elecciones?.[0]).toMatchObject({ jugador: 0, mazoDe: 1, modo: "ordenar" });
+    r = elegir(r.estado, [c, a], [b]);
+    expect(r.error).toBeUndefined();
+    expect(r.estado.jugadores[1].mazo.slice(0, 2).map((x) => x.uid)).toEqual([c, a]);
+    expect(r.estado.jugadores[1].mazo.at(-1)?.uid).toBe(b);
+    expect(textoDeEfecto({ tipo: "mirar_tope", n: 3, lado: "rival" })).toContain("del mazo rival");
   });
 
   it("Filtrar roba y descarta la misma cantidad; Moler manda el tope rival al Hiatus", () => {
     const e = partida();
     const mano = e.jugadores[0].mano.length;
-    const r = jugarCanje(e, [{ tipo: "filtrar", n: 2 }, { tipo: "moler", n: 3, lado: "rival" }]);
+    let r = jugarCanje(e, [{ tipo: "filtrar", n: 2 }, { tipo: "moler", n: 3, lado: "rival" }]);
+    // Roba 2 primero y luego pide elegir 2 de la mano para descartar.
+    expect(r.estado.jugadores[0].mano.length).toBe(mano + 2);
+    expect(r.estado.elecciones?.[0]).toMatchObject({ min: 2, max: 2 });
+    const tiradas = r.estado.jugadores[0].mano.slice(0, 2).map((c) => c.uid);
+    r = elegir(r.estado, tiradas);
+    expect(r.estado.jugadores[0].hiatus.slice(-2).map((c) => c.uid)).toEqual(tiradas);
     expect(r.estado.jugadores[0].mano.length).toBe(mano); // +1 canje −1 jugado, +2 −2
     expect(r.estado.jugadores[1].hiatus.length).toBe(3);
     expect(r.estado.jugadores[1].mazo.length).toBe(e.jugadores[1].mazo.length - 3);
@@ -226,7 +300,10 @@ describe("mesa y zonas", () => {
     const grande = vt("GRANDE", 3, 6, 6, 6);
     enMano(e, 0, grande);
     const yo = enMesa(e, 0, vt("CHICO", 1, 1, 1, 1, { habilidades: [hab([{ tipo: "transformar", n: 2, origen: "mano" }], "una_vez_por_turno")] }));
-    const s = hacer(e, { tipo: "habilidad", jugador: 0, uid: yo, indice: 0 });
+    let s = hacer(e, { tipo: "habilidad", jugador: 0, uid: yo, indice: 0 });
+    // En la mano también hay VTubers «B» de Coste 1: elige él.
+    expect(s.elecciones?.[0].cartas?.length).toBeGreaterThan(1);
+    s = hacer(s, { tipo: "elegir", jugador: 0, id: s.elecciones?.[0].id ?? -1, uids: [s.jugadores[0].mano.find((c) => c.def === "GRANDE")?.uid ?? ""] });
     expect(s.jugadores[0].mesa.map((v) => v.def)).toEqual(["GRANDE"]);
     expect(s.jugadores[0].hiatus.some((c) => c.uid === yo)).toBe(true);
   });
@@ -386,7 +463,43 @@ describe("control y estados", () => {
     expect(s.jugadores[0].hiatus.some((c) => c.uid === otro)).toBe(true);
   });
 
-  it("Copiar toma stats impresos y habilidades del VTuber más caro en mesa", () => {
+  it("Sacrificio con varios candidatos: elige el jugador a cuál manda al Hiatus", () => {
+    const e = partida();
+    const chico = enMesa(e, 0, vt("CH", 1, 2, 1, 1));
+    const grande = enMesa(e, 0, vt("GR", 5, 6, 6, 6));
+    const yo = enMesa(e, 0, vt("SAC", 1, 2, 1, 1, { habilidades: [hab([{ tipo: "sacrificar" }, { tipo: "danar_jugador", n: 5 }], "una_vez_por_turno")] }));
+    const pv = e.jugadores[1].pv;
+    let r = aplicarAccion(e, { tipo: "habilidad", jugador: 0, uid: yo, indice: 0 });
+    expect(r.estado.elecciones?.[0].cartas?.map((c) => c.uid).sort()).toEqual([chico, grande].sort());
+    expect(r.estado.jugadores[1].pv).toBe(pv);
+    r = elegir(r.estado, [grande]);
+    expect(r.estado.jugadores[0].hiatus.some((c) => c.uid === grande)).toBe(true);
+    expect(vtuberEn(r.estado, 0, chico)).toBeDefined();
+    expect(r.estado.jugadores[1].pv).toBe(pv - 5);
+  });
+
+  it("Copiar con varios VTubers en mesa deja elegir a cuál copiar", () => {
+    const e = partida();
+    const caro = enMesa(e, 1, vt("CARO", 6, 7, 6, 5));
+    const barato = enMesa(e, 1, vt("BARATO", 2, 3, 2, 2));
+    const uid = enMano(e, 0, vt("COP", 1, 1, 1, 1, { habilidades: [hab([{ tipo: "copiar", origen: "mesa" }])] }));
+    let r = aplicarAccion(e, { tipo: "jugar", jugador: 0, uid });
+    expect(r.estado.elecciones?.[0].cartas?.map((c) => c.uid).sort()).toEqual([barato, caro].sort());
+    r = elegir(r.estado, [barato]);
+    expect(vtuberEn(r.estado, 0, uid)?.copia).toBe("BARATO");
+  });
+
+  it("Tomar prestado con varios rivales posibles deja elegir cuál", () => {
+    const e = partida();
+    enMesa(e, 1, vt("F", 3, 4, 5, 1));
+    const flojo = enMesa(e, 1, vt("FL", 2, 4, 1, 1));
+    let r = jugarCanje(e, [{ tipo: "tomar_prestado", n: 5 }]);
+    expect(respuestaPorDefecto(r.estado)?.uids).not.toEqual([flojo]);
+    r = elegir(r.estado, [flojo]);
+    expect(vtuberEn(r.estado, 0, flojo)?.prestado).toBe(true);
+  });
+
+  it("Copiar toma stats impresos y habilidades del VTuber elegido en mesa", () => {
     const e = partida();
     const caro = vt("CARO", 6, 7, 6, 5, { habilidades: [hab([{ tipo: "robar", n: 1 }], "una_vez_por_turno")] });
     enMesa(e, 1, caro);
@@ -481,9 +594,7 @@ describe("la IA juega con el catálogo ampliado", () => {
       let e = crearPartida({ defs, mazos, semilla }).estado;
       let pasos = 0;
       while (e.fase !== "fin" && pasos < 6000) {
-        const quien: JugadorId =
-          e.fase === "mulligan" ? (e.jugadores[0].manoAceptada ? 1 : 0) : e.pendiente?.tipo === "respuesta" ? e.pendiente.defensor : e.activo;
-        const a = decidirAccion(e, quien);
+        const a = decidirAccion(e, quienActua(e));
         if (!a) {
           break;
         }
@@ -494,5 +605,75 @@ describe("la IA juega con el catálogo ampliado", () => {
       }
       expect(e.fase, `semilla ${semilla}`).toBe("fin");
     }
+  });
+});
+
+describe("elecciones del jugador", () => {
+  it("mientras hay que elegir solo vale «elegir», y solo con una respuesta válida", () => {
+    const e = partida();
+    const mano = e.jugadores[0].mano.map((c) => c.uid);
+    const r = jugarCanje(e, [{ tipo: "descartar", n: 1 }]);
+    const el = r.estado.elecciones?.[0];
+    expect(el).toBeDefined();
+    const s = r.estado;
+    expect(aplicarAccion(s, { tipo: "terminar_turno", jugador: 0 }).error).toBe("Primero elige.");
+    expect(aplicarAccion(s, { tipo: "terminar_turno", jugador: 1 }).error).toBe("Espera: tu rival está eligiendo.");
+    expect(aplicarAccion(s, { tipo: "elegir", jugador: 1, id: el?.id ?? 0, uids: [mano[0]] }).error).toBeDefined();
+    expect(aplicarAccion(s, { tipo: "elegir", jugador: 0, id: (el?.id ?? 0) + 99, uids: [mano[0]] }).error).toBeDefined();
+    expect(elegir(s, [mano[0], mano[1]]).error).toBe("Elige 1 carta.");
+    expect(elegir(s, ["no-existe"]).error).toBe("Esa carta no está entre las opciones.");
+    expect(elegir(s, [mano[0]], [mano[1]]).error).toBe("Aquí no se manda nada al fondo.");
+    expect(accionesLegales(s, 0)).toEqual([respuestaPorDefecto(s)]);
+    expect(accionesLegales(s, 1)).toEqual([]);
+    expect(aplicarAccion(partida(), { tipo: "elegir", jugador: 0, id: 1, uids: [] }).error).toBe("No hay nada que elegir.");
+  });
+
+  it("sin nada que decidir (una opción o todas) se resuelve sola", () => {
+    const e = partida();
+    e.jugadores[0].mano = [];
+    const r = jugarCanje(e, [{ tipo: "descartar", n: 2 }, { tipo: "robar", n: 1 }]);
+    expect(r.estado.elecciones ?? []).toEqual([]);
+    expect(r.estado.jugadores[0].mano.length).toBe(1);
+  });
+
+  it("un ataque espera a la elección de «al atacar» y después se resuelve", () => {
+    const e = partida();
+    const at = enMesa(e, 0, vt("AA", 2, 5, 3, 1, { habilidades: [hab([{ tipo: "descartar", n: 1 }], "al_atacar")] }));
+    const pv = e.jugadores[1].pv;
+    let s = hacer(e, { tipo: "atacar", jugador: 0, uid: at });
+    expect(s.elecciones?.length).toBe(1);
+    expect(s.jugadores[1].pv).toBe(pv);
+    s = hacer(s, { tipo: "elegir", jugador: 0, id: s.elecciones?.[0].id ?? -1, uids: [s.jugadores[0].mano[0].uid] });
+    expect(s.elecciones).toEqual([]);
+    expect(s.pendiente).toBeNull();
+    expect(s.jugadores[1].pv).toBeLessThan(pv);
+  });
+
+  it("Tope del mazo rival boca abajo: un 1/1/1 que al irse manda la carta al Hiatus de su dueño", () => {
+    const e = partida();
+    const tope = e.jugadores[1].mazo[0].uid;
+    const r = jugarCanje(e, [{ tipo: "tope_rival_boca_abajo" }]);
+    const ficha = r.estado.jugadores[0].mesa.find((v) => v.def === "TOK-BOCA") as VtuberEnMesa;
+    expect(ficha).toMatchObject({ salud: 1, ataque: 1, defensa: 1 });
+    expect(ficha.oculta?.uid).toBe(tope);
+    expect(r.estado.jugadores[1].mazo.some((c) => c.uid === tope)).toBe(false);
+    // El rival no ve qué carta es; quien la puso, sí.
+    expect(vistaDe(r.estado, 1).jugadores[1].mesa.find((v) => v.uid === ficha.uid)?.oculta?.def).toBe(CARTA_OCULTA);
+    expect(vistaDe(r.estado, 0).jugadores[0].mesa.find((v) => v.uid === ficha.uid)?.oculta?.def).not.toBe(CARTA_OCULTA);
+    const s = structuredClone(r.estado);
+    (vtuberEn(s, 0, ficha.uid) as VtuberEnMesa).salud = 0;
+    const t = jugarCanje(s, [{ tipo: "robar", n: 1 }]);
+    expect(vtuberEn(t.estado, 0, ficha.uid)).toBeUndefined();
+    expect(t.estado.jugadores[1].hiatus.some((c) => c.uid === tope)).toBe(true);
+    expect(t.estado.jugadores[0].hiatus.some((c) => c.uid === ficha.uid)).toBe(false);
+  });
+
+  it("el rival no ve las opciones de mi elección", () => {
+    const e = partida();
+    const r = jugarCanje(e, [{ tipo: "descartar", n: 1 }]);
+    const suya = vistaDe(r.estado, 1).elecciones?.[0];
+    expect(suya?.jugador).toBe(1);
+    expect(suya?.cartas?.every((c) => c.def === CARTA_OCULTA)).toBe(true);
+    expect(vistaDe(r.estado, 0).elecciones?.[0].cartas?.some((c) => c.def !== CARTA_OCULTA)).toBe(true);
   });
 });

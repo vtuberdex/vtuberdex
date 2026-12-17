@@ -112,7 +112,7 @@ const lado = (j: JugadorId) => (j === 0 ? 0 : 1);
 
 export function disponer(e: Estado, ui: EstadoUi, Z: Zonas = ZONAS_ANCHAS): Puesto[] {
   const puestos: Puesto[] = [];
-  const miTurno = e.fase === "juego" && e.activo === 0 && !e.pendiente;
+  const miTurno = e.fase === "juego" && e.activo === 0 && !e.pendiente && !e.elecciones?.length;
   // Te atacan y puedes responder con Clipped.
   const bloqueando = e.pendiente?.tipo === "respuesta" && e.pendiente.defensor === 0;
   let objetivos = new Set<string>();

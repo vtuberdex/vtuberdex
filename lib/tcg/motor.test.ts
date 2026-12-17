@@ -396,9 +396,11 @@ describe("partida completa entre dos IA", () => {
             ? e.jugadores[0].manoAceptada
               ? 1
               : 0
-            : e.pendiente?.tipo === "respuesta"
-              ? e.pendiente.defensor
-              : e.activo;
+            : e.elecciones?.length
+              ? e.elecciones[0].jugador
+              : e.pendiente?.tipo === "respuesta"
+                ? e.pendiente.defensor
+                : e.activo;
         const a = decidirAccion(e, quien);
         if (!a) {
           break;

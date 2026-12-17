@@ -5,8 +5,8 @@
  * La interfaz siempre se dibuja con «tú» = jugador 0 (abajo) y el rival = 1 (arriba). En una partida
  * online el jugador 1 recibe la partida ROTADA (`rotar`): se intercambian los dos jugadores y cada
  * campo que nombra a uno. Antes de mandarla por la red se OCULTA lo que ese jugador no debe ver
- * (mano del rival y orden de los dos mazos), para que no se pueda leer en las herramientas del
- * navegador. Todo puro: lo usan el servidor de salas y los tests.
+ * (mano del rival, orden de los dos mazos, las opciones de lo que el rival está eligiendo y las
+ * cartas boca abajo que él controla), para que no se pueda leer en las herramientas del navegador. Todo puro: lo usan el servidor de salas y los tests.
  */
 import type { Accion, DefCarta, Estado, Evento, JugadorId } from "./tipos";
 
@@ -54,6 +54,26 @@ export function rotar(e: Estado): Estado {
       c.dueno = otro(c.dueno);
     }
   }
+  for (const jug of r.jugadores) {
+    for (const v of jug.mesa) {
+      if (v.dueno !== undefined) {
+        v.dueno = otro(v.dueno);
+      }
+      if (v.oculta) {
+        v.oculta.dueno = otro(v.oculta.dueno);
+      }
+    }
+  }
+  for (const el of r.elecciones ?? []) {
+    el.jugador = otro(el.jugador);
+    el.ctx.jugador = otro(el.ctx.jugador);
+    if (el.mazoDe !== undefined) {
+      el.mazoDe = otro(el.mazoDe);
+    }
+    for (const c of el.cartas ?? []) {
+      c.dueno = otro(c.dueno);
+    }
+  }
   r.activo = otro(r.activo);
   r.primero = otro(r.primero);
   r.ganador = r.ganador === null ? null : otro(r.ganador);
@@ -96,6 +116,13 @@ export function vistaDe(e: Estado, j: JugadorId): Estado {
   r.jugadores[1].mano.forEach(tapar);
   r.jugadores[0].mazo.forEach(tapar);
   r.jugadores[1].mazo.forEach(tapar);
+  // Las opciones de una elección del rival (su mano, su mazo…) y la carta boca abajo que él controla.
+  for (const el of r.elecciones ?? []) {
+    if (el.jugador !== 0) {
+      (el.cartas ?? []).forEach(tapar);
+    }
+  }
+  r.jugadores[1].mesa.forEach((v) => v.oculta && tapar(v.oculta));
   r.semilla = 0;
   r.defs = { ...r.defs, [CARTA_OCULTA]: DEF_OCULTA };
   return r;

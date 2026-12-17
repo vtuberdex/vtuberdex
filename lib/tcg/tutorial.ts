@@ -24,7 +24,7 @@ export type PasoTutorial = {
   hecho?: (e: Estado) => boolean;
 };
 
-const miTurnoLibre = (e: Estado) => e.fase === "juego" && e.activo === 0 && !e.pendiente;
+const miTurnoLibre = (e: Estado) => e.fase === "juego" && e.activo === 0 && !e.pendiente && !e.elecciones?.length;
 
 /** ¿Hay en tu mano un VTuber que puedas pagar con los Viewers que tienes? */
 const puedesPagarUnVtuber = (e: Estado) => {

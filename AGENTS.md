@@ -102,7 +102,7 @@ Turso. Si añades tests, actualiza **los dos** archivos.
 - **Remotos (específico de esta sesión)**: en este entorno `vtuberdex` usa HTTPS y funciona. Los remotos `vtuberdex-*` deben usar HTTPS con `GITHUB_TOKEN`; SSH falla con publickey aquí.
 - **Rama principal: `main`** en vtuberdex y en los demás repositorios. `master` no existe en origin.
 - **Pushes**: el push directo falla y los cambios entran solo por PR.
-- **Tiempos medidos**: `npm test` tarda unos 50 a 70 s (91 ficheros, 1045 tests); `npm run lint` es rápido. En `vtuberdex-minecraft`, `./gradlew build --rerun-tasks` tarda unos 10 a 14 s y ejecuta 45 tests en 12 XML bajo `build/test-results/test`; con las tareas UP-TO-DATE tarda unos 1 a 2 s.
+- **Tiempos medidos**: `npm test` tarda unos 50 a 70 s (91 ficheros, 1055 tests); `npm run lint` es rápido. En `vtuberdex-minecraft`, `./gradlew build --rerun-tasks` tarda unos 10 a 14 s y ejecuta 45 tests en 12 XML bajo `build/test-results/test`; con las tareas UP-TO-DATE tarda unos 1 a 2 s.
 
 ## Publicación de cambios (regla operativa)
 
@@ -274,8 +274,13 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
 - **Catálogo ampliado de efectos** (lista de mad, 2026-12-16): mano/mazo, zonas, stats, Viewers, control y estados (Sellada,
   Parálisis, Ceguera). Un efecto nuevo se añade en TRES sitios a la vez: `Efecto` (`tipos.ts`), `resolverEfectoNuevo` (`motor.ts`)
   y `TIPOS_DE_EFECTO` (`shared/tcg-habilidades.mjs`, con su texto en `textoDeEfecto` de `cartas.ts`); el test del formulario
-  comprueba que cada tipo nace válido y redactado. Las elecciones del jugador (qué descartar, qué buscar) se resuelven solas con
-  una regla fija que dice la carta. Estados y marcas de turno (`Marcas`) se descuentan en `cerrarTurno`. «Canje» = id `hechizo`.
+  comprueba que cada tipo nace válido y redactado. Las elecciones (qué descartar, qué buscar, en qué orden dejar el tope, a quién
+  copiar, robar o sacrificar) las hace el JUGADOR (Ritcher Code, 2026-12-17: nada de «la de mayor Coste»): el efecto deja una
+  `Eleccion` en `estado.elecciones` (si está en `PIDEN_ELECCION` de `motor.ts`) y la habilidad sigue con la acción `elegir`; sin
+  nada que decidir se resuelve sola. Mientras haya cola solo vale `elegir` (un ataque con elección «al atacar» espera,
+  `trasElegir`). La IA y `accionesLegales` ofrecen la regla fija de antes (`respuestaPorDefecto`); en el cliente la muestra
+  `selector-eleccion.tsx`. Siguen al azar o por reciencia: Descartar rival, Reciclar, Desterrar del Hiatus y el límite de
+  mano al acabar el turno. Estados y marcas de turno (`Marcas`) se descuentan en `cerrarTurno`. «Canje» = id `hechizo`.
   Arma legendaria = `portador` (slug): solo la equipa ese VTuber (`armaLegendariaDe`).
 - **Armas creadas y stats a mano** (mad, 2026-12-16). Pestaña «Habilidades TCG» del mantenedor:
   · **Armas creadas** (`tcg_arma`, mismo ejecutor que `tcg_habilidad`; `validarArma` en `shared/tcg-habilidades.mjs`): entran como

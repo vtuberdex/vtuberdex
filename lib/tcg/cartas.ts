@@ -330,17 +330,17 @@ export function textoDeEfecto(ef: Efecto): string {
     }
     // --- mano y mazo ---
     case "descartar":
-      return `Descarta ${cartas(ef.n)} de tu mano (las de mayor Coste).`;
+      return `Elige ${cartas(ef.n)} de tu mano y descártalas.`;
     case "descartar_rival":
       return `El rival descarta ${cartas(ef.n)} al azar.`;
     case "buscar":
-      return `Busca ${NOMBRE_TIPO_SINGULAR[ef.tipoCarta] ?? "una carta"}${ef.faccion ? " de su facción" : ""} en tu mazo, añádelo a tu mano y baraja.`;
+      return `Busca en tu mazo ${NOMBRE_TIPO_SINGULAR[ef.tipoCarta] ?? "una carta"}${ef.faccion ? " de su facción" : ""} a tu elección, añádelo a tu mano y baraja.`;
     case "mirar_tope":
-      return `Mira las ${ef.n} primeras cartas de tu mazo: las que no podrás pagar el próximo turno van al fondo.`;
+      return `Mira las ${ef.n} primeras cartas ${ef.lado === "rival" ? "del mazo rival" : "de tu mazo"} y déjalas arriba en el orden que quieras o mándalas al fondo.`;
     case "reordenar_tope":
-      return `Ordena las ${ef.n} primeras cartas de tu mazo de menor a mayor Coste.`;
+      return `Mira las ${ef.n} primeras cartas ${ef.lado === "rival" ? "del mazo rival" : "de tu mazo"} y déjalas arriba en el orden que quieras.`;
     case "filtrar":
-      return `Roba ${cartas(ef.n)} y luego descarta ${cartas(ef.n)} (las de mayor Coste).`;
+      return `Roba ${cartas(ef.n)} y luego elige ${cartas(ef.n)} de tu mano para descartar.`;
     case "moler":
       return `Manda ${ef.n === 1 ? "la primera carta" : `las ${ef.n} primeras cartas`} ${ef.lado === "rival" ? "del mazo rival" : "de tu mazo"} al Hiatus.`;
     case "reciclar":
@@ -351,7 +351,7 @@ export function textoDeEfecto(ef: Efecto): string {
       return "Mira la mano del rival.";
     // --- mesa y zonas ---
     case "invocar":
-      return `Pon en juego gratis un VTuber de Coste ${ef.n} o menos desde ${ORIGEN_TEXTO[ef.origen]}.`;
+      return `Elige un VTuber de Coste ${ef.n} o menos de ${ORIGEN_TEXTO[ef.origen]} y ponlo en juego gratis.`;
     case "token":
       return ef.n === 1 ? "Crea un token Mod del chat (1/1/1)." : `Crea ${ef.n} tokens Mod del chat (1/1/1).`;
     case "enviar_al_hiatus":
@@ -363,15 +363,15 @@ export function textoDeEfecto(ef: Efecto): string {
     case "preparar":
       return `Prepara ${aAlcance(ef.alcance)}: puede volver a atacar este turno.`;
     case "tomar_prestado":
-      return `Toma prestado hasta el final del turno el VTuber rival de más Ataque con Coste ${ef.n} o menos; puede atacar.`;
+      return `Elige un VTuber rival de Coste ${ef.n} o menos y tómalo prestado hasta el final del turno; puede atacar.`;
     case "robar_control":
-      return `Roba el control del VTuber rival de más Ataque con Coste ${ef.n} o menos: pasa a tu mesa.`;
+      return `Elige un VTuber rival de Coste ${ef.n} o menos y roba su control: pasa a tu mesa.`;
     case "desterrar":
       return `Destierra ${aAlcance(ef.alcance)}: sale del juego para siempre.`;
     case "desterrar_hiatus":
       return `Destierra ${ef.n === 1 ? "la última carta" : `las ${ef.n} últimas cartas`} del Hiatus rival.`;
     case "transformar":
-      return `Transforma a este VTuber en el VTuber de mayor Coste (hasta ${ef.n} más) de ${ORIGEN_TEXTO[ef.origen]}.`;
+      return `Transforma a este VTuber en otro de ${ORIGEN_TEXTO[ef.origen]} a tu elección, de Coste hasta ${ef.n} más.`;
     // --- stats y daño ---
     case "bajar_ataque":
       return `${mayus(alcanceDe(ef.alcance).texto)} ${alcanceDe(ef.alcance).plural ? "pierden" : "pierde"} ${ef.n} de Ataque; con 0, va al Hiatus.`;
@@ -407,11 +407,13 @@ export function textoDeEfecto(ef: Efecto): string {
     case "cegar":
       return `Ceguera: el rival juega con la mano a oscuras ${turnos(ef.n)}.`;
     case "sacrificar":
-      return "Como coste, manda al Hiatus a otro de tus VTubers (el de menor Coste); sin él, no pasa nada más.";
+      return "Como coste, elige otro de tus VTubers y mándalo al Hiatus; sin él, no pasa nada más.";
     case "copiar":
       return ef.origen === "mesa"
-        ? "Copia los stats impresos y las habilidades del VTuber de mayor Coste en mesa."
-        : "Copia los stats impresos y las habilidades del VTuber de mayor Coste de tu Hiatus.";
+        ? "Elige un VTuber en mesa y copia sus stats impresos y sus habilidades."
+        : "Elige un VTuber de tu Hiatus y copia sus stats impresos y sus habilidades.";
+    case "tope_rival_boca_abajo":
+      return "Pon boca abajo en tu mesa la primera carta del mazo rival: cuenta como un VTuber 1/1/1 y, al salir de la mesa, va al Hiatus de su dueño.";
   }
 }
 
