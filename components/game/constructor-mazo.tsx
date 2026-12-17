@@ -13,7 +13,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { asegurarSesion } from "@/lib/sesion-cliente";
+import { fetchConSesion } from "@/lib/sesion-cliente";
 import { cartaDeFicha, cartasDeApoyo, type ApoyoTcg, type FichaTcg } from "@/lib/tcg/cartas";
 import { linajeDeFicha, nombreDeFaccion } from "@/lib/tcg/facciones";
 import {
@@ -60,8 +60,7 @@ function MiniCarta({ def }: { def: DefCarta }) {
 type Pagina = { fichas: FichaTcg[]; total: number; porPagina: number; apoyo?: ApoyoTcg };
 
 async function pedirCartas(params: string): Promise<Pagina> {
-  await asegurarSesion();
-  const r = await fetch(`/api/game/cartas?${params}`, { cache: "no-store" });
+  const r = await fetchConSesion(`/api/game/cartas?${params}`, { cache: "no-store" });
   if (r.status === 429) {
     throw new Error("Tu red vio muchas fichas en poco tiempo. Espera unos minutos.");
   }
