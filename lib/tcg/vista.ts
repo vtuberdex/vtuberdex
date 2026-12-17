@@ -110,19 +110,23 @@ export function accionReal(a: Accion, j: JugadorId): Accion {
  */
 export function vistaDe(e: Estado, j: JugadorId): Estado {
   const r = j === 0 ? structuredClone(e) : rotar(e);
-  const tapar = (c: { def: string }) => {
-    c.def = CARTA_OCULTA;
-  };
-  r.jugadores[1].mano.forEach(tapar);
-  r.jugadores[0].mazo.forEach(tapar);
-  r.jugadores[1].mazo.forEach(tapar);
+  // Copias tapadas, nunca el mismo objeto: si una carta estuviera a la vez en el mazo y en las
+  // opciones de MI elección (Buscar), taparla en el mazo me la taparía también en la elección.
+  const tapada = <T extends { def: string }>(c: T): T => ({ ...c, def: CARTA_OCULTA });
+  r.jugadores[1].mano = r.jugadores[1].mano.map(tapada);
+  r.jugadores[0].mazo = r.jugadores[0].mazo.map(tapada);
+  r.jugadores[1].mazo = r.jugadores[1].mazo.map(tapada);
   // Las opciones de una elección del rival (su mano, su mazo…) y la carta boca abajo que él controla.
   for (const el of r.elecciones ?? []) {
-    if (el.jugador !== 0) {
-      (el.cartas ?? []).forEach(tapar);
+    if (el.jugador !== 0 && el.cartas) {
+      el.cartas = el.cartas.map(tapada);
     }
   }
-  r.jugadores[1].mesa.forEach((v) => v.oculta && tapar(v.oculta));
+  for (const v of r.jugadores[1].mesa) {
+    if (v.oculta) {
+      v.oculta = tapada(v.oculta);
+    }
+  }
   r.semilla = 0;
   r.defs = { ...r.defs, [CARTA_OCULTA]: DEF_OCULTA };
   return r;

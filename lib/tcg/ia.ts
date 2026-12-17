@@ -115,7 +115,7 @@ function rivalesAlcanzados(e: Estado, j: JugadorId, alcance: Alcance, objetivo: 
   if (alcance === "todos_rivales") {
     return rivales;
   }
-  if (alcance === "rival_aleatorio" || alcance === "rival_mas_fuerte") {
+  if (alcance === "rival_aleatorio" || alcance === "rival_mas_fuerte" || alcance === "rival_elegido") {
     return [...rivales].sort((a, b) => ataqueEfectivo(e, b.uid) - ataqueEfectivo(e, a.uid)).slice(0, 1);
   }
   return [];

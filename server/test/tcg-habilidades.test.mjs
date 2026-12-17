@@ -72,6 +72,14 @@ test('las auras solo van en habilidades continuas y una continua solo lleva aura
   );
 });
 
+test('«que elija el jugador» vale en efectos que se resuelven, no en auras ni inmunidades continuas', () => {
+  const con = (efectos, activador = 'al_entrar') => validarHabilidad({ ...colab, activador, efectos }).ok;
+  assert.equal(con([{ tipo: 'enviar_al_hiatus', alcance: 'rival_elegido' }]), true);
+  assert.equal(con([{ tipo: 'ataque', n: 1, alcance: 'propio_elegido' }]), true);
+  assert.equal(con([{ tipo: 'aura_ataque', n: 1, alcance: 'propio_elegido' }], 'continua'), false);
+  assert.equal(con([{ tipo: 'inmunidad', contra: 'hechizo', alcance: 'rival_elegido' }], 'continua'), false);
+});
+
 test('editar cambia la habilidad y un id inexistente da 404', async () => {
   const e = nuevo();
   const h = await crearHabilidad(e, colab);
