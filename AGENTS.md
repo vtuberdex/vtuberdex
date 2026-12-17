@@ -102,7 +102,7 @@ Turso. Si añades tests, actualiza **los dos** archivos.
 - **Remotos (específico de esta sesión)**: en este entorno `vtuberdex` usa HTTPS y funciona. Los remotos `vtuberdex-*` deben usar HTTPS con `GITHUB_TOKEN`; SSH falla con publickey aquí.
 - **Rama principal: `main`** en vtuberdex y en los demás repositorios. `master` no existe en origin.
 - **Pushes**: el push directo falla y los cambios entran solo por PR.
-- **Tiempos medidos**: `npm test` tarda unos 50 a 70 s (91 ficheros, 1060 tests); `npm run lint` es rápido. En `vtuberdex-minecraft`, `./gradlew build --rerun-tasks` tarda unos 10 a 14 s y ejecuta 45 tests en 12 XML bajo `build/test-results/test`; con las tareas UP-TO-DATE tarda unos 1 a 2 s.
+- **Tiempos medidos**: `npm test` tarda unos 50 a 70 s (92 ficheros, 1074 tests); `npm run lint` es rápido. En `vtuberdex-minecraft`, `./gradlew build --rerun-tasks` tarda unos 10 a 14 s y ejecuta 45 tests en 12 XML bajo `build/test-results/test`; con las tareas UP-TO-DATE tarda unos 1 a 2 s.
 
 ## Publicación de cambios (regla operativa)
 
@@ -297,6 +297,15 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   · **Coste/stats a mano** (`tcg_asignacion.stats`, `{ coste?, salud?, ataque?, defensa? }`): solo los campos fijados mandan. En un
   VTuber el Coste cambia la rareza pero NO vuelve a repartir los stats; en Canjes y Escenarios solo el Coste; en Armas, el bonus.
   `avisosDeBalance` (`cartas.ts`) avisa si pasa el presupuesto/topes del Coste (VTuber) o Coste + 1 (+2 con portador) de bonus (Arma); no bloquea.
+- **Habilidades de la matriz** (Ritcher Code, 2026-12-17: «aplica las habilidades, a excepción de las ya creadas»). La matriz
+  `matriz-tcg-vtuberdex.xlsx` (Indie al entrar + una de Facción con su disparador) está traducida a efectos del motor en
+  `lib/tcg/habilidades-matriz.ts` (GENERADO, no se edita a mano). Precedencia: lo asignado en el mantenedor > la matriz > la
+  generada (`asignacionConMatriz`, que aplica `cargarFichasTcg`: la tabla pesa ~250 KB y así no viaja en el JS del juego). Las 14
+  cartas protegidas (Corny Holocean, Crimson Kalo, Dany Dark Kat, Drawchii, El pibe sekiro, Falnik, Luka Lightwing, Mizuno Arkss,
+  Nero Schiffer, Pipa Hiyoko, Ravenyer, Raylog, Ritcher Code, Yeicokp Harv) NO están en la tabla y un test lo vigila. Lo que el
+  motor no sabe hacer quedó fuera (lista en `docs/tcg-matriz-sin-soporte.md`, para rehacerlo en el mantenedor), y el texto de la
+  carta sale de los efectos, así que dice lo que el motor hace de verdad. «Transformar» = coste `pagar_viewers` (primer efecto,
+  no cuenta para `MAX_EFECTOS`, como el Sacrificio; sin Viewers no se activa a mano y una «al entrar» no resuelve nada más).
 
 ## Inscripción, baja y términos: formularios públicos con cola de revisión
 
