@@ -3,7 +3,7 @@ import { Scene, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 
 import { Auras } from "./aura-3d";
-import { distribuirMano, ZONAS_ANCHAS, ZONAS_VERTICALES } from "./disposicion";
+import { destinoDeAtaque, distribuirMano, ZONAS_ANCHAS, ZONAS_VERTICALES } from "./disposicion";
 
 describe("espacio de la mano", () => {
   it.each([1, 6, 8, 10])("reserva espacio entre %i cartas en ambas orientaciones", (cantidad) => {
@@ -40,5 +40,22 @@ describe("magia de la mesa", () => {
     auras.emitir("portal", new Vector3(), "#ffd899", 1, 900);
     expect(escena.children.length).toBe(inicial);
     auras.destruir();
+  });
+});
+
+describe("destino del ataque al apuntar y soltar", () => {
+  it("golpea al bloqueante elegido", () => {
+    expect(destinoDeAtaque(["a", "b"], "b", -1)).toBe("b");
+  });
+
+  it("prioriza la carta aunque se pueda atacar a los PV", () => {
+    expect(destinoDeAtaque(["a", null], "a", -1)).toBe("a");
+  });
+
+  it("solo dirige el ataque a los PV en el lado rival sin bloqueantes", () => {
+    expect(destinoDeAtaque(["a", null], null, -1)).toBeNull();
+    expect(destinoDeAtaque(["a", null], null, 1)).toBeUndefined();
+    expect(destinoDeAtaque(["a"], null, -1)).toBeUndefined();
+    expect(destinoDeAtaque(["a"], "b", -1)).toBeUndefined();
   });
 });

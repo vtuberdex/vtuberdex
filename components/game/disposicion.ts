@@ -19,6 +19,14 @@ import {
 } from "@/lib/tcg/motor";
 import type { Estado, JugadorId } from "@/lib/tcg/tipos";
 
+/** La carta válida tiene prioridad sobre los PV. Un destino indefinido cancela el arrastre. */
+export function destinoDeAtaque(blancos: readonly (string | null)[], carta: string | null, z: number) {
+  if (carta !== null && blancos.includes(carta)) {
+    return carta;
+  }
+  return z < 0.2 && blancos.includes(null) ? null : undefined;
+}
+
 export type Puesto = {
   uid: string;
   def: string;
