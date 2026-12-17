@@ -468,10 +468,21 @@ export interface AsignacionTcgAdmin {
   actualizado: string;
 }
 
-/** Arma (Accesorio) creada en el mantenedor (`validarArma` de `shared/tcg-habilidades.mjs`). */
+/** Tipos de carta que se crean en el mantenedor («hechizo» = Canje). */
+export type TipoCartaCreada = "vtuber" | "arma" | "escenario" | "hechizo";
+
+/**
+ * Carta creada en el mantenedor (`validarCartaCreada` de `shared/tcg-habilidades.mjs`): Arma, VTuber,
+ * Escenario o Canje. Lo que no aplica a su tipo llega en 0, `[]` o `null`.
+ */
 export interface ArmaTcgAdmin {
   id: number;
-  /** `ARM-<id>`: el código de la carta en el juego y en los mazos guardados. */
+  /** No cambia al editar (el código depende de él). */
+  tipo: TipoCartaCreada;
+  /**
+   * `ARM-<id>`, `VTC-<id>`, `ESC-<id>` o `CNJ-<id>`: el código de la carta en el juego y en los mazos
+   * guardados (`codigoDeCartaCreada`).
+   */
   codigo: string;
   nombre: string;
   rareza: "normal" | "rara" | "epica" | "legendaria";
@@ -485,12 +496,16 @@ export interface ArmaTcgAdmin {
   claves: Array<{ id: string; n?: number }>;
   portador: string | null;
   portadorNombre: string | null;
+  /** Solo VTuber: slugs de sus facciones (0 a 2). */
+  facciones: string[];
   /** URL del arte (con versión) o `null`. */
   imagen: string | null;
   actualizado: string;
 }
 
+/** Lo que manda el formulario. `tipo` solo cuenta al crear: al editar, el servidor usa el guardado. */
 export type ArmaTcgBorrador = Omit<ArmaTcgAdmin, "id" | "codigo" | "imagen" | "actualizado">;
+export type CartaTcgAdmin = ArmaTcgAdmin;
 
 export interface ResumenRechazos {
   dias: number;

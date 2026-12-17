@@ -1,7 +1,7 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
 /**
- * `GET /api/game/armas/:id/imagen?v=…` — el arte de un Arma creada en el mantenedor (WebP guardado en
- * `tcg_arma`). Mismo origen que el juego a propósito: la carta se sube como textura WebGL y una imagen
+ * `GET /api/game/armas/:id/imagen?v=…` — el arte de una carta creada en el mantenedor (Arma, VTuber,
+ * Escenario o Canje; WebP guardado en `tcg_arma`). Mismo origen que el juego a propósito: la carta se sube como textura WebGL y una imagen
  * de otro sitio sin CORS «ensuciaría» el lienzo. La URL lleva la versión (`v`), así que se cachea para
  * siempre; subir otra imagen cambia la URL.
  */

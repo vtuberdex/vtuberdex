@@ -17,8 +17,8 @@ import {
   claveDeApoyo,
   filasJugables,
   type ApoyoTcg,
-  type ArmaCreada,
   type AsignacionTcg,
+  type CartaCreada,
   type FichaTcg,
 } from "@/lib/tcg/cartas";
 import { madresDe } from "@/lib/tcg/facciones";
@@ -184,17 +184,59 @@ async function asignacionesDe(slugs: string[]): Promise<Map<string, unknown>> {
   }
 }
 
+/** Una carta creada como la manda `armasParaJuego`: en los VTubers, las facciones solo como slugs. */
+type CartaCreadaGuardada = Omit<CartaCreada, "facciones"> & { facciones?: string[] };
+
 /**
  * Lo del mantenedor para las cartas de apoyo (para `cartasDeApoyo`): lo asignado a las de diseño, por
- * `claveDeApoyo`, y las Armas creadas. Si el almacén falla, la partida sigue con las de diseño.
+ * `claveDeApoyo`, y las cartas creadas (Armas, VTubers, Escenarios y Canjes). Si el almacén falla, la
+ * partida sigue con las de diseño.
  */
 export async function cargarApoyoTcg(): Promise<ApoyoTcg> {
   const mapa = await asignacionesDe(CARTAS_DE_APOYO.map((c) => claveDeApoyo(c.codigo)));
-  let armas: ArmaCreada[] = [];
+  let guardadas: CartaCreadaGuardada[] = [];
   try {
-    armas = (await armasParaJuego(await ejecutorDeSolicitudes())) as ArmaCreada[];
+    guardadas = (await armasParaJuego(await ejecutorDeSolicitudes())) as CartaCreadaGuardada[];
   } catch (error) {
-    console.error(`[game] sin Armas del mantenedor: ${(error as Error).message}`);
+    console.error(`[game] sin cartas creadas del mantenedor: ${(error as Error).message}`);
   }
+  const armas = await conFacciones(guardadas);
   return { asignaciones: Object.fromEntries(mapa) as Record<string, AsignacionTcg>, armas };
+}
+
+/**
+ * Las facciones de los VTubers creados, completas como las de una ficha (`FichaTcg["facciones"]`):
+ * nombre, emblema y MADRES. Sin las madres, un VTuber creado de una subfacción no compartiría facción
+ * con su madre (la regla de `lib/tcg/facciones.ts`). Una consulta y solo si hay VTubers con facción; si
+ * la base falla, quedan con el slug como nombre (la partida sigue).
+ */
+async function conFacciones(cartas: CartaCreadaGuardada[]): Promise<CartaCreada[]> {
+  const slugs = [...new Set(cartas.flatMap((c) => (c.tipo === "vtuber" ? (c.facciones ?? []) : [])))];
+  let completa = (slug: string): FichaTcg["facciones"][number] => ({ slug, label: slug, icono: null });
+  if (slugs.length) {
+    try {
+      const db = await dbConDiario({ ttlMs: 2000 });
+      const { madreDe, nombreDeMadre } = mapaDeFacciones(db);
+      const marcas = slugs.map(() => "?").join(",");
+      const filas = db
+        .prepare(`SELECT slug, label, icon FROM faction WHERE slug IN (${marcas})`)
+        .all(...slugs) as { slug: unknown; label: unknown; icon: unknown }[];
+      const porSlug = new Map(filas.map((f) => [String(f.slug), f]));
+      completa = (slug) => {
+        const f = porSlug.get(slug);
+        const madres = madresDe(slug, madreDe);
+        const icono = f?.icon ? String(f.icon) : null;
+        return {
+          slug,
+          label: f ? String(f.label) : slug,
+          // Misma ruta pública que los emblemas de las fichas (`toPublicPath` de `search.mjs`).
+          icono: icono && !icono.startsWith("/") && !/^https?:/.test(icono) ? `/${icono}` : icono,
+          ...(madres.length ? { madres, madreLabel: nombreDeMadre[slug] } : {}),
+        };
+      };
+    } catch (error) {
+      console.error(`[game] facciones de las cartas creadas: ${(error as Error).message}`);
+    }
+  }
+  return cartas.map((c) => ({ ...c, facciones: c.tipo === "vtuber" ? (c.facciones ?? []).map(completa) : [] }));
 }

@@ -56,7 +56,7 @@ export function JuegoTcg({
 }: {
   fichas: FichaTcg[];
   esperaS: number | null;
-  /** Lo del mantenedor para las cartas de apoyo: asignaciones y Armas creadas. */
+  /** Lo del mantenedor para las cartas de apoyo: asignaciones y cartas creadas. */
   apoyo?: ApoyoTcg;
 }) {
   const apoyos = useMemo(() => cartasDeApoyo(apoyo), [apoyo]);
