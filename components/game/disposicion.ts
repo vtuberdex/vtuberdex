@@ -72,9 +72,9 @@ export const ZONAS_ANCHAS: Zonas = {
   mano: [4.05, -4.55],
   mesa: [1.45, -1.45],
   pasoMesa: 1.32,
-  escenario: { x: -5.7, z: [1.5, -1.5] },
-  mazo: { x: 5.9, z: [2.6, -2.6] },
-  hiatus: { x: 4.55, z: [1.45, -1.45] },
+  escenario: { x: -4.18, z: [1.45, -1.45] },
+  mazo: { x: 5.66, z: [2.34, -1.48] },
+  hiatus: { x: 4.18, z: [1.45, -1.45] },
   consola: { ancho: 3.75, alto: 1.25 },
   escalaMano: 1,
   escalaManoRival: 0.8,
@@ -93,7 +93,7 @@ export const ZONAS_VERTICALES: Zonas = {
   consola: { ancho: 2.85, alto: 0.88 },
   escalaMano: 1.2,
   escalaManoRival: 0.55,
-  anchoMano: 5.0,
+  anchoMano: 4.45,
   pasoManoMax: 1.0,
 };
 

@@ -620,7 +620,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
             Turno y guía de jugada AL COSTADO (mad: «ensucian e invaden mucho»): en escritorio, a la
             izquierda entre los dos Escenarios; en el teléfono, arriba entre el panel rival y el menú.
           */}
-          <div className="pointer-events-none absolute left-[172px] right-[56px] top-2 z-10 flex flex-col items-start gap-1 sm:left-4 sm:right-auto sm:top-1/2 sm:w-[236px] sm:-translate-y-1/2 sm:gap-1.5 [@media(max-height:500px)]:w-[25vw]">
+          <div className="pointer-events-none absolute left-[172px] right-[56px] top-2 z-10 flex flex-col items-start gap-1 sm:left-4 sm:right-auto sm:top-[41%] sm:w-[min(16vw,224px)] sm:-translate-y-1/2 sm:gap-1.5 [@media(max-height:500px)]:w-[25vw]">
             {paso ? <IndicadorTurno estado={estado} paso={paso} jugadaRival={ultimaJugadaRival(estado)} /> : null}
             {!pasoTuto && tips && paso && paso.tipo !== "responder" && !inspeccion ? <GuiaJugada paso={paso} /> : null}
           </div>
@@ -643,10 +643,10 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
             ) : null}
             {aviso ? <Aviso texto={aviso} clave={avisoClave} tono={aviso === "Enlace copiado" ? "ok" : "error"} /> : null}
           </div>
-          <div className="pointer-events-none absolute left-2 top-2 origin-top-left scale-[0.7] sm:left-4 sm:top-4 sm:scale-100 [@media(max-height:500px)]:scale-[0.72]">
+          <div className="pointer-events-none absolute left-2 top-2 origin-top-left scale-[0.7] sm:left-4 sm:top-4 sm:scale-[0.76] xl:left-[17%] xl:scale-[0.82] 2xl:scale-[0.93] [@media(max-height:500px)]:scale-[0.72]">
             <PanelJugador estado={estado} j={1} golpe={golpes[1]} nombre={online ? "Rival" : "Rival (IA)"} />
           </div>
-          <div className={`${pasoTuto?.foco === "viewers" ? "tcg-foco rounded-[18px] " : ""}pointer-events-none absolute bottom-2 left-2 origin-bottom-left scale-[0.8] sm:bottom-4 sm:left-4 sm:scale-100 [@media(max-height:500px)]:scale-[0.72]`}>
+          <div className={`${pasoTuto?.foco === "viewers" ? "tcg-foco rounded-[18px] " : ""}pointer-events-none absolute bottom-2 left-2 origin-bottom-left scale-[0.8] sm:bottom-4 sm:left-4 sm:scale-[0.76] xl:scale-[0.82] 2xl:scale-[0.93] [@media(max-height:500px)]:scale-[0.72]`}>
             <PanelJugador estado={estado} j={0} golpe={golpes[0]} nombre="Tú" />
           </div>
 
@@ -701,7 +701,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
           ) : null}
 
           {estado.fase === "juego" ? (
-            <div className={`${pasoTuto?.foco === "boton" ? "tcg-foco rounded-full " : ""}pointer-events-auto absolute bottom-2 right-2 sm:bottom-auto sm:right-6 sm:top-1/2 sm:-translate-y-1/2`}>
+            <div className={`${pasoTuto?.foco === "boton" ? "tcg-foco rounded-full " : ""}pointer-events-auto absolute bottom-2 right-2 sm:bottom-auto sm:right-6 sm:top-[44%] sm:-translate-y-1/2`}>
               <BotonTurno
                 miTurno={miTurno}
                 rivalJuega={estado.activo === 1}
@@ -751,7 +751,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
 
 
           {estado.fase === "mulligan" && yo && !yo.manoAceptada ? (
-            <div className="tcg-anim pointer-events-auto absolute bottom-[34%] left-1/2 flex w-[min(440px,92vw)] -translate-x-1/2 flex-col items-center gap-3 rounded-3xl bg-[#120b24]/92 px-5 py-4 text-center shadow-[inset_0_0_0_1.5px_rgba(79,240,200,0.6),0_20px_50px_rgba(0,0,0,0.55)] backdrop-blur-md [animation:caer_.45s_cubic-bezier(.2,1.3,.4,1)] [@media(max-height:500px)]:bottom-[38%] [@media(max-height:500px)]:gap-2 [@media(max-height:500px)]:py-2.5">
+            <div className="tcg-anim pointer-events-auto absolute bottom-[34%] left-1/2 flex w-[min(440px,92vw)] -translate-x-1/2 flex-col items-center gap-3 rounded-3xl border-2 border-[#eac28f] bg-linear-to-br from-[#33233ef7] to-[#0c1025fa] px-5 py-4 text-center shadow-[inset_0_0_0_1.5px_rgba(79,240,200,0.6),0_20px_50px_rgba(0,0,0,0.55)] backdrop-blur-md [animation:caer_.45s_cubic-bezier(.2,1.3,.4,1)] [@media(max-height:500px)]:bottom-[38%] [@media(max-height:500px)]:gap-2 [@media(max-height:500px)]:py-2.5">
               <p className="font-[family-name:var(--font-knewave)] text-2xl leading-none text-[#4ff0c8] sm:text-3xl [@media(max-height:500px)]:text-xl">Tu mano inicial</p>
               <p className="text-sm text-slate-200">
                 {estado.primero === 0 ? "Empiezas tú (no robas en tu primer turno)." : "Empieza el rival."} ¿Te quedas con estas cartas?
@@ -775,7 +775,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
           {estado.fase === "fin" ? (
             <div className="tcg-anim pointer-events-auto absolute inset-0 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm [animation:velo_.4s_ease-out]">
               {estado.ganador === 0 ? <Confeti /> : null}
-              <div className="tcg-anim relative flex flex-col items-center gap-4 rounded-3xl bg-[#120b24]/92 px-8 py-7 text-center shadow-[inset_0_0_0_1.5px_rgba(201,189,245,0.25),0_30px_80px_rgba(0,0,0,0.6)] [animation:caer_.55s_cubic-bezier(.2,1.3,.4,1)] sm:px-10 sm:py-8">
+              <div className="tcg-anim relative flex flex-col items-center gap-4 rounded-3xl border-2 border-[#eac28f] bg-linear-to-br from-[#33233ef7] to-[#0c1025fa] px-8 py-7 text-center shadow-[inset_0_0_0_1.5px_rgba(201,189,245,0.25),0_30px_80px_rgba(0,0,0,0.6)] [animation:caer_.55s_cubic-bezier(.2,1.3,.4,1)] sm:px-10 sm:py-8">
                 <h2 className={`tcg-anim font-[family-name:var(--font-knewave)] text-4xl [animation:coronar_.7s_cubic-bezier(.2,1.3,.4,1)_.15s_both] sm:text-5xl ${estado.ganador === 0 ? "text-[#4ff0c8]" : estado.ganador === 1 ? "text-[#ff5c8a]" : "text-slate-200"}`}>
                   {estado.ganador === 0 ? "¡Ganaste el directo!" : estado.ganador === 1 ? "Fin del directo" : "Empate"}
                 </h2>

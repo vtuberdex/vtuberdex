@@ -4,7 +4,7 @@
  *
  * Maqueta (reglamento + referencia de mad, 2026-12-15): arte a sangre; Salud, Ataque y Defensa en
  * columna arriba a la izquierda (1 dígito); Coste sobre el icono de Viewers arriba a la derecha,
- * emblemas de facción debajo; nombre en vertical por el borde izquierdo; caja abajo con las palabras
+ * emblemas de facción debajo; nombre sobre placa horizontal; caja abajo con las palabras
  * clave en negrita (solo el nombre: la explicación va en la ayuda) y la habilidad; pie con tipo,
  * facción, código y rareza.
  *
@@ -389,7 +389,7 @@ export function dibujarCarta(
   }
 
   // Arte a sangre: ocupa todo el interior del marco; lo demás se superpone (stats, Coste, nombre
-  // vertical y la caja de abajo), como en los TCG clásicos de arte completo.
+  // y la caja de abajo), como en los TCG clásicos de arte completo.
   const ax = m.grosor;
   const ay = m.grosor;
   const aw = ANCHO - 2 * m.grosor;
@@ -432,7 +432,23 @@ export function dibujarCarta(
     ctx.textBaseline = "middle";
     ctx.fillText(def.nombre.charAt(0).toUpperCase(), ANCHO / 2 + 18, ay + 150);
   } else {
-    iconoDeTipo(ctx, def.tipo, ANCHO / 2 + 18, ay + 150, m.tinta);
+    const centroY = ay + 150;
+    ctx.save();
+    ctx.translate(ANCHO / 2, centroY);
+    ctx.fillStyle = "#0e1025ad";
+    ctx.beginPath();
+    ctx.arc(0, 0, 99, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#ffdd9f";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = "#ffedc2";
+    for (let i = 0; i < 48; i++) {
+      ctx.rotate(Math.PI / 24);
+      ctx.fillRect(-1, 104, 2, i % 6 === 5 ? 17 : 5);
+    }
+    ctx.restore();
+    iconoDeTipo(ctx, def.tipo, ANCHO / 2, centroY, "#fff2cb");
   }
   if (modo === "mesa" && def.tipo === "vtuber") {
     capaDeMesa(ctx, def, m, vivo, ax, ay, aw, ah);
@@ -441,12 +457,6 @@ export function dibujarCarta(
     ctx.restore();
     return;
   }
-  // Sombras para leer encima de cualquier arte: banda izquierda (nombre) y pie (caja).
-  const izq = ctx.createLinearGradient(ax, 0, ax + 96, 0);
-  izq.addColorStop(0, "rgba(0,0,0,0.55)");
-  izq.addColorStop(1, "rgba(0,0,0,0)");
-  ctx.fillStyle = izq;
-  ctx.fillRect(ax, ay, 96, ah);
   const abajo = ctx.createLinearGradient(0, cajaY - 60, 0, ALTO);
   abajo.addColorStop(0, "rgba(0,0,0,0)");
   abajo.addColorStop(0.45, "rgba(0,0,0,0.6)");
@@ -506,27 +516,26 @@ export function dibujarCarta(
     }
   });
 
-  // Nombre en vertical por el borde izquierdo (se lee de abajo arriba), bajo los stats.
-  const nombreDesde = cajaY - 12;
-  const nombreHasta = def.tipo === "vtuber" ? yStats + 2 * pasoStats + 32 : ay + 16;
-  const largo = nombreDesde - nombreHasta;
+  // La placa ocupa la base del retrato para no reducir el espacio de las habilidades.
   ctx.save();
-  ctx.translate(ax + 30, nombreDesde);
-  ctx.rotate(-Math.PI / 2);
-  ctx.textAlign = "left";
+  const placa = ctx.createLinearGradient(0, cajaY - 50, 0, cajaY);
+  ["#9e5939", "#ffdfa2", "#fff0cd", "#edba78", "#754233"].forEach((tono, i) => placa.addColorStop(i / 4, tono));
+  ctx.fillStyle = placa;
+  ctx.shadowColor = "#09051f";
+  ctx.shadowBlur = 8;
+  rectRedondo(ctx, caja.x, cajaY - 50, caja.w, 47, 16);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = "#ffeabf";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = "#28172a";
+  ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  const px = textoAjustado(ctx, def.nombre, largo, m.fuenteTitulo, 34, 15);
+  const largo = caja.w - 24;
+  const px = textoAjustado(ctx, def.nombre, largo, m.fuenteTitulo, 29, 15);
   ctx.font = fuente(m.fuenteTitulo, px);
-  let nombre = def.nombre;
-  while (nombre.length > 4 && ctx.measureText(nombre).width > largo) {
-    nombre = `${nombre.slice(0, -2)}…`;
-  }
-  ctx.lineJoin = "round";
-  ctx.lineWidth = 5;
-  ctx.strokeStyle = "rgba(0,0,0,0.85)";
-  ctx.strokeText(nombre, 0, 0);
-  ctx.fillStyle = m.tinta;
-  ctx.fillText(nombre, 0, 0);
+  ctx.fillText(recortarAncho(ctx, def.nombre, largo), ANCHO / 2, cajaY - 25);
   ctx.restore();
 
   // Caja de abajo: palabras clave en NEGRITA (solo el nombre) y debajo la habilidad.
@@ -905,34 +914,54 @@ export function dibujarDorso(ctx: CanvasRenderingContext2D, escala = 1) {
   ctx.setTransform(escala, 0, 0, escala, 0, 0);
   ctx.clearRect(0, 0, ANCHO, ALTO);
   rectRedondo(ctx, 0, 0, ANCHO, ALTO, 22);
-  ctx.fillStyle = gradienteBorde(ctx, ["#5eead4", "#a78bfa", "#f0abfc"]);
+  const oro = gradienteBorde(ctx, ["#ad6341", "#ffeaae", "#cb8859", "#fff1ba", "#b46043"]);
+  ctx.fillStyle = oro;
   ctx.fill();
-  rectRedondo(ctx, 9, 9, ANCHO - 18, ALTO - 18, 15);
-  const g = ctx.createRadialGradient(ANCHO / 2, ALTO / 2, 10, ANCHO / 2, ALTO / 2, 320);
-  g.addColorStop(0, "#1e2a4a");
-  g.addColorStop(1, "#07080f");
-  ctx.fillStyle = g;
+  rectRedondo(ctx, 8, 8, ANCHO - 16, ALTO - 16, 16);
+  const cielo = ctx.createRadialGradient(180, 252, 0, 180, 252, 285);
+  cielo.addColorStop(0, "#393056");
+  cielo.addColorStop(0.6, "#151630");
+  cielo.addColorStop(1, "#080b21");
+  ctx.fillStyle = cielo;
   ctx.fill();
-  ctx.save();
-  ctx.clip();
-  ctx.strokeStyle = "rgba(94,234,212,0.18)";
+  ctx.strokeStyle = oro;
+  ctx.fillStyle = oro;
   ctx.lineWidth = 2;
-  for (let r = 40; r < 340; r += 26) {
+  rectRedondo(ctx, 18, 18, ANCHO - 36, ALTO - 36, 24);
+  ctx.stroke();
+  ctx.translate(ANCHO / 2, ALTO / 2);
+  for (const radio of [125, 137, 144]) {
     ctx.beginPath();
-    ctx.arc(ANCHO / 2, ALTO / 2, r, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, radio, radio * 1.42, 0, 0, Math.PI * 2);
     ctx.stroke();
   }
-  ctx.restore();
-  ctx.fillStyle = "#eef1f8";
-  ctx.font = "900 78px system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.shadowColor = "rgba(167,139,250,0.9)";
-  ctx.shadowBlur = 18;
-  ctx.fillText("VTD", ANCHO / 2, ALTO / 2 - 6);
-  ctx.shadowBlur = 0;
-  ctx.font = "700 16px system-ui, sans-serif";
-  ctx.fillStyle = "#5eead4";
-  ctx.fillText("TRADING CARD GAME", ANCHO / 2, ALTO / 2 + 50);
+  ctx.font = "42px Georgia, serif";
+  for (const lado of [-1, 1]) {
+    ctx.fillText("✦", 0, lado * 207);
+    ctx.fillText("✧", lado * 126, -194);
+    ctx.fillText("✧", lado * 126, 194);
+    ctx.save();
+    ctx.scale(lado, 1);
+    ctx.lineWidth = 8;
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(34, -74);
+    ctx.lineTo(77, -114);
+    ctx.lineTo(78, -38);
+    ctx.stroke();
+    rectRedondo(ctx, 77, -18, 24, 66, 10);
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.lineWidth = 12;
+  ctx.beginPath();
+  ctx.arc(0, 0, 89, Math.PI, Math.PI * 2);
+  ctx.stroke();
+  ctx.font = "bold 68px Georgia, serif";
+  ctx.fillText("VTD", 0, 31, 148);
+  ctx.font = "42px Georgia, serif";
+  ctx.fillText("✦", 0, 105);
   ctx.restore();
 }

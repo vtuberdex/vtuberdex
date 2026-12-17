@@ -21,7 +21,7 @@ import type { Estado, Evento } from "@/lib/tcg/tipos";
 import { ALTO, ANCHO, dibujarCarta, dibujarDorso } from "./dibujar-carta";
 import { COLORES, disponer, ZONAS_ANCHAS, ZONAS_VERTICALES, type EstadoUi, type Puesto, type Zonas } from "./disposicion";
 import { crearEscenario, PALETA, texturaHalo, texturaSombra, type Escenario } from "./escenario-3d";
-import { crearEscritorio, type Escritorio } from "./escritorio-3d";
+import { crearEscritorio } from "./escritorio-3d";
 import { imagenesDeCarta, imagenLista } from "./imagenes";
 
 export type Callbacks = {
@@ -147,6 +147,23 @@ export function pulsoAterrizaje(f: number): number {
 
 type Flotante = { sprite: THREE.Sprite; t0: number; base: THREE.Vector3; escala: THREE.Vector2; golpe: boolean };
 
+/** Las capas del mazo se resuelven con una textura compartida para evitar una malla por carta. */
+function lienzoCanto() {
+  const c = document.createElement("canvas");
+  c.width = 128;
+  c.height = 256;
+  const ctx = c.getContext("2d") as CanvasRenderingContext2D;
+  const g = ctx.createLinearGradient(0, 0, 128, 0);
+  ["#7c5163", "#f3bda5", "#a97588", "#603e5c", "#92637a"].forEach((color, i) => g.addColorStop(i / 4, color));
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 256);
+  ctx.fillStyle = "#1b143699";
+  for (let y = 0; y < 256; y += 8) {
+    ctx.fillRect(0, y, 128, 3);
+  }
+  return c;
+}
+
 /** Onda expansiva sobre la mesa (carta que aterriza, golpe que entra). */
 type Onda = { malla: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>; t0: number; vida: number; radio: number };
 
@@ -167,13 +184,13 @@ export class MesaTres {
   private texSombra = texturaSombra();
   private zonas: Zonas = ZONAS_ANCHAS;
   private escenario: Escenario = crearEscenario(ZONAS_ANCHAS);
-  /** Escritorio de streamer alrededor del tapete (solo en pantallas anchas: en vertical no se ve). */
-  private escritorio: Escritorio | null = crearEscritorio();
+  private readonly escritorio = crearEscritorio();
   private ondas: Onda[] = [];
   private fantasmas: { malla: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>; t0: number }[] = [];
   private calma = reducirMovimiento();
   private texDorso: THREE.CanvasTexture;
-  private mazos: THREE.Mesh[] = [];
+  private readonly canto = new THREE.CanvasTexture(lienzoCanto());
+  private mazos: THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicMaterial[]>[] = [];
   private flecha: THREE.Group;
   /** Rótulo que dice a QUIÉN va el ataque («Rival: −3 PV si no bloquea»). */
   private rotulo: THREE.Sprite;
@@ -223,9 +240,7 @@ export class MesaTres {
     this.escena.background = new THREE.Color(PALETA.tinta);
     this.escena.fog = new THREE.Fog(PALETA.tinta, 18, 34);
     this.escena.add(this.escenario.grupo);
-    if (this.escritorio) {
-      this.escena.add(this.escritorio.grupo);
-    }
+    this.escena.add(this.escritorio.grupo);
 
     const lienzoDorso = document.createElement("canvas");
     lienzoDorso.width = ANCHO * ESCALA_TEXTURA;
@@ -234,17 +249,19 @@ export class MesaTres {
     this.texDorso = new THREE.CanvasTexture(lienzoDorso);
     this.texDorso.colorSpace = THREE.SRGBColorSpace;
     this.texDorso.anisotropy = 4;
+    this.canto.colorSpace = THREE.SRGBColorSpace;
+    this.canto.anisotropy = 4;
 
     for (let i = 0; i < 2; i++) {
       const mazo = new THREE.Mesh(
         new THREE.BoxGeometry(ANCHO_CARTA * 0.8, 1, ALTO_CARTA * 0.8),
         [
-          new THREE.MeshBasicMaterial({ color: "#3a2a5e" }),
-          new THREE.MeshBasicMaterial({ color: "#3a2a5e" }),
+          new THREE.MeshBasicMaterial({ map: this.canto, color: "#b7a3cc" }),
+          new THREE.MeshBasicMaterial({ map: this.canto, color: "#b7a3cc" }),
           new THREE.MeshBasicMaterial({ map: this.texDorso, transparent: true, alphaTest: 0.5 }),
           new THREE.MeshBasicMaterial({ color: PALETA.tinta }),
-          new THREE.MeshBasicMaterial({ color: "#4a3874" }),
-          new THREE.MeshBasicMaterial({ color: "#4a3874" }),
+          new THREE.MeshBasicMaterial({ map: this.canto }),
+          new THREE.MeshBasicMaterial({ map: this.canto }),
         ],
       );
       mazo.position.set(this.zonas.mazo.x, 0, this.zonas.mazo.z[i]);
@@ -430,6 +447,7 @@ export class MesaTres {
     this.renderer.domElement.style.height = "100%";
     const aspecto = w / h;
     this.camara.aspect = aspecto;
+    this.escritorio.encuadrar(aspecto);
     // Móvil de pie: disposición vertical (costados en filas, mano grande). Si cambia, se rehace el
     // tapete y las cartas vuelan a sus nuevos puestos con la misma interpolación de siempre.
     const Z = aspecto < 0.8 ? ZONAS_VERTICALES : ZONAS_ANCHAS;
@@ -481,15 +499,6 @@ export class MesaTres {
     this.escenario.destruir();
     this.escenario = crearEscenario(Z);
     this.escena.add(this.escenario.grupo);
-    if (this.escritorio) {
-      this.escena.remove(this.escritorio.grupo);
-      this.escritorio.destruir();
-      this.escritorio = null;
-    }
-    if (!Z.vertical) {
-      this.escritorio = crearEscritorio();
-      this.escena.add(this.escritorio.grupo);
-    }
     this.mazos.forEach((m, i) => m.position.set(Z.mazo.x, 0, Z.mazo.z[i]));
     this.sincronizar();
   }
@@ -1121,8 +1130,8 @@ export class MesaTres {
       g.malla.material.uniforms.uTiempo.value = t;
       g.malla.position.y += dt * 0.5;
     }
-    this.escenario.animar(t, dt, this.estado?.activo === 1 ? -1 : 1);
-    this.escritorio?.animar(this.calma ? 0 : t);
+    this.escenario.animar(this.calma ? 0 : t, dt, this.estado?.activo === 1 ? -1 : 1, this.calma);
+    this.escritorio.animar(this.calma ? 0 : t);
     if (this.paralajeActivo) {
       // Suavizado independiente de los FPS: la cámara «flota» hacia donde apunta el ratón.
       this.paralaje.lerp(this.paralajeObjetivo, 1 - Math.exp(-dt * 4));
@@ -1433,6 +1442,11 @@ export class MesaTres {
     for (const o of [...this.cartas.values()]) {
       this.quitar(o);
     }
+    for (const mazo of this.mazos) {
+      mazo.geometry.dispose();
+      mazo.material.forEach((material) => material.dispose());
+    }
+    this.canto.dispose();
     this.texDorso.dispose();
     this.geoCarta.dispose();
     this.geoHalo.dispose();
@@ -1447,7 +1461,7 @@ export class MesaTres {
       w.malla.material.dispose();
     }
     this.escenario.destruir();
-    this.escritorio?.destruir();
+    this.escritorio.destruir();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }
