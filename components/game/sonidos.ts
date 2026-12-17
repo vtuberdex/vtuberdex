@@ -62,6 +62,7 @@ export function conectarSonido() {
       window.removeEventListener(gesto, activarAudio, true);
     }
     cancelarPendientes();
+    detenerCierre();
     void contexto?.close().catch(() => undefined);
     contexto = null;
     maestro = null;
@@ -93,6 +94,7 @@ export function fijarSilencio(valor: boolean) {
   }
   if (valor) {
     cancelarPendientes();
+    detenerCierre();
   } else {
     activarAudio();
   }
@@ -106,7 +108,17 @@ export function fijarSilencio(valor: boolean) {
 
 type Nota = { f: number; f2?: number; t: number; dur: number; tipo?: OscillatorType; vol?: number };
 
-function tocar(notas: Nota[]) {
+const cierre = new Set<OscillatorNode>();
+
+/** También cancela las notas programadas si se inicia la revancha antes del último acorde. */
+export function detenerCierre() {
+  for (const nota of cierre) {
+    nota.stop();
+  }
+  cierre.clear();
+}
+
+function tocar(notas: Nota[], final = false) {
   const a = audio();
   if (!a) {
     return;
@@ -125,6 +137,10 @@ function tocar(notas: Nota[]) {
     g.gain.exponentialRampToValueAtTime(vol, ahora + n.t + 0.012);
     g.gain.exponentialRampToValueAtTime(0.0001, ahora + n.t + n.dur);
     osc.connect(g).connect(a.salida);
+    if (final) {
+      cierre.add(osc);
+      osc.onended = () => cierre.delete(osc);
+    }
     osc.start(ahora + n.t);
     osc.stop(ahora + n.t + n.dur + 0.05);
   }
@@ -236,14 +252,24 @@ export const SONIDOS = {
       { f: 660, t: 0.14, dur: 0.13, tipo: "square", vol: 0.07 },
       { f: 880, t: 0.28, dur: 0.16, tipo: "square", vol: 0.07 },
     ]),
-  /** Victoria: fanfarria (arpegio, acorde mayor sostenido y destellos). */
+  /** El acorde de llegada coincide con la apertura de las alas y el golpe del título. */
   victoria: () => {
-    tocar([523, 659, 784, 1047].map((f, i) => ({ f, t: i * 0.1, dur: 0.22, tipo: "triangle" as const, vol: 0.25 })));
-    tocar([523, 659, 784, 1047].map((f) => ({ f, t: 0.45, dur: 1.1, tipo: "triangle" as const, vol: 0.14 })));
-    tocar([2093, 2637, 3136, 2637, 3520].map((f, i) => ({ f, t: 0.5 + i * 0.09, dur: 0.12, tipo: "sine" as const, vol: 0.06 })));
+    tocar([
+      ...[392, 523, 659, 784, 988].map((f, i) => ({ f, t: 0.08 + i * 0.095, dur: 0.39, tipo: "triangle" as const, vol: 0.17 })),
+      { f: 152, f2: 65, t: 0.54, dur: 0.54, vol: 0.52 },
+      ...[130.81, 261.63, 329.63, 392, 523.25, 1046.5].map((f) => ({ f, t: 0.55, dur: 2.35, tipo: "triangle" as const, vol: 0.135 })),
+      ...[1047, 1319, 1568, 2093, 1568, 2637].map((f, i) => ({ f, t: 0.94 + i * 0.115, dur: 0.83, vol: 0.065 })),
+    ], true);
   },
-  derrota: () =>
-    tocar([392, 330, 262, 196].map((f, i) => ({ f, f2: f * 0.97, t: i * 0.2, dur: 0.45, tipo: "sine" as const, vol: 0.22 }))),
+  /** Caída de señal, golpe grave al partirse la gema y resonancia en re menor. */
+  derrota: () => {
+    tocar([
+      { f: 588, f2: 147, t: 0.04, dur: 0.51, vol: 0.19, tipo: "triangle" },
+      { f: 125, f2: 39, t: 0.55, dur: 1.35, vol: 0.5 },
+      ...[2637, 1976, 1245, 930].map((f, i) => ({ f, f2: f * 0.83, t: 0.55 + i * 0.038, dur: 0.29, vol: 0.07 })),
+      ...[440, 349.23, 293.66, 146.83].map((f, i) => ({ f, t: 0.76 + i * 0.265, dur: 1.68, vol: 0.19 })),
+    ], true);
+  },
 };
 
 export function sonarInteraccion(tipo: "tomar" | "confirmar" | "error") {
@@ -315,7 +341,10 @@ export function partitura(eventos: Evento[], yo: JugadorId) {
   const demoras: Partial<Record<keyof typeof SONIDOS, number>> = {
     bloqueo: 210, escudo: 150, golpe: 245, golpeFuerte: 245, hiatus: 330,
   };
-  return [...clases].map((tipo, i) => ({ tipo, demora: Math.max(demoras[tipo] ?? 0, i * 45) }));
+  return [...clases].map((tipo, i) => ({
+    tipo,
+    demora: tipo === "victoria" || tipo === "derrota" ? 0 : Math.max(demoras[tipo] ?? 0, i * 45),
+  }));
 }
 
 export function sonarEventos(eventos: Evento[], yo: JugadorId = 0) {

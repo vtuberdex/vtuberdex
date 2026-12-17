@@ -23,12 +23,13 @@ import { ALTO, ANCHO, dibujarCarta } from "./dibujar-carta";
 import { siguientePaso, ultimaJugadaRival } from "@/lib/tcg/guia";
 import { asegurarManoJugable, avanzarTutorial, CLAVE_TUTORIAL, pasoTutorial } from "@/lib/tcg/tutorial";
 
-import { AlertaAtaque, Aviso, BannerTurno, BotonIcono, BotonTurno, ESTILOS_HUD, GuiaJugada, ICONOS, IndicadorTurno, PanelJugador, PanelMusica, Confeti, TarjetaTutorial, VinetaAlarma, VinetaDano } from "./hud-tcg";
+import { AlertaAtaque, Aviso, BannerTurno, BotonIcono, BotonTurno, ESTILOS_HUD, GuiaJugada, ICONOS, IndicadorTurno, PanelJugador, PanelMusica, TarjetaTutorial, VinetaAlarma, VinetaDano } from "./hud-tcg";
+import { FinalTcg } from "./final-tcg";
 import { useMusica } from "./musica";
 import { SelectorEleccion } from "./selector-eleccion";
 import { imagenesDeCarta } from "./imagenes";
 import type { MesaTres } from "./mesa-3d";
-import { conectarSonido, fijarSilencio, silenciado, sonarEventos, sonarInteraccion } from "./sonidos";
+import { conectarSonido, detenerCierre, fijarSilencio, silenciado, sonarEventos, sonarInteraccion } from "./sonidos";
 
 /** localStorage: "no" si el jugador ocultó los tips (guía de jugada y tutorial). */
 const CLAVE_TIPS = "tcg-tips";
@@ -324,13 +325,14 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
     return conectarSonido();
   }, []);
   // Música de fondo en bucle (arranca con el primer toque; el altavoz la silencia con todo lo demás).
-  const musica = useMusica(mudo);
+  const musica = useMusica(mudo || estado?.fase === "fin");
   const [panelMusica, setPanelMusica] = useState(false);
 
   const nueva = useCallback(() => {
     if (online) {
       return;
     }
+    detenerCierre();
     const semilla = Math.floor(Math.random() * 2 ** 31);
     const e = partidaNueva(fichas, semilla, mazoPropio, apoyos);
     eventosPendientes.current = [];
@@ -784,25 +786,13 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
           ) : null}
 
           {estado.fase === "fin" ? (
-            <div className="tcg-anim pointer-events-auto absolute inset-0 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm [animation:velo_.4s_ease-out]">
-              {estado.ganador === 0 ? <Confeti /> : null}
-              <div className="tcg-anim relative flex flex-col items-center gap-4 rounded-3xl border-2 border-[#eac28f] bg-linear-to-br from-[#33233ef7] to-[#0c1025fa] px-8 py-7 text-center shadow-[inset_0_0_0_1.5px_rgba(201,189,245,0.25),0_30px_80px_rgba(0,0,0,0.6)] [animation:caer_.55s_cubic-bezier(.2,1.3,.4,1)] sm:px-10 sm:py-8">
-                <h2 className={`tcg-anim font-[family-name:var(--font-knewave)] text-4xl [animation:coronar_.7s_cubic-bezier(.2,1.3,.4,1)_.15s_both] sm:text-5xl ${estado.ganador === 0 ? "text-[#4ff0c8]" : estado.ganador === 1 ? "text-[#ff5c8a]" : "text-slate-200"}`}>
-                  {estado.ganador === 0 ? "¡Ganaste el directo!" : estado.ganador === 1 ? "Fin del directo" : "Empate"}
-                </h2>
-                <p className="text-slate-300">{estado.motivoFin ? textoPara(estado.motivoFin) : null}</p>
-                <div className="flex flex-wrap justify-center gap-2">
-                  {online ? null : (
-                    <button type="button" onClick={nueva} className="min-h-11 rounded-full bg-[#4ff0c8] px-5 font-bold text-[#120b24] hover:bg-[#8ff6dc]">
-                      Revancha
-                    </button>
-                  )}
-                  <button type="button" onClick={alSalir} className="min-h-11 rounded-full border border-[#c9bdf5]/30 px-5 font-semibold hover:bg-white/10">
-                    Volver al menú
-                  </button>
-                </div>
-              </div>
-            </div>
+            <FinalTcg
+              ganador={estado.ganador}
+              motivo={estado.motivoFin ? textoPara(estado.motivoFin) : null}
+              turno={estado.turno}
+              revancha={online ? undefined : nueva}
+              salir={alSalir}
+            />
           ) : null}
 
           {online && !rivalConectado && estado.fase !== "fin" ? (
