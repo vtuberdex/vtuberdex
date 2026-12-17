@@ -196,7 +196,8 @@ export async function cargarApoyoTcg(): Promise<ApoyoTcg> {
   const mapa = await asignacionesDe(CARTAS_DE_APOYO.map((c) => claveDeApoyo(c.codigo)));
   let guardadas: CartaCreadaGuardada[] = [];
   try {
-    guardadas = (await armasParaJuego(await ejecutorDeSolicitudes())) as CartaCreadaGuardada[];
+    // Viene del servidor en JS (efectos como `object`): se confía en `validarCartaCreada`, que ya los validó.
+    guardadas = (await armasParaJuego(await ejecutorDeSolicitudes())) as unknown as CartaCreadaGuardada[];
   } catch (error) {
     console.error(`[game] sin cartas creadas del mantenedor: ${(error as Error).message}`);
   }
