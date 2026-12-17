@@ -133,6 +133,11 @@ export type Efecto =
   | { tipo: "cegar"; n: number }
   /** Coste: manda al Hiatus a otro VTuber propio; si no hay, el resto de la habilidad no se resuelve. */
   | { tipo: "sacrificar" }
+  /**
+   * Coste: paga N Viewers de los que tienes este turno; si no te alcanzan, el resto de la habilidad
+   * no se resuelve. Es el «Transformar» de la matriz de Ritcher (pagar Viewers para subir stats).
+   */
+  | { tipo: "pagar_viewers"; n: number }
   /** La fuente copia stats impresos y habilidades del VTuber más caro de `origen` (mesa o Hiatus). */
   | { tipo: "copiar"; origen: "mesa" | "hiatus" }
   /** Pone boca abajo en la mesa propia la primera carta del mazo rival (cuenta como un VTuber 1/1/1). */

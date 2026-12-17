@@ -428,6 +428,8 @@ export function textoDeEfecto(ef: Efecto): string {
       return `Ceguera: el rival juega con la mano a oscuras ${turnos(ef.n)}.`;
     case "sacrificar":
       return "Como coste, elige otro de tus VTubers y mándalo al Hiatus; sin él, no pasa nada más.";
+    case "pagar_viewers":
+      return `Como coste, paga ${ef.n} Viewer${ef.n === 1 ? "" : "s"}; si no te alcanzan, no pasa nada más.`;
     case "copiar":
       return ef.origen === "mesa"
         ? "Elige un VTuber en mesa y copia sus stats impresos y sus habilidades."

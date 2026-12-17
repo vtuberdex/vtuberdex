@@ -730,6 +730,12 @@ function alcanceElegido(ef: Efecto): boolean {
   return ef.alcance === "propio_elegido" || ef.alcance === "rival_elegido";
 }
 
+/** Viewers que pide la habilidad como coste (`pagar_viewers` al principio), o 0. */
+function costeEnViewers(h: Habilidad): number {
+  const primero = h.efectos[0];
+  return primero?.tipo === "pagar_viewers" ? primero.n : 0;
+}
+
 function resolverEfectos(e: Estado, efectos: Efecto[], ctx: Contexto, ev: Evento[]) {
   const jug = e.jugadores[ctx.jugador];
   for (let i = 0; i < efectos.length; i++) {
@@ -752,6 +758,18 @@ function resolverEfectos(e: Estado, efectos: Efecto[], ctx: Contexto, ev: Evento
       }
       comprobarMuertes(e, ev);
       return;
+    }
+    if (ef.tipo === "pagar_viewers") {
+      // Coste: sin Viewers suficientes, el resto de la habilidad no se paga (como un Sacrificio
+      // sin víctima). No es una elección: se cobra solo.
+      if (jug.viewers < ef.n) {
+        ev.push({ tipo: "aviso", jugador: ctx.jugador, uid: ctx.fuente ?? undefined, texto: `Faltan Viewers (pide ${ef.n})` });
+        comprobarMuertes(e, ev);
+        return;
+      }
+      jug.viewers -= ef.n;
+      ev.push({ tipo: "aviso", jugador: ctx.jugador, uid: ctx.fuente ?? undefined, texto: `Paga ${ef.n} Viewer${ef.n === 1 ? "" : "s"}` });
+      continue;
     }
     switch (ef.tipo) {
       case "robar":
@@ -2258,6 +2276,9 @@ export function aplicarAccion(original: Estado, accion: Accion): Resultado {
       if (!requisitoCumplido(e, j, h.requisito, v.uid)) {
         return fallo(original, "Necesitas otro VTuber en tu mesa que comparta facción con este.");
       }
+      if (jug.viewers < costeEnViewers(h)) {
+        return fallo(original, `Necesitas ${costeEnViewers(h)} Viewers para usarla.`);
+      }
       v.habilidadesUsadas.push(accion.indice);
       ev.push({ tipo: "habilidad", jugador: j, uid: v.uid, nombre: h.nombre });
       if (!anulado(e, j, v.uid, ev)) {
@@ -2361,7 +2382,8 @@ export function accionesLegales(e: Estado, j: JugadorId): Accion[] {
       if (
         h.activador === "una_vez_por_turno" &&
         !v.habilidadesUsadas.includes(i) &&
-        requisitoCumplido(e, j, h.requisito, v.uid)
+        requisitoCumplido(e, j, h.requisito, v.uid) &&
+        jug.viewers >= costeEnViewers(h)
       ) {
         lista.push({ tipo: "habilidad", jugador: j, uid: v.uid, indice: i });
       }

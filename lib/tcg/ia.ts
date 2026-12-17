@@ -221,6 +221,9 @@ export function valorEfecto(
     }
     case "copiar":
       return 5;
+    case "pagar_viewers":
+      // Los Viewers que paga dejan de servir para jugar cartas este turno; sin ellos, no pasa nada.
+      return jug.viewers >= ef.n ? -2 * ef.n : -12;
     case "tope_rival_boca_abajo":
       return r.mazo.length && jug.mesa.length < e.reglas.mesaMaxima ? 5 + (r.mazo.length <= 5 ? 4 : 0) : -6;
     default:
