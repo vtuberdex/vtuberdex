@@ -31,6 +31,24 @@ export function fichaJugable(f: { slug: string; grado: string | null; conImagen:
   return f.conImagen && !f.slug.startsWith("deteriorada-") && f.grado !== "1" && !esBlackLabel(f.grado);
 }
 
+/** Lo que `filasJugables` necesita de una fila del catálogo (`searchVtubers`). */
+type FilaDelCatalogo = { slug: string; premium: { grade: string } | null; images: { character: string | null } };
+
+/**
+ * Las filas del catálogo que entran al juego (`fichaJugable`), con el arte del mantenedor ya puesto.
+ * El arte de una ficha creada o editada en el mantenedor vive fuera de la base (`superponerArte` =
+ * `aplicarReemplazosALista`): si se mira «¿tiene arte?» antes de superponerlo, las fichas nuevas del
+ * admin quedan fuera del juego por «sin arte» aunque en el catálogo se vean con su imagen.
+ */
+export async function filasJugables<T extends FilaDelCatalogo>(
+  filas: T[],
+  superponerArte: (lista: T[]) => Promise<T[]>,
+): Promise<T[]> {
+  const porGrado = filas.filter((c) => fichaJugable({ slug: c.slug, grado: c.premium?.grade ?? null, conImagen: true }));
+  const conArte = porGrado.length ? await superponerArte(porGrado) : porGrado;
+  return conArte.filter((c) => Boolean(c.images.character));
+}
+
 export type FichaTcg = {
   slug: string;
   nombre: string;
