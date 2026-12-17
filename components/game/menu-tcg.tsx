@@ -88,7 +88,9 @@ export function JuegoTcg({
     }
   }, []);
 
-  const mazoListo = mazo && problemasDelMazo(mazo).length === 0 ? mazo : null;
+  // Con las cartas de apoyo VIGENTES (las Armas creadas en el mantenedor incluidas): con las de diseño
+  // solas, un mazo con un Arma del admin se daba por «incompleto» y se jugaba con VTubers al azar.
+  const mazoListo = mazo && problemasDelMazo(mazo, REGLAS_POR_DEFECTO, apoyos).length === 0 ? mazo : null;
   const conMio = Boolean(usarMio && mazoListo);
 
   const salir = () => {
@@ -165,7 +167,7 @@ export function JuegoTcg({
                   {mazoListo
                     ? `${totalDe(mazoListo)} cartas, listo para jugar`
                     : mazo
-                      ? `Incompleto: ${problemasDelMazo(mazo)[0]}`
+                      ? `Incompleto: ${problemasDelMazo(mazo, REGLAS_POR_DEFECTO, apoyos)[0]}`
                       : "Juegas con VTubers al azar."}
                 </p>
               </div>
