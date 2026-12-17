@@ -20,7 +20,7 @@ import {
   listarTcg,
   quitarImagenDeArma,
 } from '../src/tcg-habilidades.mjs';
-import { validarArma, validarHabilidad, validarAsignacion } from '../../shared/tcg-habilidades.mjs';
+import { validarArma, validarCartaCreada, validarHabilidad, validarAsignacion } from '../../shared/tcg-habilidades.mjs';
 
 const nuevo = () => ejecutorSqlite(new DatabaseSync(':memory:'));
 const colab = {
@@ -263,4 +263,131 @@ test('para el juego, las habilidades del Arma llegan resueltas y borrar una habi
   const r = await eliminarHabilidad(e, h.id);
   assert.deepEqual(r.cartasAfectadas, [a.codigo]);
   assert.deepEqual((await armasParaJuego(e))[0].habilidades, []);
+});
+
+// --- Cartas creadas por tipo (VTuber, Escenario, Canje) ----------------------------------------
+
+const vtuberCreado = {
+  tipo: 'vtuber',
+  nombre: 'Neo Kat',
+  coste: 4,
+  salud: 4,
+  ataque: 3,
+  defensa: 2,
+  habilidades: [],
+  claves: [{ id: 'guardia' }],
+  facciones: ['oni'],
+};
+const escenarioCreado = { tipo: 'escenario', nombre: 'Plaza del chat', rareza: 'rara', coste: 2, efectos: [{ tipo: 'robar', n: 1 }] };
+const canjeCreado = {
+  tipo: 'hechizo',
+  nombre: 'Golpe de ban',
+  rareza: 'epica',
+  coste: 3,
+  efectos: [{ tipo: 'danar', n: 3, alcance: 'rival_elegido' }],
+  claves: [{ id: 'clipped' }],
+};
+
+test('cada tipo se guarda con su código (VTC, ESC, CNJ; ARM sin cambiar) y lo que no aplica queda vacío', async () => {
+  const e = nuevo();
+  const arma = await crearArma(e, microfono);
+  const v = await crearArma(e, vtuberCreado, 'mad');
+  const esc = await crearArma(e, escenarioCreado);
+  const cnj = await crearArma(e, { ...canjeCreado, habilidades: [7], portador: 'luna' });
+  assert.equal(arma.tipo, 'arma');
+  assert.equal(arma.codigo, `ARM-${arma.id}`);
+  assert.equal(v.codigo, `VTC-${v.id}`);
+  assert.equal(esc.codigo, `ESC-${esc.id}`);
+  assert.equal(cnj.codigo, `CNJ-${cnj.id}`);
+  // La rareza del VTuber sale del Coste, como en las del catálogo.
+  assert.equal(v.rareza, 'rara');
+  assert.deepEqual(v.facciones, ['oni']);
+  assert.deepEqual([v.salud, v.ataque, v.defensa], [4, 3, 2]);
+  assert.deepEqual([esc.salud, esc.ataque, esc.defensa], [0, 0, 0]);
+  // Un Canje no lleva habilidades ni portador aunque lleguen en el cuerpo.
+  assert.deepEqual(cnj.habilidades, []);
+  assert.equal(cnj.portador, null);
+  assert.deepEqual(cnj.claves, [{ id: 'clipped' }]);
+  const { armas } = await listarTcg(e);
+  assert.deepEqual(armas.map((x) => x.codigo).sort(), [arma.codigo, v.codigo, esc.codigo, cnj.codigo].sort());
+});
+
+test('cada tipo rechaza lo que el motor no puede jugar', async () => {
+  const e = nuevo();
+  for (const malo of [
+    { ...vtuberCreado, salud: 0 },
+    { ...vtuberCreado, facciones: ['a', 'b', 'c'] },
+    { ...vtuberCreado, facciones: ['No Vale'] },
+    { ...escenarioCreado, efectos: [] },
+    { ...escenarioCreado, efectos: [{ tipo: 'curar', n: 2, alcance: 'propio' }] },
+    { ...canjeCreado, efectos: [] },
+    { ...canjeCreado, efectos: [{ tipo: 'aura_ataque', n: 1, alcance: 'todos_propios' }] },
+    { ...canjeCreado, efectos: [{ tipo: 'copiar', origen: 'mesa' }] },
+    { ...canjeCreado, tipo: 'ficha' },
+  ]) {
+    await assert.rejects(crearArma(e, malo), (err) => err instanceof TcgError && err.status === 400, JSON.stringify(malo));
+  }
+  assert.equal(validarCartaCreada({ ...canjeCreado, rareza: 'mitica' }).ok, false);
+});
+
+test('un Escenario solo acepta habilidades que se disparan en un Escenario', async () => {
+  const e = nuevo();
+  const alAtacar = await crearHabilidad(e, { ...colab, requisito: { tipo: 'indie' }, activador: 'al_atacar' });
+  const deFaccion = await crearHabilidad(e, { ...colab, activador: 'inicio_turno' });
+  const sirve = await crearHabilidad(e, { ...colab, requisito: { tipo: 'indie' }, activador: 'inicio_turno' });
+  for (const id of [alAtacar.id, deFaccion.id]) {
+    await assert.rejects(crearArma(e, { ...escenarioCreado, efectos: [], habilidades: [id] }), (err) => err.status === 400);
+  }
+  const esc = await crearArma(e, { ...escenarioCreado, efectos: [], habilidades: [sirve.id] });
+  assert.deepEqual(esc.habilidades, [sirve.id]);
+  // En un VTuber creado sí vale cualquiera (las usa él, como las de la ficha).
+  const v = await crearArma(e, { ...vtuberCreado, habilidades: [alAtacar.id, deFaccion.id] });
+  assert.deepEqual(v.habilidades, [alAtacar.id, deFaccion.id]);
+});
+
+test('editar mantiene el tipo (y el código): cambiarlo se rechaza', async () => {
+  const e = nuevo();
+  const v = await crearArma(e, vtuberCreado);
+  const editado = await editarArma(e, v.id, { ...vtuberCreado, tipo: undefined, ataque: 5, facciones: [] });
+  assert.equal(editado.tipo, 'vtuber');
+  assert.equal(editado.codigo, v.codigo);
+  assert.equal(editado.ataque, 5);
+  assert.deepEqual(editado.facciones, []);
+  await assert.rejects(editarArma(e, v.id, { ...microfono, tipo: 'arma' }), (err) => err.status === 400);
+  await assert.rejects(editarArma(e, 999, vtuberCreado), (err) => err.status === 404);
+});
+
+test('para el juego llegan con su tipo y borrar una habilidad nombra la carta por su código', async () => {
+  const e = nuevo();
+  const h = await crearHabilidad(e, { ...colab, requisito: { tipo: 'indie' } });
+  const v = await crearArma(e, { ...vtuberCreado, habilidades: [h.id] });
+  const cnj = await crearArma(e, canjeCreado);
+  const juego = await armasParaJuego(e);
+  const vj = juego.find((x) => x.codigo === v.codigo);
+  assert.equal(vj.tipo, 'vtuber');
+  assert.deepEqual(vj.facciones, ['oni']);
+  assert.deepEqual(vj.habilidades.map((x) => x.nombre), ['Colab improvisada']);
+  assert.equal(juego.find((x) => x.codigo === cnj.codigo).tipo, 'hechizo');
+  const r = await eliminarHabilidad(e, h.id);
+  assert.deepEqual(r.cartasAfectadas, [v.codigo]);
+});
+
+test('una tabla de Armas de antes (sin tipo ni facciones) gana las columnas y sus filas siguen siendo Armas', async () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec(`CREATE TABLE tcg_arma (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, nombre TEXT NOT NULL, rareza TEXT NOT NULL, coste INTEGER NOT NULL,
+    salud INTEGER NOT NULL, ataque INTEGER NOT NULL, defensa INTEGER NOT NULL, efectos TEXT NOT NULL,
+    habilidades TEXT NOT NULL, claves TEXT NOT NULL, portador TEXT, portador_nombre TEXT, imagen BLOB,
+    imagen_version TEXT, creado TEXT NOT NULL, actualizado TEXT NOT NULL, autor TEXT)`);
+  db.prepare(
+    `INSERT INTO tcg_arma (nombre, rareza, coste, salud, ataque, defensa, efectos, habilidades, claves, creado, actualizado)
+     VALUES ('Vieja', 'rara', 2, 0, 2, 0, '[]', '[]', '[]', 'x', 'x')`,
+  ).run();
+  const e = ejecutorSqlite(db);
+  const { armas } = await listarTcg(e);
+  assert.equal(armas[0].tipo, 'arma');
+  assert.equal(armas[0].codigo, `ARM-${armas[0].id}`);
+  assert.equal((await armasParaJuego(e))[0].tipo, 'arma');
+  const v = await crearArma(e, vtuberCreado);
+  assert.equal(v.codigo, `VTC-${v.id}`);
 });

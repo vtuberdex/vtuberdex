@@ -291,6 +291,13 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   constructor, en los mazos al azar y en las salas sin tocar nada más. Bonus + efectos al equiparla + habilidades del catálogo que
   usa QUIEN LA PORTA (`habilidadesDe` añade las del Arma detrás de las suyas; las «Al entrar» se disparan al equiparla) + portador
   opcional. Un Arma con portador solo entra al azar si su VTuber está en el mazo, y el constructor avisa si falta.
+  · **Cartas creadas por tipo** (Ritcher Code vía mad, 2026-12-17): la misma tabla y pantalla crean VTubers, Escenarios y Canjes
+  (columna `tipo`, por defecto `arma`; `facciones` JSON solo en VTuber). Códigos `VTC-`/`ESC-`/`CNJ-<id>` (`codigoDeCartaCreada`;
+  `ARM-` no cambia), validación por tipo en `validarCartaCreada` y carta en `cartaDeCartaCreada` (`cartas.ts`). El tipo no se cambia al
+  editar (el código depende de él). Escenario y Canje juegan sin fuente: solo efectos/alcances que no la necesitan
+  (`motivoEfectoSinFuente`) y, en Escenario, habilidades indie «Al entrar», «Inicio de turno» o continuas (`motivoHabilidadDeEscenario`).
+  Un VTuber creado no tiene slug ni dex (sin Insignia ni portador), la rareza sale del Coste y en el mazo guardado va en `apoyo`
+  por código pero cuenta como VTuber (mínimo y facción).
   · **Arte**: el navegador lo convierte a WebP 720×1008 (`normalizarImagenDeSolicitud`, como los formularios) y se guarda en la fila
   (BLOB); lo sirve `GET /api/game/armas/:id/imagen?v=` desde el MISMO origen (una imagen ajena sin CORS ensucia la textura WebGL).
   «Pegar URL» solo funciona con sitios que permiten CORS; si no, se baja y se sube como archivo.

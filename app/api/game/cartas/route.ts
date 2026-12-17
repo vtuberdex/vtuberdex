@@ -6,7 +6,7 @@
  * mazo de Facción: `&facciones=a,b` deja solo las VTubers de esas facciones (o de sus subfacciones) e `&insignias=1` solo las
  * que tienen facción (candidatas a carta insignia).
  * Mismas defensas que el catálogo: sesión de visitante y el cupo de fichas por red. `apoyo` lleva lo
- * del mantenedor para las cartas de apoyo: asignaciones y Armas creadas (el cliente arma con `cartasDeApoyo`).
+ * del mantenedor para las cartas de apoyo: asignaciones y cartas creadas (Armas, VTubers, Escenarios y Canjes; el cliente arma con `cartasDeApoyo`).
  */
 import { redDeLaPeticion, respuestaAgotada } from "@/lib/anti-scraping.mjs";
 import { CACHE_CON_SESION, exigirSesion } from "@/lib/sesion-visitante.mjs";
