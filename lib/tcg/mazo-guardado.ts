@@ -146,6 +146,27 @@ export function problemasDelMazo(
   return problemas;
 }
 
+/**
+ * El mazo guardado sin las VTubers que ya no están en el juego: las que el servidor no devolvió al
+ * pedirlas por slug (Black Label de VTubers fallecidos, bajas, slug cambiado). Sin esto se quedaban en
+ * el mazo del navegador: salían en la lista del constructor y contaban para el total aunque en la
+ * partida no se jugaran. `vigentes` = slugs que SÍ trajo el servidor; solo se llama con una respuesta
+ * buena (un 429 o un error no puede vaciar el mazo).
+ */
+export function sinFichasRetiradas(m: MazoGuardado, vigentes: Iterable<string>): { mazo: MazoGuardado; quitadas: number } {
+  const siguen = new Set(vigentes);
+  let quitadas = 0;
+  const vtubers: Record<string, number> = {};
+  for (const [slug, n] of Object.entries(m.vtubers)) {
+    if (siguen.has(slug)) {
+      vtubers[slug] = n;
+    } else {
+      quitadas += n;
+    }
+  }
+  return quitadas ? { mazo: { ...m, vtubers }, quitadas } : { mazo: m, quitadas: 0 };
+}
+
 /** Lee lo guardado sin fiarse de la forma (puede venir de otra versión o editado a mano). */
 export function leerMazo(texto: string | null): MazoGuardado | null {
   if (!texto) {

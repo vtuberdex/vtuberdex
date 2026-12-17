@@ -2,7 +2,16 @@
 import { describe, expect, it } from "vitest";
 
 import { CARTAS_DE_APOYO, type FichaTcg } from "./cartas";
-import { fueraDeFaccion, leerMazo, mazoDesdeGuardado, modoDe, problemasDelMazo, totalDe, type MazoGuardado } from "./mazo-guardado";
+import {
+  fueraDeFaccion,
+  leerMazo,
+  mazoDesdeGuardado,
+  modoDe,
+  problemasDelMazo,
+  sinFichasRetiradas,
+  totalDe,
+  type MazoGuardado,
+} from "./mazo-guardado";
 
 const ficha = (i: number): FichaTcg => ({
   slug: `v-${i}`,
@@ -42,6 +51,18 @@ describe("mazo guardado", () => {
     expect(p).toMatch(/a: 4 copias/);
     expect(p).toMatch(/al menos 8 VTubers/);
     expect(p).toMatch(/SUP-ZZ/);
+  });
+
+  it("quita del mazo guardado las VTubers que el servidor ya no devuelve (Black Label, bajas)", () => {
+    const m = mazoCompleto();
+    const vigentes = Object.keys(m.vtubers).filter((s) => s !== "v-3"); // v-3: Black Label
+    const { mazo, quitadas } = sinFichasRetiradas(m, vigentes);
+    expect(quitadas).toBe(3);
+    expect(mazo.vtubers["v-3"]).toBeUndefined();
+    expect(totalDe(mazo)).toBe(37);
+    expect(mazo.apoyo).toEqual(m.apoyo);
+    // Sin nada que quitar devuelve el mismo mazo (no dispara un guardado de más).
+    expect(sinFichasRetiradas(m, Object.keys(m.vtubers))).toEqual({ mazo: m, quitadas: 0 });
   });
 
   it("leerMazo descarta basura sin romperse", () => {

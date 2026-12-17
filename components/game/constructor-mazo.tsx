@@ -23,6 +23,7 @@ import {
   mazoVacio,
   modoDe,
   problemasDelMazo,
+  sinFichasRetiradas,
   totalDe,
   type MazoGuardado,
 } from "@/lib/tcg/mazo-guardado";
@@ -83,6 +84,8 @@ export function ConstructorMazo() {
   const [page, setPage] = useState(1);
   const [pagina, setPagina] = useState<Pagina | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Aviso de una vez: cartas que se quitaron del mazo guardado al abrirlo. */
+  const [aviso, setAviso] = useState<string | null>(null);
   /** Fichas conocidas (de las páginas vistas y del mazo guardado), por slug. */
   const [conocidas, setConocidas] = useState<Map<string, FichaTcg>>(new Map());
   // Cartas de apoyo con lo del mantenedor (asignaciones y Armas creadas; llega con cada página de /api/game/cartas).
@@ -108,10 +111,16 @@ export function ConstructorMazo() {
       setEligiendo("modo");
     }
     const slugs = guardado ? Object.keys(guardado.vtubers) : [];
-    if (slugs.length) {
+    if (guardado && slugs.length) {
       pedirCartas(`slugs=${encodeURIComponent(slugs.join(","))}`)
         .then((p) => {
           recordar(p.fichas);
+          // Las que ya no están en el juego (Black Label de VTubers fallecidos, bajas) salen del mazo guardado.
+          const { mazo: limpio, quitadas } = sinFichasRetiradas(guardado, p.fichas.map((f) => f.slug));
+          if (quitadas) {
+            setMazo(limpio);
+            setAviso(`Quité ${quitadas} ${quitadas === 1 ? "carta" : "cartas"} de tu mazo que ya no están en el juego.`);
+          }
           setFichasDelMazo(true);
         })
         .catch((e: Error) => setError(e.message));
@@ -465,6 +474,7 @@ export function ConstructorMazo() {
               </div>
             ))}
           </div>
+          {aviso ? <p className="mt-2 rounded-lg bg-amber-950/60 p-2 text-xs text-amber-100">{aviso}</p> : null}
           {problemas.length ? (
             <ul className="mt-2 list-disc pl-4 text-xs text-amber-200">
               {problemas.map((p) => (
