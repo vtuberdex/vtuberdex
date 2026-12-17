@@ -15,7 +15,7 @@ import { ejecutorDeSolicitudes } from "@/lib/solicitudes.mjs";
 import {
   CARTAS_DE_APOYO,
   claveDeApoyo,
-  fichaJugable,
+  filasJugables,
   type ApoyoTcg,
   type ArmaCreada,
   type AsignacionTcg,
@@ -56,8 +56,6 @@ export type PedidoFichas =
 
 export type RespuestaFichas = { fichas: FichaTcg[]; total: number; esperaS: number | null };
 
-const valida = (c: Item) => fichaJugable({ slug: c.slug, grado: c.premium?.grade ?? null, conImagen: Boolean(c.images.character) });
-
 /**
  * `red` en `null` = el mantenedor (vista previa de una carta): no gasta el cupo anti-scraping, que es
  * para visitantes. Solo lo usan rutas con sesión de admin.
@@ -93,18 +91,19 @@ export async function cargarFichasTcg(red: string | null, pedido: PedidoFichas):
     items = r.items as Item[];
     total = Number(r.total);
   }
-  const validas = items.filter(valida);
+  // El arte del mantenedor se pone ANTES de mirar si la ficha tiene arte: las creadas en el admin
+  // solo lo tienen ahí (ver `filasJugables`). El cupo se gasta solo en las que se van a mostrar.
+  const conImagenes = await filasJugables(items, async (lista) => (await aplicarReemplazosALista(lista)) as Item[]);
   const cupo =
     red === null
       ? { permitido: true, reintentarEnS: null }
       : gastarFichas(
           red,
-          validas.map((c) => c.id),
+          conImagenes.map((c) => c.id),
         );
   if (!cupo.permitido) {
     return { fichas: [], total, esperaS: cupo.reintentarEnS ?? 60 };
   }
-  const conImagenes = (await aplicarReemplazosALista(validas)) as Item[];
   const ids = conImagenes.map((c) => c.id);
   const marcas = ids.map(() => "?").join(",");
   const stats = new Map<number, Record<string, number>>();
