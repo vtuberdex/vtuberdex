@@ -2,7 +2,11 @@
 import * as THREE from "three";
 
 /** La ilustración ya tiene perspectiva. Proyectarla en pantalla evita inclinarla dos veces.
- * La mesa interactiva conserva la cámara de juego y sus coordenadas de raycasting. */
+ * La mesa interactiva conserva la cámara de juego y sus coordenadas de raycasting.
+ *
+ * Fuente editable: `docs/arte/observatorio.svg` (vectorial, 1600x1000). Se exporta a 1920x1200 en
+ * WebP. Los brillos del shader (monitor, parlante, farol y el destello de la moldura) siguen las
+ * posiciones de esos objetos en el dibujo: si se mueven, hay que mover sus coordenadas aquí. */
 export function crearEscritorio() {
   const grupo = new THREE.Group();
   const uniformes = {
@@ -53,7 +57,7 @@ export function crearEscritorio() {
   plano.renderOrder = -1000;
   grupo.add(plano);
   let cerrado = false;
-  const textura = new THREE.TextureLoader().load("/game/observatorio.webp", (imagen) => {
+  const textura = new THREE.TextureLoader().load("/game/observatorio-ilustrado.webp", (imagen) => {
     if (cerrado) {
       return;
     }
