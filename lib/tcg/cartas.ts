@@ -17,6 +17,7 @@ import { BONOS_DE_FACCION } from "@/shared/atributos.mjs";
 import { esBlackLabel } from "@/shared/premium.mjs";
 
 import { linajeDeFicha, nombreDeFaccion, raizDe } from "./facciones";
+import type { Encuadre } from "@/lib/types";
 import type { DefCarta, Efecto, Habilidad, PalabraClave, Rareza, Requisito } from "./tipos";
 
 /** Lo que el servidor manda de cada ficha (nada de datos personales ni texto largo). */
@@ -57,6 +58,8 @@ export type FichaTcg = {
   /** Color secundario de la ficha (hex o nombre, como en el catálogo). */
   colorSecundario?: string | null;
   imagen: string | null;
+  /** Encuadre del dibujo (`art_frame` de la ficha); `null` o ausente = el de siempre. */
+  encuadre?: Encuadre | null;
   /** Imagen de fondo asignada a la ficha (casi ninguna la tiene: se usa el degradado de sus colores). */
   fondo?: string | null;
   /**
@@ -117,6 +120,8 @@ export type ArmaCreada = {
   portador: string | null;
   portadorNombre: string | null;
   imagen: string | null;
+  /** Encuadre del dibujo fijado en el mantenedor; `null` o ausente = el de siempre. */
+  encuadre?: Encuadre | null;
   /**
    * Solo VTuber: sus facciones como las de una ficha (nombre, emblema y madres: el servidor del juego
    * las completa en `cargarApoyoTcg` y el mantenedor con su lista de facciones).
@@ -664,6 +669,7 @@ export function cartaDeFicha(ficha: FichaTcg): DefCarta {
     texto: lineas.join("\n"),
     slug: ficha.slug,
     imagen: ficha.imagen ?? undefined,
+    ...(ficha.encuadre ? { encuadre: ficha.encuadre } : {}),
     color: ficha.color ?? undefined,
     colorSecundario: ficha.colorSecundario ?? undefined,
     fondo: ficha.fondo ?? undefined,
@@ -971,6 +977,7 @@ export function cartaDeCartaCreada(c: CartaCreada): DefCarta {
     palabrasClave: c.claves.map((k) => k.id),
     valoresClave: valoresDe(c.claves),
     ...(c.imagen ? { imagen: c.imagen } : {}),
+    ...(c.encuadre ? { encuadre: c.encuadre } : {}),
   };
   if (tipo === "escenario") {
     return apoyo(c.codigo, "escenario", c.nombre, c.coste, c.rareza, {
@@ -1023,6 +1030,7 @@ export function cartaDeArmaCreada(a: ArmaCreada): DefCarta {
     valoresClave: conNumero.length ? Object.fromEntries(conNumero.map((c) => [c.id, c.n])) : undefined,
     ...(a.portador ? { portador: a.portador, portadorNombre: a.portadorNombre ?? undefined } : {}),
     ...(a.imagen ? { imagen: a.imagen } : {}),
+    ...(a.encuadre ? { encuadre: a.encuadre } : {}),
   });
 }
 

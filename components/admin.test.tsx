@@ -51,6 +51,8 @@ const mocks = vi.hoisted(() => ({
   uploadFactionEmblem: vi.fn(),
   uploadImage: vi.fn(),
   deleteImage: vi.fn(),
+  // La vista del juego del panel de encuadre (paso «Imágenes»).
+  fichaTcg: vi.fn(),
 }));
 
 vi.mock("@/lib/api", async (importActual) => {
@@ -87,6 +89,7 @@ const FACTIONS: FactionRow[] = [
 
 beforeEach(() => {
   mocks.dexNext.mockResolvedValue({ next: 786 });
+  mocks.fichaTcg.mockResolvedValue({ ficha: null });
   mocks.factions.mockResolvedValue({ items: FACTIONS });
   mocks.session.mockResolvedValue({
     user: { username: "admin", role: "admin" },

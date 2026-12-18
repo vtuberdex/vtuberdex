@@ -5,6 +5,7 @@
  */
 import type {
   AdminStats,
+  Encuadre,
   AdminCorreoFilter,
   AdminListResponse,
   AdminStatusFilter,
@@ -498,6 +499,8 @@ export interface ArmaTcgAdmin {
   portadorNombre: string | null;
   /** Solo VTuber: slugs de sus facciones (0 a 2). */
   facciones: string[];
+  /** Posición y zoom del dibujo; `null` o ausente = el encuadre de siempre. */
+  encuadre?: Encuadre | null;
   /** URL del arte (con versión) o `null`. */
   imagen: string | null;
   actualizado: string;

@@ -15,6 +15,7 @@
 import { cardPalette, mixHex } from "@/lib/color";
 import { etiquetaClave, lineaDeClaves } from "@/lib/tcg/palabras-clave";
 import { NOMBRE_TIPO, type DefCarta, type Rareza } from "@/lib/tcg/tipos";
+import { rectanguloConEncuadre } from "@/shared/encuadre.mjs";
 
 import { tonoDeArte, tonoDeSlug } from "./tono-de-arte";
 
@@ -424,7 +425,14 @@ export function dibujarCarta(
     // Cubre el ancho y se ancla arriba (el personaje es 720×1008, misma proporción que la carta).
     const escalaArte = Math.max(aw / arte.naturalWidth, ah / arte.naturalHeight);
     const w = arte.naturalWidth * escalaArte;
-    ctx.drawImage(arte, ax + (aw - w) / 2, ay, w, arte.naturalHeight * escalaArte);
+    // El encuadre del mantenedor mueve y escala el dibujo respecto de este ajuste base (sin
+    // encuadre, el mismo rectángulo de siempre). El recorte al interior del marco ya está puesto.
+    const r = rectanguloConEncuadre(
+      { x: ax + (aw - w) / 2, y: ay, w, h: arte.naturalHeight * escalaArte },
+      { x: ax, y: ay, w: aw, h: ah },
+      def.encuadre,
+    );
+    ctx.drawImage(arte, r.x, r.y, r.w, r.h);
   } else if (def.tipo === "vtuber") {
     ctx.fillStyle = "rgba(255,255,255,0.85)";
     ctx.font = fuente(m.fuenteTitulo, 130);

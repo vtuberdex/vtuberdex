@@ -43,6 +43,7 @@ import { madresDe } from "@/lib/tcg/facciones";
 import type { DefCarta, Efecto, Habilidad, Rareza } from "@/lib/tcg/tipos";
 import type { FactionRow, VtuberCard } from "@/lib/types";
 
+import { ControlesDeEncuadre } from "./encuadre-dibujo";
 import { CartaPrevia } from "./tcg-carta-previa";
 import { SelectorClaves } from "./tcg-claves";
 import { FilaEfecto } from "./tcg-fila-efecto";
@@ -68,6 +69,7 @@ export const ARMA_VACIA: ArmaTcgBorrador = {
   portador: null,
   portadorNombre: null,
   facciones: [],
+  encuadre: null,
 };
 
 /** Con qué nace cada tipo: lo mínimo para que la vista previa ya muestre una carta jugable. */
@@ -116,6 +118,7 @@ const borradorDeArma = (a: ArmaTcgAdmin): ArmaTcgBorrador => ({
   portador: a.portador,
   portadorNombre: a.portadorNombre,
   facciones: a.facciones ?? [],
+  encuadre: a.encuadre ?? null,
 });
 
 /**
@@ -806,6 +809,9 @@ function EditorArma({
           {cargandoArte && <p className="text-xs text-dex-muted">Convirtiendo la imagen…</p>}
           {errorArte && <p className="text-xs text-red-300">{errorArte}</p>}
           {arte.tipo === "nueva" && <p className="text-xs text-dex-muted">El arte nuevo se sube al guardar.</p>}
+          {arte.tipo !== "ninguna" && (
+            <ControlesDeEncuadre valor={b.encuadre ?? null} onCambio={(encuadre) => setB({ ...b, encuadre })} />
+          )}
         </fieldset>
 
         <div className="flex flex-wrap gap-2">

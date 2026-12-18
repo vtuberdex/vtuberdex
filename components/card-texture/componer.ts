@@ -149,7 +149,7 @@ export function drawCardLayers({
   const plan = planDeCarta(card);
   const fondo =
     reutilizar?.background ?? drawSurfaceLayer({ card, background, width });
-  const personaje = reutilizar?.character ?? drawCharacterLayer({ art, width });
+  const personaje = reutilizar?.character ?? drawCharacterLayer({ art, width, frame: card.artFrame });
   const titulo =
     reutilizar?.title ??
     drawTitleLayer({ card: tarjetaParaTitulo(card), width });

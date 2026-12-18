@@ -391,3 +391,19 @@ test('una tabla de Armas de antes (sin tipo ni facciones) gana las columnas y su
   const v = await crearArma(e, vtuberCreado);
   assert.equal(v.codigo, `VTC-${v.id}`);
 });
+
+test('el encuadre del dibujo de una carta creada se valida, se guarda y llega al juego', async () => {
+  const e = nuevo();
+  const fuera = validarCartaCreada({ ...microfono, encuadre: { x: 2, y: 0, zoom: 1 } });
+  assert.equal(fuera.ok, false);
+  assert.equal(fuera.errores.at(-1).ruta, 'encuadre');
+
+  const creada = await crearArma(e, { ...microfono, encuadre: { x: -0.1, y: 0.2, zoom: 1.5 } });
+  assert.deepEqual(creada.encuadre, { x: -0.1, y: 0.2, zoom: 1.5 });
+  const [enJuego] = await armasParaJuego(e);
+  assert.deepEqual(enJuego.encuadre, { x: -0.1, y: 0.2, zoom: 1.5 });
+
+  // Editar sin encuadre (o con el neutro) lo quita: el dibujo vuelve al de siempre.
+  const editada = await editarArma(e, creada.id, { ...microfono, encuadre: { x: 0, y: 0, zoom: 1 } });
+  assert.equal(editada.encuadre, null);
+});

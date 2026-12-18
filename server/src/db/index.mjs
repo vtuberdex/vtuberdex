@@ -33,6 +33,14 @@ const MIGRATIONS = [
     sql: `ALTER TABLE premium ADD COLUMN origin TEXT NOT NULL DEFAULT 'donacion';`,
   },
   {
+    /**
+     * Encuadre del dibujo (Ritcher Code vía mad, 2026-12-18): `{x, y, zoom}` en JSON para alinear el
+     * personaje dentro de la carta sin volver a recortar la imagen. `NULL` = como siempre.
+     */
+    id: "2026-12-encuadre-del-dibujo",
+    sql: `ALTER TABLE vtuber ADD COLUMN art_frame TEXT;`,
+  },
+  {
     id: "2026-09-add-card-text",
     sql: `ALTER TABLE vtuber ADD COLUMN card_text TEXT;
           ALTER TABLE vtuber ADD COLUMN card_text_confidence INTEGER;`,

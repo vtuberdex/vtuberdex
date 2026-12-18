@@ -25,6 +25,7 @@ import {
 import { madresDe } from "@/lib/tcg/facciones";
 import { urlDelLibro } from "@/lib/variante-libro.mjs";
 import { mapaDeMadres } from "@/shared/facciones-madre.mjs";
+import type { Encuadre } from "@/lib/types";
 import { filasDeFacciones, searchVtubers } from "@/server/src/search.mjs";
 import { armasParaJuego, asignacionesParaJuego } from "@/server/src/tcg-habilidades.mjs";
 
@@ -39,6 +40,7 @@ type Item = {
   premium: { grade: string } | null;
   factionIcons: { label: string; slug: string; icon: string | null }[];
   images: { character: string | null; background: string | null };
+  artFrame?: Encuadre | null;
 };
 
 export type PedidoFichas =
@@ -136,6 +138,7 @@ export async function cargarFichasTcg(red: string | null, pedido: PedidoFichas):
       color: c.themeColor,
       colorSecundario: c.secondaryColor ?? null,
       imagen: urlDelLibro(c.images.character),
+      encuadre: c.artFrame ?? null,
       fondo: c.images.background ? urlDelLibro(c.images.background) : null,
       facciones: (c.factionIcons ?? []).map((f) => {
         const madres = madresDe(f.slug, madreDe);

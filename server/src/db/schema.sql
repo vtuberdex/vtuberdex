@@ -84,6 +84,7 @@ CREATE TABLE IF NOT EXISTS vtuber (
   theme_color      TEXT,
   secondary_color  TEXT,
   palette          TEXT,          -- JSON: paleta extraída de la imagen
+  art_frame        TEXT,          -- JSON {x,y,zoom}: encuadre del dibujo en la carta (shared/encuadre.mjs)
   birthday         TEXT,
   height           TEXT,
   hashtag          TEXT,

@@ -28,6 +28,7 @@ import {
   ORIGEN_POR_DEFECTO,
   esOrigenValido,
 } from "../../shared/premium.mjs";
+import { textoDeEncuadre, validarEncuadre } from "../../shared/encuadre.mjs";
 import { normalizeText, slugify } from "./text.mjs";
 import { valorEquilibrado } from "./equilibrio.mjs";
 
@@ -673,6 +674,16 @@ export function aplicarParche(db, id, patch) {
     // Un texto escrito o corregido a mano ya no es una lectura OCR: dejar el «OCR 77 %» de la
     // lectura original sobre un texto corregido mentiría sobre su fiabilidad.
     sets.push("card_text_confidence = NULL");
+  }
+  if (patch.artFrame !== undefined) {
+    // Encuadre del dibujo (`shared/encuadre.mjs`): el neutro se guarda como NULL, así una ficha
+    // devuelta a «como siempre» queda igual que las que nunca se tocaron.
+    const r = validarEncuadre(patch.artFrame);
+    if (!r.ok) {
+      throw new MutationError(400, "payload_invalido", r.mensaje);
+    }
+    sets.push("art_frame = ?");
+    args.push(textoDeEncuadre(r.encuadre));
   }
   if (patch.name !== undefined) {
     // El slug NO sigue al nombre: la URL es una decisión propia (campo `slug`). Antes cada cambio
