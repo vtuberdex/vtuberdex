@@ -501,6 +501,11 @@ export interface ArmaTcgAdmin {
   facciones: string[];
   /** Posición y zoom del dibujo; `null` o ausente = el encuadre de siempre. */
   encuadre?: Encuadre | null;
+  /**
+   * Código de la carta de DISEÑO que esta reemplaza (`SUP-H1`): entonces `codigo` es ese mismo. Solo se
+   * fija al crearla; `null` o ausente = carta nueva.
+   */
+  reemplaza?: string | null;
   /** URL del arte (con versión) o `null`. */
   imagen: string | null;
   actualizado: string;
@@ -1018,6 +1023,20 @@ export const api = {
     });
   },
   /** La ficha como la ve el juego (para la vista previa de la carta). Sin Next (Express local) da 404. */
+  /** Arte propio de la carta del TCG de una ficha (WebP, aparte de la imagen del catálogo). */
+  subirArteTcg(token: string, slug: string, imagen: Blob) {
+    return request<{ slug: string; imagen: string }>(`/api/admin/tcg/arte/${encodeURIComponent(slug)}`, {
+      method: "PUT",
+      headers: { ...bearer(token), "content-type": "image/webp" },
+      body: imagen,
+    });
+  },
+  quitarArteTcg(token: string, slug: string) {
+    return request<{ slug: string; imagen: null }>(`/api/admin/tcg/arte/${encodeURIComponent(slug)}`, {
+      method: "DELETE",
+      headers: bearer(token),
+    });
+  },
   fichaTcg(token: string, slug: string) {
     return request<{ ficha: FichaTcg | null }>(`/api/admin/tcg/ficha/${encodeURIComponent(slug)}`, {
       headers: bearer(token),

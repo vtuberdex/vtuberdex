@@ -17,8 +17,10 @@ import {
   editarHabilidad,
   eliminarArma,
   eliminarHabilidad,
+  guardarArteDeFicha,
   guardarImagenDeArma,
   listarTcg,
+  quitarArteDeFicha,
   quitarImagenDeArma,
 } from "../../../../server/src/tcg-habilidades.mjs";
 
@@ -114,6 +116,18 @@ export async function subirImagenArmaRuta(request, id) {
 
 /** `DELETE /api/admin/tcg/armas/:id/imagen` */
 export const quitarImagenArmaRuta = (id) => responder((e) => quitarImagenDeArma(e, id), "quitar imagen de arma");
+
+/** `PUT /api/admin/tcg/arte/:slug` — el arte propio de la carta del TCG de una ficha (WebP en el cuerpo, tal cual). */
+export async function subirArteDeFichaRuta(request, slug, usuario) {
+  const bytes = Buffer.from(await request.arrayBuffer());
+  if (bytes.length > MAX_BYTES_IMAGEN) {
+    return NextResponse.json({ error: "imagen_invalida", detail: "La imagen pesa más de 1 MB." }, { status: 400 });
+  }
+  return responder((e) => guardarArteDeFicha(e, slug, bytes, usuario.username), "arte TCG de ficha");
+}
+
+/** `DELETE /api/admin/tcg/arte/:slug` — la carta vuelve a usar la imagen del catálogo. */
+export const quitarArteDeFichaRuta = (slug) => responder((e) => quitarArteDeFicha(e, slug), "quitar arte TCG de ficha");
 
 /**
  * `PUT /api/admin/tcg/asignaciones/:slug` — `{ habilidades: number[] | null, claves: [...] | null,
