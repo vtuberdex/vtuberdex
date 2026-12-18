@@ -106,7 +106,9 @@ import {
   eliminarHabilidadRuta,
   fichaTcgRuta,
   listarTcgRuta,
+  quitarArteDeFichaRuta,
   quitarImagenArmaRuta,
+  subirArteDeFichaRuta,
   subirImagenArmaRuta,
 } from "./tcg-rutas.js";
 
@@ -803,6 +805,9 @@ export async function PUT(request, context) {
   if (coincide(partes, ["tcg", "armas", "*", "imagen"])) {
     return subirImagenArmaRuta(request, partes[2]);
   }
+  if (coincide(partes, ["tcg", "arte", "*"])) {
+    return subirArteDeFichaRuta(request, partes[2], usuario);
+  }
   return noSoportada(partes);
 }
 
@@ -894,6 +899,9 @@ export async function DELETE(request, context) {
   }
   if (coincide(partes, ["tcg", "armas", "*", "imagen"])) {
     return quitarImagenArmaRuta(partes[2]);
+  }
+  if (coincide(partes, ["tcg", "arte", "*"])) {
+    return quitarArteDeFichaRuta(partes[2]);
   }
   return noSoportada(partes);
 }

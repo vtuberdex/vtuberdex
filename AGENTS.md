@@ -102,7 +102,7 @@ Turso. Si añades tests, actualiza **los dos** archivos.
 - **Remotos (específico de esta sesión)**: en este entorno `vtuberdex` usa HTTPS y funciona. Los remotos `vtuberdex-*` deben usar HTTPS con `GITHUB_TOKEN`; SSH falla con publickey aquí.
 - **Rama principal: `main`** en vtuberdex y en los demás repositorios. `master` no existe en origin.
 - **Pushes**: el push directo falla y los cambios entran solo por PR.
-- **Tiempos medidos**: `npm test` tarda unos 50 a 70 s (172 ficheros y 1736 tests de vitest, más los del server); `npm run lint` es rápido. En `vtuberdex-minecraft`, `./gradlew build --rerun-tasks` tarda unos 10 a 14 s y ejecuta 45 tests en 12 XML bajo `build/test-results/test`; con las tareas UP-TO-DATE tarda unos 1 a 2 s.
+- **Tiempos medidos**: `npm test` tarda unos 50 a 70 s (174 ficheros y 1749 tests de vitest, más los del server); `npm run lint` es rápido. En `vtuberdex-minecraft`, `./gradlew build --rerun-tasks` tarda unos 10 a 14 s y ejecuta 45 tests en 12 XML bajo `build/test-results/test`; con las tareas UP-TO-DATE tarda unos 1 a 2 s.
 
 ## Publicación de cambios (regla operativa)
 
@@ -234,6 +234,20 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   (`capa-personaje.ts`, entra en `claveDe` de la caché) y la carta del juego (`dibujar-carta.ts`, `DefCarta.encuadre`). Se edita
   con deslizadores y vista previa (catálogo + juego) en el paso «Imágenes» del asistente y en el formulario de cartas creadas
   (`components/admin/encuadre-dibujo.tsx`); se guarda con «Guardar» como cualquier campo.
+- **Arte propio de la carta del TCG** (mad, 2026-12-18): en la carta del juego el texto tapa la parte de abajo, así que cada
+  ficha puede llevar un PNG diseñado para ella, aparte de la imagen del catálogo. Tabla `tcg_arte` (slug, WebP 720×1008 que
+  convierte el navegador con `normalizarImagenDeSolicitud(…, "character")`, conserva la transparencia), en el executor de
+  solicitudes como el resto del TCG; `PUT/DELETE /api/admin/tcg/arte/:slug` y público `GET /api/game/arte/:slug?v=`.
+  `app/game/_servidor/fichas.ts` la usa como `imagen` (y `arteTcg`) cuando existe, y entonces IGNORA el encuadre de la ficha
+  (el arte ya viene acomodado). Se sube y se quita en el bloque «Arte propio para la carta del juego» del encuadre de la
+  ficha; se guarda al subirlo, no con «Guardar».
+- **Cartas de diseño editables** (mad, 2026-12-18): las de `APOYO_BASE` (`SUP-A*`, `SUP-E*`, `SUP-H*`) se editan en «Cartas
+  de diseño» de `components/admin/tcg-armas.tsx`. Editar una crea una fila de `tcg_arma` con `reemplaza` = código de diseño
+  (índice único; la letra fija el tipo: A arma, E escenario, H canje; no se cambia al editar). Juega con el código `SUP-…`
+  (los mazos guardados la siguen teniendo) y `cartasDeApoyo` la pone en el lugar de la original; borrarla devuelve la
+  original. `borradorDeDiseno` (lib/tcg/cartas.ts) arma el formulario desde la carta de diseño (objetivo → alcance «a tu
+  elección»; sus habilidades que no estén en el catálogo se crean al guardar). Un Canje sin efectos solo vale con Donación
+  o Resub (`CLAVES_QUE_RESUELVEN_SOLAS`), las claves que actúan solas en `clavesAlJugar`.
 - **Carta 3D**: los emblemas de facción van en la cabecera, a la derecha del nombre, sobre un
   engarce oscuro que pinta `capa-titulo.ts` (geometría única en `card-texture/dimensiones.ts`,
   de donde sale `FACTION.slots`). El «fondo rojo/oscuro que no se veía» eran DOS fallos: el color

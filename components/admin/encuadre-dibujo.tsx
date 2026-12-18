@@ -9,7 +9,8 @@
  *   (paso «Imágenes» del asistente) y las cartas creadas (pestaña de cartas del TCG).
  * - `PreviaDelCatalogo`: la cara de la carta del catálogo con el MISMO dibujo que su textura 3D
  *   (`drawCardFront`), así lo que se ve aquí es lo que se verá en la ficha.
- * - `EncuadreDeFicha`: el panel del asistente, con las dos vistas (catálogo y juego).
+ * - `EncuadreDeFicha`: el panel del asistente, con las dos vistas (catálogo y juego) y el arte PROPIO de
+ *   la carta del juego (`ArteTcgDeFicha`).
  *
  * Nada se guarda al mover un deslizador: el encuadre vive en el formulario y viaja con «Guardar», como
  * cualquier otro campo de la ficha (o de la carta creada).
@@ -17,7 +18,8 @@
 import { useEffect, useRef, useState } from "react";
 
 import { drawCardFront, loadImage } from "@/components/card-texture";
-import { api } from "@/lib/api";
+import { ApiError, api } from "@/lib/api";
+import { ErrorDeImagen, normalizarImagenDeSolicitud } from "@/lib/imagen-cliente";
 import { cartaDeFicha, type FichaTcg } from "@/lib/tcg/cartas";
 import type { Encuadre, VtuberCard } from "@/lib/types";
 import { urlDelLibro } from "@/lib/variante-libro.mjs";
@@ -184,6 +186,8 @@ export function EncuadreDeFicha({
   onCambio: (encuadre: Encuadre | null) => void;
 }>) {
   const [fichaTcg, setFichaTcg] = useState<FichaTcg | null>(null);
+  /** Sube al cambiar el arte del TCG: vuelve a pedir la ficha como la ve el juego. */
+  const [version, setVersion] = useState(0);
   useEffect(() => {
     let vigente = true;
     api
@@ -193,21 +197,23 @@ export function EncuadreDeFicha({
     return () => {
       vigente = false;
     };
-  }, [token, card.slug, card.images.character]);
+  }, [token, card.slug, card.images.character, version]);
 
   if (!card.images.character) {
     return null;
   }
   const conEncuadre: VtuberCard = { ...card, artFrame: valor };
-  const enJuego = fichaTcg ? cartaDeFicha({ ...fichaTcg, encuadre: valor }) : null;
+  // Con arte propio del TCG el juego lo dibuja tal cual: el encuadre es de la imagen del catálogo.
+  const arteTcg = fichaTcg?.arteTcg ?? null;
+  const enJuego = fichaTcg ? cartaDeFicha({ ...fichaTcg, encuadre: arteTcg ? null : valor }) : null;
   return (
     <section
       className="space-y-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4"
       data-testid="encuadre-dibujo"
     >
       <p className="text-sm text-dex-muted">
-        Alinea el personaje dentro de la carta. Se aplica a la carta del catálogo y a la del juego, y se
-        guarda con el resto de la ficha.
+        Alinea el personaje dentro de la carta. Se aplica a la carta del catálogo y a la del juego (salvo que
+        la del juego tenga arte propio), y se guarda con el resto de la ficha.
       </p>
       <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto_auto]">
         <ControlesDeEncuadre valor={valor} onCambio={onCambio} />
@@ -218,10 +224,107 @@ export function EncuadreDeFicha({
         {enJuego ? (
           <figure className="space-y-1">
             <CartaPrevia def={enJuego} />
-            <figcaption className="text-center text-xs text-dex-muted">Juego</figcaption>
+            <figcaption className="text-center text-xs text-dex-muted">{arteTcg ? "Juego (arte propio)" : "Juego"}</figcaption>
           </figure>
         ) : null}
       </div>
+      {fichaTcg ? (
+        <ArteTcgDeFicha token={token} slug={card.slug} actual={arteTcg} onCambio={() => setVersion((v) => v + 1)} />
+      ) : null}
     </section>
+  );
+}
+
+const MENSAJE_DE_IMAGEN: Record<string, string> = {
+  tipo: "Ese archivo no es una imagen que el navegador sepa abrir.",
+  peso: "La imagen pesa más de 15 MB.",
+  chica: "La imagen es muy chica: necesita al menos 300 px de lado.",
+  grande: "La imagen no cabe en 900 KB ni comprimida. Prueba con otra.",
+  navegador: "Este navegador no puede convertir la imagen. Prueba con otro.",
+};
+
+/**
+ * Arte PROPIO de la carta del juego (mad, 2026-12-18): en la carta del TCG el texto ocupa la parte de
+ * abajo y el personaje del catálogo queda tapado, así que se puede subir un PNG diseñado para ella. Solo
+ * cambia la carta del juego (la del catálogo sigue con su imagen). Se guarda al subirlo, aparte de la ficha
+ * (es dato del juego): el navegador lo deja en WebP 720×1008 como el arte de las cartas creadas, con su
+ * transparencia.
+ */
+export function ArteTcgDeFicha({
+  token,
+  slug,
+  actual,
+  onCambio,
+}: Readonly<{ token: string; slug: string; actual: string | null; onCambio: () => void }>) {
+  const [ocupado, setOcupado] = useState(false);
+  const [mensaje, setMensaje] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
+
+  const trabajar = async (trabajo: () => Promise<unknown>, ok: string) => {
+    setOcupado(true);
+    setMensaje(null);
+    try {
+      await trabajo();
+      setMensaje({ tipo: "ok", texto: ok });
+      onCambio();
+    } catch (e) {
+      const texto =
+        e instanceof ErrorDeImagen
+          ? (MENSAJE_DE_IMAGEN[e.codigo] ?? e.message)
+          : e instanceof ApiError
+            ? e.message
+            : "No se pudo guardar el arte.";
+      setMensaje({ tipo: "error", texto });
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  return (
+    <div className="space-y-2 border-t border-white/10 pt-3" data-testid="arte-tcg">
+      <p className="text-sm font-semibold text-dex-ink">Arte propio para la carta del juego</p>
+      <p className="text-xs text-dex-muted">
+        Sube un PNG diseñado para la carta del TCG: proporción de carta (ideal 720×1008), con el personaje arriba,
+        porque la parte de abajo la cubre el texto. Se respeta la transparencia y solo cambia la carta del juego.
+        Se guarda al subirlo.
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <label className={`${ghostButton} ${ocupado ? "pointer-events-none opacity-60" : "cursor-pointer"}`}>
+          {actual ? "Cambiar arte del juego" : "Subir arte del juego"}
+          <input
+            type="file"
+            accept="image/png,image/webp,image/*"
+            className="sr-only"
+            disabled={ocupado}
+            aria-label="Arte propio para la carta del juego"
+            onChange={(ev) => {
+              const file = ev.target.files?.[0];
+              ev.target.value = "";
+              if (file) {
+                void trabajar(
+                  async () => api.subirArteTcg(token, slug, await normalizarImagenDeSolicitud(file, "character")),
+                  "Arte del juego guardado.",
+                );
+              }
+            }}
+          />
+        </label>
+        {actual && (
+          <button
+            type="button"
+            className={ghostButton}
+            disabled={ocupado}
+            onClick={() => void trabajar(() => api.quitarArteTcg(token, slug), "La carta del juego vuelve a usar la imagen del catálogo.")}
+          >
+            Quitar arte del juego
+          </button>
+        )}
+      </div>
+      {ocupado && <p className="text-xs text-dex-muted">Guardando…</p>}
+      {mensaje && (
+        <p role="status" className={`text-xs ${mensaje.tipo === "ok" ? "text-emerald-300" : "text-red-300"}`}>
+          {mensaje.texto}
+        </p>
+      )}
+    </div>
   );
 }

@@ -65,8 +65,10 @@ import {
   editarHabilidad,
   eliminarArma,
   eliminarHabilidad,
+  guardarArteDeFicha,
   guardarImagenDeArma,
   listarTcg,
+  quitarArteDeFicha,
   quitarImagenDeArma,
 } from "./tcg-habilidades.mjs";
 import { prepararModificacion } from "./modificacion.mjs";
@@ -568,6 +570,16 @@ function rutasDeSolicitudes({ router, db, imageRoot, solicitudes, requireAdmin }
     requireAdmin,
     tcg((req) => quitarImagenDeArma(solicitudes, req.params.id)),
   );
+  // Arte propio de la carta del TCG de una ficha (aparte de la imagen del catálogo): WebP crudo, como el de las cartas creadas.
+  router.put(
+    "/admin/tcg/arte/:slug",
+    requireAdmin,
+    express.raw({ type: () => true, limit: 1024 * 1024 }),
+    tcg((req) =>
+      guardarArteDeFicha(solicitudes, req.params.slug, req.body instanceof Buffer ? req.body : null, req.user.username),
+    ),
+  );
+  router.delete("/admin/tcg/arte/:slug", requireAdmin, tcg((req) => quitarArteDeFicha(solicitudes, req.params.slug)));
 
   router.get("/admin/solicitudes/rechazos", requireAdmin, async (req, res) => {
     const dias = Math.min(30, Math.max(1, Number(req.query.dias) || 7));

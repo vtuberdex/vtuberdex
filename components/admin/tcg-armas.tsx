@@ -18,6 +18,11 @@
  *    los alcances «a tu elección».
  *  - Arte: archivo o URL; el navegador lo convierte a WebP 720×1008 (el lienzo de la carta), como los
  *    formularios públicos, y se sirve desde la propia web (la mesa 3D no puede usar imágenes sin CORS).
+ *
+ * Cartas de DISEÑO (mad, 2026-12-18: «necesito crear y editar las cartas antiguas de canjes y
+ * escenario»): las Armas, Escenarios y Canjes que vienen con el juego (`SUP-…`) se editan con este mismo
+ * formulario. Al guardar se crea una carta con `reemplaza` = su código, que ocupa su lugar en el juego con
+ * el MISMO código (los mazos guardados la siguen teniendo). «Volver a la original» borra la editada.
  */
 import { useEffect, useMemo, useState } from "react";
 
@@ -34,11 +39,21 @@ import {
   api,
   type ArmaTcgAdmin,
   type ArmaTcgBorrador,
+  type AsignacionTcgAdmin,
   type HabilidadTcgAdmin,
   type TipoCartaCreada,
 } from "@/lib/api";
 import { ErrorDeImagen, normalizarImagenDeSolicitud } from "@/lib/imagen-cliente";
-import { avisosDeBalance, cartaDeCartaCreada, rarezaDe, type CartaCreada, type FichaTcg } from "@/lib/tcg/cartas";
+import {
+  avisosDeBalance,
+  borradorDeDiseno,
+  cartaDeCartaCreada,
+  cartasDeApoyo,
+  rarezaDe,
+  type BorradorDeDiseno,
+  type CartaCreada,
+  type FichaTcg,
+} from "@/lib/tcg/cartas";
 import { madresDe } from "@/lib/tcg/facciones";
 import type { DefCarta, Efecto, Habilidad, Rareza } from "@/lib/tcg/tipos";
 import type { FactionRow, VtuberCard } from "@/lib/types";
@@ -47,7 +62,7 @@ import { ControlesDeEncuadre } from "./encuadre-dibujo";
 import { CartaPrevia } from "./tcg-carta-previa";
 import { SelectorClaves } from "./tcg-claves";
 import { FilaEfecto } from "./tcg-fila-efecto";
-import { borradorDe, efectoDeTipo, vistaPrevia } from "./tcg-formulario";
+import { asignacionResuelta, borradorDe, efectoDeTipo, vistaPrevia } from "./tcg-formulario";
 import { Field, ghostButton, inputClass, primaryButton } from "./ui";
 
 type Notify = (tipo: "ok" | "error", texto: string) => void;
@@ -119,7 +134,65 @@ const borradorDeArma = (a: ArmaTcgAdmin): ArmaTcgBorrador => ({
   portadorNombre: a.portadorNombre,
   facciones: a.facciones ?? [],
   encuadre: a.encuadre ?? null,
+  reemplaza: a.reemplaza ?? null,
 });
+
+/** Misma habilidad: mismo nombre, activador, requisito y efectos (el texto propio no cuenta). */
+const mismaHabilidad = (a: Omit<Habilidad, "texto">, b: HabilidadTcgAdmin) =>
+  a.nombre === b.nombre &&
+  a.activador === b.activador &&
+  a.requisito.tipo === b.requisito.tipo &&
+  JSON.stringify(a.efectos) === JSON.stringify(b.efectos);
+
+/** Una carta de diseño lista para el formulario: el borrador y las habilidades que aún no están en el catálogo. */
+export type EdicionDeDiseno = { codigo: string; borrador: ArmaTcgBorrador; pendientes: HabilidadTcgAdmin[] };
+
+/**
+ * El borrador para editar una carta de diseño (`borradorDeDiseno`). Las cartas creadas guardan sus
+ * habilidades como ids del catálogo: las de la carta de diseño que ya estén en él se marcan; las que no,
+ * quedan PENDIENTES (con id negativo) y se agregan al catálogo al guardar, así cancelar no deja nada.
+ */
+export function edicionDeDiseno(d: BorradorDeDiseno, catalogo: HabilidadTcgAdmin[]): EdicionDeDiseno {
+  const pendientes: HabilidadTcgAdmin[] = [];
+  const ids = d.habilidades.map((h) => {
+    const existente = catalogo.find((c) => mismaHabilidad(h, c));
+    if (existente) {
+      return existente.id;
+    }
+    const id = -(pendientes.length + 1);
+    pendientes.push({ ...(h as unknown as Omit<HabilidadTcgAdmin, "id" | "actualizado">), id, actualizado: "" });
+    return id;
+  });
+  return {
+    codigo: d.reemplaza,
+    pendientes,
+    borrador: {
+      ...ARMA_VACIA,
+      tipo: d.tipo,
+      reemplaza: d.reemplaza,
+      nombre: d.nombre,
+      rareza: d.rareza,
+      coste: d.coste,
+      salud: d.salud,
+      ataque: d.ataque,
+      defensa: d.defensa,
+      efectos: d.efectos as ArmaTcgBorrador["efectos"],
+      habilidades: ids,
+      claves: d.claves,
+    },
+  };
+}
+
+/** Las cartas de diseño con lo asignado en el mantenedor (lo mismo que ve el juego mientras no se editan). */
+export function cartasDeDisenoConAsignaciones(
+  asignaciones: AsignacionTcgAdmin[],
+  habilidades: HabilidadTcgAdmin[],
+): DefCarta[] {
+  const resueltas = Object.fromEntries(
+    asignaciones.map((a) => [a.slug, asignacionResuelta(a.habilidades, a.claves, habilidades, a.stats ?? null)]),
+  );
+  return cartasDeApoyo({ asignaciones: resueltas });
+}
 
 /**
  * Las facciones de un VTuber creado como las de una ficha (nombre, emblema y madres), con la lista de
@@ -211,6 +284,7 @@ export function ArmasTcg({
   token,
   armas,
   habilidades,
+  asignaciones = [],
   factions,
   notify,
   onCambio,
@@ -218,21 +292,38 @@ export function ArmasTcg({
   token: string;
   armas: ArmaTcgAdmin[];
   habilidades: HabilidadTcgAdmin[];
+  /** Lo asignado a las cartas de diseño: editar una parte de lo que el juego ya muestra de ella. */
+  asignaciones?: AsignacionTcgAdmin[];
   factions: FactionRow[];
   notify: Notify;
   onCambio: () => Promise<void>;
 }>) {
-  /** `null` = sin editor; `"nueva"` o el id del Arma que se edita. */
-  const [editando, setEditando] = useState<number | "nueva" | null>(null);
+  /** `null` = sin editor; `"nueva"`, el id de la carta creada que se edita o el código de una de diseño sin editar. */
+  const [editando, setEditando] = useState<number | string | null>(null);
   const [confirmarBorrar, setConfirmarBorrar] = useState<number | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const arma = typeof editando === "number" ? (armas.find((a) => a.id === editando) ?? null) : null;
+  const disenos = useMemo(() => cartasDeDisenoConAsignaciones(asignaciones, habilidades), [asignaciones, habilidades]);
+  const editadaDe = useMemo(
+    () => new Map(armas.filter((a) => a.reemplaza).map((a) => [a.reemplaza as string, a])),
+    [armas],
+  );
+  const nuevas = armas.filter((a) => !a.reemplaza);
+  const diseno = useMemo(() => {
+    if (typeof editando !== "string" || editando === "nueva") {
+      return null;
+    }
+    const def = disenos.find((d) => d.codigo === editando);
+    const b = def ? borradorDeDiseno(def) : null;
+    // El editor toma el borrador solo al abrirse (`useState`): recalcularlo después no pisa lo escrito.
+    return b ? edicionDeDiseno(b, habilidades) : null;
+  }, [editando, disenos, habilidades]);
 
   const borrar = async (a: ArmaTcgAdmin) => {
     setOcupado(true);
     try {
       await api.eliminarArmaTcg(token, a.id);
-      notify("ok", `«${a.nombre}» eliminada.`);
+      notify("ok", a.reemplaza ? `${a.reemplaza} volvió a la carta original.` : `«${a.nombre}» eliminada.`);
       setConfirmarBorrar(null);
       if (editando === a.id) {
         setEditando(null);
@@ -271,6 +362,7 @@ export function ArmasTcg({
           notify={notify}
           ocupado={ocupado}
           setOcupado={setOcupado}
+          diseno={diseno}
           onListo={async (id) => {
             await onCambio();
             setEditando(id);
@@ -279,13 +371,13 @@ export function ArmasTcg({
         />
       )}
 
-      {armas.length === 0 ? (
+      {nuevas.length === 0 ? (
         <p className="rounded-xl border border-dashed border-dex-line p-6 text-center text-sm text-dex-muted">
           Aún no hay cartas creadas. Crea la primera con «+ Nueva carta».
         </p>
       ) : (
         <ul className="divide-y divide-dex-line rounded-xl border border-dex-line">
-          {armas.map((a) => (
+          {nuevas.map((a) => (
             <li key={a.id} className="p-3">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="flex min-w-0 items-start gap-3">
@@ -343,6 +435,84 @@ export function ArmasTcg({
           ))}
         </ul>
       )}
+
+      <h3 className="mb-2 mt-6 text-base font-bold text-dex-ink">Cartas de diseño</h3>
+      <p className="mb-3 text-xs text-dex-muted">
+        Las Armas, Escenarios y Canjes que vienen con el juego. Al editar una se guarda una versión tuya que la
+        reemplaza en el juego con el mismo código, así los mazos guardados la siguen teniendo. Lo que tenga asignado
+        más arriba (habilidades, palabras clave, Coste) pasa a la versión editada. «Volver a la original» la deja como
+        venía.
+      </p>
+      <ul className="divide-y divide-dex-line rounded-xl border border-dex-line" aria-label="Cartas de diseño">
+        {disenos.map((d) => {
+          const editada = editadaDe.get(d.codigo) ?? null;
+          return (
+            <li key={d.codigo} className="p-3">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="flex min-w-0 items-start gap-3">
+                  {editada?.imagen ? (
+                    <img src={editada.imagen} alt="" className="h-14 w-10 shrink-0 rounded object-cover" />
+                  ) : (
+                    <span className="flex h-14 w-10 shrink-0 items-center justify-center rounded border border-dex-line text-[10px] text-dex-muted">
+                      sin arte
+                    </span>
+                  )}
+                  <div className="min-w-0 text-sm">
+                    <p className="font-semibold text-dex-ink">
+                      <span className="text-dex-muted">{d.codigo} </span>
+                      {editada?.nombre ?? d.nombre}
+                      {editada && <span className="ml-2 text-xs font-normal text-dex-accent">Editada</span>}
+                    </p>
+                    <p className="text-xs text-dex-ink/80">
+                      {editada
+                        ? resumenDe(editada, factions)
+                        : [TIPO_TEXTO[d.tipo] ?? d.tipo, RAREZA_TEXTO[d.rareza] ?? d.rareza, `Coste ${d.coste}`].join(" · ")}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    className={ghostButton}
+                    onClick={() => setEditando(editada ? editada.id : d.codigo)}
+                    aria-label={`Editar ${d.codigo}`}
+                  >
+                    Editar
+                  </button>
+                  {editada && (
+                    <button
+                      type="button"
+                      className={ghostButton}
+                      onClick={() => setConfirmarBorrar(editada.id)}
+                      aria-label={`Volver a la original ${d.codigo}`}
+                    >
+                      Volver a la original
+                    </button>
+                  )}
+                </div>
+              </div>
+              {editada && confirmarBorrar === editada.id && (
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                  <span className="text-dex-ink/85">
+                    ¿Volver a «{d.nombre}» como venía? Se pierden lo editado y su arte.
+                  </span>
+                  <button
+                    type="button"
+                    disabled={ocupado}
+                    onClick={() => void borrar(editada)}
+                    className="rounded-lg border border-red-500/60 px-3 py-1 text-red-300 hover:bg-red-500/10"
+                  >
+                    Sí, volver a la original
+                  </button>
+                  <button type="button" className={ghostButton} onClick={() => setConfirmarBorrar(null)}>
+                    Cancelar
+                  </button>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }
@@ -370,11 +540,12 @@ function resumenDe(a: ArmaTcgAdmin, factions: FactionRow[]): string {
 function EditorArma({
   token,
   arma,
-  habilidades,
+  habilidades: catalogo,
   factions,
   notify,
   ocupado,
   setOcupado,
+  diseno = null,
   onListo,
   onCerrar,
 }: Readonly<{
@@ -385,10 +556,17 @@ function EditorArma({
   notify: Notify;
   ocupado: boolean;
   setOcupado: (v: boolean) => void;
+  /** Carta de diseño sin editar todavía: el formulario parte de ella y al guardar la reemplaza. */
+  diseno?: EdicionDeDiseno | null;
   onListo: (id: number) => Promise<void>;
   onCerrar: () => void;
 }>) {
-  const [b, setB] = useState<ArmaTcgBorrador>(arma ? borradorDeArma(arma) : ARMA_VACIA);
+  const [b, setB] = useState<ArmaTcgBorrador>(arma ? borradorDeArma(arma) : (diseno?.borrador ?? ARMA_VACIA));
+  // Las habilidades de la carta de diseño que no están en el catálogo se muestran (y se pueden quitar)
+  // como las demás; se crean en el catálogo al guardar.
+  const [pendientes] = useState<HabilidadTcgAdmin[]>(arma ? [] : (diseno?.pendientes ?? []));
+  const habilidades = useMemo(() => [...pendientes, ...catalogo], [pendientes, catalogo]);
+  const codigo = arma?.codigo ?? diseno?.codigo ?? null;
   const [arte, setArte] = useState<Arte>(arma?.imagen ? { tipo: "actual", url: arma.imagen } : { tipo: "ninguna" });
   const [urlArte, setUrlArte] = useState("");
   const [cargandoArte, setCargandoArte] = useState(false);
@@ -413,11 +591,11 @@ function EditorArma({
       cartaDeBorrador(
         b,
         habilidades,
-        arma?.codigo ?? "NUEVA",
+        codigo ?? "NUEVA",
         arte.tipo === "ninguna" ? null : arte.url,
         factions,
       ),
-    [b, habilidades, arma?.codigo, arte, factions],
+    [b, habilidades, codigo, arte, factions],
   );
   const avisos = previa ? avisosDeBalance(previa) : [];
 
@@ -459,14 +637,28 @@ function EditorArma({
     setOcupado(true);
     let id = arma?.id;
     try {
-      const guardada = await api.guardarArmaTcg(token, paraGuardar(b), id);
+      // Primero, al catálogo las habilidades de la carta de diseño que aún no estaban (id negativo).
+      const reales = new Map<number, number>();
+      for (const h of pendientes.filter((p) => b.habilidades.includes(p.id))) {
+        const { id: _id, actualizado: _a, ...datos } = h;
+        reales.set(h.id, (await api.guardarHabilidadTcg(token, datos)).id);
+      }
+      const cuerpo = { ...paraGuardar(b), habilidades: b.habilidades.map((x) => reales.get(x) ?? x) };
+      const guardada = await api.guardarArmaTcg(token, cuerpo, id);
       id = guardada.id;
       if (arte.tipo === "nueva") {
         await api.subirImagenArmaTcg(token, guardada.id, arte.blob);
       } else if (arte.tipo === "ninguna" && arma?.imagen) {
         await api.quitarImagenArmaTcg(token, guardada.id);
       }
-      notify("ok", arma ? `«${guardada.nombre}» actualizada.` : `«${guardada.nombre}» creada (${guardada.codigo}).`);
+      notify(
+        "ok",
+        arma
+          ? `«${guardada.nombre}» actualizada.`
+          : diseno
+            ? `${guardada.codigo} editada: el juego ya usa «${guardada.nombre}».`
+            : `«${guardada.nombre}» creada (${guardada.codigo}).`,
+      );
       await onListo(guardada.id);
       onCerrar();
     } catch (e) {
@@ -543,8 +735,10 @@ function EditorArma({
       }}
     >
       <div className="min-w-0 space-y-4">
-        <h3 className="text-sm font-bold text-dex-ink">{arma ? `Editar ${arma.codigo}` : "Nueva carta"}</h3>
-        {arma ? (
+        <h3 className="text-sm font-bold text-dex-ink">
+          {codigo ? `Editar ${codigo}${b.reemplaza ? " (carta de diseño)" : ""}` : "Nueva carta"}
+        </h3>
+        {arma || diseno ? (
           <p className="text-xs text-dex-muted">
             Tipo: <b className="text-dex-ink">{nombreTipo}</b>. El tipo no se cambia: el código de la carta depende de
             él y los mazos guardados lo usan.
@@ -654,14 +848,13 @@ function EditorArma({
         {tipo !== "vtuber" && (
           <fieldset className="space-y-2">
             <legend className="text-xs uppercase tracking-[0.14em] text-dex-muted">
-              {tipo === "arma" ? "Efectos al equiparla" : "Efectos al jugarla"} ({tipo === "hechizo" ? "1 a " : "hasta "}
-              {MAX_EFECTOS})
+              {tipo === "arma" ? "Efectos al equiparla" : "Efectos al jugarla"} (hasta {MAX_EFECTOS})
             </legend>
             <p className="text-xs text-dex-muted">
               {tipo === "arma"
                 ? "Se resuelven una vez. «Este VTuber» es quien la porta."
                 : tipo === "hechizo"
-                  ? "Se resuelven al jugarlo y el Canje va al Hiatus. Para que el jugador elija el objetivo, usa «que elija el jugador»."
+                  ? "Se resuelven al jugarlo y el Canje va al Hiatus. Para que el jugador elija el objetivo, usa «que elija el jugador». Sin efectos, necesita Donación o Resub."
                   : "Se resuelven una vez, al ponerlo en juego. Lo que dura mientras está en juego va en una habilidad «Siempre»."}
             </p>
             {b.efectos.map((e, i) => (
@@ -715,6 +908,9 @@ function EditorArma({
                         />
                         <span className={motivo && !marcada ? "opacity-60" : undefined}>
                           <b>{h.nombre}</b>
+                          {h.id < 0 && (
+                            <span className="ml-1 text-xs text-dex-accent">(de la carta: se agrega al catálogo al guardar)</span>
+                          )}
                           <span className="block text-xs text-dex-ink/75">{vistaPrevia(borradorDe(h))}</span>
                           {motivo && <span className="block text-xs text-amber-200">{motivo}</span>}
                         </span>
@@ -816,7 +1012,7 @@ function EditorArma({
 
         <div className="flex flex-wrap gap-2">
           <button type="submit" className={primaryButton} disabled={ocupado || cargandoArte}>
-            {arma ? "Guardar cambios" : `Crear ${nombreTipo}`}
+            {arma || diseno ? "Guardar cambios" : `Crear ${nombreTipo}`}
           </button>
           <button type="button" className={ghostButton} onClick={onCerrar}>
             Cancelar

@@ -18,7 +18,7 @@ import { esBlackLabel } from "@/shared/premium.mjs";
 
 import { linajeDeFicha, nombreDeFaccion, raizDe } from "./facciones";
 import type { Encuadre } from "@/lib/types";
-import type { DefCarta, Efecto, Habilidad, PalabraClave, Rareza, Requisito } from "./tipos";
+import type { Alcance, DefCarta, Efecto, Habilidad, PalabraClave, Rareza, Requisito } from "./tipos";
 
 /** Lo que el servidor manda de cada ficha (nada de datos personales ni texto largo). */
 /**
@@ -58,6 +58,11 @@ export type FichaTcg = {
   /** Color secundario de la ficha (hex o nombre, como en el catálogo). */
   colorSecundario?: string | null;
   imagen: string | null;
+  /**
+   * Arte propio de la carta del TCG (subido en el mantenedor, `tcg_arte`); cuando está, `imagen` ya es
+   * esta URL. `null` o ausente = la carta usa la imagen del catálogo.
+   */
+  arteTcg?: string | null;
   /** Encuadre del dibujo (`art_frame` de la ficha); `null` o ausente = el de siempre. */
   encuadre?: Encuadre | null;
   /** Imagen de fondo asignada a la ficha (casi ninguna la tiene: se usa el degradado de sus colores). */
@@ -122,6 +127,11 @@ export type ArmaCreada = {
   imagen: string | null;
   /** Encuadre del dibujo fijado en el mantenedor; `null` o ausente = el de siempre. */
   encuadre?: Encuadre | null;
+  /**
+   * Código de la carta de DISEÑO que esta carta reemplaza (`SUP-H1`); entonces `codigo` es ese mismo y
+   * `cartasDeApoyo` la pone en lugar de la original. `null` o ausente = carta nueva.
+   */
+  reemplaza?: string | null;
   /**
    * Solo VTuber: sus facciones como las de una ficha (nombre, emblema y madres: el servidor del juego
    * las completa en `cargarApoyoTcg` y el mantenedor con su lista de facciones).
@@ -949,11 +959,96 @@ export const claveDeApoyo = (codigo: string) => codigo.toLowerCase();
  */
 export function cartasDeApoyo(datos?: Partial<ApoyoTcg> | null): DefCarta[] {
   const asignaciones = datos?.asignaciones;
+  const creadas = datos?.armas ?? [];
+  // Las de diseño editadas en el mantenedor: la editada ocupa el lugar (y el código) de la original.
+  const editadas = new Map(
+    creadas.filter((c) => c.reemplaza && CODIGOS_DE_DISENO.has(c.reemplaza)).map((c) => [c.reemplaza as string, c]),
+  );
   const base = APOYO_BASE.map(([codigo, tipo, nombre, coste, rareza, resto]) => {
+    const editada = editadas.get(codigo);
+    if (editada) {
+      return conObjetivoDeDiseno(cartaDeCartaCreada({ ...editada, codigo }), resto.objetivo);
+    }
     const a = asignaciones?.[claveDeApoyo(codigo)];
     return apoyo(codigo, tipo, nombre, a?.stats?.coste ?? coste, rareza, conAsignacion(tipo, resto, a));
   });
-  return [...base, ...(datos?.armas ?? []).map(cartaDeCartaCreada)];
+  const nuevas = creadas.filter((c) => !(c.reemplaza && editadas.get(c.reemplaza) === c));
+  return [...base, ...nuevas.map(cartaDeCartaCreada)];
+}
+
+/**
+ * Las cartas creadas no eligen objetivo al jugarse (eligen sus efectos «a tu elección»), pero la Donación
+ * de un Canje de diseño con objetivo propio («Mensaje con donación») cura al VTuber elegido y no tus PV.
+ * La editada conserva ese objetivo mientras siga con Donación y ningún efecto elija por su cuenta (si no,
+ * se elegiría dos veces).
+ */
+function conObjetivoDeDiseno(carta: DefCarta, objetivo: DefCarta["objetivo"] | undefined): DefCarta {
+  const eligeSolo = carta.efectos.some((ef) => "alcance" in ef && (ef.alcance === "propio_elegido" || ef.alcance === "rival_elegido"));
+  return carta.tipo === "hechizo" && objetivo === "vtuber_propio" && carta.palabrasClave.includes("donacion") && !eligeSolo
+    ? { ...carta, objetivo }
+    : carta;
+}
+
+/** Códigos de las cartas de diseño (`SUP-…`), las que se pueden editar en el mantenedor. */
+export const CODIGOS_DE_DISENO: ReadonlySet<string> = new Set(APOYO_BASE.map(([codigo]) => codigo));
+
+/** Lo que el formulario de cartas creadas necesita para editar una carta de diseño (`borradorDeDiseno`). */
+export type BorradorDeDiseno = {
+  tipo: "arma" | "escenario" | "hechizo";
+  reemplaza: string;
+  nombre: string;
+  rareza: Rareza;
+  coste: number;
+  salud: number;
+  ataque: number;
+  defensa: number;
+  efectos: Efecto[];
+  /** Las habilidades de la carta (sin texto): el mantenedor las busca, o crea, en su catálogo. */
+  habilidades: Omit<Habilidad, "texto">[];
+  claves: { id: PalabraClave; n?: number }[];
+};
+
+/**
+ * Una carta de diseño (con lo asignado en el mantenedor, si se le pasa así) como punto de partida para
+ * editarla como carta creada (mad, 2026-12-18: «crear y editar las cartas antiguas de canjes y
+ * escenario»). Lo que cambia de forma, no de lo que hace:
+ *  - El objetivo de los Canjes de diseño (`objetivo` + alcance «el objetivo») pasa a los alcances «a tu
+ *    elección» de las cartas creadas (`rival_elegido` / `propio_elegido`), que preguntan al resolverse.
+ *  - El texto extra que explicaba una palabra clave («Recuperas 5 PV.») no viaja: lo dice la clave.
+ * `null` si el código no es de una carta de diseño.
+ */
+export function borradorDeDiseno(def: DefCarta): BorradorDeDiseno | null {
+  if (!CODIGOS_DE_DISENO.has(def.codigo) || def.tipo === "vtuber") {
+    return null;
+  }
+  // «El objetivo» de un Canje de diseño pasa a «a tu elección»; en un Arma es quien la porta («Este VTuber»).
+  const delObjetivo: Alcance | null =
+    def.tipo === "arma"
+      ? "propio"
+      : def.objetivo === "vtuber_rival"
+        ? "rival_elegido"
+        : def.objetivo === "vtuber_propio"
+          ? "propio_elegido"
+          : null;
+  const efectos = def.efectos.map((ef) =>
+    delObjetivo && "alcance" in ef && ef.alcance === "objetivo" ? ({ ...ef, alcance: delObjetivo } as Efecto) : ef,
+  );
+  return {
+    tipo: def.tipo,
+    reemplaza: def.codigo,
+    nombre: def.nombre,
+    rareza: def.rareza,
+    coste: def.coste,
+    salud: def.tipo === "arma" ? def.salud : 0,
+    ataque: def.tipo === "arma" ? def.ataque : 0,
+    defensa: def.tipo === "arma" ? def.defensa : 0,
+    efectos,
+    habilidades: def.habilidades.map(({ texto: _texto, ...h }) => h),
+    claves: def.palabrasClave.map((id) => {
+      const n = def.valoresClave?.[id];
+      return n ? { id, n } : { id };
+    }),
+  };
 }
 
 const valoresDe = (claves: CartaCreada["claves"]) => {

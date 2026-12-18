@@ -7,6 +7,7 @@ import { ejecutorSqlite } from '../src/solicitudes.mjs';
 import {
   TcgError,
   armasParaJuego,
+  artesParaJuego,
   asignacionesParaJuego,
   asignarACarta,
   crearArma,
@@ -15,9 +16,12 @@ import {
   editarHabilidad,
   eliminarArma,
   eliminarHabilidad,
+  guardarArteDeFicha,
   guardarImagenDeArma,
+  leerArteDeFicha,
   leerImagenDeArma,
   listarTcg,
+  quitarArteDeFicha,
   quitarImagenDeArma,
 } from '../src/tcg-habilidades.mjs';
 import { validarArma, validarCartaCreada, validarHabilidad, validarAsignacion } from '../../shared/tcg-habilidades.mjs';
@@ -406,4 +410,58 @@ test('el encuadre del dibujo de una carta creada se valida, se guarda y llega al
   // Editar sin encuadre (o con el neutro) lo quita: el dibujo vuelve al de siempre.
   const editada = await editarArma(e, creada.id, { ...microfono, encuadre: { x: 0, y: 0, zoom: 1 } });
   assert.equal(editada.encuadre, null);
+});
+
+// --- Cartas de diseño editadas y arte propio de las fichas -------------------------------------
+
+test('editar una carta de diseño la guarda con su código SUP: una por código y del tipo de su letra', async () => {
+  const e = nuevo();
+  const esc = await crearArma(e, { ...escenarioCreado, reemplaza: 'SUP-E2' });
+  assert.equal(esc.reemplaza, 'SUP-E2');
+  assert.equal(esc.codigo, 'SUP-E2');
+  const [enJuego] = await armasParaJuego(e);
+  assert.equal(enJuego.codigo, 'SUP-E2');
+  await assert.rejects(crearArma(e, { ...escenarioCreado, reemplaza: 'SUP-E2' }), (err) => err.status === 409);
+  // La letra manda el tipo: un Escenario no reemplaza un Canje, y lo que no es de diseño no vale.
+  for (const reemplaza of ['SUP-H3', 'VTC-4', 'SUP-E0', 'sup-e2']) {
+    await assert.rejects(crearArma(e, { ...escenarioCreado, reemplaza }), (err) => err.status === 400);
+  }
+  // Editar no cambia qué carta reemplaza; borrar devuelve la original.
+  const editada = await editarArma(e, esc.id, { ...escenarioCreado, coste: 4, reemplaza: 'SUP-E3' });
+  assert.equal(editada.reemplaza, 'SUP-E2');
+  assert.equal(editada.coste, 4);
+  await eliminarArma(e, esc.id);
+  assert.deepEqual(await armasParaJuego(e), []);
+  assert.equal((await crearArma(e, { ...escenarioCreado, reemplaza: 'SUP-E2' })).codigo, 'SUP-E2');
+});
+
+test('un Canje sin efectos solo vale con una palabra clave que actúa sola (Donación, Resub)', () => {
+  assert.equal(validarCartaCreada({ ...canjeCreado, efectos: [], claves: [{ id: 'donacion', n: 5 }] }).ok, true);
+  assert.equal(validarCartaCreada({ ...canjeCreado, efectos: [], claves: [{ id: 'resub', n: 1 }] }).ok, true);
+  assert.equal(validarCartaCreada({ ...canjeCreado, efectos: [], claves: [{ id: 'clipped' }] }).ok, false);
+  assert.equal(validarCartaCreada({ ...canjeCreado, efectos: [], claves: [] }).ok, false);
+});
+
+test('el arte propio de una ficha para el juego: solo WebP válido, versionado y se puede quitar', async () => {
+  const e = nuevo();
+  await assert.rejects(guardarArteDeFicha(e, 'luna', Buffer.from('no soy una imagen')), (err) => err.status === 400);
+  await assert.rejects(guardarArteDeFicha(e, '../etc', webp(720, 1008)), (err) => err.status === 404);
+  assert.equal(await leerArteDeFicha(e, 'luna'), null);
+  assert.equal((await artesParaJuego(e, ['luna'])).size, 0);
+
+  const guardado = await guardarArteDeFicha(e, 'luna', webp(720, 1008), 'mad', new Date('2026-12-18T12:00:00Z'));
+  assert.match(guardado.imagen, /^\/api\/game\/arte\/luna\?v=/);
+  const leido = await leerArteDeFicha(e, 'luna');
+  assert.equal(leido.bytes.length, webp(720, 1008).length);
+  assert.ok(guardado.imagen.endsWith(leido.version));
+  const artes = await artesParaJuego(e, ['luna', 'sol']);
+  assert.deepEqual([...artes.keys()], ['luna']);
+  assert.equal(artes.get('luna'), guardado.imagen);
+
+  // Subir otro lo reemplaza con otra versión.
+  const otro = await guardarArteDeFicha(e, 'luna', webp(600, 840), 'mad', new Date('2026-12-18T13:00:00Z'));
+  assert.notEqual(otro.imagen, guardado.imagen);
+
+  assert.deepEqual(await quitarArteDeFicha(e, 'luna'), { slug: 'luna', imagen: null });
+  assert.equal(await leerArteDeFicha(e, 'luna'), null);
 });

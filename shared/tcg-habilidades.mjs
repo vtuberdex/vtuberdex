@@ -189,6 +189,9 @@ export const CLAVES_ASIGNABLES = [
   { id: "ataque_multiple", etiqueta: "Ataque múltiple", numero: true },
 ];
 
+/** Palabras clave que hacen algo por sí solas al jugar la carta (Donación cura, Resub recupera cartas). */
+export const CLAVES_QUE_RESUELVEN_SOLAS = new Set(["donacion", "resub"]);
+
 export const MAX_EFECTOS = 3;
 /**
  * Efectos que son un coste: van primero y no cuentan para `MAX_EFECTOS`, para que «paga 2 Viewers:
@@ -635,20 +638,53 @@ function validarFacciones(crudas, errores) {
  *    (slugs). La rareza no se elige: sale del Coste, como en las del catálogo (`rarezaDeCoste`).
  *  - Escenario: nombre, rareza, Coste, habilidades (ids; el servidor comprueba que sirvan en un
  *    Escenario con `motivoHabilidadDeEscenario`) y efectos al jugarlo. Al menos una de las dos cosas.
- *  - Canje: nombre, rareza, Coste, 1 a `MAX_EFECTOS` efectos y palabras clave (Clipped, Donación…). Sin
- *    habilidades: un Canje se resuelve y va al Hiatus. Para elegir objetivo, los alcances «que elija el
+ *  - Canje: nombre, rareza, Coste, hasta `MAX_EFECTOS` efectos y palabras clave (Clipped, Donación…), al menos
+ *    un efecto o Donación/Resub (`CLAVES_QUE_RESUELVEN_SOLAS`). Sin habilidades: un Canje se resuelve y va al Hiatus. Para elegir objetivo, los alcances «que elija el
  *    jugador» (`rival_elegido`, `propio_elegido`): no hace falta un campo de objetivo aparte.
- * @returns {{ ok: true, carta: { tipo: string, nombre: string, rareza: string, coste: number, salud: number, ataque: number, defensa: number, efectos: object[], habilidades: number[], claves: string[], portador: string | null, portadorNombre: string | null, facciones: string[], encuadre: { x: number, y: number, zoom: number } | null } } | { ok: false, errores: { ruta: string, mensaje: string }[] }}
+ * @returns {{ ok: true, carta: { tipo: string, nombre: string, rareza: string, coste: number, salud: number, ataque: number, defensa: number, efectos: object[], habilidades: number[], claves: string[], portador: string | null, portadorNombre: string | null, facciones: string[], encuadre: { x: number, y: number, zoom: number } | null, reemplaza: string | null } } | { ok: false, errores: { ruta: string, mensaje: string }[] }}
  */
 export function validarCartaCreada(crudo) {
   const r = validarCartaSinEncuadre(crudo);
+  const c = crudo && typeof crudo === "object" ? crudo : {};
+  const errores = r.ok ? [] : [...r.errores];
   // El encuadre del dibujo (posición y zoom) vale igual para todos los tipos: se valida aparte y se
   // suma a la carta. Neutro o ausente = `null` (el dibujo se ve como siempre).
-  const e = validarEncuadre(crudo && typeof crudo === "object" ? crudo.encuadre : null);
+  const e = validarEncuadre(c.encuadre ?? null);
   if (!e.ok) {
-    return { ok: false, errores: [...(r.ok ? [] : r.errores), { ruta: "encuadre", mensaje: e.mensaje }] };
+    errores.push({ ruta: "encuadre", mensaje: e.mensaje });
   }
-  return r.ok ? { ok: true, carta: { ...r.carta, encuadre: e.encuadre } } : r;
+  const reemplaza = validarReemplazo(c.reemplaza, c.tipo ?? "arma", errores);
+  if (errores.length) {
+    return { ok: false, errores };
+  }
+  return { ok: true, carta: { ...r.carta, encuadre: e.encuadre, reemplaza } };
+}
+
+/**
+ * Cartas de DISEÑO (las de `APOYO_BASE` en `lib/tcg/cartas.ts`): `SUP-A…` Armas, `SUP-E…` Escenarios y
+ * `SUP-H…` Canjes. Una carta creada con `reemplaza: "SUP-H1"` TOMA el lugar de esa carta de diseño
+ * (mad, 2026-12-18: «necesito crear y editar las cartas antiguas de canjes y escenario»): mismo código,
+ * así los mazos guardados que la tenían la siguen teniendo, ahora con lo editado.
+ */
+const CODIGO_DE_DISENO = /^SUP-([AEH])([1-9]\d{0,2})$/;
+const TIPO_POR_LETRA = { A: "arma", E: "escenario", H: "hechizo" };
+
+/** Tipo de una carta de diseño por su código (`SUP-H1` → `hechizo`), o `null` si no es un código de diseño. */
+export function tipoDeCartaDeDiseno(codigo) {
+  const m = typeof codigo === "string" ? CODIGO_DE_DISENO.exec(codigo) : null;
+  return m ? TIPO_POR_LETRA[m[1]] : null;
+}
+
+/** `reemplaza` de una carta creada: `null` (carta nueva) o el código de una carta de diseño de su mismo tipo. */
+function validarReemplazo(crudo, tipo, errores) {
+  if (crudo === undefined || crudo === null || crudo === "") {
+    return null;
+  }
+  if (tipoDeCartaDeDiseno(crudo) !== tipo) {
+    errores.push({ ruta: "reemplaza", mensaje: "Esa carta de diseño no existe o es de otro tipo." });
+    return null;
+  }
+  return crudo;
 }
 
 /** `validarCartaCreada` sin el encuadre del dibujo (lo propio de cada tipo). */
@@ -712,7 +748,12 @@ function validarCartaSinEncuadre(crudo) {
       errores.push({ ruta: "efectos", mensaje: "El Escenario no hace nada: dale una habilidad o un efecto al jugarlo." });
     }
   } else {
-    carta.efectos = validarEfectosSinFuente(c.efectos, 1, errores);
+    // Un Canje hace algo con sus efectos o con una palabra clave que se resuelve sola al jugarlo
+    // («Donación sorpresa», de diseño, solo trae Donación 5). Sin ninguna de las dos no haría nada.
+    carta.efectos = validarEfectosSinFuente(c.efectos, 0, errores);
+    if (!errores.length && !carta.efectos.length && !carta.claves.some((k) => CLAVES_QUE_RESUELVEN_SOLAS.has(k.id))) {
+      errores.push({ ruta: "efectos", mensaje: "El Canje no hace nada: dale un efecto, Donación o Resub." });
+    }
   }
   if (errores.length) {
     return { ok: false, errores };

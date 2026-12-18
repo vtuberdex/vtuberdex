@@ -217,6 +217,7 @@ export function TcgHabilidadesManager({
       token={token}
       armas={armas}
       habilidades={habilidades}
+      asignaciones={asignaciones}
       factions={factions}
       notify={notify}
       onCambio={cargar}
