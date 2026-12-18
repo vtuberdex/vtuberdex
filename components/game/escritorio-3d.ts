@@ -2,7 +2,13 @@
 import * as THREE from "three";
 
 /** La ilustración ya tiene perspectiva. Proyectarla en pantalla evita inclinarla dos veces.
- * La mesa interactiva conserva la cámara de juego y sus coordenadas de raycasting. */
+ * La mesa interactiva conserva la cámara de juego y sus coordenadas de raycasting.
+ *
+ * El fondo es pixel art de 8 bits: `docs/arte/observatorio-8bits.png` (320x200, paleta fija de 36
+ * colores, sin difuminado) es la fuente editable, y se exporta escalada x6 sin suavizado a 1920x1200
+ * en WebP sin pérdida. Sale de la composición vectorial `docs/arte/observatorio.svg` (1600x1000).
+ * Los brillos del shader (monitor, parlante, farol y el destello de la moldura) siguen las
+ * posiciones de esos objetos en el dibujo: si se mueven, hay que mover sus coordenadas aquí. */
 export function crearEscritorio() {
   const grupo = new THREE.Group();
   const uniformes = {
@@ -53,11 +59,15 @@ export function crearEscritorio() {
   plano.renderOrder = -1000;
   grupo.add(plano);
   let cerrado = false;
-  const textura = new THREE.TextureLoader().load("/game/observatorio.webp", (imagen) => {
+  const textura = new THREE.TextureLoader().load("/game/observatorio-8bits.webp", (imagen) => {
     if (cerrado) {
       return;
     }
     imagen.colorSpace = THREE.SRGBColorSpace;
+    // Muestreo al vecino más cercano: el pixel art se ve nítido en vez de borroso al escalarlo.
+    imagen.magFilter = THREE.NearestFilter;
+    imagen.minFilter = THREE.NearestFilter;
+    imagen.generateMipmaps = false;
     uniformes.fondo.value = imagen;
     uniformes.listo.value = true;
   });
