@@ -6,6 +6,7 @@
  * `aplicarAccion(estado, accion) → estado` que se pueda clonar, guardar o comparar en un test.
  */
 
+import type { Encuadre } from "@/lib/types";
 import type { Reglas } from "./reglas";
 
 /**
@@ -186,6 +187,8 @@ export type DefCarta = {
   /** Vista: slug de la ficha, imagen del personaje, color de tema, emblemas. */
   slug?: string;
   imagen?: string;
+  /** Posición y zoom del dibujo fijados en el mantenedor (sin él, el encuadre de siempre). */
+  encuadre?: Encuadre;
   color?: string;
   /** Fondo de la ficha: color secundario e imagen de fondo (si la tiene), como su carta del catálogo. */
   colorSecundario?: string;

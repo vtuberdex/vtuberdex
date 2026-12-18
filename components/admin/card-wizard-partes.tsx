@@ -44,7 +44,7 @@ export const STEPS: Array<{ id: StepId; label: string; help: string }> = [
     label: "Identidad",
     help: "Nombre, dirección de la página, país y número.",
   },
-  { id: "imagenes", label: "Imágenes", help: "Personaje, logo y fondo." },
+  { id: "imagenes", label: "Imágenes", help: "Personaje, logo, fondo y encuadre del dibujo." },
   {
     id: "colores",
     label: "Colores y facciones",
@@ -370,7 +370,13 @@ const PINTOR_DE_PASO: Record<StepId, (p: PropsDePaso) => ReactNode> = {
   ),
   imagenes: (p) =>
     p.detail ? (
-      <ImagesStep token={p.token} detail={p.detail} onUpdated={p.setDetail} />
+      <ImagesStep
+        token={p.token}
+        detail={p.detail}
+        onUpdated={p.setDetail}
+        encuadre={p.form.artFrame}
+        onEncuadre={(e) => p.set("artFrame", e)}
+      />
     ) : null,
   colores: (p) => (
     <ColorsStep

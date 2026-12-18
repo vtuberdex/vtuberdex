@@ -314,3 +314,36 @@ describe("Cartas creadas en la partida", () => {
     expect(r.jugadores[0].hiatus.some((c) => c.uid === uid)).toBe(true);
   });
 });
+
+describe("encuadre del dibujo", () => {
+  const encuadre = { x: 0.1, y: -0.05, zoom: 1.3 };
+  it("llega a la carta del juego en cada tipo creado y en las fichas del catálogo", () => {
+    for (const tipo of ["arma", "vtuber", "escenario", "hechizo"] as const) {
+      const extra: Partial<CartaCreada> =
+        tipo === "vtuber" ? { salud: 3 } : tipo === "arma" ? {} : { efectos: [{ tipo: "robar", n: 1 }] };
+      expect(cartaDeCartaCreada(creada({ tipo, encuadre, ...extra })).encuadre, tipo).toEqual(encuadre);
+    }
+    expect(cartaDeCartaCreada(creada({ encuadre: null })).encuadre).toBeUndefined();
+    const ficha: FichaTcg = {
+      slug: "luna",
+      nombre: "Luna",
+      dex: 1,
+      color: null,
+      imagen: "/luna.webp",
+      facciones: [],
+      stats: null,
+      powerScore: null,
+      premium: null,
+      habilidades: [],
+    };
+    expect(cartaDeFicha({ ...ficha, encuadre }).encuadre).toEqual(encuadre);
+    expect(cartaDeFicha(ficha).encuadre).toBeUndefined();
+  });
+
+  it("validarCartaCreada lo redondea y el neutro queda en null", () => {
+    const r = validarCartaCreada({ ...base, encuadre: { x: 0.12345, y: 0, zoom: 1 } });
+    expect(r.ok && r.carta.encuadre).toEqual({ x: 0.123, y: 0, zoom: 1 });
+    const n = validarCartaCreada({ ...base, encuadre: { x: 0, y: 0, zoom: 1 } });
+    expect(n.ok && n.carta.encuadre).toBeNull();
+  });
+});

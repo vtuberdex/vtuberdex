@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import { htmlDeHabilidadSeguro } from "../../shared/habilidades.mjs";
 import { ORIGENES, TODOS_LOS_GRADOS } from "../../shared/premium.mjs";
+import { LIMITES_DE_ENCUADRE } from "../../shared/encuadre.mjs";
 
 export const listQuerySchema = z.object({
   q: z.string().max(120).optional().default(""),
@@ -105,6 +106,20 @@ const premiumSchema = z
   })
   .nullable();
 
+/** Encuadre del dibujo: los límites salen de `LIMITES_DE_ENCUADRE`, los mismos que los deslizadores. */
+const limiteDeEncuadre = (campo) =>
+  z
+    .number()
+    .min(LIMITES_DE_ENCUADRE[campo].min)
+    .max(LIMITES_DE_ENCUADRE[campo].max);
+const encuadreSchema = z
+  .object({
+    x: limiteDeEncuadre("x"),
+    y: limiteDeEncuadre("y"),
+    zoom: limiteDeEncuadre("zoom"),
+  })
+  .nullable();
+
 export const vtuberUpdateSchema = z.object({
   name: z.string().trim().min(1).max(160).optional(),
   /** La URL de la ficha (`/v/<slug>`). Se normaliza a ASCII minúscula con guiones al guardar. */
@@ -152,6 +167,8 @@ export const vtuberUpdateSchema = z.object({
   socials: z.array(socialSchema).max(20).optional(),
   /** Carta premium: grado de la escala 8…BL, o `null` para quitarla. */
   premium: premiumSchema.optional(),
+  /** Encuadre del dibujo en la carta (`shared/encuadre.mjs`); `null` = como siempre. */
+  artFrame: encuadreSchema.optional(),
 });
 
 /** Crear una ficha: lo mismo que editarla, pero el nombre es obligatorio. */

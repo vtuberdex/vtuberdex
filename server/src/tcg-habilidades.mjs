@@ -31,6 +31,7 @@ import {
   validarHabilidad,
 } from "../../shared/tcg-habilidades.mjs";
 
+import { encuadreDeTexto, textoDeEncuadre } from "../../shared/encuadre.mjs";
 import { preparadorDeTablas } from "./db/tablas.mjs";
 import { validarWebp } from "./imagenes-solicitud.mjs";
 
@@ -81,6 +82,8 @@ const COLUMNAS_NUEVAS = [
   "ALTER TABLE tcg_arma ADD COLUMN tipo TEXT NOT NULL DEFAULT 'arma'",
   // Solo VTuber: slugs de sus facciones (JSON).
   "ALTER TABLE tcg_arma ADD COLUMN facciones TEXT",
+  // Encuadre del dibujo (2026-12-18): JSON {x, y, zoom}; NULL = el de siempre.
+  "ALTER TABLE tcg_arma ADD COLUMN encuadre TEXT",
 ];
 
 const propias = preparadorDeTablas(DDL);
@@ -173,13 +176,14 @@ const filaAArma = (f) => ({
   portador: f.portador ? String(f.portador) : null,
   portadorNombre: f.portador_nombre ? String(f.portador_nombre) : null,
   facciones: json(f.facciones, []),
+  encuadre: encuadreDeTexto(f.encuadre),
   imagen: f.imagen_version ? urlImagenDeArma(Number(f.id), String(f.imagen_version)) : null,
   actualizado: String(f.actualizado),
 });
 
 /** Columnas de `tcg_arma` sin los bytes de la imagen (para listar sin bajar cada WebP). */
 const COLUMNAS_ARMA = `id, tipo, nombre, rareza, coste, salud, ataque, defensa, efectos, habilidades, claves, portador,
-  portador_nombre, facciones, imagen_version, actualizado`;
+  portador_nombre, facciones, encuadre, imagen_version, actualizado`;
 
 /** Todo lo que necesita el mantenedor: habilidades, asignaciones y cartas creadas (`armas`). Tres consultas. */
 export async function listarTcg(ejecutor) {
@@ -410,6 +414,7 @@ const valoresDeArma = (a) => [
   a.portador,
   a.portadorNombre,
   a.tipo === "vtuber" ? JSON.stringify(a.facciones) : null,
+  textoDeEncuadre(a.encuadre),
 ];
 
 /**
@@ -424,7 +429,8 @@ export async function crearArma(ejecutor, cuerpo, autor = null, ahora = new Date
   const marca = ahora.toISOString();
   const res = await e.execute(
     `INSERT INTO tcg_arma (nombre, rareza, coste, salud, ataque, defensa, efectos, habilidades, claves, portador,
-       portador_nombre, facciones, tipo, creado, actualizado, autor) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       portador_nombre, facciones, encuadre, tipo, creado, actualizado, autor)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [...valoresDeArma(r.carta), r.carta.tipo, marca, marca, autor],
   );
   return leerArma(e, Number(res.lastInsertRowid));
@@ -452,7 +458,8 @@ export async function editarArma(ejecutor, id, cuerpo, autor = null, ahora = new
   await exigirHabilidades(e, r.carta.habilidades, tipo);
   const res = await e.execute(
     `UPDATE tcg_arma SET nombre = ?, rareza = ?, coste = ?, salud = ?, ataque = ?, defensa = ?, efectos = ?,
-       habilidades = ?, claves = ?, portador = ?, portador_nombre = ?, facciones = ?, actualizado = ?, autor = ?
+       habilidades = ?, claves = ?, portador = ?, portador_nombre = ?, facciones = ?, encuadre = ?, actualizado = ?,
+       autor = ?
        WHERE id = ?`,
     [...valoresDeArma(r.carta), ahora.toISOString(), autor, n],
   );

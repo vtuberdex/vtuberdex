@@ -1,6 +1,13 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
 /** Tipos compartidos con la API (contrato único para toda la app). */
 
+/** Encuadre del dibujo en la carta: desplazamiento (fracción de la ventana) y zoom. Ver `shared/encuadre.mjs`. */
+export interface Encuadre {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
 export interface CountryRef {
   slug: string;
   name: string;
@@ -100,6 +107,11 @@ export interface VtuberCard {
   themeColor: string | null;
   secondaryColor: string | null;
   palette: string[];
+  /**
+   * Encuadre del dibujo en la carta (`shared/encuadre.mjs`): mover y hacer zoom al personaje. `null` o
+   * ausente = como siempre. Lo aplican la carta 3D del catálogo y la del juego.
+   */
+  artFrame?: Encuadre | null;
   level: number | null;
   powerScore: number | null;
   hasDetail: boolean;
@@ -375,6 +387,8 @@ export interface VtuberPatch {
     gradedAt?: string;
     origin?: PremiumOrigin;
   } | null;
+  /** Encuadre del dibujo; `null` lo devuelve al de siempre. */
+  artFrame?: Encuadre | null;
 }
 
 /** Alta de una ficha: igual que el parche pero con `name` obligatorio. */

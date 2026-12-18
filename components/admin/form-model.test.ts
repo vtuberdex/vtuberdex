@@ -189,6 +189,18 @@ describe("toPayload", () => {
   });
 });
 
+describe("encuadre del dibujo", () => {
+  it("sin tocar o vuelto al neutro viaja como null; movido, tal cual", () => {
+    expect(toPayload(base()).payload.artFrame).toBeNull();
+    expect(toPayload(base({ artFrame: { x: 0, y: 0, zoom: 1 } })).payload.artFrame).toBeNull();
+    expect(toPayload(base({ artFrame: { x: 0.1, y: -0.2, zoom: 1.5 } })).payload.artFrame).toEqual({
+      x: 0.1,
+      y: -0.2,
+      zoom: 1.5,
+    });
+  });
+});
+
 describe("createBody", () => {
   it("pide nombre y valida el número", () => {
     expect(createBody(base({ name: "" })).problem).toBe(

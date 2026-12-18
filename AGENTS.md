@@ -102,7 +102,7 @@ Turso. Si añades tests, actualiza **los dos** archivos.
 - **Remotos (específico de esta sesión)**: en este entorno `vtuberdex` usa HTTPS y funciona. Los remotos `vtuberdex-*` deben usar HTTPS con `GITHUB_TOKEN`; SSH falla con publickey aquí.
 - **Rama principal: `main`** en vtuberdex y en los demás repositorios. `master` no existe en origin.
 - **Pushes**: el push directo falla y los cambios entran solo por PR.
-- **Tiempos medidos**: `npm test` tarda unos 50 a 70 s (170 ficheros y 1715 tests de vitest, más los del server); `npm run lint` es rápido. En `vtuberdex-minecraft`, `./gradlew build --rerun-tasks` tarda unos 10 a 14 s y ejecuta 45 tests en 12 XML bajo `build/test-results/test`; con las tareas UP-TO-DATE tarda unos 1 a 2 s.
+- **Tiempos medidos**: `npm test` tarda unos 50 a 70 s (172 ficheros y 1736 tests de vitest, más los del server); `npm run lint` es rápido. En `vtuberdex-minecraft`, `./gradlew build --rerun-tasks` tarda unos 10 a 14 s y ejecuta 45 tests en 12 XML bajo `build/test-results/test`; con las tareas UP-TO-DATE tarda unos 1 a 2 s.
 
 ## Publicación de cambios (regla operativa)
 
@@ -227,6 +227,13 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   crear y editar fichas; las facciones tienen su propio asistente y pestaña «Emblemas y facciones».
 - **Cartas nuevas nacen en borrador**; el listado del mantenedor (`/api/admin/vtubers`) incluye
   borradores y ocultos (la ruta pública no).
+- **Encuadre del dibujo** (Ritcher Code vía mad, 2026-12-18): posición X/Y y zoom del personaje por carta, relativos a
+  la ventana del arte (`shared/encuadre.mjs`: límites, validación, `rectanguloConEncuadre`). Ficha del catálogo = columna
+  `vtuber.art_frame` (migración `2026-12-encuadre-del-dibujo`, `artFrame` en la API y el PATCH; neutro = `NULL`; la base
+  empaquetada vieja sin la columna se lee con `tieneEncuadre`); carta creada = `tcg_arma.encuadre`. Lo aplican la textura 3D
+  (`capa-personaje.ts`, entra en `claveDe` de la caché) y la carta del juego (`dibujar-carta.ts`, `DefCarta.encuadre`). Se edita
+  con deslizadores y vista previa (catálogo + juego) en el paso «Imágenes» del asistente y en el formulario de cartas creadas
+  (`components/admin/encuadre-dibujo.tsx`); se guarda con «Guardar» como cualquier campo.
 - **Carta 3D**: los emblemas de facción van en la cabecera, a la derecha del nombre, sobre un
   engarce oscuro que pinta `capa-titulo.ts` (geometría única en `card-texture/dimensiones.ts`,
   de donde sale `FACTION.slots`). El «fondo rojo/oscuro que no se veía» eran DOS fallos: el color

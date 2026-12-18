@@ -9,8 +9,10 @@
  * Si el motor aprende un efecto nuevo, se añade aquí y en `tipos.ts` a la vez (`tcg-habilidades.test.ts`
  * comprueba que las plantillas de `cartas.ts` pasan esta validación).
  *
- * JS puro sin imports: lo importan `shared/`, `server/` y el navegador.
+ * JS puro (solo importa otros módulos de `shared/`): lo importan `shared/`, `server/` y el navegador.
  */
+
+import { validarEncuadre } from "./encuadre.mjs";
 
 /** Cuándo se dispara. */
 export const ACTIVADORES = [
@@ -636,9 +638,21 @@ function validarFacciones(crudas, errores) {
  *  - Canje: nombre, rareza, Coste, 1 a `MAX_EFECTOS` efectos y palabras clave (Clipped, Donación…). Sin
  *    habilidades: un Canje se resuelve y va al Hiatus. Para elegir objetivo, los alcances «que elija el
  *    jugador» (`rival_elegido`, `propio_elegido`): no hace falta un campo de objetivo aparte.
- * @returns {{ ok: true, carta: { tipo: string, nombre: string, rareza: string, coste: number, salud: number, ataque: number, defensa: number, efectos: object[], habilidades: number[], claves: string[], portador: string | null, portadorNombre: string | null, facciones: string[] } } | { ok: false, errores: { ruta: string, mensaje: string }[] }}
+ * @returns {{ ok: true, carta: { tipo: string, nombre: string, rareza: string, coste: number, salud: number, ataque: number, defensa: number, efectos: object[], habilidades: number[], claves: string[], portador: string | null, portadorNombre: string | null, facciones: string[], encuadre: { x: number, y: number, zoom: number } | null } } | { ok: false, errores: { ruta: string, mensaje: string }[] }}
  */
 export function validarCartaCreada(crudo) {
+  const r = validarCartaSinEncuadre(crudo);
+  // El encuadre del dibujo (posición y zoom) vale igual para todos los tipos: se valida aparte y se
+  // suma a la carta. Neutro o ausente = `null` (el dibujo se ve como siempre).
+  const e = validarEncuadre(crudo && typeof crudo === "object" ? crudo.encuadre : null);
+  if (!e.ok) {
+    return { ok: false, errores: [...(r.ok ? [] : r.errores), { ruta: "encuadre", mensaje: e.mensaje }] };
+  }
+  return r.ok ? { ok: true, carta: { ...r.carta, encuadre: e.encuadre } } : r;
+}
+
+/** `validarCartaCreada` sin el encuadre del dibujo (lo propio de cada tipo). */
+function validarCartaSinEncuadre(crudo) {
   const c = crudo && typeof crudo === "object" ? crudo : {};
   const tipo = c.tipo ?? "arma";
   if (!TIPO_CREABLE_IDS.has(tipo)) {
