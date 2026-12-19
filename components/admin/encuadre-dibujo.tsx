@@ -87,7 +87,7 @@ export function ControlesDeEncuadre({
               step={paso}
               value={actual[campo]}
               onChange={(ev) => cambiar(campo, Number(ev.target.value))}
-              className="w-full accent-[var(--color-dex-accent,#5eead4)]"
+              className="w-full accent-[var(--color-dex-accent,#f0c24b)]"
               aria-describedby={`${id}-ayuda`}
             />
             <p id={`${id}-ayuda`} className="text-xs text-dex-muted">

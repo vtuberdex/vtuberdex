@@ -10,7 +10,7 @@
  *
  * Colores de serie validados con el validador de paletas de la skill dataviz contra la superficie
  * `dex-panel` (#0d1017): banda de luminosidad, croma y separación para daltonismo. Los tonos claros
- * del sistema (`dex-accent` #5eead4, ámbar-400) quedan fuera de la banda para marcas rellenas, por eso
+ * del sistema (`dex-accent`, ámbar-400) quedan fuera de la banda para marcas rellenas, por eso
  * aquí van un paso más oscuros. El texto nunca va del color de la serie: usa las tintas `dex-*`.
  */
 import type { AdminStats } from "@/lib/types";

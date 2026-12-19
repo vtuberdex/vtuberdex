@@ -345,7 +345,7 @@ export function GraficoCurva() {
 
 /* -------------------------------------------------------------- maquetas */
 
-const PALETA = { accent: "#5eead4", secondary: "#818cf8" };
+const PALETA = { accent: "#f0c24b", secondary: "#a46bf0" };
 
 function habilidades(t: ReturnType<typeof useI18n>["t"]): SkillRow[] {
   const base = {
