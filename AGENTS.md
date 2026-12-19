@@ -241,6 +241,11 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   `app/game/_servidor/fichas.ts` la usa como `imagen` (y `arteTcg`) cuando existe, y entonces IGNORA el encuadre de la ficha
   (el arte ya viene acomodado). Se sube y se quita en el bloque «Arte propio para la carta del juego» del encuadre de la
   ficha; se guarda al subirlo, no con «Guardar».
+- **Fondo propio de la carta del TCG** (mad, 2026-12-19: «poder modificar el vtuber y el fondo»): la otra capa de la carta del
+  juego. Tabla `tcg_fondo` (misma forma que `tcg_arte`; las dos comparten `guardarCapa`/`leerCapa`/`capasParaJuego` en
+  `server/src/tcg-habilidades.mjs`), `PUT/DELETE /api/admin/tcg/fondo/:slug` y público `GET /api/game/fondo/:slug?v=`.
+  `fichas.ts` lo pone en `fondo` (y `fondoTcg`) por delante de la imagen de fondo del catálogo; va detrás del VTuber (el de la
+  ficha o su arte propio). Se sube y se quita en «Fondo propio para la carta del juego», debajo del arte propio.
 - **Cartas de diseño editables** (mad, 2026-12-18): las de `APOYO_BASE` (`SUP-A*`, `SUP-E*`, `SUP-H*`) se editan en «Cartas
   de diseño» de `components/admin/tcg-armas.tsx`. Editar una crea una fila de `tcg_arma` con `reemplaza` = código de diseño
   (índice único; la letra fija el tipo: A arma, E escenario, H canje; no se cambia al editar). Juega con el código `SUP-…`
@@ -342,6 +347,15 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   pregunta con `tieneEnMesa(def, v, clave)`, no con `tiene(def, …)`, en todo lo que mira un VTuber en mesa. El daño gasta primero
   la Defensa temporal (`gastarDefensa`), así al vencer no se quita dos veces. Un ataque doble dado «al atacar» desagota al que
   ya atacó una vez. Con esto entraron 83 habilidades de la matriz que estaban sin soporte (`docs/tcg-matriz-sin-soporte.md`).
+- **Glosario de habilidades y combinaciones** (planilla de mad, 2026-12-19): `lib/tcg/glosario.ts` guarda las 55 habilidades
+  (H-01…H-56, Copiar = H-37/H-38) con la plantilla de efectos del motor que la hace, y numera las 1485 combinaciones P-xxxx en el
+  orden de la planilla (no se guardan: salen del orden, y `glosario.test.ts` fija los extremos). `habilidadesDeCombinacion` junta
+  dos en UNA habilidad (coste primero; el activador que no es «Al entrar») o en DOS si no caben (una continua, dos momentos). El
+  mantenedor lo ofrece en «Partir del glosario» (`components/admin/tcg-glosario.tsx`), que solo LLENA el formulario. Para
+  cubrirlo entraron: palabra clave `robo_de_vida`, activador `al_ser_atacado` con alcance `atacante` (también en «Al recibir
+  daño» de un choque, vía `ContextoEfecto.atacante`; fuera de combate no toca a nadie y la validación lo rechaza), efectos
+  `invocar_de_mano_rival` y `rescatar_desterrada`, y Debut otorgable. Sin soporte: H-52, H-55 y H-56. Cobertura y tabla en
+  `docs/tcg-glosario.md`.
 
 ## Inscripción, baja y términos: formularios públicos con cola de revisión
 
