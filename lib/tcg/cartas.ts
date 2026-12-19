@@ -70,6 +70,11 @@ export type FichaTcg = {
   /** Imagen de fondo asignada a la ficha (casi ninguna la tiene: se usa el degradado de sus colores). */
   fondo?: string | null;
   /**
+   * Fondo propio de la carta del TCG (subido en el mantenedor, `tcg_fondo`); cuando está, `fondo` ya es
+   * esta URL. `null` o ausente = la carta usa el fondo del catálogo.
+   */
+  fondoTcg?: string | null;
+  /**
    * Facciones de la ficha (0 o 2). `madres`: si es una SUBFACCIÓN, la cadena de facciones madre (de la
    * más cercana a la más lejana, `faction.parent_id`). Una subfacción cuenta como su madre: ver
    * `lib/tcg/facciones.ts`. `madreLabel`: nombre visible de la madre más cercana (la carta escribe

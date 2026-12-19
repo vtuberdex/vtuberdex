@@ -27,7 +27,7 @@ import { urlDelLibro } from "@/lib/variante-libro.mjs";
 import { mapaDeMadres } from "@/shared/facciones-madre.mjs";
 import type { Encuadre } from "@/lib/types";
 import { filasDeFacciones, searchVtubers } from "@/server/src/search.mjs";
-import { armasParaJuego, artesParaJuego, asignacionesParaJuego } from "@/server/src/tcg-habilidades.mjs";
+import { armasParaJuego, artesParaJuego, asignacionesParaJuego, fondosParaJuego } from "@/server/src/tcg-habilidades.mjs";
 
 type Item = {
   id: number;
@@ -129,7 +129,8 @@ export async function cargarFichasTcg(red: string | null, pedido: PedidoFichas):
     }
   }
   const asignaciones = await asignacionesDe(conImagenes.map((c) => c.slug));
-  const artes = await artesDe(conImagenes.map((c) => c.slug));
+  const artes = await capasDe(artesParaJuego, conImagenes.map((c) => c.slug), "arte");
+  const fondos = await capasDe(fondosParaJuego, conImagenes.map((c) => c.slug), "fondo");
   const fichas: FichaTcg[] = conImagenes.map((c) => {
     const s = stats.get(c.id);
     return {
@@ -143,7 +144,9 @@ export async function cargarFichasTcg(red: string | null, pedido: PedidoFichas):
       imagen: artes.get(c.slug) ?? urlDelLibro(c.images.character),
       arteTcg: artes.get(c.slug) ?? null,
       encuadre: artes.has(c.slug) ? null : (c.artFrame ?? null),
-      fondo: c.images.background ? urlDelLibro(c.images.background) : null,
+      // Igual con el fondo: el propio del TCG manda sobre el de la ficha (detrás del VTuber).
+      fondo: fondos.get(c.slug) ?? (c.images.background ? urlDelLibro(c.images.background) : null),
+      fondoTcg: fondos.get(c.slug) ?? null,
       facciones: (c.factionIcons ?? []).map((f) => {
         const madres = madresDe(f.slug, madreDe);
         return {
@@ -194,14 +197,18 @@ async function asignacionesDe(slugs: string[]): Promise<Map<string, unknown>> {
 }
 
 /**
- * Arte propio de la carta del TCG de cada ficha (`tcg_arte`). Una consulta por página. Si el almacén
- * falla, las cartas salen con la imagen del catálogo (la partida sigue).
+ * VTuber (`tcg_arte`) o fondo (`tcg_fondo`) propios de la carta del TCG de cada ficha. Una consulta por
+ * página y capa. Si el almacén falla, las cartas salen con las imágenes del catálogo (la partida sigue).
  */
-async function artesDe(slugs: string[]): Promise<Map<string, string>> {
+async function capasDe(
+  leer: (ejecutor: unknown, slugs: string[]) => Promise<Map<string, string>>,
+  slugs: string[],
+  que: string,
+): Promise<Map<string, string>> {
   try {
-    return await artesParaJuego(await ejecutorDeSolicitudes(), slugs);
+    return await leer(await ejecutorDeSolicitudes(), slugs);
   } catch (error) {
-    console.error(`[game] sin arte TCG del mantenedor: ${(error as Error).message}`);
+    console.error(`[game] sin ${que} TCG del mantenedor: ${(error as Error).message}`);
     return new Map();
   }
 }

@@ -18,9 +18,11 @@ import {
   eliminarArma,
   eliminarHabilidad,
   guardarArteDeFicha,
+  guardarFondoDeFicha,
   guardarImagenDeArma,
   listarTcg,
   quitarArteDeFicha,
+  quitarFondoDeFicha,
   quitarImagenDeArma,
 } from "../../../../server/src/tcg-habilidades.mjs";
 
@@ -128,6 +130,18 @@ export async function subirArteDeFichaRuta(request, slug, usuario) {
 
 /** `DELETE /api/admin/tcg/arte/:slug` — la carta vuelve a usar la imagen del catálogo. */
 export const quitarArteDeFichaRuta = (slug) => responder((e) => quitarArteDeFicha(e, slug), "quitar arte TCG de ficha");
+
+/** `PUT /api/admin/tcg/fondo/:slug` — el fondo propio de la carta del TCG de una ficha (WebP en el cuerpo, tal cual). */
+export async function subirFondoDeFichaRuta(request, slug, usuario) {
+  const bytes = Buffer.from(await request.arrayBuffer());
+  if (bytes.length > MAX_BYTES_IMAGEN) {
+    return NextResponse.json({ error: "imagen_invalida", detail: "La imagen pesa más de 1 MB." }, { status: 400 });
+  }
+  return responder((e) => guardarFondoDeFicha(e, slug, bytes, usuario.username), "fondo TCG de ficha");
+}
+
+/** `DELETE /api/admin/tcg/fondo/:slug` — la carta vuelve al fondo del catálogo. */
+export const quitarFondoDeFichaRuta = (slug) => responder((e) => quitarFondoDeFicha(e, slug), "quitar fondo TCG de ficha");
 
 /**
  * `PUT /api/admin/tcg/asignaciones/:slug` — `{ habilidades: number[] | null, claves: [...] | null,

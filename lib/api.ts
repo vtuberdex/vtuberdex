@@ -1034,6 +1034,20 @@ export const api = {
       body: imagen,
     });
   },
+  /** Fondo propio de la carta del TCG de una ficha (WebP, va detrás del VTuber). */
+  subirFondoTcg(token: string, slug: string, imagen: Blob) {
+    return request<{ slug: string; imagen: string }>(`/api/admin/tcg/fondo/${encodeURIComponent(slug)}`, {
+      method: "PUT",
+      headers: { ...bearer(token), "content-type": "image/webp" },
+      body: imagen,
+    });
+  },
+  quitarFondoTcg(token: string, slug: string) {
+    return request<{ slug: string; imagen: null }>(`/api/admin/tcg/fondo/${encodeURIComponent(slug)}`, {
+      method: "DELETE",
+      headers: bearer(token),
+    });
+  },
   quitarArteTcg(token: string, slug: string) {
     return request<{ slug: string; imagen: null }>(`/api/admin/tcg/arte/${encodeURIComponent(slug)}`, {
       method: "DELETE",
