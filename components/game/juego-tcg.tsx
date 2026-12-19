@@ -894,7 +894,12 @@ function Ayuda({ estado, cerrar, repetirTutorial }: { estado: Estado; cerrar: ()
           <li><strong>Bloqueantes</strong>: los VTubers con marco de metal (los que no atacaron en su turno) protegen a su dueño. Mientras el rival tenga alguno, solo puedes atacar a esos; cuando no le queda ninguno, eliges cualquier carta o sus PV. Shadowban y Callout cambian esta regla.</li>
           <li>Accesorios (Armas) se unen a un VTuber propio (las Legendarias, solo a su VTuber); Escenarios dan efectos continuos (uno por jugador); Canjes se resuelven y van al Hiatus.</li>
           <li>Habilidades «Indie» funcionan siempre. Las de «Facción» se activan cuando tienes en mesa otro VTuber que comparta alguna de sus facciones (cada VTuber tiene hasta 2; una subfacción cuenta como su facción madre). Las de «Una vez por turno» se activan tocando al VTuber (brillo lila).</li>
-          <li>Mesa: hasta {r.mesaMaxima} VTubers. Mano: al final del turno se descarta hasta {r.manoMaxima}.</li>
+          <li>
+            Mesa: hasta {r.mesaMaxima} VTubers. Mano: hasta {r.manoMaxima} cartas; si al terminar el turno tienes más, eliges cuáles sobrantes van al Hiatus.
+          </li>
+          <li>
+            Mazo: hasta {r.copiasMaximas} copias de cada carta, y {r.copiasLegendarias ?? 1} de cada Legendaria (puedes llevar varias Legendarias distintas).
+          </li>
         </ul>
         <h3 className="mb-2 mt-5 font-bold text-slate-100">Palabras clave</h3>
         <dl className="grid gap-2">

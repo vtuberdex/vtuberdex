@@ -18,6 +18,7 @@ import { esBlackLabel } from "@/shared/premium.mjs";
 
 import { linajeDeFicha, nombreDeFaccion, raizDe } from "./facciones";
 import { PALABRAS_CLAVE } from "./palabras-clave";
+import { copiasPermitidas } from "./reglas";
 import type { Encuadre } from "@/lib/types";
 import type { Alcance, DefCarta, Efecto, Habilidad, PalabraClave, Rareza, Requisito } from "./tipos";
 
@@ -1171,7 +1172,8 @@ export function armasLegendarias(vtubers: DefCarta[]): DefCarta[] {
 /**
  * Arma un mazo de 40: 12 VTubers × 2 copias + el Arma legendaria de cada Legendario + apoyo hasta
  * 40 (máx. 2 copias de cada una). Con `conLegendarias`, hay que sumar `armasLegendarias(vtubers)` a las defs.
- * Con menos de 12 VTubers repite hasta 3 copias y rellena con apoyo hasta llegar a 40.
+ * Con menos de 12 VTubers repite hasta 3 copias y rellena con apoyo hasta llegar a 40. Las cartas
+ * Legendarias van con una sola copia (`copiasPermitidas`, Ritcher Code, 2026-12-19).
  */
 export function armarMazo(
   vtubers: DefCarta[],
@@ -1184,7 +1186,7 @@ export function armarMazo(
   const mazo: string[] = [];
   const copias = vtubers.length >= 12 ? 2 : 3;
   for (const v of vtubers.slice(0, 12)) {
-    for (let i = 0; i < copias && mazo.length < 24; i++) {
+    for (let i = 0; i < Math.min(copias, copiasPermitidas(v.rareza)) && mazo.length < 24; i++) {
       mazo.push(v.codigo);
     }
   }
@@ -1205,6 +1207,9 @@ export function armarMazo(
     guardia += 1;
     const a = sueltas[Math.floor(azar() * sueltas.length)];
     const n = cuenta.get(a.codigo) ?? 0;
+    if (n >= copiasPermitidas(a.rareza)) {
+      continue;
+    }
     if (n >= 2 && guardia < 900) {
       continue;
     }

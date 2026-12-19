@@ -24,7 +24,7 @@
  *    no van separados; se puede atacar y jugar cartas en cualquier orden dentro del turno.
  */
 import { ATAQUES_OTORGADOS, PALABRAS_CLAVE, tiene, tieneEnMesa, valorClave } from "./palabras-clave";
-import { reglasCon, type Reglas } from "./reglas";
+import { copiasPermitidas, reglasCon, type Reglas } from "./reglas";
 import type {
   Accion,
   Alcance,
@@ -200,8 +200,14 @@ export function validarMazo(
     copias.set(c, (copias.get(c) ?? 0) + 1);
   }
   for (const [c, n] of copias) {
-    if (n > reglas.copiasMaximas) {
-      problemas.push(`${c} tiene ${n} copias (máximo ${reglas.copiasMaximas}).`);
+    const def = defs[c];
+    const tope = copiasPermitidas(def?.rareza, reglas);
+    if (n > tope) {
+      problemas.push(
+        tope < reglas.copiasMaximas
+          ? `${def?.nombre ?? c} es Legendaria: solo ${tope === 1 ? "cabe 1 copia" : `caben ${tope} copias`} (tiene ${n}).`
+          : `${c} tiene ${n} copias (máximo ${reglas.copiasMaximas}).`,
+      );
     }
   }
   return problemas;
@@ -1057,11 +1063,26 @@ function cerrarTurno(e: Estado, j: JugadorId, ev: Evento[]) {
 function finDeTurno(e: Estado, ev: Evento[]) {
   const j = e.activo;
   const jug = e.jugadores[j];
-  while (jug.mano.length > e.reglas.manoMaxima) {
-    // Se descarta la última robada: la digital no pide elegir (el reglamento deja elegir).
-    const carta = jug.mano.pop() as CartaEnJuego;
-    jug.hiatus.push(carta);
-    ev.push({ tipo: "descartar", jugador: j, uid: carta.uid });
+  e.cerrandoTurno = undefined;
+  const sobran = jug.mano.length - e.reglas.manoMaxima;
+  if (sobran > 0) {
+    // Tope de mano (Ritcher Code, 2026-12-19): quien se pasa elige qué sobrantes van al Hiatus. El
+    // turno queda abierto hasta que elige (`continuarTrasElecciones` lo cierra).
+    const el: Eleccion = {
+      id: e.siguienteUid++,
+      jugador: j,
+      efecto: { tipo: "descartar", n: sobran },
+      ctx: { jugador: j, fuente: null },
+      resto: [],
+    };
+    prepararEleccion(e, el);
+    el.texto = `Tienes más de ${e.reglas.manoMaxima} cartas: elige ${plural(sobran, "carta", "cartas")} para mandar al Hiatus`;
+    if (!sinDecision(el)) {
+      e.elecciones = [el];
+      e.cerrandoTurno = true;
+      return;
+    }
+    aplicarEleccion(e, el, (el.cartas ?? []).map((c) => c.uid), [], ev);
   }
   for (const p of e.jugadores) {
     for (const v of p.mesa) {
@@ -2145,8 +2166,15 @@ function avanzarElecciones(e: Estado, ev: Evento[]) {
   }
 }
 
-/** Sin elecciones pendientes: si un ataque esperaba (abrió elecciones «al atacar»), sigue. */
+/**
+ * Sin elecciones pendientes: si el turno se estaba cerrando (descarte por tope de mano), se cierra; si
+ * un ataque esperaba (abrió elecciones «al atacar»), sigue.
+ */
 function continuarTrasElecciones(e: Estado, ev: Evento[]) {
+  if (e.cerrandoTurno) {
+    finDeTurno(e, ev);
+    return;
+  }
   const p = e.pendiente;
   if (p?.tipo !== "respuesta") {
     return;

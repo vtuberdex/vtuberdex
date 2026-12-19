@@ -408,6 +408,8 @@ export type Estado = {
   registro: string[];
   /** Elecciones pendientes (ver `Eleccion`); la primera es la que toca. */
   elecciones?: Eleccion[];
+  /** El jugador activo terminó su turno y está eligiendo qué descartar por el tope de mano. */
+  cerrandoTurno?: boolean;
 };
 
 export type Accion =

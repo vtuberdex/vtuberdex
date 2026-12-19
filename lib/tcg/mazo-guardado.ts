@@ -20,7 +20,7 @@
  */
 import { CARTAS_DE_APOYO, cartaDeFicha, type FichaTcg } from "./cartas";
 import { compartenFaccion, linajeDeFicha } from "./facciones";
-import { REGLAS_POR_DEFECTO, type Reglas } from "./reglas";
+import { copiasPermitidas, REGLAS_POR_DEFECTO, type Reglas } from "./reglas";
 import type { DefCarta } from "./tipos";
 
 export type ModoMazo = "indie" | "faccion";
@@ -117,13 +117,15 @@ export function problemasDelMazo(
   fichas?: Iterable<FichaTcg>,
 ): string[] {
   const problemas: string[] = [];
+  // Una sola pasada: `fichas` puede ser un iterador (`Map.values()`) y se usa dos veces.
+  const listaFichas = fichas ? [...fichas] : undefined;
   if (modoDe(m) === "faccion") {
     if (!m.insignia) {
       problemas.push("Elige la carta insignia del mazo de Facción.");
     } else if (!m.vtubers[m.insignia]) {
       problemas.push("La carta insignia tiene que ir en el mazo: añade al menos una copia.");
-    } else if (fichas) {
-      const lista = [...fichas];
+    } else if (listaFichas) {
+      const lista = listaFichas;
       const facciones = faccionesDeInsignia(m, lista);
       if (!facciones) {
         problemas.push("La carta insignia ya no está en el juego: elige otra.");
@@ -157,9 +159,21 @@ export function problemasDelMazo(
   if (vtubers < 8) {
     problemas.push("Pon al menos 8 VTubers: sin ellas no hay con qué atacar.");
   }
-  for (const [clave, n] of [...Object.entries(m.vtubers), ...Object.entries(m.apoyo)]) {
-    if (n > reglas.copiasMaximas) {
-      problemas.push(`${clave}: ${n} copias (máximo ${reglas.copiasMaximas}).`);
+  // Copias: 3 por carta, y 1 si es Legendaria (Ritcher Code, 2026-12-19). La rareza de una VTuber del
+  // catálogo sale de su ficha: sin `fichas` solo se comprueba el tope general.
+  const cartaPorSlug = new Map((listaFichas ?? []).map((f) => [f.slug, cartaDeFicha(f)] as const));
+  for (const [tipo, clave, n] of [
+    ...Object.entries(m.vtubers).map(([k, v]) => ["vtubers", k, v] as const),
+    ...Object.entries(m.apoyo).map(([k, v]) => ["apoyo", k, v] as const),
+  ]) {
+    const def = tipo === "vtubers" ? cartaPorSlug.get(clave) : apoyoConocido.get(clave);
+    const tope = copiasPermitidas(def?.rareza, reglas);
+    if (n > tope) {
+      problemas.push(
+        tope < reglas.copiasMaximas
+          ? `${def?.nombre ?? clave} es Legendaria: solo ${tope === 1 ? "cabe 1 copia" : `caben ${tope} copias`} por mazo (tiene ${n}).`
+          : `${clave}: ${n} copias (máximo ${reglas.copiasMaximas}).`,
+      );
     }
   }
   for (const codigo of Object.keys(m.apoyo)) {
@@ -171,6 +185,56 @@ export function problemasDelMazo(
     }
   }
   return problemas;
+}
+
+/**
+ * Mazos guardados antes de la regla de Legendarias (Ritcher Code, 2026-12-19) pueden traer 2 o 3
+ * copias de una. No se recortan solos: el menú y el servidor de salas no los dejan jugar
+ * (`problemasDelMazo`) y el constructor ofrece dejarlas en su tope con un botón. Devuelve las claves
+ * (slug o código) que se pasan, con su tope. Las VTubers sin ficha en `fichas` no se juzgan.
+ */
+export function legendariasDeMas(
+  m: MazoGuardado,
+  fichas: Iterable<FichaTcg>,
+  apoyos: DefCarta[] = CARTAS_DE_APOYO,
+  reglas: Reglas = REGLAS_POR_DEFECTO,
+): { tipo: "vtubers" | "apoyo"; clave: string; tope: number }[] {
+  const porSlug = new Map([...fichas].map((f) => [f.slug, f]));
+  const porCodigo = new Map(apoyos.map((c) => [c.codigo, c]));
+  const sobran: { tipo: "vtubers" | "apoyo"; clave: string; tope: number }[] = [];
+  for (const [slug, n] of Object.entries(m.vtubers)) {
+    const f = porSlug.get(slug);
+    const tope = f ? copiasPermitidas(cartaDeFicha(f).rareza, reglas) : n;
+    if (n > tope && tope < reglas.copiasMaximas) {
+      sobran.push({ tipo: "vtubers", clave: slug, tope });
+    }
+  }
+  for (const [codigo, n] of Object.entries(m.apoyo)) {
+    const tope = copiasPermitidas(porCodigo.get(codigo)?.rareza, reglas);
+    if (n > tope && tope < reglas.copiasMaximas) {
+      sobran.push({ tipo: "apoyo", clave: codigo, tope });
+    }
+  }
+  return sobran;
+}
+
+/** El mazo con cada Legendaria dejada en su tope de copias (el botón del constructor). */
+export function sinLegendariasDeMas(
+  m: MazoGuardado,
+  fichas: Iterable<FichaTcg>,
+  apoyos: DefCarta[] = CARTAS_DE_APOYO,
+  reglas: Reglas = REGLAS_POR_DEFECTO,
+): MazoGuardado {
+  const sobran = legendariasDeMas(m, fichas, apoyos, reglas);
+  if (!sobran.length) {
+    return m;
+  }
+  const vtubers = { ...m.vtubers };
+  const apoyo = { ...m.apoyo };
+  for (const { tipo, clave, tope } of sobran) {
+    (tipo === "vtubers" ? vtubers : apoyo)[clave] = tope;
+  }
+  return { ...m, vtubers, apoyo };
 }
 
 /**
