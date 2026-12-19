@@ -6,12 +6,17 @@
  * reglamento (PV, tope de mesa, mano inicial, sobrante de daño…) están aquí para cambiarlos en un
  * solo sitio. `crearPartida` acepta un parcial que se mezcla encima de estos valores.
  */
+import type { Rareza } from "./tipos";
+
 export type Reglas = {
   /** PV del jugador. Base del reglamento: 100. Propuesta (hueco 13): 20–30. Sin confirmar. */
   pvInicial: number;
   /** Cartas de la mano inicial (propuesta: 6). Cada mulligan roba 1 menos, mínimo 1. */
   manoInicial: number;
-  /** Máximo de cartas en mano al final del turno (decidido: 8). */
+  /**
+   * Máximo de cartas en mano al final del turno (decidido: 8). Si se pasa, el jugador elige qué cartas
+   * sobrantes van al Hiatus (Ritcher Code, 2026-12-19).
+   */
   manoMaxima: number;
   /** VTubers propios en mesa (propuesta: 5). */
   mesaMaxima: number;
@@ -20,6 +25,11 @@ export type Reglas = {
   mazoMaximo: number;
   /** Copias por código (propuesta: 3). */
   copiasMaximas: number;
+  /**
+   * Copias de cada carta Legendaria (decidido: 1, Ritcher Code, 2026-12-19): no caben tres Madkoding,
+   * pero sí un Madkoding, un Ravenyer y una Meica. Cuenta por carta, no por rareza.
+   */
+  copiasLegendarias: number;
   /** Contador de Viewers al empezar (decidido: 1, +1 por turno, sin límite). */
   viewersIniciales: number;
   /** Mulligans permitidos por jugador antes de que la mano quede fija. */
@@ -38,6 +48,7 @@ export const REGLAS_POR_DEFECTO: Readonly<Reglas> = Object.freeze({
   mazoMinimo: 40,
   mazoMaximo: 50,
   copiasMaximas: 3,
+  copiasLegendarias: 1,
   viewersIniciales: 1,
   mulligansMaximos: 3,
   sobrantePasaASalud: true,
@@ -46,4 +57,9 @@ export const REGLAS_POR_DEFECTO: Readonly<Reglas> = Object.freeze({
 
 export function reglasCon(parcial: Partial<Reglas> = {}): Reglas {
   return { ...REGLAS_POR_DEFECTO, ...parcial };
+}
+
+/** Cuántas copias de una carta de esta rareza caben en el mazo. */
+export function copiasPermitidas(rareza: Rareza | undefined, reglas: Pick<Reglas, "copiasMaximas" | "copiasLegendarias"> = REGLAS_POR_DEFECTO): number {
+  return rareza === "legendaria" ? Math.min(reglas.copiasLegendarias ?? 1, reglas.copiasMaximas) : reglas.copiasMaximas;
 }

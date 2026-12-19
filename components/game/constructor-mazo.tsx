@@ -24,15 +24,17 @@ import {
   CLAVE_MAZO,
   creadosFueraDeFaccion,
   fueraDeFaccion,
+  legendariasDeMas,
   leerMazo,
   mazoVacio,
   modoDe,
   problemasDelMazo,
   sinFichasRetiradas,
+  sinLegendariasDeMas,
   totalDe,
   type MazoGuardado,
 } from "@/lib/tcg/mazo-guardado";
-import { REGLAS_POR_DEFECTO } from "@/lib/tcg/reglas";
+import { copiasPermitidas, REGLAS_POR_DEFECTO } from "@/lib/tcg/reglas";
 import type { DefCarta } from "@/lib/tcg/tipos";
 
 import { ALTO, ANCHO, dibujarCarta } from "./dibujar-carta";
@@ -204,12 +206,21 @@ export function ConstructorMazo() {
     setEligiendo(null);
   };
 
+  /** Copias que caben de esa carta: 3, o 1 si es Legendaria. */
+  const topeDe = (tipo: "vtubers" | "apoyo", clave: string) => {
+    const f = tipo === "vtubers" ? conocidas.get(clave) : undefined;
+    const def = f ? cartaDeFicha(f) : apoyos.find((c) => c.codigo === clave);
+    return copiasPermitidas(def?.rareza);
+  };
+
   const cambiar = (tipo: "vtubers" | "apoyo", clave: string, delta: number) => {
+    const tope = topeDe(tipo, clave);
     setMazo((m) => {
       const lista = { ...m[tipo] };
       // La insignia no se quita del todo: es la carta que define el mazo de Facción.
       const minimo = tipo === "vtubers" && modoDe(m) === "faccion" && m.insignia === clave ? 1 : 0;
-      const n = Math.max(minimo, Math.min(REGLAS_POR_DEFECTO.copiasMaximas, (lista[clave] ?? 0) + delta));
+      // Al quitar no se aplica el tope: un mazo viejo con 3 Legendarias baja de a una.
+      const n = Math.max(minimo, delta > 0 ? Math.min(tope, (lista[clave] ?? 0) + delta) : (lista[clave] ?? 0) + delta);
       if (n === 0) {
         delete lista[clave];
       } else {
@@ -230,9 +241,12 @@ export function ConstructorMazo() {
     });
   };
 
+  const dejarLegendariasEnSuTope = () => setMazo((m) => sinLegendariasDeMas(m, conocidas.values(), apoyos));
+
   const total = totalDe(mazo);
   const problemas = problemasDelMazo(mazo, REGLAS_POR_DEFECTO, apoyos, fichasDelMazo ? conocidas.values() : undefined);
   const fuera = new Set([...fueraDeFaccion(mazo, conocidas.values()), ...creadosFueraDeFaccion(mazo, conocidas.values(), apoyos)]);
+  const legendariasSobrantes = legendariasDeMas(mazo, conocidas.values(), apoyos);
   // VTubers creados en el mantenedor: van en la pestaña VTubers (primera página), con el filtro de
   // Facción de la insignia y la búsqueda por nombre; el resto del apoyo, en su pestaña.
   const texto = busqueda.toLowerCase();
@@ -270,7 +284,7 @@ export function ConstructorMazo() {
         <button
           type="button"
           onClick={() => cambiar(tipo, clave, 1)}
-          disabled={n >= REGLAS_POR_DEFECTO.copiasMaximas}
+          disabled={n >= copiasPermitidas(def.rareza)}
           className="block w-full transition hover:-translate-y-1 disabled:opacity-60"
           aria-label={`Añadir ${def.nombre} al mazo`}
         >
@@ -514,6 +528,15 @@ export function ConstructorMazo() {
               Quitar las que no encajan ({fuera.size})
             </button>
           ) : null}
+          {legendariasSobrantes.length ? (
+            <button
+              type="button"
+              onClick={dejarLegendariasEnSuTope}
+              className="mt-2 w-full rounded-full border border-amber-300/40 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-950/50"
+            >
+              Dejar 1 copia de cada Legendaria ({legendariasSobrantes.length})
+            </button>
+          ) : null}
           <ul className="mt-3 flex flex-col gap-1 text-sm">
             {filas.map((f) => {
               const esInsignia = f.tipo === "vtubers" && modo === "faccion" && f.clave === mazo.insignia;
@@ -542,7 +565,7 @@ export function ConstructorMazo() {
                   <button
                     type="button"
                     onClick={() => cambiar(f.tipo, f.clave, 1)}
-                    disabled={f.n >= REGLAS_POR_DEFECTO.copiasMaximas}
+                    disabled={f.n >= topeDe(f.tipo, f.clave)}
                     className="h-7 w-7 rounded-full border border-white/15 disabled:opacity-40"
                     aria-label={`Añadir una copia de ${f.def?.nombre ?? f.clave}`}
                   >
