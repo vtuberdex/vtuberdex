@@ -68,6 +68,14 @@ export type Lado = "propio" | "rival";
 export type Contra = TipoCarta | "faccion";
 /** Qué impide «Restringir» al rival durante su próximo turno. */
 export type Restriccion = "atacar" | "habilidades" | "invocar" | "robar";
+/**
+ * Cuánto dura lo que da un efecto temporal (palabra clave otorgada, Defensa temporal):
+ * `turno` = hasta el final de este turno; `hasta_tu_turno` = hasta que empiece el próximo turno de
+ * quien usó el efecto (protege durante el turno rival); `permanente` = mientras siga en mesa.
+ */
+export type Duracion = "turno" | "hasta_tu_turno" | "permanente";
+/** Palabras clave que un efecto puede dar a un VTuber en mesa (`otorgar_clave`). */
+export type ClaveOtorgable = "guardia" | "arrollar" | "ataque_multiple" | "shadowban" | "mod_shield" | "callout";
 
 /** Efectos que el motor sabe ejecutar. El texto impreso se genera a partir de esto. */
 export type Efecto =
@@ -142,7 +150,14 @@ export type Efecto =
   /** La fuente copia stats impresos y habilidades del VTuber más caro de `origen` (mesa o Hiatus). */
   | { tipo: "copiar"; origen: "mesa" | "hiatus" }
   /** Pone boca abajo en la mesa propia la primera carta del mazo rival (cuenta como un VTuber 1/1/1). */
-  | { tipo: "tope_rival_boca_abajo" };
+  | { tipo: "tope_rival_boca_abajo" }
+  /**
+   * Da una palabra clave a los VTubers de `alcance` por un tiempo (Provocación = `guardia`, ataque
+   * doble = `ataque_multiple`, que otorgada vale 2 ataques por turno). Matriz de Ritcher, fase 1.
+   */
+  | { tipo: "otorgar_clave"; clave: ClaveOtorgable; duracion: Duracion; alcance: Alcance }
+  /** +n Defensa que se va al vencer (lo que quede de ella: el daño gasta primero esta Defensa). */
+  | { tipo: "defensa_temporal"; n: number; hasta: Exclude<Duracion, "permanente">; alcance: Alcance };
 
 /**
  * Indie: siempre activa. Facción: se activa si OTRO VTuber propio en mesa comparte alguna de las
@@ -252,6 +267,13 @@ export type VtuberEnMesa = {
   copia?: string;
   /** Boca abajo: la carta real que esconde (de otro mazo); al salir de la mesa va al Hiatus de su dueño. */
   oculta?: CartaEnJuego;
+  /**
+   * Palabras clave que le dio un efecto (`otorgar_clave`). `vence` = número de turno al EMPEZAR el
+   * cual se quita; sin `vence`, dura mientras siga en mesa.
+   */
+  clavesOtorgadas?: { clave: ClaveOtorgable; vence?: number }[];
+  /** Defensa temporal que le queda (`defensa_temporal`): se descuenta de `defensa` al vencer. */
+  defensaTemporal?: { n: number; vence: number }[];
 };
 
 /**

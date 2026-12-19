@@ -15,7 +15,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { armarMazo, armasLegendarias, CARTAS_DE_APOYO, cartaDeFicha, type FichaTcg } from "@/lib/tcg/cartas";
 import { decidirAccion } from "@/lib/tcg/ia";
 import { accionesLegales, aplicarAccion, buscarEnMesa, cartasConVod, costeEfectivo, crearPartida, defDe, eleccionActual, habilidadesDe, motivoParaNoJugar } from "@/lib/tcg/motor";
-import { explicaciones, PALABRAS_CLAVE } from "@/lib/tcg/palabras-clave";
+import { explicacionesEnMesa, PALABRAS_CLAVE } from "@/lib/tcg/palabras-clave";
 import { NOMBRE_TIPO, type Accion, type DefCarta, type Estado, type Evento, type JugadorId } from "@/lib/tcg/tipos";
 import { textoPara } from "@/lib/tcg/vista";
 
@@ -124,7 +124,7 @@ function useLienzoCarta(def: DefCarta, estado: Estado, uid: string) {
 
 function VistaCarta({ def, estado, uid }: { def: DefCarta; estado: Estado; uid: string }) {
   const ref = useLienzoCarta(def, estado, uid);
-  const claves = explicaciones(def);
+  const claves = explicacionesEnMesa(def, buscarEnMesa(estado, uid)?.v);
   return (
     <div className="relative flex flex-col items-center gap-2">
       <canvas
@@ -158,7 +158,7 @@ const TIPO_LEGIBLE: Record<DefCarta["tipo"], string> = NOMBRE_TIPO;
  */
 function InspectorCarta({ def, estado, uid, cerrar }: { def: DefCarta; estado: Estado; uid: string; cerrar: () => void }) {
   const ref = useLienzoCarta(def, estado, uid);
-  const claves = explicaciones(def);
+  const claves = explicacionesEnMesa(def, buscarEnMesa(estado, uid)?.v);
   const boton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     boton.current?.focus();

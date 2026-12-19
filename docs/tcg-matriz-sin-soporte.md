@@ -2,9 +2,9 @@
 
 Generado al cargar la matriz de Ritcher Code (`matriz-tcg-vtuberdex.xlsx`, 2026-12-17) en `lib/tcg/habilidades-matriz.ts`.
 
-- Habilidades cargadas: **1420** en **844** cartas (las 14 protegidas no se tocan).
-- Aproximadas (cargadas, pero el motor hace algo parecido y no idéntico): **613**.
-- Sin soporte (NO cargadas; la carta conserva la otra habilidad o, si no le queda ninguna, la generada): **326**.
+- Habilidades cargadas: **1503** en **858** cartas (las 14 protegidas no se tocan). La fase 1 de efectos (2026-12-19: palabra clave otorgada con duración y Defensa temporal) sumó 83 que antes estaban sin soporte.
+- Aproximadas (cargadas, pero el motor hace algo parecido y no idéntico): **620**.
+- Sin soporte (NO cargadas; la carta conserva la otra habilidad o, si no le queda ninguna, la generada): **243**.
 
 Para rehacer una a mano: mantenedor → «Habilidades TCG» → asignar a la carta. Lo asignado ahí manda sobre la matriz.
 
@@ -12,17 +12,15 @@ Para rehacer una a mano: mantenedor → «Habilidades TCG» → asignar a la car
 
 | Patrón | Habilidades |
 |---|---|
-| otorgar_provocacion | 40 |
 | condicional | 37 |
-| otorgar_guardia | 26 |
 | contador | 22 |
-| ataque_doble | 16 |
 | copiar_temporal | 15 |
 | entrar_boca_abajo | 12 |
 | buscar_filtrado | 7 |
 | destruir_por_stat | 7 |
 | por_cada | 6 |
 | volver_a_mesa_desde_hiatus | 6 |
+| ataque_doble | 5 |
 | filtro_coste | 5 |
 | reemplazo_destruccion | 5 |
 | regresar_a_mesa | 5 |
@@ -30,15 +28,13 @@ Para rehacer una a mano: mantenedor → «Habilidades TCG» → asignar a la car
 | volver_a_mesa | 5 |
 | token_personalizado | 4 |
 | cegar_carta_mesa | 4 |
-| otorgar_arrollar | 3 |
 | revivir_propio | 3 |
 | copiar_nombre | 3 |
 | buscar_carta_nombrada | 3 |
-| arrollar | 3 |
 | copiar_texto_temporal | 3 |
 | buscar_por_nombre | 3 |
-| defensa_temporal | 3 |
 | revivir_a_mesa | 3 |
+| otorgar_provocacion | 2 |
 | elegir_modo | 2 |
 | filtro_ataque | 2 |
 | filtro_vida | 2 |
@@ -55,6 +51,7 @@ Para rehacer una a mano: mantenedor → «Habilidades TCG» → asignar a la car
 | una_vez_por_partida | 2 |
 | token_copia | 2 |
 | anular_selectivo | 2 |
+| otorgar_arrollar | 1 |
 | bloquear_arma | 1 |
 | filtro_girado | 1 |
 | restringir_revivir | 1 |
@@ -107,18 +104,19 @@ Para rehacer una a mano: mantenedor → «Habilidades TCG» → asignar a la car
 | token_nombrado | 21 |
 | objetivo_atacante | 14 |
 | volver_a_mano_propio | 14 |
+| defensa_temporal | 14 |
 | descuento_por_tipo | 12 |
-| defensa_temporal | 12 |
 | objetivo_combate | 12 |
 | descarte_elegido | 10 |
 | ceguera_parcial | 9 |
 | copiar_temporal | 8 |
 | buscar_filtrado | 8 |
+| arrollar | 8 |
 | filtro_ataque | 7 |
 | mirar_y_tomar | 7 |
 | tomar_control_por_atk | 7 |
 | aura_tokens | 7 |
-| arrollar | 7 |
+| ataque_doble | 7 |
 | regresar_a_mano | 6 |
 | filtro_busqueda | 6 |
 | mismo_objetivo | 6 |
@@ -131,7 +129,6 @@ Para rehacer una a mano: mantenedor → «Habilidades TCG» → asignar a la car
 | sacrificar_token | 5 |
 | copia_temporal | 5 |
 | aura_excluir_fuente | 5 |
-| ataque_doble | 4 |
 | inmunidad_solo_rival | 4 |
 | poner_en_juego_desde_mazo | 4 |
 | objetivo_cualquiera | 4 |
@@ -248,6 +245,7 @@ Para rehacer una a mano: mantenedor → «Habilidades TCG» → asignar a la car
 | invocar_token | 1 |
 | impuesto_condicional | 1 |
 | invocar_faccion | 1 |
+| otorgar_guardia | 1 |
 
 ## Detalle: sin soporte
 
@@ -260,11 +258,8 @@ Para rehacer una a mano: mantenedor → «Habilidades TCG» → asignar a la car
 | Adeline Black | Indie | Al entrar | Busca 1 carta Canción en tu mazo. | buscar_filtrado | Buscar no filtra por subtipo Canción y no se sabe a qué tipo de carta corresponde. |
 | Adri purplewalker | Facción | Al ir al Hiatus | La primera vez, regresa a la mesa con +1 DEF. | regresar_a_mesa | El motor no devuelve VTubers del Hiatus a la mesa. |
 | Aika Elentari | Facción | Al inicio de tu turno | Mira la mano rival y devuelve 1 carta de ella a su mazo. | manipular_mano_rival | El motor no devuelve cartas de la mano rival a su mazo. |
-| Akami Chiyo | Facción | Al atacar | Tras su primer ataque puede atacar otra vez este turno y drena 1 Viewer del rival. | ataque_doble | Preparar en cada ataque daría ataques ilimitados. |
-| Akari Neon | Indie | Al entrar | Gana Provocación hasta tu próximo turno. | otorgar_provocacion | El motor no tiene Provocación. |
 | Aki Chan | Indie | Al entrar | Busca 1 carta Canción en tu mazo. | buscar_filtrado | Buscar no filtra por subtipo Canción y no se sabe a qué tipo de carta corresponde. |
 | Aki.Kore__Mk | Facción | Al atacar | Gana +1 ATK este turno por cada VTuber Primal Monarch en tu Hiatus (máx. +3). | contador | Bonus de ATK según Primal Monarch en el Hiatus. |
-| Akumu | Indie | Al entrar | Gana Guardia: los ataques rivales deben ir primero a este VTuber. | otorgar_guardia | Obligar a atacar primero a este VTuber. |
 | AleushaArt | Facción | Al atacar | Toma el control del VTuber atacado si está dañado hasta fin de turno; queda Sellado. | condicional | Tomar el control del atacado solo si está dañado, y Sellarlo, no existe. |
 | Alice Reyeto | Facción | Al ir al Hiatus | Vuelve a mesa al inicio de tu próximo turno con -1 ATK. | volver_a_mesa | No hay forma de que la fuente vuelva a mesa desde el Hiatus. |
 | AlitzelVT | Facción | Al ir al Hiatus | Invoca 1 token versión suya que copia el texto de un VTuber aliado. | token_copia | No existen tokens que copien el texto de otro VTuber. |
@@ -275,20 +270,14 @@ Para rehacer una a mano: mantenedor → «Habilidades TCG» → asignar a la car
 | AnesragaVT | Facción | Siempre (continua) | Mientras el Pandita esté en mesa, tus otros VTubers de la facción ganan +1 ATK. | condicional | El aura depende de que el token Pandita siga en mesa; el motor no tiene condiciones. |
 | Ange Silk | Facción | Al inicio de tu turno | Si está dormida, gana Provocación y +1 Defensa hasta tu próximo turno. | otorgar_provocacion | El motor no tiene Provocación. |
 | Anny Sooul | Facción | Una vez por turno | Ganas 1 Viewer por cada VTuber aliado que haya atacado este turno (máx. 2). | contador | Viewers según aliados que atacaron. |
-| Anyelou | Indie | Al entrar | Gana Provocación hasta tu próximo turno. | otorgar_provocacion | El motor no tiene Provocación. |
 | Are_XZX | Facción | Al inicio de tu turno | Gana +1 ATK por cada VTuber aliado en mesa hasta fin de turno (máx. +3). | contador | Bonus de ATK según aliados en mesa. |
-| Arfoxer | Indie | Al entrar | Gana Guardia: los ataques rivales deben ir primero a este VTuber. | otorgar_guardia | Obligar a atacar primero a este VTuber. |
-| Arrocin | Indie | Al entrar | Gana Guardia. | otorgar_guardia | El motor no tiene la palabra clave Guardia. |
 | Arthur Dreamur | Facción | Al ir al Hiatus | Paga 2 Viewers: regresa a mesa con +1 ATK. | volver_a_mesa | No hay forma de que la fuente vuelva a mesa desde el Hiatus. |
 | Arzo 19 Art | Facción | Al atacar | Destruye 1 Arma o VTuber Máquina rival con DEF 2 o menos. | destruir_por_defensa | destruir filtra por Ataque, no por Defensa, y no afecta Armas. |
 | Asriel Shirotoshi | Indie | Al entrar | Invoca 1 token Artefacto Tecnológico. | token_no_vtuber | Los tokens son VTubers 1/1/1; no hay tokens Artefacto. |
 | Aurora Atria | Facción | Una vez por turno | Anula 1 efecto rival si adivinas su tipo de carta; si fallas, ganas 1 Viewer. | adivinar | El motor no tiene efectos de adivinar el tipo de carta. |
-| Aurum Dola | Indie | Al entrar | Gana Provocación hasta tu próximo turno. | otorgar_provocacion | El motor no tiene Provocación. |
 | Automanyaco | Facción | Al ir al Hiatus | Vuelve a la mesa con -1 ATK (máx. 9 veces por partida). | volver_a_mesa_desde_hiatus | Vuelve del Hiatus a la mesa con -1 ATK. |
-| Automanyaco | Indie | Al entrar | Gana Guardia: los ataques rivales deben ir primero a este VTuber. | otorgar_guardia | Obligar a atacar primero a este VTuber. |
 | Ayaka Zaphyr | Facción | Al atacar | Si el VTuber atacado va al Hiatus, destiérralo. | desterrar_al_morir | No existe desterrar al VTuber que va al Hiatus por el ataque. |
 | Azu Night | Facción | Al recibir daño | Gana +2 Ataque hasta el final de tu próximo turno. | ataque_hasta_proximo_turno | Como permanente se acumularía en cada daño recibido. |
-| Azura Chilla | Facción | Al atacar | Puede atacar una vez más este turno. | ataque_doble | Preparar al atacar se repetiría en cada ataque; no hay un único ataque extra. |
 | BatiiVT | Facción | Al inicio de tu turno | Gana 1 Viewer por cada token que controles (máx. 2). | contador | Cuenta tokens en mesa; el motor no escala por cantidad. |
 | BennySandia | Indie | Al entrar | Elige 1: gana +1 ATK o +2 Vida. | elegir_modo | El motor no tiene efectos modales (elige uno). |
 | Blau Seiker | Facción | Al ir al Hiatus | Paga 2 de Vida: al inicio de tu próximo turno regresa a la mesa con +2 ATK. | revivir_propio | El motor no devuelve a la mesa a la propia fuente desde el Hiatus. |
@@ -297,14 +286,11 @@ Para rehacer una a mano: mantenedor → «Habilidades TCG» → asignar a la car
 | Calebot Croissant | Facción | Al recibir daño | Anula 1 efecto que lo destruiría o devolvería al mazo (una vez por partida). | reemplazo_destruccion | No hay efectos que reemplacen la destrucción. |
 | Calebot Croissant | Indie | Al entrar | Elige 1 carta de tu mano: el rival no puede verla ni elegirla con efectos. | proteger_carta_mano | No se puede ocultar una carta de la mano a efectos rivales. |
 | Calyx Seiran | Facción | Al atacar | Regresa 1 VTuber rival de coste 2 o menos a la mano de su dueño. | filtro_coste | Devolver no filtra por coste. |
-| Camy Kaiser | Indie | Al entrar | Gana Provocación y +1 DEF. | otorgar_provocacion | El motor no tiene Provocación. |
 | Candy Onion | Facción | Al ir al Hiatus | Al inicio de tu próximo turno, regresa a la mesa. | regresar_a_mesa | El motor no devuelve la carta a la mesa en un turno posterior. |
-| Captain Rider Horoobi | Facción | Al atacar | Gana +2 ATK y Arrollar este combate. | otorgar_arrollar | El motor no tiene la palabra clave Arrollar. |
 | CharroNegroVT | Facción | Al atacar | El rival elige: te da 2 Viewers o descarta 2 cartas. | eleccion_rival | El motor no deja al rival elegir entre dos castigos. |
 | Cheemy Full | Facción | Al atacar | Puede atacar otra vez; el segundo golpe reduce 1 el ATK del defensor. | ataque_doble | Preparar al atacar se repetiría en cada ataque; no hay un único ataque extra. |
 | Cherimint | Indie | Al entrar | Elige 1 VTuber rival: no puede regresar a la mano ni retirarse mientras ella esté en mesa. | bloquear_retirada | No existe impedir que un VTuber vuelva a la mano o se retire. |
 | Chery! | Facción | Al inicio de tu turno | Tus VTubers que entren este turno ganan Prisa y +1 ATK. | otorgar_prisa | No se puede dar Prisa a VTubers que entren después. |
-| Chia Nyakami | Indie | Al entrar | Gana Provocación hasta tu próximo turno. | otorgar_provocacion | El motor no tiene Provocación. |
 | Ciner𖹭sa | Indie | Al entrar | Ceguera sobre esta carta hasta que ataque. | cegar_mesa | El motor no oculta una carta propia en mesa. |
 | Cinnal | Indie | Al entrar | Copia el Ataque y la Defensa de un VTuber en juego. | copiar_stat | Copiar toma también Salud y habilidades, no solo Ataque y Defensa. |
 | Cister Violet | Facción | Al atacar | El VTuber atacado no puede activar habilidades hasta el fin de su próximo turno. | silenciar_vtuber | No hay efecto que solo impida usar habilidades a un VTuber; sellar también impide atacar y bloquear. |
@@ -312,46 +298,30 @@ Para rehacer una a mano: mantenedor → «Habilidades TCG» → asignar a la car
 | Codicius Code | Facción | Al inicio de tu turno | Si tienes 7 o más Viewers, toma control permanente de 1 VTuber rival de coste 2 o menos. | condicional | Requiere 7 o más Viewers; sin la condición robar control cada turno cambiaría la carta. |
 | Compadrito0088 | Indie | Al entrar | Copia las stats de un VTuber en mesa hasta el final del turno. | copiar_temporal | Copiar stats de un VTuber solo hasta fin de turno. |
 | CoquitaStarVT | Indie | Al entrar | Entra boca abajo hasta que ataque y el rival descarta 1 carta al azar. | entrar_boca_abajo | El motor no permite entrar boca abajo. |
-| CorrTheory | Indie | Al entrar | Gana Guardia: los ataques rivales deben ir primero a este VTuber. | otorgar_guardia | Obligar a atacar primero a este VTuber. |
 | Crepto16 | Facción | Al atacar | Si ataca a un VTuber con su mismo ATK o menos, lo envía al Hiatus. | destruir_relativo | Destruir según el ATK propio. |
 | Crylent_Z | Facción | Una vez por turno | Copia el texto de otro VTuber en mesa hasta el final del turno. | copiar_temporal | Copiar el texto de otro VTuber solo hasta fin de turno. |
 | Crylent_Z | Indie | Al entrar | Aplica Ceguera a 1 carta rival en mesa. | cegar_carta_mesa | Ceguera sobre una carta rival en mesa. |
-| Cuyvestre | Indie | Al entrar | Gana Guardia: los ataques rivales deben ir primero a este VTuber. | otorgar_guardia | Obligar a atacar primero a este VTuber. |
 | Dainy Tayakana | Facción | Al ir al Hiatus | Paga 2 Viewers: vuelve del Hiatus a la mesa con +1 ATK. | volver_a_mesa_desde_hiatus | Pagar para volver del Hiatus a la mesa. |
 | DarkcoreT | Facción | Una vez por turno | Copia las stats de otro VTuber aliado en mesa hasta el final del turno. | copiar_temporal | Copiar stats de un aliado solo hasta fin de turno. |
-| DarKFoxVT | Indie | Al entrar | Gana Guardia: los ataques rivales deben ir primero a este VTuber. | otorgar_guardia | Obligar a atacar primero a este VTuber. |
 | Darklobo117 | Facción | Al recibir daño | Gana +2 ATK hasta el fin de tu próximo turno. | ataque_temporal_extendido | El motor no tiene ATK que dure hasta tu próximo turno; temporal no sirve en el turno rival. |
-| Darklobo117 | Indie | Al entrar | Gana Guardia. | otorgar_guardia | El motor no tiene la palabra clave Guardia. |
 | DarkussChara | Facción | Al inicio de tu turno | Gana +1 ATK permanente (máx. +3) y Arrollar. | otorgar_arrollar | El motor no tiene la palabra clave Arrollar. |
 | Desmond Graves | Indie | Al entrar | Entra boca abajo y roba 1 carta; no puede ser elegido hasta que lo voltees. | entrar_boca_abajo | El motor no hace entrar cartas boca abajo ni inelegibles. |
-| Don Jaibo | Indie | Al entrar | Gana Provocación. | otorgar_provocacion | El motor no tiene Provocación. |
 | Doom Jelly | Indie | Al entrar | Los efectos rivales que saquen cartas del Hiatus cuestan 1 Viewer más hasta tu próximo turno. | impuesto_selectivo | El impuesto no distingue efectos que saquen cartas del Hiatus. |
-| Drako Fallen | Facción | Al atacar | Tras su primer ataque puede atacar otra vez este turno y Drena 1 Viewer. | ataque_doble | Preparar en cada ataque daría ataques ilimitados. |
 | DraxMaker | Indie | Al entrar | Aplica Ceguera a 1 carta rival en mesa hasta tu próximo turno. | cegar_carta_mesa | Ceguera sobre una carta rival en mesa. |
 | Dumyh Dum | Facción | Al atacar | Si el VTuber atacado tiene 2 de Vida o menos, envíalo al Hiatus. | filtro_vida | El motor no destruye según la Vida del objetivo. |
 | Dumyh Dum | Indie | Al entrar | Copia el nombre y efecto de 1 VTuber rival en juego hasta fin de turno. | copiar_temporal | copiar del motor es permanente e incluye stats; aquí nombre y efecto hasta fin de turno. |
 | EdduardRisk Game | Facción | Al recibir daño | Gana +1 DEF por cada otro VTuber aliado hasta tu próximo turno (máx. +3). | contador | El motor no cuenta cartas para escalar el efecto. |
-| EdduardRisk Game | Indie | Al entrar | Gana Guardia. | otorgar_guardia | El motor no tiene la palabra clave Guardia. |
 | El Tio Sting | Facción | Al atacar | Copia el efecto de 1 VTuber de cualquier Hiatus hasta fin de turno. | copiar_temporal | copiar del motor es permanente e incluye stats; aquí solo el efecto hasta fin de turno. |
-| Emikukis | Indie | Al entrar | Gana Provocación hasta tu próximo turno. | otorgar_provocacion | El motor no tiene Provocación. |
 | EnderTuki | Facción | Al ir al Hiatus | Pon en juego 1 token Prototipo que copia el texto de esta carta con ATK -1. | token_personalizado | El motor no crea tokens que copien el texto de una carta. |
 | Erkendir von Darkclaw | Facción | Al ir al Hiatus | Vuelve a la mesa con 1 Vida. | revivir_propio | El motor no devuelve a la mesa a la propia fuente desde el Hiatus. |
 | EXENTASER | Indie | Al entrar | El rival no puede poner VTubers en juego desde su Hiatus hasta tu próximo turno. | restringir_revivir | El motor no puede impedir poner VTubers en juego desde el Hiatus. |
 | ExeRerVT | Facción | Al inicio de tu turno | Sacrifica 1 VTuber propio o pierde 2 Vida; si sacrificas, gana +2 ATK. | eleccion_modal | El motor no permite elegir entre sacrificar o perder vida. |
-| Eyra Flamenko | Indie | Al entrar | Gana Provocación y +1 DEF. | otorgar_provocacion | El motor no tiene Provocación. |
-| Faceless One | Indie | Al entrar | Gana Provocación hasta tu próximo turno. | otorgar_provocacion | El motor no tiene Provocación. |
-| FShiro | Indie | Al entrar | Gana Guardia. | otorgar_guardia | El motor no tiene la palabra clave Guardia. |
 | Funny Pink | Indie | Al entrar | Busca 1 carta Cupido y ponla en tu mano. | buscar_por_nombre | No se puede buscar una carta por nombre (Cupido). |
-| Gabuto | Indie | Al entrar | Gana Provocación hasta tu próximo turno. | otorgar_provocacion | El motor no tiene Provocación. |
 | Gamz Botones | Facción | Una vez por turno | Si controlas al Tomate Guardián, toma control de 1 VTuber rival con DEF 1 o menos hasta fin de turno. | condicional | Todo el efecto depende de una condición que el motor no comprueba. |
 | GelPatLu | Facción | Al inicio de tu turno | Si controlas 2 o más Copetones, roba 1 carta y ganas 1 Viewer temporal. | condicional | Todo el efecto depende de controlar 2 o más Copetones. |
-| GeragerVT | Indie | Al entrar | Gana Provocación y +1 DEF. | otorgar_provocacion | El motor no tiene Provocación. |
 | Ghoshiro Fuwashi | Facción | Al ir al Hiatus | Destruye 1 VTuber rival dañado. | objetivo_danado | Solo puede apuntar a un VTuber rival dañado. |
-| Ginabelle vtuber | Indie | Al entrar | Gana Provocación hasta tu próximo turno. | otorgar_provocacion | El motor no tiene Provocación. |
-| Glorita Pantherae | Facción | Al atacar | Si destruye al VTuber atacado, el daño sobrante va al jugador rival. | arrollar | El motor no tiene daño sobrante al jugador. |
 | Godty | Facción | Una vez por turno | Sacrifica 1 token o VTuber Animal propio: pon en juego 1 token Jericho 3/2 con Prisa. | token_personalizado | El token 3/2 con Prisa no existe; el motor solo crea tokens 1/1/1 y sacrificar no filtra Animal/token. |
 | Gomurya The Alien | Facción | Al inicio de tu turno | Gana 1 Viewer por cada 2 Xenomorfos que controles (máx. 2). | contador | Cuenta Xenomorfos en mesa; el motor no escala por cantidad. |
-| Gumi Seiryu | Indie | Al entrar | Gana Provocación. | otorgar_provocacion | El motor no tiene Provocación. |
 | HACKERTROLLER | Facción | Al atacar | Si el VTuber atacado tiene coste 2 o menos, barájalo en su mazo. | filtro_coste | Exige coste 2 o menos del VTuber atacado; sin filtro sería una remoción mucho más fuerte. |
 | Haruhi Hanamura | Facción | Al atacar | Si no es bloqueada, roba 2 Viewers al rival. | condicional | El drenaje depende de que no sea bloqueada. |
 | Haruhi Hanamura | Indie | Al entrar | Es inmune a Hechizos rivales hasta tu próximo turno. | inmunidad_temporal | La inmunidad solo existe como habilidad continua. |
@@ -360,29 +330,20 @@ Para rehacer una a mano: mantenedor → «Habilidades TCG» → asignar a la car
 | HexMasterSword | Indie | Al entrar | Toma el control de un Arma rival hasta el final del turno. | controlar_arma | Tomar el control de un Arma rival. |
 | Hi Genuz | Facción | Al atacar | Si el VTuber atacado tiene 2 o menos de Vida, barájalo en su mazo. | destruir_por_stat | Barajar al rival condicionado a su Vida no existe. |
 | Himarivt | Facción | Al inicio de tu turno | Gana 1 Viewer temporal por cada Girasol que controles (máx. 2). | contador | Viewers según cantidad de Girasoles. |
-| Hina Mina | Indie | Al entrar | Gana Provocación y +1 DEF. | otorgar_provocacion | El motor no tiene Provocación. |
 | HiPolar | Facción | Al ir al Hiatus | Una vez por partida, vuelve del Hiatus a la mesa con 1 de Vida. | volver_a_mesa_desde_hiatus | Vuelve del Hiatus a la mesa una vez por partida. |
-| Hiranohell | Facción | Al inicio de tu turno | Puede atacar dos veces este turno. | ataque_doble | El motor no permite atacar dos veces. |
 | Horikawa Jenny | Indie | Al entrar | Mira la mano rival y pon 1 carta de ella encima de su mazo. | mano_rival_al_mazo | No se puede poner una carta de la mano rival en su mazo. |
 | Hory Monst | Facción | Al atacar | Gana +1 ATK este turno por cada otro aliado Primal Monarch (máx. +3). | contador | Bonus de ATK según aliados Primal Monarch. |
 | Horyo Zetsubo | Indie | Al entrar | Envía al Hiatus a un VTuber rival con 1 de Vida o menos. | destruir_por_stat | Destruir filtra por Ataque, no por Vida. |
 | Igna-Lun Darklium | Indie | Al entrar | Copia las stats de un VTuber en mesa hasta el final del turno. | copiar_temporal | Copiar stats de un VTuber solo hasta fin de turno. |
 | Ignya Panthara | Facción | Siempre (continua) | Es inmune a cartas de la facción rival con más VTubers en mesa. | inmunidad_dinamica | La inmunidad no puede depender de qué facción rival tiene más VTubers. |
-| Ignya Panthara | Indie | Al entrar | Gana Provocación y +1 DEF. | otorgar_provocacion | El motor no tiene Provocación. |
 | Ikki Pudú | Facción | Al inicio de tu turno | Cura 1 a cada VTuber propio por cada token Pudú que controles (máx. 2). | contador | El motor no cuenta cartas para escalar el efecto. |
 | ImCxcyVT | Facción | Al inicio de tu turno | Gana 1 Viewer extra por cada token que controles (máx. 2). | contador | Viewers según cantidad de tokens controlados no existe. |
 | ImTtr4ncy | Facción | Al recibir daño | Toma control del VTuber rival que lo dañó, si tiene ATK 3 o menos, hasta el final de tu próximo turno. | tomar_control_prolongado | tomar_prestado dura solo hasta fin de turno; al recibir daño en turno rival no tendría efecto. |
-| ImTtr4ncy | Indie | Al entrar | Gana Provocación y +1 DEF. | otorgar_provocacion | El motor no tiene Provocación. |
 | IncubusWoods | Facción | Al ir al Hiatus | Trae a la mesa un VTuber Netherbane de coste menor desde tu Hiatus y dale +1 ATK. | invocar_coste_relativo | Traer del Hiatus un VTuber de coste menor que esta carta. |
-| InfortuniiVT | Facción | Al atacar | Tras este ataque, puede atacar una vez más este turno. | ataque_doble | Preparar al atacar se repetiría en cada ataque; no hay un único ataque extra. |
-| Iona N'nyarr | Facción | Al recibir daño | Gana Provocación y +2 Defensa hasta tu próximo turno. | otorgar_provocacion | El motor no tiene Provocación. |
 | Its Yami | Facción | Una vez por turno | Copia la facción y el Ataque de otro VTuber en juego hasta fin de turno. | copiar_stat | Copiar toma stats y habilidades para siempre, no la facción y el Ataque hasta fin de turno. |
 | IveeVT | Facción | Al atacar | Si el VTuber atacado tiene 3 de Vida o menos, envíalo al Hiatus. | filtro_vida | El motor no destruye según la Vida del objetivo. |
-| Jean Fischer | Indie | Al entrar | Gana Provocación. | otorgar_provocacion | El motor no tiene Provocación. |
-| Jelite V | Indie | Al entrar | Gana Provocación y +1 DEF. | otorgar_provocacion | El motor no tiene Provocación. |
 | Jerix | Facción | Al recibir daño | Ceguera sobre 2 cartas rivales en mesa hasta tu próximo turno. | cegar_mesa | cegar afecta la mano rival, no cartas en mesa. |
 | JoseFroost | Indie | Al entrar | Copia las stats de un VTuber aliado hasta el final del turno. | copiar_temporal | Copiar stats de un aliado solo hasta fin de turno. |
-| Joy The Goblin | Indie | Al entrar | Gana Arrollar. | otorgar_arrollar | El motor no tiene la palabra clave Arrollar. |
 | Kaidon, The Conqueror | Facción | Al atacar | Devuelve 1 carta rival en juego de coste 2 o menos a la mano de su dueño. | filtro_coste | Exige coste 2 o menos; sin filtro sería una devolución mucho más fuerte. |
 | Kalipso Kai | Facción | Al atacar | Si el VTuber defensor ya estaba dañado, inflige 2 de daño adicional al jugador rival. | condicional | El motor no comprueba si el defensor ya estaba dañado. |
 | Kamen Rider Starbreak | Facción | Al atacar | Si el VTuber atacado tiene menos Defensa que el Ataque de esta carta, envíalo al Hiatus. | destruir_por_stat | Compara Defensa del objetivo con el Ataque propio; destruir solo filtra por Ataque fijo. |
@@ -392,7 +353,6 @@ Para rehacer una a mano: mantenedor → «Habilidades TCG» → asignar a la car
 | KazutoAF | Indie | Al entrar | Busca 1 carta con su mismo nombre en tu mazo y llévala a tu mano. | buscar_por_nombre | Buscar una carta con el mismo nombre. |
 | Keiga King | Facción | Al inicio de tu turno | Ganas 1 Viewer extra por cada 2 Pingüinos en mesa (máx. 2). | contador | Viewers según cantidad de Pingüinos en mesa no existe. |
 | Keirame | Indie | Al entrar | Busca 1 carta Misión en tu mazo. | tipo_carta_desconocido | El motor no tiene el tipo de carta Misión para buscar. |
-| Keri Ikehana | Indie | Al entrar | Gana Provocación hasta tu próximo turno. | otorgar_provocacion | El motor no tiene Provocación. |
 | Kiki | Facción | Una vez por turno | 1 Arma rival no puede usarse hasta tu próximo turno. | bloquear_arma | El motor no puede inutilizar un Arma rival. |
 | Kinetic | Facción | Al inicio de tu turno | Ganas 1 Viewer por cada 2 VTubers aliados en mesa (máx. 2). | contador | El motor no cuenta cartas para escalar el efecto. |
 | Kira Kira Hoshi | Facción | Al inicio de tu turno | Revela la carta del tope; si es VTuber, roba 2 Viewers al rival; si no, pierdes 1. | condicional | El resultado depende de revelar la carta del tope. |
@@ -402,7 +362,6 @@ Para rehacer una a mano: mantenedor → «Habilidades TCG» → asignar a la car
 | Kotori Hikari | Facción | Al ir al Hiatus | Una vez por partida, regresa a mesa al inicio de tu próximo turno con 1 de Vida. | revivir_a_mesa | No existe volver a mesa desde el Hiatus una vez por partida. |
 | Kou Koi | Indie | Al entrar | Busca 1 carta de Bardo o Escenario marino y ponla en tu mano. | buscar_filtrado | Buscar no filtra por Bardo o Escenario marino a la vez. |
 | Kruppy_vt | Facción | Una vez por turno | Descarta 1 carta; si era un VTuber, drena 2 Viewers del rival. | condicional | El drenaje depende de que lo descartado sea un VTuber. |
-| Kumogin Kato | Indie | Al entrar | Gana Provocación y +1 DEF. | otorgar_provocacion | El motor no tiene Provocación. |
 | KuroNekoVT | Indie | Al entrar | Entra boca abajo hasta que ataque y baraja 1 carta de tu Hiatus en tu mazo. | entrar_boca_abajo | El motor no permite entrar boca abajo. |
 | KuroTrash | Facción | Una vez por turno | Copia el texto de 1 VTuber en juego hasta fin de turno. | copiar_texto_temporal | Copiar copia también stats y para siempre. |
 | KuroVT | Indie | Al entrar | Aplica Ceguera a 1 carta rival en mesa. | cegar_carta_mesa | Ceguera sobre una carta rival en mesa. |
@@ -411,17 +370,13 @@ Para rehacer una a mano: mantenedor → «Habilidades TCG» → asignar a la car
 | Lalabell Lullaby | Facción | Al ir al Hiatus | Si fue por efecto o combate rival, rescátala del Hiatus a tu mano. | condicional | Volver a la mano solo si fue por efecto o combate rival no existe. |
 | Lalabell Lullaby | Indie | Al entrar | Anula el primer ataque rival contra un VTuber aliado hasta tu próximo turno. | anular_ataque | El motor no anula ataques. |
 | LaNaho | Indie | Al entrar | Un VTuber rival no puede activar habilidades hasta tu próximo turno. | silenciar | Quitar habilidades a un solo VTuber rival sin impedir que ataque o bloquee. |
-| LearsikunVT | Indie | Al entrar | Gana Provocación hasta tu próximo turno. | otorgar_provocacion | El motor no tiene Provocación. |
 | Leshuga | Facción | Una vez por turno | Anula 1 efecto de Restringir o Parálisis sobre un VTuber aliado. | limpiar_estado | Quitar Restringir o Parálisis de un aliado. |
 | Lexa VT | Facción | Al inicio de tu turno | Gana 1 Viewer por cada 2 tokens que controles (máx. 2). | contador | Viewers según cantidad de tokens. |
 | Light Key | Facción | Al atacar | Destruye 1 Escenario o Arma rival. | destruir_arma_escenario | El motor no destruye Armas ni Escenarios rivales. |
 | Lilithyn | Facción | Una vez por turno | Anula 1 efecto rival que silencie o baje stats de un aliado. | anular_selectivo | Anula solo efectos que silencien o bajen stats de un aliado. |
 | Lirin | Facción | Una vez por turno | Copia el nombre y stats de un VTuber en juego hasta fin de turno. | copiar_nombre | copiar no copia el nombre y sí copia habilidades, y no expira. |
 | Loi Muna | Facción | Una vez por turno | Copia los stats de un VTuber en juego hasta fin de turno. | copiar_stat | Copiar toma también las habilidades y para siempre, no solo los stats hasta fin de turno. |
-| LordFaeryy | Indie | Al entrar | Gana Guardia: los ataques rivales deben ir primero a este VTuber. | otorgar_guardia | Obligar a atacar primero a este VTuber. |
-| Luceo Starflame | Indie | Al entrar | Gana Guardia. | otorgar_guardia | El motor no tiene la palabra clave Guardia. |
 | Lucy Vaquita | Facción | Al recibir daño | El rival paga 1 Viewer extra por cada ataque que declare hasta tu próximo turno. | impuesto_ataque | No existe cobrar Viewers por declarar ataques. |
-| Lunaria | Facción | Al atacar | Puede atacar una segunda vez este turno. | ataque_doble | El motor no permite atacar una segunda vez. |
 | Lunaria | Indie | Al entrar | Gana +1 ATK por cada tipo distinto de VTuber en tu mesa (máx. +2). | por_cada | El motor no escala ATK por tipos distintos en mesa. |
 | Lyzui | Facción | Al recibir daño | Si va a ser destruida, barájala en tu mazo en su lugar. | reemplazo_destruccion | El motor no tiene efectos de reemplazo al ser destruida. |
 | Lyzui | Indie | Al entrar | Copia el ATK de un VTuber en mesa hasta fin de turno. | copiar_stat | Copiar toma stats y habilidades para siempre, no solo el Ataque hasta fin de turno. |
@@ -432,7 +387,6 @@ Para rehacer una a mano: mantenedor → «Habilidades TCG» → asignar a la car
 | Maru Maru | Facción | Al inicio de tu turno | Mira la carta del tope; si es VTuber, ponla en tu mano. | condicional | Toma la carta del tope solo si es VTuber. |
 | masckioi | Facción | Una vez por turno | Copia el ATK y efecto de 1 VTuber en juego hasta fin de turno. | copiar_temporal | copiar del motor es permanente y copia todo; aquí ATK y efecto hasta fin de turno. |
 | masckioi | Indie | Al entrar | Entra boca abajo hasta que ataque y roba 1 carta. | entrar_boca_abajo | El motor no permite entrar boca abajo. |
-| Megan Bites | Facción | Al atacar | Puede volver a atacar este turno; el segundo ataque gana +1 ATK. | ataque_doble | Preparar al atacar se repetiría en cada ataque; no hay ataque extra único con bonus. |
 | Mendori | Facción | Al inicio de tu turno | Gana 1 Viewer extra por cada token Ganado que controles (máx. 2). | contador | Viewers según cantidad de tokens Ganado no existe. |
 | Mennshy Myu | Facción | Al ir al Hiatus | Vuelve a tu mano en lugar de quedarse en el Hiatus (una vez por partida). | una_vez_por_partida | El motor no limita a una vez por partida; volvería a la mano siempre. |
 | Merityth | Indie | Al entrar | Gana +1 ATK este turno por cada 2 cartas en la mano rival (máx. +3). | contador | Bonus de ATK según cartas en la mano rival. |
@@ -442,31 +396,21 @@ Para rehacer una a mano: mantenedor → «Habilidades TCG» → asignar a la car
 | MiiileChan | Facción | Al ir al Hiatus | Rescata 1 VTuber de tu Hiatus a la mesa con Vida 1. | invocar_con_vida_reducida | invocar no deja el VTuber con Vida 1 y exige un límite de coste. |
 | Mikii Moonlight | Facción | Una vez por turno | No puede ser objetivo de Hechizos rivales hasta tu próximo turno. | inmunidad_temporal | La inmunidad a Hechizos solo existe como habilidad continua. |
 | Mikii Moonlight | Indie | Al entrar | Copia el tipo y la facción de un VTuber en juego hasta fin de turno. | copiar_stat | El motor no copia tipo ni facción. |
-| MisaVT | Indie | Al entrar | Gana Guardia. | otorgar_guardia | El motor no tiene la palabra clave Guardia. |
 | Mitzi Zenitza | Facción | Al ir al Hiatus | Al final del turno, regresa a la mesa e inflige 1 de daño al jugador rival. | regresar_a_mesa | El motor no devuelve la carta a la mesa al final del turno. |
-| Miunari_Sly | Indie | Al entrar | Gana Guardia: los ataques rivales deben ir primero a este VTuber. | otorgar_guardia | Obligar a atacar primero a este VTuber. |
 | Miwa Xisawa VT | Facción | Una vez por turno | Paga 2 Viewers, mira las 3 primeras cartas y pon en juego 1 VTuber de coste 3 o menos. | mirar_y_tomar | El motor no pone en juego un VTuber de entre las primeras cartas del mazo. |
 | Mixte Nex | Facción | Una vez por turno | Envía al Hiatus a un VTuber rival con 2 de Vida o menos. | destruir_por_stat | Destruir filtra por Ataque, no por Vida. |
-| Mocha Monochrome | Facción | Al inicio de tu turno | Gana Provocación y +1 Defensa hasta tu próximo turno. | otorgar_provocacion | El motor no tiene Provocación. |
 | Momo Alegría | Facción | Al recibir daño | Se revela: el atacante queda girado, no puede atacar en su próximo turno y el rival descarta 1 carta al azar. | entrar_boca_abajo | Depende de haber entrado boca abajo. |
 | Momo Alegría | Indie | Al entrar | Entra boca abajo y roba 1 carta; el rival no puede verla ni elegirla con efectos hasta tu próximo turno. | entrar_boca_abajo | No se puede entrar boca abajo. |
 | Mon Ragnar | Indie | Al entrar | Busca 1 carta Freyja o gata sagrada en tu mazo. | buscar_carta_nombrada | buscar no filtra por nombre (Freyja o gata sagrada). |
-| Moomochi | Facción | Al inicio de tu turno | Tus otros VTubers ganan +1 DEF hasta tu próximo turno. | defensa_temporal | Como permanente se acumularía cada turno. |
-| Moomochi | Indie | Al entrar | Gana Guardia. | otorgar_guardia | El motor no tiene la palabra clave Guardia. |
 | Mr Nightmare Kat | Facción | Al ir al Hiatus | Vuelve a tu mano en lugar de quedarse en el Hiatus (una vez por partida). | una_vez_por_partida | El motor no limita a una vez por partida; volvería a la mano siempre. |
-| Mr Valentay | Indie | Al entrar | Gana Guardia: los ataques rivales deben ir primero a este VTuber. | otorgar_guardia | Obligar a atacar primero a este VTuber. |
 | MrDonBamboo | Facción | Al inicio de tu turno | Gana 1 Viewer temporal por cada token que controles (máx. 2). | por_cada | El motor no escala Viewers por cantidad de tokens. |
 | Nachonachin1 | Facción | Una vez por turno | Copia el texto de un VTuber Digital en juego o en cualquier Hiatus hasta fin de turno. | copiar_temporal | copiar del motor es permanente e incluye stats, y no filtra VTubers Digitales. |
 | Nanaku Ito | Facción | Al inicio de tu turno | Si tienes 2 o menos cartas en mano, roba 2. | condicional | El motor no condiciona el robo al tamaño de la mano. |
-| Naocchi | Facción | Al inicio de tu turno | Tus VTubers ganan +1 DEF hasta tu próximo turno. | defensa_temporal | Al inicio de cada turno, un +1 DEF permanente se acumularía. |
 | Nath Queen Bee | Facción | Al inicio de tu turno | Ganas 1 Viewer por cada Abeja que controles (máx. 2). | por_cada | El motor no escala Viewers por cantidad de Abejas. |
 | Neko Luffy | Facción | Al ir al Hiatus | Paga 1 Viewer: vuelve a la mesa con 1 Vida. | revivir_propio | El motor no devuelve a la mesa a la propia fuente desde el Hiatus. |
 | Nene Is Online | Indie | Al entrar | Entra girada (dormida), no puede ser atacada hasta tu próximo turno y el rival descarta 1 carta al azar. | no_atacable | El motor no puede impedir que un VTuber sea atacado. |
 | Nerf Oscar | Facción | Una vez por turno | Revela la carta del tope y nombra un tipo: si aciertas, roba 2; si fallas, descarta 1. | adivinar | El motor no tiene efectos de revelar y adivinar. |
-| Nickthiz | Indie | Al entrar | Gana Guardia: los ataques rivales deben ir primero a este VTuber. | otorgar_guardia | Obligar a atacar primero a este VTuber. |
-| Nifarus | Indie | Al entrar | Gana Provocación y +1 DEF. | otorgar_provocacion | El motor no tiene Provocación. |
 | NIKA | Facción | Al ir al Hiatus | Al inicio de tu próximo turno, regresa del Hiatus a la mesa. | regresar_a_mesa | El motor no devuelve la carta a la mesa en un turno posterior. |
-| Nio Nilak | Indie | Al entrar | Gana Provocación hasta tu próximo turno. | otorgar_provocacion | El motor no tiene Provocación. |
 | Nitsumi Kaname | Facción | Al atacar | Si el rival controla 2 o más VTubers, puede atacar otra vez este turno. | condicional | Todo el efecto depende de una condición que el motor no comprueba. |
 | Nuls Zombie Girl | Facción | Al ir al Hiatus | Si fue destruida en combate, regresa a mesa al final del turno con -1 ATK. | volver_a_mesa | No hay forma de que la fuente vuelva a mesa desde el Hiatus. |
 | Octavio Fiore | Facción | Una vez por turno | Nombra una carta; si está en la mano rival, el rival la descarta. | nombrar_carta | No existe nombrar una carta para que el rival la descarte. |
@@ -479,23 +423,16 @@ Para rehacer una a mano: mantenedor → «Habilidades TCG» → asignar a la car
 | PhelWest | Indie | Al entrar | Entra dormido y roba 1 carta; no puede ser atacado hasta tu próximo turno. | no_atacable | No se puede impedir que ataquen a este VTuber. |
 | Pipo Passcore | Facción | Al inicio de tu turno | Toma control de 1 VTuber rival dormido hasta fin de turno. | filtro_girado | El motor no limita el robo de control a VTubers girados. |
 | Pixel Tina | Facción | Una vez por turno | Si un VTuber aliado fuera a ser destruido, en su lugar recupera 2 Vida. | reemplazo_destruccion | El motor no tiene efectos de reemplazo de destrucción. |
-| Pixel Tina | Indie | Al entrar | Gana Provocación. | otorgar_provocacion | El motor no tiene Provocación. |
 | Polette Miedo | Facción | Al ir al Hiatus | Toma el control de 1 VTuber rival con ATK 2 o menos hasta el fin de su próximo turno. | tomar_control_prolongado | tomar_prestado dura solo hasta fin de turno, no hasta el fin del próximo turno rival. |
-| Puddingmg | Indie | Al entrar | Gana Guardia. | otorgar_guardia | El motor no tiene la palabra clave Guardia. |
 | PuduQl_ | Facción | Al inicio de tu turno | Busca 1 carta de Juego en tu mazo y ponla en tu mano. | tipo_carta_desconocido | El motor no tiene el tipo de carta Juego para buscar. |
 | Purin Seishin | Facción | Al ir al Hiatus | Rescata 1 VTuber de tu Hiatus a la mesa con Vida 1. | invocar_con_vida_reducida | invocar no deja el VTuber con Vida 1 y exige un límite de coste. |
-| Puuf The Bunny | Indie | Al entrar | Gana Guardia. | otorgar_guardia | El motor no tiene la palabra clave Guardia. |
 | RamirezuVT | Facción | Una vez por turno | Si un aliado iría al Hiatus, envía este VTuber en su lugar y cura 2 PV al jugador. | sustituir_destruccion | Ir al Hiatus en lugar de un aliado. |
-| RamirezuVT | Indie | Al entrar | Gana Guardia: los ataques rivales deben ir primero a este VTuber. | otorgar_guardia | Obligar a atacar primero a este VTuber. |
 | RayPlayVT | Facción | Al inicio de tu turno | Si Luna está en el Hiatus, vuelve a la mesa y ganas 1 Viewer. | volver_a_mesa_desde_hiatus | Luna vuelve del Hiatus a la mesa. |
-| RedFire_RDFR | Facción | Al inicio de tu turno | Paga 2 Viewers para ganar +1 ATK y poder atacar dos veces este turno. | ataque_doble | Preparar al inicio del turno no da un segundo ataque. |
 | Retto_VT | Facción | Al inicio de tu turno | Los VTubers rivales con ATK 2 o menos quedan con Parálisis hasta tu próximo turno. | filtro_ataque | El motor no filtra objetivos por ATK para paralizar. |
 | RevanVR | Facción | Al inicio de tu turno | Mira la primera carta de tu mazo: si es VTuber, gana 2 Viewers; si no, pierdes 1. | condicional | Resultado según el tipo de la carta del tope. |
 | Rika Amore | Facción | Al ir al Hiatus | Vuelve a mesa con su Vida completa (una vez por partida). | volver_a_mesa | No hay forma de que la fuente vuelva a mesa desde el Hiatus. |
-| Rika Amore | Indie | Al entrar | Gana Guardia. | otorgar_guardia | El motor no tiene la palabra clave Guardia. |
 | Riri Azazel | Indie | Al entrar | Entra boca abajo hasta tu próximo turno y roba 1 carta. | entrar_boca_abajo | El motor no permite entrar boca abajo. |
 | Rivery | Facción | Una vez por turno | Copia el texto de un VTuber Deidad de tu Hiatus hasta fin de turno. | copiar_temporal | copiar no filtra por tipo Deidad, copia también stats y no expira a fin de turno. |
-| RojosenpaiVT | Indie | Al entrar | Gana Provocación hasta tu próximo turno. | otorgar_provocacion | El motor no tiene Provocación. |
 | RoloVT | Facción | Una vez por turno | Copia el texto de otro VTuber en juego hasta fin de turno. | copiar_temporal | copiar del motor es permanente e incluye stats; aquí solo el texto hasta fin de turno. |
 | RoloVT | Indie | Al entrar | Gana 1 Viewer por cada 2 VTubers propios en juego (máx. 2). | contador | El motor no cuenta cartas para escalar el efecto. |
 | Romeo18 | Facción | Al inicio de tu turno | Ganas 1 Viewer por cada Maid en mesa (máx. 2). | contador | Viewers según cantidad de Maids. |
@@ -503,13 +440,9 @@ Para rehacer una a mano: mantenedor → «Habilidades TCG» → asignar a la car
 | Rosie Burns | Indie | Al entrar | Devuelve 1 carta en juego de coste 2 o menos a la mano de su dueño. | filtro_coste | Devolver no filtra por coste. |
 | Rozu | Facción | Una vez por turno | Copia el nombre y stats de un VTuber aliado hasta fin de turno. | copiar_nombre | copiar no copia el nombre y sí copia habilidades, y no expira. |
 | Rozu | Indie | Al entrar | Entra boca abajo hasta tu próximo turno y roba 1 carta. | entrar_boca_abajo | El motor no permite entrar boca abajo. |
-| Ruri Kurobara | Indie | Al entrar | Gana Provocación y +1 DEF. | otorgar_provocacion | El motor no tiene Provocación. |
 | Ruzat | Facción | Siempre (continua) | Elige una facción rival al entrar; no puede ser afectado por cartas de esa facción. | elegir_faccion | El motor no permite elegir la facción al entrar. |
 | SAKE | Facción | Al atacar | Reduce en 2 el ATK del VTuber defensor; si llega a 0, va al Hiatus y drenas 1 Viewer. | condicional | El drenaje depende de que el defensor llegue a 0 de ATK; el motor no lo condiciona. |
 | SAKE | Indie | Al entrar | Entra boca abajo y el rival descarta 1 carta al azar; no puede ser elegida por efectos rivales hasta tu próximo turno. | entrar_boca_abajo | El motor no hace entrar cartas boca abajo ni inelegibles. |
-| SakuraP19 | Facción | Al inicio de tu turno | 1 VTuber aliado gana +1 ATK y +1 DEF hasta fin de turno. | defensa_temporal | Como permanente el +1 DEF se acumularía cada turno. |
-| SamGLXY | Facción | Al inicio de tu turno | Puede atacar dos veces este turno. | ataque_doble | El motor no permite atacar dos veces. |
-| SayhoMl | Indie | Al entrar | Gana Provocación hasta tu próximo turno. | otorgar_provocacion | El motor no tiene Provocación. |
 | Sephirost The Dead | Facción | Al atacar | Si destruye al VTuber atacado, copia su texto hasta el final de la partida. | condicional | Copia condicionada a destruir al VTuber atacado. |
 | Serles Themce | Facción | Al atacar | Si destruye al VTuber atacado, destiérralo y gana +1 ATK permanente (máx. +3). | condicional | Depende de destruir al VTuber atacado. |
 | Sh_Devil | Facción | Una vez por turno | Copia el efecto de 1 VTuber de cualquier Hiatus hasta fin de turno. | copiar_temporal | copiar del motor es permanente e incluye stats; aquí solo el efecto hasta fin de turno. |
@@ -519,64 +452,46 @@ Para rehacer una a mano: mantenedor → «Habilidades TCG» → asignar a la car
 | ShaoranVT | Indie | Al entrar | Pon boca abajo 1 carta rival hasta tu próximo turno y el rival descarta 1 carta al azar. | boca_abajo_rival | El motor no puede poner boca abajo una carta rival. |
 | Shigure Cyan | Facción | Al atacar | Si el rival tiene 2 o más VTubers, puede atacar una segunda vez este turno. | ataque_doble | Un segundo ataque condicionado; preparar al atacar permitiría ataques ilimitados. |
 | Shigure Cyan | Indie | Al entrar | Envía al Hiatus a un VTuber rival con 1 de Vida o menos. | destruir_por_stat | Destruir filtra por Ataque, no por Vida. |
-| Shiki Noraneko | Facción | Al inicio de tu turno | Puede atacar dos veces este turno. | ataque_doble | El motor no permite atacar dos veces. |
 | Shiki Noraneko | Indie | Al entrar | Pon en juego 1 token Androide 1/3 con Provocación. | token_personalizado | El token 1/3 con Provocación no existe; el motor solo crea tokens 1/1/1 sin Provocación. |
 | Shin Kikuchi | Indie | Al entrar | Busca 1 carta Canción en tu mazo. | buscar_filtrado | Buscar no filtra por subtipo Canción y no se sabe a qué tipo de carta corresponde. |
 | Shine Lastflare | Facción | Al ir al Hiatus | Regresa a mesa con +1 ATK. | volver_a_mesa_desde_hiatus | La carta vuelve sola del Hiatus a la mesa. |
-| Shinobu Amaterasu | Indie | Al entrar | Gana Guardia. | otorgar_guardia | El motor no tiene la palabra clave Guardia. |
 | ShinoriNee | Facción | Al recibir daño | Ponla boca abajo y roba 1 carta; no puede ser elegida por efectos rivales hasta tu próximo turno. | boca_abajo_propio | El motor no pone cartas propias boca abajo ni las hace inelegibles. |
-| Shiro Nichibotsu | Indie | Al entrar | Gana Provocación hasta tu próximo turno. | otorgar_provocacion | El motor no tiene Provocación. |
 | Shiro Yemon | Indie | Al entrar | Pon en juego 1 Escenario Taller desde tu mano. | jugar_escenario_gratis | Invocar solo pone VTubers en juego. |
 | ShizukaVT | Facción | Al atacar | Si controlas un Papua, puede atacar una segunda vez este turno. | ataque_doble | El motor no permite atacar dos veces. |
-| Shura Hiwa | Facción | Al recibir daño | Gana Guardia y tus VTubers ganan +1 DEF hasta tu próximo turno. | otorgar_guardia | No hay Guardia y +DEF permanente se acumularía en cada daño. |
 | SirBrownie | Indie | Al entrar | Invoca el Escenario Lutra Latte Café. | invocar_escenario | Poner en juego un Escenario concreto. |
 | Sky892yt | Facción | Al atacar | Si el objetivo tiene 4+ ATK, gana +2 ATK; si lo envía al Hiatus, roba 1 carta. | condicional | Bonus según el ATK del objetivo y robo si lo destruye. |
 | Snarled | Facción | Al inicio de tu turno | Revela la mano rival; roba 1 carta por cada VTuber revelado (máx. 2). | contador | El motor no cuenta cartas para escalar el efecto. |
 | Soft Bunny | Facción | Al recibir daño | Si el VTuber que le hizo daño es Brujo / Nigromante, destiérralo; si no, inflígele 1 de daño. | condicional | El efecto depende de si el atacante es Brujo o Nigromante. |
 | SoobMc | Facción | Al atacar | Gana +1 ATK por cada otro VTuber aliado (máx. +3) hasta fin de turno y tiene Arrollar. | por_cada | El motor no escala ATK por cantidad de aliados ni tiene Arrollar. |
-| SoobMc | Indie | Al entrar | Gana Provocación. | otorgar_provocacion | El motor no tiene Provocación. |
 | Sorato | Facción | Al recibir daño | Puede atacar dos veces en tu próximo turno. | ataque_doble | El motor no permite atacar dos veces en un turno futuro. |
-| Sorato | Indie | Al entrar | Gana Provocación hasta tu próximo turno. | otorgar_provocacion | El motor no tiene Provocación. |
 | Sr Axtrox | Facción | Una vez por turno | Si tienes 3+ Hechizos en tu Hiatus, inflige 3 de daño a un VTuber o al jugador rival. | condicional | Requiere 3 o más Hechizos en el Hiatus. |
 | SrAkko | Facción | Una vez por turno | Copia el nombre y la facción de un VTuber en mesa hasta fin de turno. | copiar_nombre | copiar no copia nombre ni facción. |
 | StellVT | Facción | Una vez por turno | Elige: inflige 2 de daño a un VTuber rival, da +2 DEF a un aliado o mira 3 cartas de tu mazo. | eleccion_modal | El motor no permite elegir entre varios efectos. |
-| Sugar Molly | Indie | Al entrar | Gana Provocación hasta tu próximo turno. | otorgar_provocacion | El motor no tiene Provocación. |
 | Suigintou | Facción | Al atacar | Si el VTuber defensor tiene DEF 2 o menos, destrúyelo y drena 1 Viewer. | destruir_por_defensa | destruir filtra por Ataque, no por Defensa, y no apunta al defensor. |
 | Suinda | Facción | Al inicio de tu turno | Los VTubers rivales con ATK 2 o menos no pueden atacar hasta tu próximo turno. | filtro_ataque | No se puede restringir solo a rivales con ATK 2 o menos. |
-| Sukunya | Indie | Al entrar | Gana Guardia: los ataques rivales deben ir primero a este VTuber. | otorgar_guardia | Obligar a atacar primero a este VTuber. |
 | Susy Heartless | Facción | Una vez por turno | Anula 1 efecto rival que robe control o destierre. | anular_selectivo | Anula solo efectos que roben control o destierren. |
-| Susy Heartless | Indie | Al entrar | Gana Provocación hasta tu próximo turno. | otorgar_provocacion | El motor no tiene Provocación. |
 | Suwie | Indie | Al entrar | Entra girada (dormida), no puede ser elegida como objetivo hasta tu próximo turno y roba 1 carta. | no_objetivo | El motor no puede impedir que un VTuber sea elegido como objetivo. |
-| Taiga ¡ops! | Facción | Al atacar | Si destruye al VTuber atacado, el daño sobrante va al jugador rival. | arrollar | El motor no tiene daño sobrante al jugador. |
 | The_Froggy | Facción | Al atacar | Si ataca a un VTuber girado, inflige 2 de daño extra. | condicional | Todo el efecto depende de una condición que el motor no comprueba. |
 | Tia Ivonis | Indie | Al entrar | Copia el texto de 1 VTuber de cualquier Hiatus hasta fin de turno. | copiar_texto_temporal | Copiar solo usa tu Hiatus, incluye stats y es permanente. |
 | Tokisaki_DR34M | Facción | Una vez por turno | Si tienes 3+ cartas en el Hiatus, inflige 3 de daño a un VTuber rival. | condicional | Requiere 3 o más cartas en el Hiatus. |
 | Tomi AF | Facción | Una vez por turno | Copia el texto de 1 VTuber aliado en mesa hasta fin de turno. | copiar_texto_temporal | Copiar copia también stats y para siempre. |
 | Tsuki Akerman | Indie | Al entrar | Entra boca abajo hasta que ataque o sea atacada y roba 1 carta. | entrar_boca_abajo | El motor no permite entrar boca abajo. |
-| UL!S35_KVИ_7⁷7 | Indie | Al entrar | Gana Provocación hasta tu próximo turno. | otorgar_provocacion | El motor no tiene Provocación. |
-| UnaTortuga | Indie | Al entrar | Gana Guardia. | otorgar_guardia | El motor no tiene la palabra clave Guardia. |
 | Vanar Techlab | Facción | Siempre (continua) | Tus otros VTubers aliados ganan +1 ATK mientras él tenga un Arma equipada. | condicional | El aura depende de tener un Arma equipada; el motor no lo condiciona. |
-| Veguito Blaze | Indie | Al entrar | Gana Provocación hasta tu próximo turno. | otorgar_provocacion | El motor no tiene Provocación. |
 | VTkairo | Indie | Al entrar | Busca 1 carta Taberna en tu mazo y ponla en tu mano. | buscar_carta_nombrada | buscar no filtra por nombre (Taberna). |
-| WiroVT | Indie | Al entrar | Gana Provocación hasta tu próximo turno. | otorgar_provocacion | El motor no tiene Provocación. |
 | Wolfshiro | Facción | Al atacar | Destruye 1 VTuber rival con Vida 1 y gana +2 ATK. | destruir_por_stat | Destruir filtra por Ataque, no por Vida. |
-| Xenolancer | Facción | Al atacar | Si elimina al VTuber atacado, el daño sobrante más 1 va al jugador rival. | arrollar | El motor no pasa daño sobrante al jugador. |
 | XiongVT | Facción | Al inicio de tu turno | Gana 1 Viewer por cada aliado Glitchborn en mesa (máx. 2). | contador | Viewers según aliados Glitchborn. |
 | Yae Momo | Facción | Al atacar | Si el VTuber atacado tiene coste 2 o menos, devuélvelo a la mano de su dueño. | filtro_coste | Devolver no filtra por coste ni apunta al atacado. |
-| Yasei Kohi | Indie | Al entrar | Gana Provocación. | otorgar_provocacion | El motor no tiene Provocación. |
 | Yoeruu | Facción | Al ir al Hiatus | Una vez por partida, regresa del Hiatus a mesa al final del turno. | revivir_a_mesa | No existe volver a mesa desde el Hiatus una vez por partida. |
 | Yokhaine | Facción | Al ir al Hiatus | Regresa del Hiatus a la mesa al inicio de tu tercer turno siguiente. | regresar_a_mesa | El motor no devuelve VTubers del Hiatus a la mesa en un turno futuro. |
 | Yosius Kaldium | Facción | Al recibir daño | Si sobrevive al combate, envía al Hiatus al VTuber que lo dañó. | condicional | Depende de sobrevivir al combate y apunta al VTuber que lo dañó, sin límite de Ataque. |
 | Yosius Kaldium | Indie | Al entrar | Busca 1 carta Elysia en tu mazo. | buscar_filtrado | Buscar no filtra por Elysia y no se sabe a qué tipo de carta corresponde. |
 | Yumeka Kumori | Facción | Una vez por turno | Paga 1 Viewer: Busca 1 carta de Juego o Sueño y ponla en tu mano. | buscar_por_nombre | No se puede buscar cartas de Juego o Sueño. |
 | Yuto Lullaby | Facción | Al inicio de tu turno | Gana Provocación; tus VTubers dormidos no pueden ser atacados hasta tu próximo turno. | otorgar_provocacion | El motor no tiene Provocación ni protección de VTubers dormidos. |
-| Yuzuye Kurayami | Indie | Al entrar | Gana Guardia. | otorgar_guardia | El motor no tiene la palabra clave Guardia. |
 | Zephyros VT | Indie | Al entrar | Busca 1 carta Libro en tu mazo. | buscar_filtrado | Buscar no filtra por subtipo Libro y no se sabe a qué tipo de carta corresponde. |
 | Zerodawer | Indie | Al entrar | Busca cualquier carta en tu mazo y ponla en tu mano; pierdes 2 Vida. | pagar_vida | El motor no tiene pérdida de vida propia como coste ni busca cualquier tipo de carta. |
 | Zquichy | Facción | Al ir al Hiatus | Al inicio de tu próximo turno, regresa a mesa girado y baraja 1 carta de tu Hiatus en tu mazo. | volver_a_mesa_desde_hiatus | Vuelve del Hiatus a la mesa en el turno siguiente. |
 | Ztaellar | Facción | Al recibir daño | Anula la carta o efecto rival que la dañó. | anular_retroactivo | anular solo afecta al próximo efecto, no al que ya hizo daño. |
 | ☆Prox☆SylverStar☆ | Indie | Al entrar | Entra boca abajo hasta tu próximo turno y roba 1 carta. | entrar_boca_abajo | El motor no permite entrar boca abajo. |
-| ⭐CharlieVT⭐ | Facción | Al atacar | Puede atacar una segunda vez este turno. | ataque_doble | El motor no permite atacar una segunda vez. |
 | 𝐻𝒾𝓉𝓉𝒶𝓇𝒾 𝒮𝒽𝒾𝓈𝒶𝓀𝓊 | Facción | Al inicio de tu turno | Drena 1 Viewer por cada VTuber rival Paralizado (máx. 2). | contador | Viewers según VTubers rivales paralizados. |
 | 𝑷𝒉𝒊𝒍𝒖𝒇𝒇𝒚 | Facción | Al inicio de tu turno | Si no controlas un Escenario, pon en juego 1 Escenario de tu Hiatus. | invocar_escenario | No se puede poner en juego un Escenario desde el Hiatus ni condicionar a no controlar uno. |
 
@@ -597,6 +512,7 @@ Para rehacer una a mano: mantenedor → «Habilidades TCG» → asignar a la car
 | Aivy Love&Craft | Indie | Invoca 1 token Craftito 1/1. | token_generico | Crea el token genérico Mod del chat 1/1/1 en vez del token con nombre propio. |
 | Aizteryu | Facción | Recupera 1 carta Mythical Legacy de tu Hiatus a tu mano. | recuperar_carta_faccion | Recupera cualquier carta, sin filtro Mythical Legacy. |
 | Akai Shizu | Facción | Destiérralo en vez de ir al Hiatus e inflige 3 de daño al jugador rival. | desterrarse | No se destierra; queda en el Hiatus. |
+| Akami Chiyo | Facción | Tras su primer ataque puede atacar otra vez este turno y drena 1 Viewer del rival. | ataque_doble | Drena también en el segundo ataque. |
 | Akanecchi | Facción | Roba 1 Viewer al rival; si su objetivo va al Hiatus, roba 1 más. | condicional | No drena el Viewer extra si su objetivo va al Hiatus. |
 | Akari Doragon | Facción | Gana +2 Ataque en este combate; si elimina al VTuber, el daño sobrante va al jugador rival. | otorgar_arrollar | Se omite que el daño sobrante vaya al jugador rival. |
 | Akari Neon | Facción | Es inmune a Hechizos rivales. | inmunidad_solo_rival | La inmunidad también cubre tus propios Hechizos. |
@@ -722,6 +638,7 @@ Para rehacer una a mano: mantenedor → «Habilidades TCG» → asignar a la car
 | Doppious | Indie | Invoca 1 token Horrorsito 1/1. | token_generico | Crea el token genérico Mod del chat 1/1/1 en vez del token con nombre propio. |
 | Dracorusterra | Facción | Gana +2 ATK y Arrollar hasta el final de tu próximo turno. | ataque_temporal_prolongado | El +2 ATK es permanente en vez de hasta tu próximo turno y se omite Arrollar. |
 | DragnellforceVT | Facción | Es inmune a Hechizos rivales. | inmunidad_solo_rival | La inmunidad también cubre tus propios Hechizos. |
+| Drako Fallen | Facción | Tras su primer ataque puede atacar otra vez este turno y Drena 1 Viewer. | ataque_doble | Drena también en el segundo ataque. |
 | Drakopomsky | Facción | Gana +1 ATK permanente (máx. +3) y Arrollar en este ataque. | arrollar | Sin Arrollar ni tope de +3. |
 | Drakopomsky | Indie | Es inmune a Hechizos mientras esté en mesa. | activador_continua | Pasa a continua por la regla de inmunidad. |
 | DraxMaker | Facción | Baraja un VTuber rival de coste 2 o menos en el mazo de su dueño. | filtro_coste | Sin límite de coste 2 o menos. |
@@ -905,6 +822,7 @@ Para rehacer una a mano: mantenedor → «Habilidades TCG» → asignar a la car
 | Maru Fideos | Facción | Tus cartas Feastlords y Terran cuestan 1 Viewer menos este turno. | descuento_global | Solo la próxima carta cuesta 1 menos, sin limitar a Feastlords y Terran. |
 | Maru Maru | Indie | Invoca 1 token Shaggy 1/1. | token_personalizado | Crea un token Mod del chat 1/1/1 en vez del token con nombre y stats propios. |
 | Mattoposhi | Indie | Invoca 1 token Peluche 0/2. | token_personalizado | El token Peluche 0/2 se crea como Mod del chat 1/1/1. |
+| Megan Bites | Facción | Puede volver a atacar este turno; el segundo ataque gana +1 ATK. | ataque_doble | El +1 ATK vale para los dos ataques. |
 | Meica05 | Facción | Inflige 2 de daño a un VTuber o al jugador rival. | elegir_modo | Solo daña a un VTuber rival; se pierde la opción de dañar al jugador. |
 | Meica05 | Indie | Invoca a su compañera 05 como token 1/1. | token_personalizado | El motor crea un token Mod del chat 1/1/1 genérico, no el token nombrado. |
 | Meliinlive | Facción | Tus otros VTubers Resonantia y Primal Monarch ganan +1 ATK este turno. | aura_faccion_nombrada | Aplica a los otros VTubers de la facción de la fuente, no a las facciones nombradas. |
@@ -952,6 +870,7 @@ Para rehacer una a mano: mantenedor → «Habilidades TCG» → asignar a la car
 | Monoko Lonkard | Indie | Invoca 1 token Rokedachi 1/1. | token_generico | Crea el token genérico Mod del chat 1/1/1 en vez del token con nombre propio. |
 | Mons | Facción | Gana +2 DEF hasta tu próximo turno y el token Brujo gana +1 ATK. | defensa_temporal | La DEF es permanente en vez de hasta tu próximo turno y se omite el +1 ATK del token Brujo. |
 | Mons | Indie | Pon en juego 1 token Brujo 1/1 vinculado a Mons. | token_personalizado | El motor crea un token Mod del chat 1/1/1 genérico, sin vínculo con Mons. |
+| Moomochi | Facción | Tus otros VTubers ganan +1 DEF hasta tu próximo turno. | defensa_temporal | También a este VTuber. |
 | MoonieChishiya | Facción | Baja el ATK del defensor en 1 por cada VTuber de tu facción; si llega a 0, va al Hiatus. | objetivo_combate | El motor no tiene alcance para el VTuber del combate; el jugador elige el objetivo rival. |
 | MoonieChishiya | Indie | Invoca 1 token Sectario 1/1. | token_personalizado | El motor crea un token Mod del chat 1/1/1 genérico, no el token nombrado. |
 | Morguii | Facción | Si el VTuber atacado tiene coste 2 o menos, toma su control hasta fin de turno. | vtuber_atacado | Toma cualquier rival de coste 2 o menos, no necesariamente el atacado. |
@@ -1066,6 +985,7 @@ Para rehacer una a mano: mantenedor → «Habilidades TCG» → asignar a la car
 | Rxtsuka | Indie | Invoca 1 token Rebelde (1/1). | token_generico | Crea un token Mod del chat 1/1/1 genérico, no el token nombrado. |
 | Ryn Kurogane | Facción | Roba 1 carta; si es un VTuber, roba 1 más. | condicional | No roba la carta extra si la robada es un VTuber. |
 | Sachigami | Facción | Elige: recupera 1 VTuber de tu Hiatus a tu mano o destierra 1 carta del Hiatus rival. | elegir_modo | Siempre recupera un VTuber; se pierde la opción de desterrar del Hiatus rival. |
+| SakuraP19 | Facción | 1 VTuber aliado gana +1 ATK y +1 DEF hasta fin de turno. | defensa_temporal | Elige dos veces (puede ser el mismo). |
 | Sakuyomi | Facción | Aplica Ceguera a 2 cartas de la mano rival. | ceguera_parcial | Ciega toda la mano rival hasta tu próximo turno en vez de solo esas cartas. |
 | Sakuyomi | Indie | Gira 1 VTuber rival hasta tu próximo turno y el rival descarta 1 carta al azar. | girar_hasta_proximo_turno | Girar hasta tu próximo turno se modela como Parálisis (no ataca ni bloquea). |
 | Sam Sensei | Facción | Tu primera carta de otra facción cuesta 1 Viewer menos este turno. | descuento_filtrado | El descuento vale para la próxima carta de cualquier facción. |
@@ -1104,6 +1024,7 @@ Para rehacer una a mano: mantenedor → «Habilidades TCG» → asignar a la car
 | Shishi Kurogane | Facción | Gana Provocación y +1 DEF permanente (máx. +3). | otorgar_provocacion | No otorga Provocación y el +1 DEF no tiene tope de +3. |
 | ShizukaVT | Indie | Invoca 1 token Papua 1/1. | token_personalizado | El motor crea un token Mod del chat 1/1/1 genérico en vez del token nombrado. |
 | Shubyuwu | Facción | Ganas 1 Viewer y no pagas Impuestos rivales este turno. | ignorar_impuesto | Falta la parte de no pagar Impuestos rivales. |
+| Shura Hiwa | Facción | Gana Guardia y tus VTubers ganan +1 DEF hasta tu próximo turno. | otorgar_guardia | La Guardia también dura hasta tu próximo turno. |
 | SkillZ | Facción | Inflige 2 de daño al atacante y déjalo en Parálisis. | objetivo_combate | El motor no tiene alcance para el VTuber del combate; el jugador elige el objetivo rival. |
 | SlashVT | Facción | Tus VTubers de coste 2 o menos cuestan 1 Viewer menos este turno. | descuento_global | Solo la próxima carta cuesta 1 menos, sin limitar a VTubers de coste 2 o menos. |
 | SlashVT | Indie | Busca 1 VTuber de coste 2 o menos y ponlo en tu mano. | filtro_coste | Busca cualquier VTuber, sin límite de coste. |
@@ -1156,6 +1077,7 @@ Para rehacer una a mano: mantenedor → «Habilidades TCG» → asignar a la car
 | WolfyVT | Indie | Invoca 1 token Lobo 1/1. | token_generico | Crea el token genérico Mod del chat 1/1/1 en vez del token con nombre propio. |
 | Xayami | Facción | Gana 1 Viewer; si Kovu está en mesa, gana 1 más. | condicional | Falta el Viewer extra si Kovu está en mesa. |
 | Xayami | Indie | Invoca el token Kovu (gato negro 1/1). | token_personalizado | Crea un token Mod del chat 1/1/1 en vez de Kovu 1/1. |
+| Xenolancer | Facción | Si elimina al VTuber atacado, el daño sobrante más 1 va al jugador rival. | arrollar | Sin el +1 de daño extra. |
 | Xia Channel | Facción | Los VTubers del rival cuestan 1 Viewer más hasta tu próximo turno. | impuesto_filtrado | Encarece todas las cartas del rival, no solo sus VTubers. |
 | Xia Channel | Indie | Mira las 3 cartas del tope; si hay un Escenario, puedes ponerlo en tu mano. | mirar_y_tomar | Busca un Escenario en todo el mazo, no solo entre las 3 primeras. |
 | XiongVT | Indie | Da +1 ATK a otro VTuber aliado este turno. | otro_propio_elegido | Puede elegirse a sí mismo. |

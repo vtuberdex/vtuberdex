@@ -98,6 +98,32 @@ export const OPCIONES_DE_CAMPO = {
       { id: "faccion", etiqueta: "Una facción" },
     ],
   },
+  clave: {
+    etiqueta: "Palabra clave",
+    opciones: [
+      { id: "guardia", etiqueta: "Guardia (Provocación)" },
+      { id: "arrollar", etiqueta: "Arrollar" },
+      { id: "ataque_multiple", etiqueta: "Ataque doble" },
+      { id: "shadowban", etiqueta: "Shadowban" },
+      { id: "mod_shield", etiqueta: "Mod Shield" },
+      { id: "callout", etiqueta: "Callout" },
+    ],
+  },
+  duracion: {
+    etiqueta: "Cuánto dura",
+    opciones: [
+      { id: "turno", etiqueta: "Este turno" },
+      { id: "hasta_tu_turno", etiqueta: "Hasta tu próximo turno" },
+      { id: "permanente", etiqueta: "Mientras siga en mesa" },
+    ],
+  },
+  hasta: {
+    etiqueta: "Cuánto dura",
+    opciones: [
+      { id: "turno", etiqueta: "Este turno" },
+      { id: "hasta_tu_turno", etiqueta: "Hasta tu próximo turno" },
+    ],
+  },
   que: {
     etiqueta: "Qué impide",
     opciones: [
@@ -167,6 +193,9 @@ export const TIPOS_DE_EFECTO = [
   // Coste en Viewers (matriz de Ritcher, 2026-12-17: «Transformar = pagar Viewers para subir stats»).
   { id: "pagar_viewers", etiqueta: "Pagar Viewers (coste)", campos: ["n"], grupo: "Viewers" },
   { id: "copiar", etiqueta: "Copiar VTuber", campos: ["origenCopia"], grupo: "Control y turno" },
+  // Matriz de Ritcher, fase 1 (2026-12-19): Provocación/Guardia, ataque doble y Arrollar que da una habilidad.
+  { id: "otorgar_clave", etiqueta: "Dar palabra clave", campos: ["clave", "duracion", "alcance"], grupo: "Control y turno" },
+  { id: "defensa_temporal", etiqueta: "+Defensa por un tiempo", campos: ["n", "hasta", "alcance"], grupo: "Stats y daño" },
 ];
 
 /** Efectos continuos: los únicos que van en una habilidad «Siempre» (y solo ahí). */

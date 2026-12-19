@@ -102,7 +102,7 @@ Turso. Si añades tests, actualiza **los dos** archivos.
 - **Remotos (específico de esta sesión)**: en este entorno `vtuberdex` usa HTTPS y funciona. Los remotos `vtuberdex-*` deben usar HTTPS con `GITHUB_TOKEN`; SSH falla con publickey aquí.
 - **Rama principal: `main`** en vtuberdex y en los demás repositorios. `master` no existe en origin.
 - **Pushes**: el push directo falla y los cambios entran solo por PR.
-- **Tiempos medidos**: `npm test` tarda unos 50 a 70 s (174 ficheros y 1749 tests de vitest, más los del server); `npm run lint` es rápido. En `vtuberdex-minecraft`, `./gradlew build --rerun-tasks` tarda unos 10 a 14 s y ejecuta 45 tests en 12 XML bajo `build/test-results/test`; con las tareas UP-TO-DATE tarda unos 1 a 2 s.
+- **Tiempos medidos**: `npm test` tarda unos 50 a 70 s (175 ficheros y 1757 tests de vitest, más los del server); `npm run lint` es rápido. En `vtuberdex-minecraft`, `./gradlew build --rerun-tasks` tarda unos 10 a 14 s y ejecuta 45 tests en 12 XML bajo `build/test-results/test`; con las tareas UP-TO-DATE tarda unos 1 a 2 s.
 
 ## Publicación de cambios (regla operativa)
 
@@ -334,6 +334,14 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   motor no sabe hacer quedó fuera (lista en `docs/tcg-matriz-sin-soporte.md`, para rehacerlo en el mantenedor), y el texto de la
   carta sale de los efectos, así que dice lo que el motor hace de verdad. «Transformar» = coste `pagar_viewers` (primer efecto,
   no cuenta para `MAX_EFECTOS`, como el Sacrificio; sin Viewers no se activa a mano y una «al entrar» no resuelve nada más).
+- **Palabras clave otorgadas y Defensa temporal** (fase 1 de la matriz, mad 2026-12-19: «Implementar fase 1»). `otorgar_clave`
+  da Guardia (= Provocación), Arrollar, ataque doble (`ataque_multiple`, otorgado vale `ATAQUES_OTORGADOS` = 2 ataques), Shadowban,
+  Mod Shield o Callout con `duracion` `turno` / `hasta_tu_turno` / `permanente`; `defensa_temporal` suma Defensa con `hasta`.
+  Se guardan en el VTuber en mesa (`clavesOtorgadas`, `defensaTemporal`) con `vence` = número de turno al EMPEZAR el cual se
+  quitan (`vencerTemporales` en `iniciarTurno`; «hasta tu próximo turno» = el siguiente turno de quien usó el efecto). El motor
+  pregunta con `tieneEnMesa(def, v, clave)`, no con `tiene(def, …)`, en todo lo que mira un VTuber en mesa. El daño gasta primero
+  la Defensa temporal (`gastarDefensa`), así al vencer no se quita dos veces. Un ataque doble dado «al atacar» desagota al que
+  ya atacó una vez. Con esto entraron 83 habilidades de la matriz que estaban sin soporte (`docs/tcg-matriz-sin-soporte.md`).
 
 ## Inscripción, baja y términos: formularios públicos con cola de revisión
 

@@ -449,6 +449,9 @@ export interface HabilidadTcgAdmin {
     origen?: string;
     contra?: string;
     que?: string;
+    clave?: string;
+    duracion?: string;
+    hasta?: string;
   }>;
   /** Cómo se lee el efecto en la carta, escrito a mano; sin él se genera de los efectos. */
   textoPropio?: string;

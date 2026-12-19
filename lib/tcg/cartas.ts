@@ -17,6 +17,7 @@ import { BONOS_DE_FACCION } from "@/shared/atributos.mjs";
 import { esBlackLabel } from "@/shared/premium.mjs";
 
 import { linajeDeFicha, nombreDeFaccion, raizDe } from "./facciones";
+import { PALABRAS_CLAVE } from "./palabras-clave";
 import type { Encuadre } from "@/lib/types";
 import type { Alcance, DefCarta, Efecto, Habilidad, PalabraClave, Rareza, Requisito } from "./tipos";
 
@@ -323,6 +324,8 @@ const NOMBRE_TIPO_SINGULAR: Record<string, string> = {
   hechizo: "un Canje",
 };
 const ORIGEN_TEXTO: Record<string, string> = { mano: "tu mano", mazo: "tu mazo", hiatus: "tu Hiatus" };
+/** Cola de los efectos con duración: «… este turno», «… hasta tu próximo turno» o nada (dura en mesa). */
+const DURACION_TEXTO: Record<string, string> = { turno: " este turno", hasta_tu_turno: " hasta tu próximo turno", permanente: "" };
 const DESTINO_TEXTO: Record<string, string> = {
   mano: "a la mano de su dueño",
   arriba: "arriba del mazo de su dueño",
@@ -468,6 +471,12 @@ export function textoDeEfecto(ef: Efecto): string {
         : "Elige un VTuber de tu Hiatus y copia sus stats impresos y sus habilidades.";
     case "tope_rival_boca_abajo":
       return "Pon boca abajo en tu mesa la primera carta del mazo rival: cuenta como un VTuber 1/1/1 y, al salir de la mesa, va al Hiatus de su dueño.";
+    case "otorgar_clave": {
+      const nombre = ef.clave === "ataque_multiple" ? "Ataque doble (ataca 2 veces por turno)" : PALABRAS_CLAVE[ef.clave].nombre;
+      return gana(ef.alcance, `${nombre}${DURACION_TEXTO[ef.duracion]}`);
+    }
+    case "defensa_temporal":
+      return gana(ef.alcance, `+${ef.n} de Defensa${DURACION_TEXTO[ef.hasta]}`);
   }
 }
 
