@@ -1,28 +1,39 @@
 # Sistema de diseño de VTuberDex
 
-Una sola identidad para la web y para el correo saliente: oscura, con un acento turquesa y un
-resplandor violeta de fondo. La fuente de verdad de los colores es `app/globals.css` (`@theme`);
-las superficies que no leen ese CSS (el correo) usan la copia de `lib/diseno.mjs`, y
-`lib/diseno.test.ts` falla si se desfasan.
+Una sola identidad para la web y para el correo saliente: **oro sobre morado**. Bordes y letras
+dorados, fondos morados que se funden a negro. La fuente de verdad de los colores es
+`app/globals.css` (`@theme`); las superficies que no leen ese CSS (el correo) usan la copia de
+`lib/diseno.mjs`, y `lib/diseno.test.ts` falla si se desfasan.
 
 ## Colores
 
 | Token       | Valor     | Uso                                                                       |
 | ----------- | --------- | ------------------------------------------------------------------------- |
-| `void`      | `#05060a` | Fondo de página; fondo de la cabecera del correo y de las cajas de código |
-| `panel`     | `#0d1017` | Tarjetas y paneles                                                        |
-| `panelSoft` | `#141924` | Cajas internas, pie del correo                                            |
-| `line`      | `#232a38` | Bordes y divisores                                                        |
-| `ink`       | `#e8ecf5` | Texto principal                                                           |
-| `muted`     | `#8b96ad` | Texto secundario, notas, etiquetas                                        |
-| `accent`    | `#5eead4` | Acento de marca: enlaces, botón principal, códigos                        |
-| `violeta`   | `#a855f7` | Segundo tono de marca (resplandor del fondo, degradado de la franja)      |
+| `void`      | `#0a0412` | Negro con tinte morado: final del degradado, campos de formulario, cabecera del correo |
+| `panel`     | `#1c0d30` | Tarjetas y paneles (morado profundo, con degradado a negro en la web)     |
+| `panelSoft` | `#28133f` | Cajas internas, pie del correo                                            |
+| `line`      | `#8a6a2c` | Bordes y divisores (oro viejo)                                            |
+| `ink`       | `#f6e7c1` | Texto principal (oro champán)                                             |
+| `muted`     | `#c2a771` | Texto secundario, notas, etiquetas (oro apagado)                          |
+| `accent`    | `#f0c24b` | Oro vivo: enlaces, botón principal, códigos, foco                         |
+| `violeta`   | `#8c3cdc` | Morado de marca (resplandor del fondo, degradado de la franja del correo) |
 | `peligro`   | `#f87171` | Solo estados: acciones irreversibles (baja)                               |
 | `aviso`     | `#fbbf24` | Solo estados: acceso del mantenedor                                       |
 | `exito`     | `#34d399` | Solo estados: bienvenida y confirmaciones                                 |
 
 Los tres últimos son **semánticos**: indican qué tipo de mensaje es, no se usan como decoración.
 Texto sobre un color de acento siempre es `void` (contraste alto con los cinco).
+
+### Degradados y metal (solo web, `app/globals.css`)
+
+- **Fondo de página** (`--dex-fondo`): morado `#2b0f4a` arriba que baja a negro `#050208`, con un
+  resplandor dorado a la izquierda y uno morado a la derecha. Va fijo a la pantalla.
+- **Paneles**: todo elemento con `bg-dex-panel*` como clase propia recibe un degradado a negro
+  encima de su morado (capa base: un `bg-gradient-*` explícito sigue mandando).
+- **Títulos** `h1`–`h3`: oro metálico (`--dex-oro`, claro arriba y bronce abajo), salvo los que piden
+  otro color (`text-dex-muted`, estados) y el juego (`[data-tcg]`), que tiene identidad propia.
+  Para otro texto en oro metálico: clase `.dex-oro-texto`.
+- **Botón principal** (`bg-dex-accent` en `button`/`a`): brillo arriba y bronce abajo, como metal.
 
 ## Tipografía
 

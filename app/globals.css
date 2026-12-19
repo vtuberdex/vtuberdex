@@ -14,18 +14,23 @@
 }
 
 /* ============================================================================
-   Tema del VTuberDex.
-   Los colores "de marca" vienen del propio dato (themeColor de cada VTuber),
-   así que aquí solo se definen superficies neutras y tipografía.
+   Tema del VTuberDex: «oro sobre morado».
+   Bordes y letras dorados; fondos morados que se funden a negro. Los colores "de marca" de cada
+   VTuber siguen viniendo del propio dato (themeColor) y solo viven en sus cartas: aquí se definen
+   las superficies, la tinta y el acento del sitio. Copia para el correo en `lib/diseno.mjs`.
    ========================================================================== */
 @theme {
-  --color-dex-void: #05060a;
-  --color-dex-panel: #0d1017;
-  --color-dex-panel-soft: #141924;
-  --color-dex-line: #232a38;
-  --color-dex-ink: #e8ecf5;
-  --color-dex-muted: #8b96ad;
-  --color-dex-accent: #5eead4;
+  /* Fondo de página: negro con un tinte morado (donde termina el degradado). */
+  --color-dex-void: #0a0412;
+  /* Paneles morados; `[class*=bg-dex-panel]` les suma un degradado a negro (ver más abajo). */
+  --color-dex-panel: #1c0d30;
+  --color-dex-panel-soft: #28133f;
+  /* Bordes en oro viejo: se ven dorados sin competir con el texto. */
+  --color-dex-line: #8a6a2c;
+  /* Letras doradas: champán para leer, oro apagado para notas, oro vivo para el acento. */
+  --color-dex-ink: #f6e7c1;
+  --color-dex-muted: #c2a771;
+  --color-dex-accent: #f0c24b;
   /* Asul para todo el texto de la interfaz (incluidos los números, antes en monoespaciada);
      Knewave para los títulos. Las variables las define `next/font` en <html> (app/layout.tsx). */
   --font-display: var(--font-asul), ui-serif, Georgia, serif;
@@ -35,7 +40,14 @@
 
 :root {
   color-scheme: dark;
-  --dex-glow: 0 0 24px rgb(94 234 212 / 0.25);
+  --dex-glow: 0 0 24px rgb(240 194 75 / 0.3);
+  /* Oro en degradado (claro arriba, bronce abajo): títulos y detalles metálicos. */
+  --dex-oro: linear-gradient(180deg, #fff3cc 0%, #f3cf6a 38%, #d7a23a 70%, #a8761f 100%);
+  /* Fondo de la página: morado arriba que se funde a negro abajo. */
+  --dex-fondo:
+    radial-gradient(1100px 650px at 12% -12%, rgb(240 194 75 / 0.09), transparent 60%),
+    radial-gradient(1000px 750px at 88% -5%, rgb(140 60 220 / 0.32), transparent 62%),
+    linear-gradient(180deg, #2b0f4a 0%, #1a0930 35%, #0d0518 70%, #050208 100%);
   /* 0 salvo que el estandarte de VRTon esté en la página (`VRTON_VISIBLE`): ver `:has(.pendon-h)`. */
   --estandarte-alto: 0rem;
   /* Alto que NO es el libro en el catálogo (cabecera + barra + paginación + pie), MEDIDO en 1440x900:
@@ -52,21 +64,18 @@ body {
 }
 
 body {
-  background:
-    radial-gradient(
-      1200px 700px at 15% -10%,
-      rgb(94 234 212 / 0.08),
-      transparent 60%
-    ),
-    radial-gradient(
-      900px 600px at 90% 10%,
-      rgb(168 85 247 / 0.08),
-      transparent 55%
-    ),
-    var(--color-dex-void);
+  /* `fixed`: el degradado acompaña a la pantalla y una página larga no termina en un negro plano
+     (Safari de iOS lo ignora y lo estira sobre el documento, que también se ve bien). */
+  background: var(--dex-fondo), var(--color-dex-void);
+  background-attachment: fixed;
   color: var(--color-dex-ink);
   font-family: var(--font-display);
   -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: rgb(240 194 75 / 0.35);
+  color: #fff8e6;
 }
 
 /* Títulos: Knewave, que solo tiene peso 400 (una negrita sería sintética). */
@@ -80,14 +89,63 @@ h6 {
   font-weight: 400;
 }
 
-/* Rejilla técnica de fondo, coherente con la estética "terminal" del origen. */
+/* Títulos en oro metálico. Sin capa a propósito: gana a `text-dex-ink`, que es el color que casi todos
+   traen. Quedan fuera los que piden otro tono (rótulos en `text-dex-muted`, estados en rojo/ámbar…) y
+   el juego (`[data-tcg]`, app/game/layout.tsx), que tiene su propia identidad visual. */
+:is(h1, h2, h3):not(
+    [class*="text-dex-muted"],
+    [class*="text-dex-accent"],
+    [class*="text-red-"],
+    [class*="text-rose-"],
+    [class*="text-amber-"],
+    [class*="text-emerald-"],
+    [class*="text-slate-"],
+    [class*="text-white"],
+    [class*="text-black"],
+    [class*="text-["],
+    [data-tcg] *
+  ),
+.dex-oro-texto {
+  background-image: var(--dex-oro);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+
+/* Paneles morados con degradado a negro. Solo con `bg-dex-panel*` como clase propia (no `hover:` ni
+   `md:`), y en la capa base para que un `bg-gradient-*`/`bg-[url()]` explícito siga mandando. */
+@layer base {
+  :where([class^="bg-dex-panel"], [class*=" bg-dex-panel"]) {
+    background-image: linear-gradient(
+      180deg,
+      rgb(150 80 230 / 0.07) 0%,
+      transparent 45%,
+      rgb(0 0 0 / 0.42) 100%
+    );
+  }
+}
+
+/* Botón principal en oro (`bg-dex-accent` opaco, no `/20`): el plano se vuelve metal con brillo arriba. */
+@layer base {
+  :where([class~="bg-dex-accent"]):where(button, a, [role="button"]) {
+    background-image: linear-gradient(
+      180deg,
+      rgb(255 248 220 / 0.55) 0%,
+      transparent 45%,
+      rgb(120 70 10 / 0.35) 100%
+    );
+  }
+}
+
+/* Rejilla de fondo en hilo de oro, muy tenue: solo se nota cerca de la cabecera. */
 .dex-grid::before {
   content: "";
   position: fixed;
   inset: 0;
   background-image:
-    linear-gradient(rgb(255 255 255 / 0.025) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(255 255 255 / 0.025) 1px, transparent 1px);
+    linear-gradient(rgb(240 194 75 / 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(240 194 75 / 0.035) 1px, transparent 1px);
   background-size: 48px 48px;
   mask-image: radial-gradient(circle at 50% 0%, black, transparent 75%);
   z-index: 0;
@@ -112,7 +170,7 @@ h6 {
 }
 
 .dex-skeleton {
-  background: linear-gradient(90deg, #141924 25%, #1d2432 50%, #141924 75%);
+  background: linear-gradient(90deg, #1c0d30 25%, #2e1748 50%, #1c0d30 75%);
   background-size: 200% 100%;
   animation: dex-shimmer 1.4s linear infinite;
 }
@@ -344,7 +402,7 @@ h6 {
   color: #fff;
 }
 .pendon:focus-visible {
-  outline: 3px solid #5eead4;
+  outline: 3px solid var(--color-dex-accent);
   outline-offset: 4px;
 }
 /* En pantallas bajas el bloque de Teletón sobra: gana el espacio del logo y la fecha. */
@@ -480,7 +538,7 @@ h6 {
   background: var(--pendon-tinta);
 }
 .pendon-h:focus-visible {
-  outline: 3px solid #5eead4;
+  outline: 3px solid var(--color-dex-accent);
   outline-offset: 4px;
 }
 /* Celular: compacto. Logo, fecha y botón; sin Teletón, evento ni horas. */

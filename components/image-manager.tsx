@@ -444,7 +444,7 @@ export function ImageManager({ token, detail, onUpdated }: Readonly<Props>) {
                   type="button"
                   disabled={working}
                   onClick={() => inputs.current[kind]?.click()}
-                  className="rounded-lg bg-teal-500/20 px-3 py-1.5 text-xs font-semibold text-teal-100 transition hover:bg-teal-500/30 disabled:opacity-50"
+                  className="rounded-lg bg-dex-accent/20 px-3 py-1.5 text-xs font-semibold text-dex-ink transition hover:bg-dex-accent/30 disabled:opacity-50"
                 >
                   {textoDeSubida(working, Boolean(info.path))}
                 </button>
