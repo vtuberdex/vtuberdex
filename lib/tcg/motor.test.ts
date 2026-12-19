@@ -123,6 +123,10 @@ describe("Viewers", () => {
     let e = empezar(partida());
     for (let i = 0; i < 12; i++) {
       e = hacer(e, { tipo: "terminar_turno", jugador: e.activo });
+      // Sin jugar nada la mano pasa de 8: se eligen los descartes antes de que cambie el turno.
+      if (e.elecciones?.length) {
+        e = hacer(e, decidirAccion(e, e.elecciones[0].jugador) as Accion);
+      }
     }
     // 13 turnos: el jugador 0 jugó 7 y el 1 jugó 6
     expect(e.jugadores[0].contadorViewers).toBe(7);

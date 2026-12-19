@@ -26,6 +26,8 @@ const ficha = (i: number): FichaTcg => ({
   powerScore: null,
   premium: null,
   habilidades: [],
+  // Coste fijo: sin stats el Coste sale de un hash del slug y alguna saldría Legendaria (1 copia).
+  tcg: { habilidades: null, claves: null, stats: { coste: 3 } },
 });
 
 const conFacciones = (f: FichaTcg, ...slugs: string[]): FichaTcg => ({
