@@ -7,6 +7,7 @@
 import { OPCIONES_DE_CAMPO, TIPOS_DE_EFECTO } from "@/shared/tcg-habilidades.mjs";
 import type { HabilidadTcgAdmin } from "@/lib/api";
 import { textoDeHabilidad, type AsignacionTcg, type StatsManuales } from "@/lib/tcg/cartas";
+import { combinacionDe, entradaGlosario, habilidadDeGlosario, habilidadesDeCombinacion } from "@/lib/tcg/glosario";
 import type { Habilidad } from "@/lib/tcg/tipos";
 
 export type EfectoBorrador = HabilidadTcgAdmin["efectos"][number];
@@ -163,4 +164,37 @@ function statsValidos(s: StatsManuales): StatsManuales {
  */
 export function faccionAjena(h: Pick<HabilidadTcgAdmin, "requisito">, faccionesDeLaFicha: string[]): boolean {
   return h.requisito.tipo === "faccion" && faccionesDeLaFicha.length === 0;
+}
+
+/**
+ * Borrador que nace del glosario de la planilla (mad, 2026-12-19): una habilidad (`idA`) o la
+ * combinación de dos (`idA` + `idB`, la P-xxxx de la planilla). Si la combinación no cabe en UNA
+ * habilidad (una es continua, o tienen momentos distintos), llena la primera y `aviso` dice cuál falta
+ * crear aparte. `null` si alguna no tiene soporte en el motor.
+ */
+export function borradorDesdeGlosario(
+  idA: string,
+  idB?: string,
+): { borrador: Borrador; combinacion?: string; aviso?: string; aproximada?: string[] } | null {
+  const a = entradaGlosario(idA);
+  if (!a) {
+    return null;
+  }
+  const b = idB ? entradaGlosario(idB) : undefined;
+  const c = b ? combinacionDe(a.id, b.id) : undefined;
+  const habilidades = c ? habilidadesDeCombinacion(c) : (() => {
+    const h = habilidadDeGlosario(a);
+    return h ? [h] : null;
+  })();
+  if (!habilidades?.length) {
+    return null;
+  }
+  const [h, otra] = habilidades;
+  const aproximada = [a, b].filter((g) => g?.aproximada).map((g) => `${g?.nombre}: ${g?.aproximada}`);
+  return {
+    borrador: { ...BORRADOR_VACIO, nombre: h.nombre, activador: h.activador, efectos: h.efectos as EfectoBorrador[] },
+    ...(c ? { combinacion: c.id } : {}),
+    ...(otra ? { aviso: `Esta combinación va en dos habilidades: crea aparte «${otra.nombre}» desde el glosario.` } : {}),
+    ...(aproximada.length ? { aproximada } : {}),
+  };
 }
