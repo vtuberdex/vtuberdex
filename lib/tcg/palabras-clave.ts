@@ -51,6 +51,10 @@ export const PALABRAS_CLAVE: Record<PalabraClave, InfoClave> = {
     efecto: "Si tumba a un VTuber en combate, el daño que sobra pasa a los PV del rival.",
   },
   ataque_multiple: { nombre: "Ataque múltiple", numero: true, efecto: "Puede atacar N veces en el mismo turno." },
+  robo_de_vida: {
+    nombre: "Robo de vida",
+    efecto: "El daño de combate que hace (a un VTuber o a los PV) lo recupera su controlador en PV, sin pasar del valor inicial.",
+  },
 };
 
 export const tiene = (def: DefCarta, p: PalabraClave) => def.palabrasClave.includes(p);

@@ -122,7 +122,9 @@ export function FilaEfecto({
             {ALCANCES.filter(
               (a) =>
                 (!CONTINUO.has(efecto.tipo) || !ALCANCES_ELEGIDOS.includes(a.id)) &&
-                (!sinFuente || !ALCANCES_CON_FUENTE.has(a.id)),
+                (!sinFuente || !ALCANCES_CON_FUENTE.has(a.id)) &&
+                // «El VTuber que lo ataca» solo existe en una habilidad de combate.
+                (a.id !== "atacante" || (!sinFuente && !sinContinuos && !CONTINUO.has(efecto.tipo))),
             ).map((a) => (
               <option key={a.id} value={a.id}>
                 {a.etiqueta}

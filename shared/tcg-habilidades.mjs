@@ -23,6 +23,8 @@ export const ACTIVADORES = [
   { id: "inicio_turno", etiqueta: "Al inicio de tu turno" },
   { id: "al_atacar", etiqueta: "Al atacar" },
   { id: "al_recibir_dano", etiqueta: "Al recibir daño" },
+  // Glosario de mad (2026-12-19), «Reacción de combate»: antes del golpe, con el atacante a mano.
+  { id: "al_ser_atacado", etiqueta: "Al ser atacado" },
 ];
 
 /** A quién toca un efecto. */
@@ -37,7 +39,15 @@ export const ALCANCES = [
   { id: "rival_mas_fuerte", etiqueta: "El VTuber rival de más Ataque" },
   { id: "propio_elegido", etiqueta: "Un VTuber propio que elija el jugador" },
   { id: "rival_elegido", etiqueta: "Un VTuber rival que elija el jugador" },
+  { id: "atacante", etiqueta: "El VTuber que lo ataca (en combate)" },
 ];
+
+/**
+ * El alcance `atacante` solo tiene a quién tocar en combate: en una habilidad «Al ser atacado» o
+ * «Al recibir daño» (si el daño viene de un choque). En cualquier otro sitio no tocaría a nadie.
+ */
+export const ACTIVADORES_DE_COMBATE = ["al_ser_atacado", "al_recibir_dano"];
+const MENSAJE_ATACANTE = "«El VTuber que lo ataca» solo sirve en habilidades «Al ser atacado» o «Al recibir daño».";
 
 /** Alcances que preguntan al resolverse: un efecto continuo (aura, inmunidad) no puede usarlos. */
 export const ALCANCES_ELEGIDOS = ["propio_elegido", "rival_elegido"];
@@ -107,6 +117,8 @@ export const OPCIONES_DE_CAMPO = {
       { id: "shadowban", etiqueta: "Shadowban" },
       { id: "mod_shield", etiqueta: "Mod Shield" },
       { id: "callout", etiqueta: "Callout" },
+      { id: "debut", etiqueta: "Debut (ataca el turno en que entra)" },
+      { id: "robo_de_vida", etiqueta: "Robo de vida" },
     ],
   },
   duracion: {
@@ -196,6 +208,9 @@ export const TIPOS_DE_EFECTO = [
   // Matriz de Ritcher, fase 1 (2026-12-19): Provocación/Guardia, ataque doble y Arrollar que da una habilidad.
   { id: "otorgar_clave", etiqueta: "Dar palabra clave", campos: ["clave", "duracion", "alcance"], grupo: "Control y turno" },
   { id: "defensa_temporal", etiqueta: "+Defensa por un tiempo", campos: ["n", "hasta", "alcance"], grupo: "Stats y daño" },
+  // Glosario de mad (2026-12-19): «Mirar mano y tomar control» y «Rescate desde el Destierro».
+  { id: "invocar_de_mano_rival", etiqueta: "Tomar VTuber de la mano rival (Coste ≤ N)", campos: ["n"], grupo: "Mesa y zonas" },
+  { id: "rescatar_desterrada", etiqueta: "Rescatar cartas desterradas", campos: ["n", "destino"], grupo: "Mesa y zonas" },
 ];
 
 /** Efectos continuos: los únicos que van en una habilidad «Siempre» (y solo ahí). */
@@ -216,6 +231,7 @@ export const CLAVES_ASIGNABLES = [
   { id: "guardia", etiqueta: "Guardia (Provocación)", numero: false },
   { id: "arrollar", etiqueta: "Arrollar", numero: false },
   { id: "ataque_multiple", etiqueta: "Ataque múltiple", numero: true },
+  { id: "robo_de_vida", etiqueta: "Robo de vida", numero: false },
 ];
 
 /** Palabras clave que hacen algo por sí solas al jugar la carta (Donación cura, Resub recupera cartas). */
@@ -343,6 +359,12 @@ export function validarHabilidad(crudo) {
       errores.push({ ruta: "efectos", mensaje: "Una habilidad «Siempre» solo puede tener efectos continuos (aura o inmunidad)." });
     } else if (h.activador !== "continua" && auras > 0) {
       errores.push({ ruta: "efectos", mensaje: "El aura y la inmunidad solo van en habilidades «Siempre»." });
+    }
+    if (!ACTIVADORES_DE_COMBATE.includes(h.activador)) {
+      const iAtacante = efectos.findIndex((e) => e.alcance === "atacante");
+      if (iAtacante >= 0) {
+        errores.push({ ruta: `efectos.${iAtacante}.alcance`, mensaje: MENSAJE_ATACANTE });
+      }
     }
     // Sacrificio es un coste: va primero, para que sin víctima no se resuelva nada más.
     const iSac = efectos.findIndex((e) => e.tipo === "sacrificar");
@@ -514,6 +536,8 @@ export function validarArma(crudo) {
         errores.push(res.error);
       } else if (EFECTOS_CONTINUOS.has(res.efecto.tipo)) {
         errores.push({ ruta: `efectos.${i}`, mensaje: "El aura y la inmunidad van en una habilidad «Siempre», no al equipar." });
+      } else if (res.efecto.alcance === "atacante") {
+        errores.push({ ruta: `efectos.${i}.alcance`, mensaje: MENSAJE_ATACANTE });
       } else {
         efectos.push(res.efecto);
       }
@@ -591,6 +615,9 @@ export function motivoEfectoSinFuente(ef) {
   }
   if (ALCANCES_CON_FUENTE.has(ef?.alcance)) {
     return "«Este VTuber» y «Tus otros VTubers de la facción» necesitan un VTuber que lo cause: elige otro alcance.";
+  }
+  if (ef?.alcance === "atacante") {
+    return MENSAJE_ATACANTE;
   }
   return null;
 }
