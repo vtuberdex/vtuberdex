@@ -23,7 +23,7 @@
  *  - Diferencia digital (para fluidez, como en otros TCG digitales): la fase principal y el combate
  *    no van separados; se puede atacar y jugar cartas en cualquier orden dentro del turno.
  */
-import { tiene, valorClave } from "./palabras-clave";
+import { ATAQUES_OTORGADOS, PALABRAS_CLAVE, tiene, tieneEnMesa, valorClave } from "./palabras-clave";
 import { reglasCon, type Reglas } from "./reglas";
 import type {
   Accion,
@@ -31,6 +31,7 @@ import type {
   CartaEnJuego,
   ContextoEfecto,
   DefCarta,
+  Duracion,
   Efecto,
   Eleccion,
   Estado,
@@ -447,9 +448,14 @@ export function puedeAtacar(e: Estado, uid: string): boolean {
   );
 }
 
-/** Cuántas veces por turno ataca un VTuber (Ataque múltiple N; 1 sin ella). */
-export function ataquesPorTurno(def: DefCarta): number {
-  return tiene(def, "ataque_multiple") ? Math.max(2, valorClave(def, "ataque_multiple", 2)) : 1;
+/**
+ * Cuántas veces por turno ataca un VTuber (Ataque múltiple N; 1 sin ella). Con `v`, cuenta también
+ * el ataque doble que le dio un efecto (`otorgar_clave`), sin sumarlo al impreso.
+ */
+export function ataquesPorTurno(def: DefCarta, v?: Pick<VtuberEnMesa, "clavesOtorgadas"> | null): number {
+  const impresos = tiene(def, "ataque_multiple") ? Math.max(2, valorClave(def, "ataque_multiple", 2)) : 1;
+  const otorgados = v?.clavesOtorgadas?.some((c) => c.clave === "ataque_multiple") ? ATAQUES_OTORGADOS : 1;
+  return Math.max(impresos, otorgados);
 }
 
 /**
@@ -460,11 +466,11 @@ export function ataquesPorTurno(def: DefCarta): number {
 export function bloqueantes(e: Estado, j: JugadorId, atacante?: string): VtuberEnMesa[] {
   // Sellada o con Parálisis no bloquea. Guardia se interpone aunque ya haya atacado.
   const libres = e.jugadores[j].mesa.filter(
-    (v) => libreDeEstados(v) && (!v.agotado || tiene(defDe(e, v.def), "guardia")),
+    (v) => libreDeEstados(v) && (!v.agotado || tieneEnMesa(defDe(e, v.def), v, "guardia")),
   );
   const at = atacante ? buscarEnMesa(e, atacante) : null;
-  if (at && tiene(defDe(e, at.v.def), "shadowban")) {
-    return libres.filter((v) => tiene(defDe(e, v.def), "mod_shield"));
+  if (at && tieneEnMesa(defDe(e, at.v.def), at.v, "shadowban")) {
+    return libres.filter((v) => tieneEnMesa(defDe(e, v.def), v, "mod_shield"));
   }
   return libres;
 }
@@ -485,11 +491,11 @@ export function blancosDeAtaque(e: Estado, uid: string): (string | null)[] {
   if (!muro.length) {
     return [...todos, null];
   }
-  if (tiene(defDe(e, en.v.def), "callout")) {
+  if (tieneEnMesa(defDe(e, en.v.def), en.v, "callout")) {
     return todos;
   }
   // Guardia (Provocación): si alguno de los bloqueantes la tiene, hay que ir contra ellos primero.
-  const guardias = muro.filter((v) => tiene(defDe(e, v.def), "guardia"));
+  const guardias = muro.filter((v) => tieneEnMesa(defDe(e, v.def), v, "guardia"));
   return (guardias.length ? guardias : muro).map((v) => v.uid);
 }
 
@@ -648,8 +654,8 @@ export function calcularDano(
 /** `deEfecto`: daño de una carta (no de combate). Con Mod Shield ese daño no gasta la Defensa. */
 function danarVtuber(e: Estado, v: VtuberEnMesa, n: number, ev: Evento[], deEfecto = false): Dano {
   const d = calcularDano(v.defensa, v.salud, n, e.reglas.sobrantePasaASalud);
-  if (!(deEfecto && tiene(defDe(e, v.def), "mod_shield"))) {
-    v.defensa -= d.aDefensa;
+  if (!(deEfecto && tieneEnMesa(defDe(e, v.def), v, "mod_shield"))) {
+    gastarDefensa(v, d.aDefensa);
   }
   v.salud -= d.aSalud;
   ev.push({ tipo: "dano_vtuber", uid: v.uid, aDefensa: d.aDefensa, aSalud: d.aSalud });
@@ -669,6 +675,58 @@ function danarVtuber(e: Estado, v: VtuberEnMesa, n: number, ev: Evento[], deEfec
 }
 
 let profundidadDano = 0;
+
+/** Baja la Defensa; lo que se gasta sale primero de la Defensa temporal (así al vencer no se quita dos veces). */
+function gastarDefensa(v: VtuberEnMesa, n: number) {
+  v.defensa -= n;
+  let resto = n;
+  for (const t of v.defensaTemporal ?? []) {
+    const quita = Math.min(t.n, resto);
+    t.n -= quita;
+    resto -= quita;
+  }
+  if (v.defensaTemporal) {
+    v.defensaTemporal = v.defensaTemporal.filter((t) => t.n > 0);
+  }
+}
+
+/** Turno al empezar el cual vence lo que da un efecto (ver `Duracion`); `undefined` = no vence. */
+function venceDe(e: Estado, j: JugadorId, duracion: Duracion): number | undefined {
+  if (duracion === "permanente") {
+    return undefined;
+  }
+  if (duracion === "turno") {
+    return e.turno + 1;
+  }
+  // «Hasta tu próximo turno»: dura el turno rival y se va al empezar el siguiente de `j`.
+  return e.activo === j ? e.turno + 2 : e.turno + 1;
+}
+
+/** Al empezar el turno `e.turno`: se van las palabras clave otorgadas y la Defensa temporal que vencen. */
+function vencerTemporales(e: Estado, ev: Evento[]) {
+  for (const p of e.jugadores) {
+    for (const v of p.mesa) {
+      if (v.clavesOtorgadas) {
+        v.clavesOtorgadas = v.clavesOtorgadas.filter((c) => c.vence === undefined || c.vence > e.turno);
+        if (!v.clavesOtorgadas.length) {
+          delete v.clavesOtorgadas;
+        }
+      }
+      if (v.defensaTemporal) {
+        const vencen = v.defensaTemporal.filter((t) => t.vence <= e.turno);
+        const quita = Math.min(v.defensa, vencen.reduce((t, x) => t + x.n, 0));
+        if (quita) {
+          v.defensa -= quita;
+          ev.push({ tipo: "mejora", uid: v.uid, stat: "defensa", n: -quita });
+        }
+        v.defensaTemporal = v.defensaTemporal.filter((t) => t.vence > e.turno);
+        if (!v.defensaTemporal.length) {
+          delete v.defensaTemporal;
+        }
+      }
+    }
+  }
+}
 
 function danarJugador(e: Estado, j: JugadorId, n: number, ev: Evento[]) {
   if (n <= 0) {
@@ -915,6 +973,7 @@ function iniciarTurno(e: Estado, j: JugadorId, ev: Evento[]) {
   const jug = e.jugadores[j];
   e.turno += 1;
   e.activo = j;
+  vencerTemporales(e, ev);
   jug.turnosJugados += 1;
   jug.contadorViewers =
     jug.turnosJugados === 1 ? e.reglas.viewersIniciales : jug.contadorViewers + 1;
@@ -1059,7 +1118,7 @@ function resolverAtaque(e: Estado, atacanteUid: string, objetivo: string | null,
   danarVtuber(e, en.v, atkO, ev);
   anotar(e, `${defA.nombre} ataca a ${defDe(e, ob.v.def).nombre}.`);
   // Arrollar: si lo tumba, el daño que sobra va a los PV del rival.
-  if (tiene(defA, "arrollar") && ob.v.salud <= 0 && golpe.sobrante > 0) {
+  if (tieneEnMesa(defA, en.v, "arrollar") && ob.v.salud <= 0 && golpe.sobrante > 0) {
     ev.push({ tipo: "aviso", jugador: j, uid: atacanteUid, texto: `Arrollar: −${golpe.sobrante} PV` });
     danarJugador(e, rival(j), golpe.sobrante, ev);
   }
@@ -1475,12 +1534,12 @@ function resolverEfectoNuevo(e: Estado, ef: Efecto, ctx: Contexto, ev: Evento[])
     }
     case "bajar_defensa":
       for (const v of objetivosDeAlcance(e, ef.alcance, ctx)) {
-        if (tiene(defDe(e, v.def), "mod_shield")) {
+        if (tieneEnMesa(defDe(e, v.def), v, "mod_shield")) {
           aviso("Mod Shield", v.uid);
           continue;
         }
         const baja = Math.min(v.defensa, ef.n);
-        v.defensa -= baja;
+        gastarDefensa(v, baja);
         if (baja) {
           ev.push({ tipo: "mejora", uid: v.uid, stat: "defensa", n: -baja });
         }
@@ -1559,6 +1618,38 @@ function resolverEfectoNuevo(e: Estado, ef: Efecto, ctx: Contexto, ev: Evento[])
       v.oculta = carta;
       aviso("Carta del rival boca abajo", v.uid);
       anotar(e, `${nombreJugador(j)}: pone boca abajo en su mesa la primera carta del mazo rival.`);
+      break;
+    }
+    // --- palabras clave y Defensa con duración (matriz de Ritcher, fase 1) ---
+    case "otorgar_clave": {
+      const vence = venceDe(e, j, ef.duracion);
+      for (const v of objetivosDeAlcance(e, ef.alcance, ctx)) {
+        const lista = (v.clavesOtorgadas ??= []);
+        const ya = lista.find((c) => c.clave === ef.clave);
+        if (!ya) {
+          lista.push(vence === undefined ? { clave: ef.clave } : { clave: ef.clave, vence });
+        } else if (ya.vence !== undefined && (vence === undefined || vence > ya.vence)) {
+          // Dos veces la misma: queda la que dura más.
+          ya.vence = vence;
+          if (vence === undefined) {
+            delete ya.vence;
+          }
+        }
+        if (ef.clave === "ataque_multiple" && v.ataquesTurno) {
+          // Ataque doble dado «al atacar»: el primer ataque ya lo había agotado.
+          v.agotado = v.ataquesTurno >= ataquesPorTurno(defDe(e, v.def), v);
+        }
+        aviso(`Gana ${PALABRAS_CLAVE[ef.clave].nombre}`, v.uid);
+      }
+      break;
+    }
+    case "defensa_temporal": {
+      const vence = venceDe(e, j, ef.hasta) as number;
+      for (const v of objetivosDeAlcance(e, ef.alcance, ctx)) {
+        v.defensa += ef.n;
+        (v.defensaTemporal ??= []).push({ n: ef.n, vence });
+        ev.push({ tipo: "mejora", uid: v.uid, stat: "defensa", n: ef.n });
+      }
       break;
     }
     default:
@@ -2302,7 +2393,7 @@ export function aplicarAccion(original: Estado, accion: Accion): Resultado {
       const defV = defDe(e, v.def);
       v.ataquesTurno = (v.ataquesTurno ?? 0) + 1;
       // Ataque múltiple: queda agotado al gastar su último ataque del turno.
-      v.agotado = v.ataquesTurno >= ataquesPorTurno(defV);
+      v.agotado = v.ataquesTurno >= ataquesPorTurno(defV, v);
       ev.push({ tipo: "ataque", jugador: j, atacante: v.uid, objetivo });
       dispararHabilidades(e, j, v.uid, defV, "al_atacar", ev);
       comprobarMuertes(e, ev);

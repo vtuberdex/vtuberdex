@@ -224,6 +224,11 @@ export function valorEfecto(
     case "pagar_viewers":
       // Los Viewers que paga dejan de servir para jugar cartas este turno; sin ellos, no pasa nada.
       return jug.viewers >= ef.n ? -2 * ef.n : -12;
+    case "otorgar_clave":
+      // Dar Guardia, Arrollar o ataque doble a quien ya está en mesa: vale si hay a quién.
+      return fuente || jug.mesa.length ? 4 : -4;
+    case "defensa_temporal":
+      return jug.mesa.length ? 2 + ef.n : -4;
     case "tope_rival_boca_abajo":
       return r.mazo.length && jug.mesa.length < e.reglas.mesaMaxima ? 5 + (r.mazo.length <= 5 ? 4 : 0) : -6;
     default:

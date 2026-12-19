@@ -8,7 +8,7 @@
  *
  * Las que llevan número (Donación, Resub, Raid) lo guardan en `DefCarta.valoresClave`.
  */
-import type { DefCarta, PalabraClave } from "./tipos";
+import type { DefCarta, PalabraClave, VtuberEnMesa } from "./tipos";
 
 export type InfoClave = { nombre: string; efecto: string; numero?: boolean };
 
@@ -57,6 +57,13 @@ export const tiene = (def: DefCarta, p: PalabraClave) => def.palabrasClave.inclu
 
 export const valorClave = (def: DefCarta, p: PalabraClave, porDefecto = 0) => def.valoresClave?.[p] ?? porDefecto;
 
+/** Ataques por turno que da un «Ataque múltiple» otorgado por un efecto (ataque doble). */
+export const ATAQUES_OTORGADOS = 2;
+
+/** La tiene impresa o se la dio un efecto mientras está en mesa (`otorgar_clave`). */
+export const tieneEnMesa = (def: DefCarta, v: Pick<VtuberEnMesa, "clavesOtorgadas"> | null | undefined, p: PalabraClave) =>
+  tiene(def, p) || Boolean(v?.clavesOtorgadas?.some((c) => c.clave === p));
+
 /** «Raid 2», «Debut»: lo que se imprime en la carta. */
 export function etiquetaClave(def: DefCarta, p: PalabraClave): string {
   const info = PALABRAS_CLAVE[p];
@@ -75,4 +82,23 @@ export function explicaciones(def: DefCarta): { titulo: string; efecto: string }
     titulo: etiquetaClave(def, p),
     efecto: PALABRAS_CLAVE[p].efecto.replace(/\bN\b/g, String(def.valoresClave?.[p] ?? "N")),
   }));
+}
+
+/**
+ * Explicaciones de un VTuber en mesa: las impresas y, detrás, las que le dio un efecto (marcadas
+ * «por efecto» para que no parezcan de la carta).
+ */
+export function explicacionesEnMesa(def: DefCarta, v: Pick<VtuberEnMesa, "clavesOtorgadas"> | null | undefined): { titulo: string; efecto: string }[] {
+  const propias = explicaciones(def);
+  const extra = [...new Set((v?.clavesOtorgadas ?? []).map((c) => c.clave))]
+    .filter((p) => !tiene(def, p))
+    .map((p) => {
+      const info = PALABRAS_CLAVE[p];
+      const n = p === "ataque_multiple" ? ATAQUES_OTORGADOS : undefined;
+      return {
+        titulo: `${n ? `${info.nombre} ${n}` : info.nombre} (por efecto)`,
+        efecto: info.efecto.replace(/\bN\b/g, String(n ?? "N")),
+      };
+    });
+  return [...propias, ...extra];
 }
