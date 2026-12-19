@@ -8,6 +8,7 @@ import {
   TcgError,
   armasParaJuego,
   artesParaJuego,
+  fondosParaJuego,
   asignacionesParaJuego,
   asignarACarta,
   crearArma,
@@ -17,11 +18,14 @@ import {
   eliminarArma,
   eliminarHabilidad,
   guardarArteDeFicha,
+  guardarFondoDeFicha,
   guardarImagenDeArma,
   leerArteDeFicha,
+  leerFondoDeFicha,
   leerImagenDeArma,
   listarTcg,
   quitarArteDeFicha,
+  quitarFondoDeFicha,
   quitarImagenDeArma,
 } from '../src/tcg-habilidades.mjs';
 import { validarArma, validarCartaCreada, validarHabilidad, validarAsignacion } from '../../shared/tcg-habilidades.mjs';
@@ -464,4 +468,22 @@ test('el arte propio de una ficha para el juego: solo WebP válido, versionado y
 
   assert.deepEqual(await quitarArteDeFicha(e, 'luna'), { slug: 'luna', imagen: null });
   assert.equal(await leerArteDeFicha(e, 'luna'), null);
+});
+
+test('el fondo propio de una ficha para el juego va aparte del arte y se puede quitar', async () => {
+  const e = nuevo();
+  await assert.rejects(guardarFondoDeFicha(e, 'luna', Buffer.from('no soy una imagen')), (err) => err.status === 400);
+  await assert.rejects(guardarFondoDeFicha(e, '../etc', webp(720, 1008)), (err) => err.status === 404);
+  assert.equal(await leerFondoDeFicha(e, 'luna'), null);
+
+  const fondo = await guardarFondoDeFicha(e, 'luna', webp(720, 1008), 'mad', new Date('2026-12-19T12:00:00Z'));
+  assert.match(fondo.imagen, /^\/api\/game\/fondo\/luna\?v=/);
+  assert.equal((await leerFondoDeFicha(e, 'luna')).bytes.length, webp(720, 1008).length);
+  assert.equal((await fondosParaJuego(e, ['luna', 'sol'])).get('luna'), fondo.imagen);
+  // El fondo no es el arte: cada capa en su tabla.
+  assert.equal(await leerArteDeFicha(e, 'luna'), null);
+  assert.equal((await artesParaJuego(e, ['luna'])).size, 0);
+
+  assert.deepEqual(await quitarFondoDeFicha(e, 'luna'), { slug: 'luna', imagen: null });
+  assert.equal(await leerFondoDeFicha(e, 'luna'), null);
 });

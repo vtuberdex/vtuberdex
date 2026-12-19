@@ -10,7 +10,7 @@
  * - `PreviaDelCatalogo`: la cara de la carta del catálogo con el MISMO dibujo que su textura 3D
  *   (`drawCardFront`), así lo que se ve aquí es lo que se verá en la ficha.
  * - `EncuadreDeFicha`: el panel del asistente, con las dos vistas (catálogo y juego) y el arte PROPIO de
- *   la carta del juego (`ArteTcgDeFicha`).
+ *   la carta del juego: el VTuber (`ArteTcgDeFicha`) y el fondo (`FondoTcgDeFicha`).
  *
  * Nada se guarda al mover un deslizador: el encuadre vive en el formulario y viaja con «Guardar», como
  * cualquier otro campo de la ficha (o de la carta creada).
@@ -205,6 +205,7 @@ export function EncuadreDeFicha({
   const conEncuadre: VtuberCard = { ...card, artFrame: valor };
   // Con arte propio del TCG el juego lo dibuja tal cual: el encuadre es de la imagen del catálogo.
   const arteTcg = fichaTcg?.arteTcg ?? null;
+  const fondoTcg = fichaTcg?.fondoTcg ?? null;
   const enJuego = fichaTcg ? cartaDeFicha({ ...fichaTcg, encuadre: arteTcg ? null : valor }) : null;
   return (
     <section
@@ -224,12 +225,15 @@ export function EncuadreDeFicha({
         {enJuego ? (
           <figure className="space-y-1">
             <CartaPrevia def={enJuego} />
-            <figcaption className="text-center text-xs text-dex-muted">{arteTcg ? "Juego (arte propio)" : "Juego"}</figcaption>
+            <figcaption className="text-center text-xs text-dex-muted">{arteTcg || fondoTcg ? `Juego (${[arteTcg && "VTuber propio", fondoTcg && "fondo propio"].filter(Boolean).join(" y ")})` : "Juego"}</figcaption>
           </figure>
         ) : null}
       </div>
       {fichaTcg ? (
-        <ArteTcgDeFicha token={token} slug={card.slug} actual={arteTcg} onCambio={() => setVersion((v) => v + 1)} />
+        <>
+          <ArteTcgDeFicha token={token} slug={card.slug} actual={arteTcg} onCambio={() => setVersion((v) => v + 1)} />
+          <FondoTcgDeFicha token={token} slug={card.slug} actual={fondoTcg} onCambio={() => setVersion((v) => v + 1)} />
+        </>
       ) : null}
     </section>
   );
@@ -243,6 +247,40 @@ const MENSAJE_DE_IMAGEN: Record<string, string> = {
   navegador: "Este navegador no puede convertir la imagen. Prueba con otro.",
 };
 
+/** Textos y llamadas de cada capa propia de la carta del juego: el VTuber (arte) y el fondo. */
+const CAPAS_TCG = {
+  vtuber: {
+    testid: "arte-tcg",
+    titulo: "Arte propio para la carta del juego",
+    ayuda:
+      "Sube un PNG diseñado para la carta del TCG: proporción de carta (ideal 720×1008), con el personaje arriba, porque la parte de abajo la cubre el texto. Se respeta la transparencia y solo cambia la carta del juego. Se guarda al subirlo.",
+    subir: "Subir arte del juego",
+    cambiar: "Cambiar arte del juego",
+    quitar: "Quitar arte del juego",
+    guardado: "Arte del juego guardado.",
+    quitado: "La carta del juego vuelve a usar la imagen del catálogo.",
+    fallo: "No se pudo guardar el arte.",
+    subirApi: (token: string, slug: string, imagen: Blob) => api.subirArteTcg(token, slug, imagen),
+    quitarApi: (token: string, slug: string) => api.quitarArteTcg(token, slug),
+  },
+  fondo: {
+    testid: "fondo-tcg",
+    titulo: "Fondo propio para la carta del juego",
+    ayuda:
+      "Sube una imagen para el fondo de la carta del TCG (ideal 720×1008): va detrás del VTuber, así que un VTuber con transparencia la deja ver. Solo cambia la carta del juego. Se guarda al subirlo.",
+    subir: "Subir fondo del juego",
+    cambiar: "Cambiar fondo del juego",
+    quitar: "Quitar fondo del juego",
+    guardado: "Fondo del juego guardado.",
+    quitado: "La carta del juego vuelve al fondo del catálogo.",
+    fallo: "No se pudo guardar el fondo.",
+    subirApi: (token: string, slug: string, imagen: Blob) => api.subirFondoTcg(token, slug, imagen),
+    quitarApi: (token: string, slug: string) => api.quitarFondoTcg(token, slug),
+  },
+} as const;
+
+type PropsDeCapa = Readonly<{ token: string; slug: string; actual: string | null; onCambio: () => void }>;
+
 /**
  * Arte PROPIO de la carta del juego (mad, 2026-12-18): en la carta del TCG el texto ocupa la parte de
  * abajo y el personaje del catálogo queda tapado, así que se puede subir un PNG diseñado para ella. Solo
@@ -250,12 +288,16 @@ const MENSAJE_DE_IMAGEN: Record<string, string> = {
  * (es dato del juego): el navegador lo deja en WebP 720×1008 como el arte de las cartas creadas, con su
  * transparencia.
  */
-export function ArteTcgDeFicha({
-  token,
-  slug,
-  actual,
-  onCambio,
-}: Readonly<{ token: string; slug: string; actual: string | null; onCambio: () => void }>) {
+export const ArteTcgDeFicha = (props: PropsDeCapa) => <CapaTcgDeFicha capa="vtuber" {...props} />;
+
+/**
+ * Fondo PROPIO de la carta del juego (mad, 2026-12-19: «poder modificar el VTuber y el fondo»): va
+ * detrás del VTuber y reemplaza, solo en el juego, el fondo de la ficha.
+ */
+export const FondoTcgDeFicha = (props: PropsDeCapa) => <CapaTcgDeFicha capa="fondo" {...props} />;
+
+function CapaTcgDeFicha({ capa, token, slug, actual, onCambio }: PropsDeCapa & { capa: keyof typeof CAPAS_TCG }) {
+  const t = CAPAS_TCG[capa];
   const [ocupado, setOcupado] = useState(false);
   const [mensaje, setMensaje] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
 
@@ -272,7 +314,7 @@ export function ArteTcgDeFicha({
           ? (MENSAJE_DE_IMAGEN[e.codigo] ?? e.message)
           : e instanceof ApiError
             ? e.message
-            : "No se pudo guardar el arte.";
+            : t.fallo;
       setMensaje({ tipo: "error", texto });
     } finally {
       setOcupado(false);
@@ -280,42 +322,30 @@ export function ArteTcgDeFicha({
   };
 
   return (
-    <div className="space-y-2 border-t border-white/10 pt-3" data-testid="arte-tcg">
-      <p className="text-sm font-semibold text-dex-ink">Arte propio para la carta del juego</p>
-      <p className="text-xs text-dex-muted">
-        Sube un PNG diseñado para la carta del TCG: proporción de carta (ideal 720×1008), con el personaje arriba,
-        porque la parte de abajo la cubre el texto. Se respeta la transparencia y solo cambia la carta del juego.
-        Se guarda al subirlo.
-      </p>
+    <div className="space-y-2 border-t border-white/10 pt-3" data-testid={t.testid}>
+      <p className="text-sm font-semibold text-dex-ink">{t.titulo}</p>
+      <p className="text-xs text-dex-muted">{t.ayuda}</p>
       <div className="flex flex-wrap items-center gap-2">
         <label className={`${ghostButton} ${ocupado ? "pointer-events-none opacity-60" : "cursor-pointer"}`}>
-          {actual ? "Cambiar arte del juego" : "Subir arte del juego"}
+          {actual ? t.cambiar : t.subir}
           <input
             type="file"
             accept="image/png,image/webp,image/*"
             className="sr-only"
             disabled={ocupado}
-            aria-label="Arte propio para la carta del juego"
+            aria-label={t.titulo}
             onChange={(ev) => {
               const file = ev.target.files?.[0];
               ev.target.value = "";
               if (file) {
-                void trabajar(
-                  async () => api.subirArteTcg(token, slug, await normalizarImagenDeSolicitud(file, "character")),
-                  "Arte del juego guardado.",
-                );
+                void trabajar(async () => t.subirApi(token, slug, await normalizarImagenDeSolicitud(file, "character")), t.guardado);
               }
             }}
           />
         </label>
         {actual && (
-          <button
-            type="button"
-            className={ghostButton}
-            disabled={ocupado}
-            onClick={() => void trabajar(() => api.quitarArteTcg(token, slug), "La carta del juego vuelve a usar la imagen del catálogo.")}
-          >
-            Quitar arte del juego
+          <button type="button" className={ghostButton} disabled={ocupado} onClick={() => void trabajar(() => t.quitarApi(token, slug), t.quitado)}>
+            {t.quitar}
           </button>
         )}
       </div>

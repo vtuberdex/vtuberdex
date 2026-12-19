@@ -229,6 +229,15 @@ export function valorEfecto(
       return fuente || jug.mesa.length ? 4 : -4;
     case "defensa_temporal":
       return jug.mesa.length ? 2 + ef.n : -4;
+    case "invocar_de_mano_rival": {
+      const hay = r.mano.some((c) => {
+        const d = defDe(e, c.def);
+        return d.tipo === "vtuber" && d.coste <= ef.n;
+      });
+      return hay && jug.mesa.length < e.reglas.mesaMaxima ? 12 + ef.n * 2 : 2;
+    }
+    case "rescatar_desterrada":
+      return jug.desterradas?.length ? (ef.destino === "mano" ? 6 : 3) : -4;
     case "tope_rival_boca_abajo":
       return r.mazo.length && jug.mesa.length < e.reglas.mesaMaxima ? 5 + (r.mazo.length <= 5 ? 4 : 0) : -6;
     default:

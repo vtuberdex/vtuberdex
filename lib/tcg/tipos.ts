@@ -25,7 +25,12 @@ export type Activador =
   /** Al declarar un ataque con este VTuber (antes de que se resuelva). */
   | "al_atacar"
   /** Cuando este VTuber recibe daño y sigue en mesa. */
-  | "al_recibir_dano";
+  | "al_recibir_dano"
+  /**
+   * Cuando un VTuber rival lo elige como blanco de un ataque, antes del golpe (glosario de mad,
+   * 2026-12-19, «Reacción de combate»): el atacante es el alcance `atacante`.
+   */
+  | "al_ser_atacado";
 /** Palabras clave (ver `palabras-clave.ts`, donde está qué hace cada una). */
 export type PalabraClave =
   | "debut"
@@ -43,7 +48,9 @@ export type PalabraClave =
   /** Si tumba a un VTuber en combate, el daño que sobra va a los PV del rival. */
   | "arrollar"
   /** Puede atacar N veces por turno. */
-  | "ataque_multiple";
+  | "ataque_multiple"
+  /** Drenaje de Vida: el daño de combate que hace lo recupera su controlador en PV. */
+  | "robo_de_vida";
 export type JugadorId = 0 | 1;
 
 /** A quién toca un efecto sin objetivo elegido. */
@@ -58,6 +65,7 @@ export type Alcance =
   | "rival_mas_fuerte" // el VTuber rival de más Ataque
   | "propio_elegido" // uno de tus VTubers, a elección del jugador al resolverse
   | "rival_elegido" // un VTuber rival, a elección del jugador al resolverse
+  | "atacante" // el VTuber rival que lo ataca o con el que choca («Al ser atacado», «Al recibir daño» en combate)
   | "objetivo"; // lo eligió quien jugó la carta
 
 /** De dónde sale o adónde va una carta en los efectos de zonas. */
@@ -75,7 +83,16 @@ export type Restriccion = "atacar" | "habilidades" | "invocar" | "robar";
  */
 export type Duracion = "turno" | "hasta_tu_turno" | "permanente";
 /** Palabras clave que un efecto puede dar a un VTuber en mesa (`otorgar_clave`). */
-export type ClaveOtorgable = "guardia" | "arrollar" | "ataque_multiple" | "shadowban" | "mod_shield" | "callout";
+export type ClaveOtorgable =
+  | "guardia"
+  | "arrollar"
+  | "ataque_multiple"
+  | "shadowban"
+  | "mod_shield"
+  | "callout"
+  /** Dado al entrar, le deja atacar ese mismo turno. */
+  | "debut"
+  | "robo_de_vida";
 
 /** Efectos que el motor sabe ejecutar. El texto impreso se genera a partir de esto. */
 export type Efecto =
@@ -157,7 +174,12 @@ export type Efecto =
    */
   | { tipo: "otorgar_clave"; clave: ClaveOtorgable; duracion: Duracion; alcance: Alcance }
   /** +n Defensa que se va al vencer (lo que quede de ella: el daño gasta primero esta Defensa). */
-  | { tipo: "defensa_temporal"; n: number; hasta: Exclude<Duracion, "permanente">; alcance: Alcance };
+  | { tipo: "defensa_temporal"; n: number; hasta: Exclude<Duracion, "permanente">; alcance: Alcance }
+  // --- glosario de mad (2026-12-19) ---
+  /** Mira la mano rival y pone en TU mesa un VTuber de ella de Coste ≤ n (sigue siendo de su dueño). */
+  | { tipo: "invocar_de_mano_rival"; n: number }
+  /** Rescata n cartas tuyas desterradas hacia `destino` (mano o mazo). */
+  | { tipo: "rescatar_desterrada"; n: number; destino: Destino };
 
 /**
  * Indie: siempre activa. Facción: se activa si OTRO VTuber propio en mesa comparte alguna de las
@@ -313,7 +335,7 @@ export type Jugador = {
   jugadasTurno: number;
   /** Cartas que ya volvieron del Hiatus con VOD (una vez por partida cada una). */
   vodUsados: string[];
-  /** Fuera del juego (Desterrar): no vuelven por ningún efecto. */
+  /** Fuera del juego (Desterrar): solo vuelven con «Rescate desde el Destierro» (`rescatar_desterrada`). */
   desterradas?: CartaEnJuego[];
   marcas?: Marcas;
 };
@@ -340,6 +362,8 @@ export type ContextoEfecto = {
   /** Tipo de la carta que causa el efecto (para Inmunidad). */
   origen?: TipoCarta;
   facciones?: string[];
+  /** El VTuber rival del combate («Al ser atacado», o «Al recibir daño» de un choque): alcance `atacante`. */
+  atacante?: string;
 };
 
 /**

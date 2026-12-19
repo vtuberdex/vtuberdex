@@ -23,6 +23,9 @@
  *  - `tcg_arte`: por slug de ficha, el arte PROPIO de su carta del TCG (WebP, puede traer transparencia),
  *    aparte de la imagen del catálogo (mad, 2026-12-18: «poner un diseño acomodado a la carta del TCG
  *    subiendo el png»). Es dato del juego, no de la ficha: por eso vive aquí y no en el diario.
+ *  - `tcg_fondo`: por slug de ficha, el FONDO propio de su carta del TCG (mad, 2026-12-19: «poder
+ *    modificar el VTuber y el fondo»). Va detrás del VTuber (el de la ficha o el de `tcg_arte`) y en el
+ *    juego manda sobre la imagen de fondo del catálogo. Misma forma que `tcg_arte`.
  *
  * Borrar una habilidad la QUITA de las cartas que la tenían (no deja ids colgando) y lo dice en la respuesta.
  */
@@ -58,6 +61,13 @@ const DDL = `
     autor       TEXT
   );
   CREATE TABLE IF NOT EXISTS tcg_arte (
+    slug           TEXT PRIMARY KEY,
+    imagen         BLOB NOT NULL,
+    imagen_version TEXT NOT NULL,
+    actualizado    TEXT NOT NULL,
+    autor          TEXT
+  );
+  CREATE TABLE IF NOT EXISTS tcg_fondo (
     slug           TEXT PRIMARY KEY,
     imagen         BLOB NOT NULL,
     imagen_version TEXT NOT NULL,
@@ -618,10 +628,21 @@ export async function armasParaJuego(ejecutor) {
   return salida;
 }
 
-// --- Arte propio de la carta del TCG de una ficha -------------------------------------------
+// --- Arte propio (VTuber) y fondo propio de la carta del TCG de una ficha ---------------------------
+
+/**
+ * Las dos capas propias de la carta del juego de una ficha: el VTuber (`tcg_arte`, 2026-12-18) y el
+ * fondo (`tcg_fondo`, 2026-12-19). Mismas reglas y mismas consultas; cambia la tabla y la ruta pública.
+ */
+const CAPAS = {
+  vtuber: { tabla: "tcg_arte", ruta: "/api/game/arte" },
+  fondo: { tabla: "tcg_fondo", ruta: "/api/game/fondo" },
+};
 
 /** Ruta pública del arte TCG de una ficha; la versión en la URL deja cachearla para siempre. */
-export const urlArteDeFicha = (slug, version) => `/api/game/arte/${slug}?v=${encodeURIComponent(version)}`;
+export const urlArteDeFicha = (slug, version) => `${CAPAS.vtuber.ruta}/${slug}?v=${encodeURIComponent(version)}`;
+/** Ruta pública del fondo TCG de una ficha (misma regla de versión). */
+export const urlFondoDeFicha = (slug, version) => `${CAPAS.fondo.ruta}/${slug}?v=${encodeURIComponent(version)}`;
 
 const slugDeArte = (slug) => {
   if (!esSlugDeFicha(slug)) {
@@ -630,41 +651,35 @@ const slugDeArte = (slug) => {
   return slug;
 };
 
-/**
- * Guarda el arte propio de la carta del TCG de una ficha (reemplaza el anterior). Mismas reglas que el
- * arte de una carta creada (`webpDeCarta`). No mira si la ficha existe: el catálogo vive en otra base;
- * un arte de un slug sin ficha simplemente no lo usa nadie.
- * @returns {Promise<{ slug: string, imagen: string }>}
- */
-export async function guardarArteDeFicha(ejecutor, slug, bytes, autor = null, ahora = new Date()) {
+const urlDeCapa = (capa, slug, version) => `${CAPAS[capa].ruta}/${slug}?v=${encodeURIComponent(version)}`;
+
+async function guardarCapa(capa, ejecutor, slug, bytes, autor, ahora) {
   const s = slugDeArte(slug);
   const buf = webpDeCarta(bytes);
   const e = await conTablas(ejecutor);
   const version = ahora.getTime().toString(36);
   await e.execute(
-    `INSERT INTO tcg_arte (slug, imagen, imagen_version, actualizado, autor) VALUES (?, ?, ?, ?, ?)
+    `INSERT INTO ${CAPAS[capa].tabla} (slug, imagen, imagen_version, actualizado, autor) VALUES (?, ?, ?, ?, ?)
        ON CONFLICT(slug) DO UPDATE SET imagen = excluded.imagen, imagen_version = excluded.imagen_version,
        actualizado = excluded.actualizado, autor = excluded.autor`,
     [s, buf, version, ahora.toISOString(), autor],
   );
-  return { slug: s, imagen: urlArteDeFicha(s, version) };
+  return { slug: s, imagen: urlDeCapa(capa, s, version) };
 }
 
-/** Quita el arte TCG de la ficha: su carta vuelve a usar la imagen del catálogo. */
-export async function quitarArteDeFicha(ejecutor, slug) {
+async function quitarCapa(capa, ejecutor, slug) {
   const s = slugDeArte(slug);
   const e = await conTablas(ejecutor);
-  await e.execute("DELETE FROM tcg_arte WHERE slug = ?", [s]);
+  await e.execute(`DELETE FROM ${CAPAS[capa].tabla} WHERE slug = ?`, [s]);
   return { slug: s, imagen: null };
 }
 
-/** Los bytes del arte TCG (WebP) o `null`. Lo sirve `GET /api/game/arte/:slug` a cualquiera. */
-export async function leerArteDeFicha(ejecutor, slug) {
+async function leerCapa(capa, ejecutor, slug) {
   if (!esSlugDeFicha(slug)) {
     return null;
   }
   const e = await conTablas(ejecutor);
-  const { rows } = await e.execute("SELECT imagen, imagen_version FROM tcg_arte WHERE slug = ?", [slug]);
+  const { rows } = await e.execute(`SELECT imagen, imagen_version FROM ${CAPAS[capa].tabla} WHERE slug = ?`, [slug]);
   const f = rows[0];
   if (!f?.imagen) {
     return null;
@@ -674,12 +689,7 @@ export async function leerArteDeFicha(ejecutor, slug) {
   return { bytes, version: String(f.imagen_version ?? "") };
 }
 
-/**
- * Por slug, la URL del arte TCG de las fichas que lo tienen. UNA consulta para toda la página y sin bajar
- * los bytes (solo la versión).
- * @returns {Promise<Map<string, string>>}
- */
-export async function artesParaJuego(ejecutor, slugs) {
+async function capasParaJuego(capa, ejecutor, slugs) {
   const unicos = [...new Set(slugs)].filter(esSlugDeFicha);
   const salida = new Map();
   if (!unicos.length) {
@@ -687,9 +697,44 @@ export async function artesParaJuego(ejecutor, slugs) {
   }
   const e = await conTablas(ejecutor);
   const marcas = unicos.map(() => "?").join(",");
-  const { rows } = await e.execute(`SELECT slug, imagen_version FROM tcg_arte WHERE slug IN (${marcas})`, unicos);
+  const { rows } = await e.execute(`SELECT slug, imagen_version FROM ${CAPAS[capa].tabla} WHERE slug IN (${marcas})`, unicos);
   for (const f of rows) {
-    salida.set(String(f.slug), urlArteDeFicha(String(f.slug), String(f.imagen_version)));
+    salida.set(String(f.slug), urlDeCapa(capa, String(f.slug), String(f.imagen_version)));
   }
   return salida;
 }
+
+/**
+ * Guarda el arte propio de la carta del TCG de una ficha (reemplaza el anterior). Mismas reglas que el
+ * arte de una carta creada (`webpDeCarta`). No mira si la ficha existe: el catálogo vive en otra base;
+ * un arte de un slug sin ficha simplemente no lo usa nadie.
+ * @returns {Promise<{ slug: string, imagen: string }>}
+ */
+export const guardarArteDeFicha = (ejecutor, slug, bytes, autor = null, ahora = new Date()) =>
+  guardarCapa("vtuber", ejecutor, slug, bytes, autor, ahora);
+
+/** Quita el arte TCG de la ficha: su carta vuelve a usar la imagen del catálogo. */
+export const quitarArteDeFicha = (ejecutor, slug) => quitarCapa("vtuber", ejecutor, slug);
+
+/** Los bytes del arte TCG (WebP) o `null`. Lo sirve `GET /api/game/arte/:slug` a cualquiera. */
+export const leerArteDeFicha = (ejecutor, slug) => leerCapa("vtuber", ejecutor, slug);
+
+/**
+ * Por slug, la URL del arte TCG de las fichas que lo tienen. UNA consulta para toda la página y sin bajar
+ * los bytes (solo la versión).
+ * @returns {Promise<Map<string, string>>}
+ */
+export const artesParaJuego = (ejecutor, slugs) => capasParaJuego("vtuber", ejecutor, slugs);
+
+/** Guarda el fondo propio de la carta del TCG de una ficha (mismas reglas que el arte). */
+export const guardarFondoDeFicha = (ejecutor, slug, bytes, autor = null, ahora = new Date()) =>
+  guardarCapa("fondo", ejecutor, slug, bytes, autor, ahora);
+
+/** Quita el fondo TCG de la ficha: su carta vuelve al fondo del catálogo (o al degradado de sus colores). */
+export const quitarFondoDeFicha = (ejecutor, slug) => quitarCapa("fondo", ejecutor, slug);
+
+/** Los bytes del fondo TCG (WebP) o `null`. Lo sirve `GET /api/game/fondo/:slug` a cualquiera. */
+export const leerFondoDeFicha = (ejecutor, slug) => leerCapa("fondo", ejecutor, slug);
+
+/** Por slug, la URL del fondo TCG de las fichas que lo tienen (una consulta por página). */
+export const fondosParaJuego = (ejecutor, slugs) => capasParaJuego("fondo", ejecutor, slugs);

@@ -1,18 +1,21 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
-/** Editar las cartas de diseño en el mantenedor y subir el arte propio de la carta del juego. */
+/** Editar las cartas de diseño en el mantenedor y subir el VTuber y el fondo propios de la carta del juego. */
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/api", async (original) => {
   const real = await original<typeof import("@/lib/api")>();
-  return { ...real, api: { ...real.api, subirArteTcg: vi.fn(), quitarArteTcg: vi.fn() } };
+  return {
+    ...real,
+    api: { ...real.api, subirArteTcg: vi.fn(), quitarArteTcg: vi.fn(), subirFondoTcg: vi.fn(), quitarFondoTcg: vi.fn() },
+  };
 });
 vi.mock("@/lib/imagen-cliente", async (original) => {
   const real = await original<typeof import("@/lib/imagen-cliente")>();
   return { ...real, normalizarImagenDeSolicitud: vi.fn() };
 });
 
-import { ArteTcgDeFicha } from "@/components/admin/encuadre-dibujo";
+import { ArteTcgDeFicha, FondoTcgDeFicha } from "@/components/admin/encuadre-dibujo";
 import { edicionDeDiseno } from "@/components/admin/tcg-armas";
 import { api, type HabilidadTcgAdmin } from "@/lib/api";
 import { ErrorDeImagen, normalizarImagenDeSolicitud } from "@/lib/imagen-cliente";
@@ -78,5 +81,32 @@ describe("ArteTcgDeFicha", () => {
     fireEvent.click(screen.getByRole("button", { name: "Quitar arte del juego" }));
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("imagen del catálogo"));
     expect(api.quitarArteTcg).toHaveBeenCalledWith("t", "luna");
+  });
+});
+
+describe("FondoTcgDeFicha", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("sube el fondo convertido y luego deja quitarlo", async () => {
+    const blob = new Blob(["webp"], { type: "image/webp" });
+    vi.mocked(normalizarImagenDeSolicitud).mockResolvedValue(blob);
+    vi.mocked(api.subirFondoTcg).mockResolvedValue({ slug: "luna", imagen: "/api/game/fondo/luna?v=1" });
+    const onCambio = vi.fn();
+    render(<FondoTcgDeFicha token="t" slug="luna" actual={null} onCambio={onCambio} />);
+    expect(screen.queryByRole("button", { name: "Quitar fondo del juego" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Fondo propio para la carta del juego"), {
+      target: { files: [new File(["x"], "fondo.png", { type: "image/png" })] },
+    });
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Fondo del juego guardado."));
+    expect(api.subirFondoTcg).toHaveBeenCalledWith("t", "luna", blob);
+    expect(onCambio).toHaveBeenCalled();
+  });
+
+  it("quitar el fondo vuelve al del catálogo", async () => {
+    vi.mocked(api.quitarFondoTcg).mockResolvedValue({ slug: "luna", imagen: null });
+    render(<FondoTcgDeFicha token="t" slug="luna" actual="/api/game/fondo/luna?v=1" onCambio={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Quitar fondo del juego" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("fondo del catálogo"));
+    expect(api.quitarFondoTcg).toHaveBeenCalledWith("t", "luna");
   });
 });

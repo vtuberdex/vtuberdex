@@ -6,6 +6,7 @@ import { validarHabilidad } from "@/shared/tcg-habilidades.mjs";
 import {
   BORRADOR_VACIO,
   asignacionResuelta,
+  borradorDesdeGlosario,
   efectoDeTipo,
   faccionAjena,
   usosPorHabilidad,
@@ -70,5 +71,30 @@ describe("formulario de habilidades TCG", () => {
     expect(r.habilidades?.map((x) => x.nombre)).toEqual(["Dos", "Uno"]);
     expect(r.claves).toBeNull();
     expect(asignacionResuelta(null, [], []).habilidades).toBeNull();
+  });
+});
+
+describe("partir del glosario de la planilla", () => {
+  it("una habilidad sola llena un borrador válido y con texto", () => {
+    const r = borradorDesdeGlosario("H-46");
+    expect(r?.borrador.efectos[0]).toMatchObject({ tipo: "otorgar_clave", clave: "robo_de_vida" });
+    expect(validarHabilidad(r?.borrador).ok).toBe(true);
+    expect(vistaPrevia(r?.borrador as NonNullable<typeof r>["borrador"])).toMatch(/Robo de vida/);
+    expect(r?.aproximada?.[0]).toMatch(/Drenaje de Vida/);
+  });
+
+  it("una combinación dice su código y avisa si va en dos habilidades", () => {
+    const junta = borradorDesdeGlosario("H-01", "H-02");
+    expect(junta?.combinacion).toBe("P-0001");
+    expect(junta?.borrador.efectos.map((e) => e.tipo)).toEqual(["robar", "descartar_rival"]);
+    expect(junta?.aviso).toBeUndefined();
+    const doble = borradorDesdeGlosario("H-01", "H-24");
+    expect(doble?.aviso).toMatch(/dos habilidades/);
+  });
+
+  it("lo que el motor no soporta no llena nada", () => {
+    expect(borradorDesdeGlosario("H-55")).toBeNull();
+    expect(borradorDesdeGlosario("H-01", "H-56")).toBeNull();
+    expect(borradorDesdeGlosario("H-99")).toBeNull();
   });
 });

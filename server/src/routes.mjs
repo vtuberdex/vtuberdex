@@ -66,9 +66,11 @@ import {
   eliminarArma,
   eliminarHabilidad,
   guardarArteDeFicha,
+  guardarFondoDeFicha,
   guardarImagenDeArma,
   listarTcg,
   quitarArteDeFicha,
+  quitarFondoDeFicha,
   quitarImagenDeArma,
 } from "./tcg-habilidades.mjs";
 import { prepararModificacion } from "./modificacion.mjs";
@@ -580,6 +582,16 @@ function rutasDeSolicitudes({ router, db, imageRoot, solicitudes, requireAdmin }
     ),
   );
   router.delete("/admin/tcg/arte/:slug", requireAdmin, tcg((req) => quitarArteDeFicha(solicitudes, req.params.slug)));
+  // Fondo propio de la carta del TCG de una ficha (2026-12-19): misma forma que el arte.
+  router.put(
+    "/admin/tcg/fondo/:slug",
+    requireAdmin,
+    express.raw({ type: () => true, limit: 1024 * 1024 }),
+    tcg((req) =>
+      guardarFondoDeFicha(solicitudes, req.params.slug, req.body instanceof Buffer ? req.body : null, req.user.username),
+    ),
+  );
+  router.delete("/admin/tcg/fondo/:slug", requireAdmin, tcg((req) => quitarFondoDeFicha(solicitudes, req.params.slug)));
 
   router.get("/admin/solicitudes/rechazos", requireAdmin, async (req, res) => {
     const dias = Math.min(30, Math.max(1, Number(req.query.dias) || 7));

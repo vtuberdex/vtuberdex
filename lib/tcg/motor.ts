@@ -657,8 +657,11 @@ export function calcularDano(
   return { aDefensa, aSalud, sobrante: sobrantePasa ? resto - aSalud : 0 };
 }
 
-/** `deEfecto`: daño de una carta (no de combate). Con Mod Shield ese daño no gasta la Defensa. */
-function danarVtuber(e: Estado, v: VtuberEnMesa, n: number, ev: Evento[], deEfecto = false): Dano {
+/**
+ * `deEfecto`: daño de una carta (no de combate). Con Mod Shield ese daño no gasta la Defensa.
+ * `rivalDeCombate`: en un choque, el VTuber que le pega (alcance `atacante` de su «Al recibir daño»).
+ */
+function danarVtuber(e: Estado, v: VtuberEnMesa, n: number, ev: Evento[], deEfecto = false, rivalDeCombate?: string): Dano {
   const d = calcularDano(v.defensa, v.salud, n, e.reglas.sobrantePasaASalud);
   if (!(deEfecto && tieneEnMesa(defDe(e, v.def), v, "mod_shield"))) {
     gastarDefensa(v, d.aDefensa);
@@ -671,7 +674,9 @@ function danarVtuber(e: Estado, v: VtuberEnMesa, n: number, ev: Evento[], deEfec
     if (en && profundidadDano < 2) {
       profundidadDano += 1;
       try {
-        dispararHabilidades(e, en.jugador, v.uid, defDe(e, v.def), "al_recibir_dano", ev);
+        dispararHabilidades(e, en.jugador, v.uid, defDe(e, v.def), "al_recibir_dano", ev, undefined, {
+          atacante: rivalDeCombate,
+        });
       } finally {
         profundidadDano -= 1;
       }
@@ -783,6 +788,9 @@ function objetivosDeAlcance(e: Estado, alcance: Alcance, ctx: Contexto): VtuberE
       // Los elige el jugador con una elección (ver `pedirEleccion`); aquí solo llegan los continuos,
       // que no pueden preguntar nada: no tocan a nadie.
       return [];
+    case "atacante":
+      // Solo en combate («Al ser atacado», «Al recibir daño» de un choque): el VTuber rival que pega.
+      return rivales.filter((v) => v.uid === ctx.atacante);
   }
 }
 
@@ -898,6 +906,8 @@ function dispararHabilidades(
   ev: Evento[],
   /** Solo estas (las de un Arma al equiparla); sin ellas, las de la fuente o de `def`. */
   soloEstas?: Habilidad[],
+  /** Contexto extra del disparo (el atacante en combate). */
+  extra: Partial<Contexto> = {},
 ) {
   const v = fuente ? e.jugadores[j].mesa.find((x) => x.uid === fuente) : undefined;
   const lista = soloEstas ?? (v ? habilidadesDe(e, v) : def.habilidades);
@@ -913,7 +923,7 @@ function dispararHabilidades(
       return;
     }
     anotar(e, `${nombreJugador(j)}: ${def.nombre} activa «${h.nombre}».`);
-    resolverEfectos(e, h.efectos, { jugador: j, fuente, requisito: h.requisito, origen: def.tipo, facciones: def.facciones }, ev);
+    resolverEfectos(e, h.efectos, { ...extra, jugador: j, fuente, requisito: h.requisito, origen: def.tipo, facciones: def.facciones }, ev);
   });
 }
 
@@ -1124,6 +1134,7 @@ function resolverAtaque(e: Estado, atacanteUid: string, objetivo: string | null,
     ev.push({ tipo: "golpe_directo", jugador: j, atacante: atacanteUid });
     danarJugador(e, rival(j), atk, ev);
     anotar(e, `${defA.nombre} ataca directo: −${atk} PV.`);
+    roboDeVida(e, j, en.v, atk, ev);
     comprobarMuertes(e, ev);
     return;
   }
@@ -1135,8 +1146,10 @@ function resolverAtaque(e: Estado, atacanteUid: string, objetivo: string | null,
   // Los dos se golpean a la vez.
   const atkO = ataqueEfectivo(e, objetivo);
   ev.push({ tipo: "choque", jugador: j, atacante: atacanteUid, objetivo });
-  const golpe = danarVtuber(e, ob.v, atk, ev);
-  danarVtuber(e, en.v, atkO, ev);
+  const golpe = danarVtuber(e, ob.v, atk, ev, false, atacanteUid);
+  const devuelto = danarVtuber(e, en.v, atkO, ev, false, objetivo);
+  roboDeVida(e, j, en.v, golpe.aDefensa + golpe.aSalud, ev);
+  roboDeVida(e, ob.jugador, ob.v, devuelto.aDefensa + devuelto.aSalud, ev);
   anotar(e, `${defA.nombre} ataca a ${defDe(e, ob.v.def).nombre}.`);
   // Arrollar: si lo tumba, el daño que sobra va a los PV del rival.
   if (tieneEnMesa(defA, en.v, "arrollar") && ob.v.salud <= 0 && golpe.sobrante > 0) {
@@ -1144,6 +1157,24 @@ function resolverAtaque(e: Estado, atacanteUid: string, objetivo: string | null,
     danarJugador(e, rival(j), golpe.sobrante, ev);
   }
   comprobarMuertes(e, ev);
+}
+
+/**
+ * Robo de vida (glosario de mad, 2026-12-19: «al atacar o infligir daño, recupera Vida»): el
+ * controlador de `v` recupera en PV el daño de combate que hizo, sin pasar del valor inicial.
+ */
+function roboDeVida(e: Estado, j: JugadorId, v: VtuberEnMesa, hecho: number, ev: Evento[]) {
+  if (hecho <= 0 || !tieneEnMesa(defDe(e, v.def), v, "robo_de_vida")) {
+    return;
+  }
+  const jug = e.jugadores[j];
+  const antes = jug.pv;
+  jug.pv = Math.min(e.reglas.pvInicial, jug.pv + hecho);
+  if (jug.pv > antes) {
+    ev.push({ tipo: "curar_jugador", jugador: j, n: jug.pv - antes });
+    ev.push({ tipo: "aviso", jugador: j, uid: v.uid, texto: `Robo de vida: +${jug.pv - antes} PV` });
+    anotar(e, `${nombreJugador(j)}: ${defDe(e, v.def).nombre} roba ${jug.pv - antes} PV.`);
+  }
 }
 
 /** ¿Puede el defensor responder con alguna Clipped a este ataque? */
@@ -1656,6 +1687,10 @@ function resolverEfectoNuevo(e: Estado, ef: Efecto, ctx: Contexto, ev: Evento[])
             delete ya.vence;
           }
         }
+        if (ef.clave === "debut") {
+          // Debut otorgado: ya no espera al próximo turno para atacar.
+          v.enPreparacion = false;
+        }
         if (ef.clave === "ataque_multiple" && v.ataquesTurno) {
           // Ataque doble dado «al atacar»: el primer ataque ya lo había agotado.
           v.agotado = v.ataquesTurno >= ataquesPorTurno(defDe(e, v.def), v);
@@ -1702,6 +1737,8 @@ const PIDEN_ELECCION = new Set<Efecto["tipo"]>([
   "recuperar_del_hiatus",
   "reciclar",
   "desterrar_hiatus",
+  "invocar_de_mano_rival",
+  "rescatar_desterrada",
 ]);
 
 /** Hay elecciones sin responder (la partida espera la acción `elegir`). */
@@ -1868,6 +1905,28 @@ function llenarOpciones(
       el.cartas = [...hiatus];
       el.min = el.max = k;
       el.texto = `Elige ${plural(k, "carta", "cartas")} del Hiatus rival para desterrar`;
+      break;
+    }
+    case "invocar_de_mano_rival": {
+      // Mira la mano rival (lo dice el registro) y elige uno que quepa en tu mesa.
+      const mano = e.jugadores[r].mano;
+      anotar(e, `${nombreJugador(j)} mira la mano rival: ${mano.map((c) => nombreDe(e, c)).join(", ") || "vacía"}.`);
+      if (!hayHueco(e, j) || marcasDe(jug).sinInvocar) {
+        break;
+      }
+      const aptas = mano.filter((c) => {
+        const d = defDe(e, c.def);
+        return d.tipo === "vtuber" && d.coste <= ef.n;
+      });
+      uno(aptas, "Elige qué VTuber de la mano rival pasa a tu mesa");
+      break;
+    }
+    case "rescatar_desterrada": {
+      const fuera = jug.desterradas ?? [];
+      const k = Math.min(ef.n, fuera.length);
+      el.cartas = [...fuera];
+      el.min = el.max = k;
+      el.texto = `Elige ${plural(k, "carta desterrada", "cartas desterradas")} para rescatar ${ef.destino === "mano" ? "a tu mano" : "a tu mazo"}`;
       break;
     }
     default:
@@ -2105,6 +2164,45 @@ function aplicarEleccion(e: Estado, el: Eleccion, uids: string[], fondo: string[
         }
       }
       aviso(n ? `Destierra ${n} del Hiatus` : "Hiatus rival vacío", undefined, r);
+      return true;
+    }
+    case "invocar_de_mano_rival": {
+      if (!hayHueco(e, j) || marcasDe(jug).sinInvocar) {
+        aviso(marcasDe(jug).sinInvocar ? "Restringido: no invoca" : "Mesa llena");
+        return true;
+      }
+      const carta = sacar(e.jugadores[r].mano, elegidas[0]);
+      if (!carta) {
+        aviso("Ningún VTuber que tomar de la mano rival");
+        return true;
+      }
+      aviso(`Toma de la mano rival: ${nombreDe(e, carta)}`, carta.uid);
+      anotar(e, `${nombreJugador(j)}: pone en su mesa a ${nombreDe(e, carta)}, de la mano rival.`);
+      const v = ponerEnMesa(e, j, carta, ev);
+      // Sigue siendo del rival: al salir de la mesa va a su Hiatus.
+      if (carta.dueno !== j) {
+        v.dueno = carta.dueno;
+      }
+      return true;
+    }
+    case "rescatar_desterrada": {
+      const fuera = (jug.desterradas ??= []);
+      let n = 0;
+      for (const c of elegidas) {
+        const carta = sacar(fuera, c);
+        if (!carta) {
+          continue;
+        }
+        if (ef.destino === "mano") {
+          jug.mano.push(carta);
+          ev.push({ tipo: "robar", jugador: j, uid: carta.uid });
+        } else {
+          alMazo(e, j, carta, ef.destino);
+        }
+        anotar(e, `${nombreJugador(j)}: rescata ${nombreDe(e, carta)} del destierro.`);
+        n += 1;
+      }
+      aviso(n ? `Rescata ${n} del destierro` : "Nada desterrado");
       return true;
     }
     default:
@@ -2425,6 +2523,14 @@ export function aplicarAccion(original: Estado, accion: Accion): Resultado {
       ev.push({ tipo: "ataque", jugador: j, atacante: v.uid, objetivo });
       dispararHabilidades(e, j, v.uid, defV, "al_atacar", ev);
       comprobarMuertes(e, ev);
+      // «Al ser atacado» (Reacción de combate): el blanco responde antes del golpe, con el atacante a mano.
+      const blanco = objetivo && !terminada(e) && buscarEnMesa(e, v.uid) ? buscarEnMesa(e, objetivo) : null;
+      if (blanco) {
+        dispararHabilidades(e, blanco.jugador, blanco.v.uid, defDe(e, blanco.v.def), "al_ser_atacado", ev, undefined, {
+          atacante: v.uid,
+        });
+        comprobarMuertes(e, ev);
+      }
       if (hayElecciones(e)) {
         // «Al atacar» pidió elegir: el ataque espera (ver `continuarTrasElecciones`).
         e.pendiente = { tipo: "respuesta", atacante: v.uid, objetivo, defensor: rival(j), trasElegir: true };

@@ -17,6 +17,7 @@ import type { FactionRow } from "@/lib/types";
 import { ArmasTcg } from "./tcg-armas";
 import { AsignacionesTcg } from "./tcg-asignaciones";
 import { FilaEfecto } from "./tcg-fila-efecto";
+import { SelectorGlosario } from "./tcg-glosario";
 import {
   BORRADOR_VACIO,
   borradorDe,
@@ -259,6 +260,8 @@ function EditorHabilidad({
       }}
     >
       <h3 className="text-sm font-bold text-dex-ink">{nueva ? "Nueva habilidad" : "Editar habilidad"}</h3>
+      {/* Llena nombre, activador y efectos desde la planilla; el texto propio se conserva. */}
+      <SelectorGlosario onUsar={(b) => onCambio({ ...b, requisito: borrador.requisito, textoPropio: borrador.textoPropio })} />
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Nombre">
           <input

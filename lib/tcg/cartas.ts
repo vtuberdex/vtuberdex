@@ -70,6 +70,11 @@ export type FichaTcg = {
   /** Imagen de fondo asignada a la ficha (casi ninguna la tiene: se usa el degradado de sus colores). */
   fondo?: string | null;
   /**
+   * Fondo propio de la carta del TCG (subido en el mantenedor, `tcg_fondo`); cuando está, `fondo` ya es
+   * esta URL. `null` o ausente = la carta usa el fondo del catálogo.
+   */
+  fondoTcg?: string | null;
+  /**
    * Facciones de la ficha (0 o 2). `madres`: si es una SUBFACCIÓN, la cadena de facciones madre (de la
    * más cercana a la más lejana, `faction.parent_id`). Una subfacción cuenta como su madre: ver
    * `lib/tcg/facciones.ts`. `madreLabel`: nombre visible de la madre más cercana (la carta escribe
@@ -309,6 +314,7 @@ const ALCANCE_TEXTO: Record<string, { texto: string; plural: boolean }> = {
   rival_mas_fuerte: { texto: "el VTuber rival de más Ataque", plural: false },
   propio_elegido: { texto: "uno de tus VTubers a tu elección", plural: false },
   rival_elegido: { texto: "un VTuber rival a tu elección", plural: false },
+  atacante: { texto: "el VTuber que lo ataca", plural: false },
   objetivo: { texto: "el VTuber elegido", plural: false },
 };
 
@@ -473,11 +479,24 @@ export function textoDeEfecto(ef: Efecto): string {
     case "tope_rival_boca_abajo":
       return "Pon boca abajo en tu mesa la primera carta del mazo rival: cuenta como un VTuber 1/1/1 y, al salir de la mesa, va al Hiatus de su dueño.";
     case "otorgar_clave": {
+      if (ef.clave === "debut") {
+        // Debut solo importa el turno en que entra: la duración no se lee.
+        return gana(ef.alcance, "Debut: puede atacar este turno");
+      }
       const nombre = ef.clave === "ataque_multiple" ? "Ataque doble (ataca 2 veces por turno)" : PALABRAS_CLAVE[ef.clave].nombre;
       return gana(ef.alcance, `${nombre}${DURACION_TEXTO[ef.duracion]}`);
     }
     case "defensa_temporal":
       return gana(ef.alcance, `+${ef.n} de Defensa${DURACION_TEXTO[ef.hasta]}`);
+    case "invocar_de_mano_rival":
+      return `Mira la mano del rival, elige un VTuber de Coste ${ef.n} o menos y ponlo gratis en tu mesa (al salir, vuelve al Hiatus de su dueño).`;
+    case "rescatar_desterrada": {
+      const cuales = ef.n === 1 ? "1 carta tuya desterrada" : `${ef.n} cartas tuyas desterradas`;
+      const vuelve = ef.n === 1 ? "devuélvela" : "devuélvelas";
+      return ef.destino === "mano"
+        ? `Elige ${cuales} y ${vuelve} a tu mano.`
+        : `Elige ${cuales} y ${vuelve} a tu mazo (${{ arriba: "arriba", fondo: "al fondo", barajar: "barajando" }[ef.destino]}).`;
+    }
   }
 }
 
@@ -491,6 +510,7 @@ const ACTIVADOR_TEXTO: Record<Habilidad["activador"], string> = {
   inicio_turno: "Al inicio de tu turno",
   al_atacar: "Al atacar",
   al_recibir_dano: "Al recibir daño",
+  al_ser_atacado: "Al ser atacado",
 };
 
 /** Largo máximo del texto escrito a mano en el mantenedor (cabe en la caja de la carta). */
