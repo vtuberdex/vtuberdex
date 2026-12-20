@@ -50,7 +50,12 @@ export type PalabraClave =
   /** Puede atacar N veces por turno. */
   | "ataque_multiple"
   /** Drenaje de Vida: el daño de combate que hace lo recupera su controlador en PV. */
-  | "robo_de_vida";
+  | "robo_de_vida"
+  /**
+   * Contra-efecto (hand trap): desde la mano, cuando el rival activa una habilidad o juega un Canje,
+   * su dueño puede descartarla para anularlo (una vez por turno).
+   */
+  | "contra_efecto";
 export type JugadorId = 0 | 1;
 
 /** A quién toca un efecto sin objetivo elegido. */
@@ -107,8 +112,13 @@ export type Efecto =
   | { tipo: "viewers"; n: number }
   | { tipo: "destruir"; maxAtaque: number; alcance: Alcance }
   | { tipo: "recuperar_del_hiatus"; faccion?: string }
-  /** Aura continua: +n Ataque mientras la fuente está en juego (y cumple su requisito). */
-  | { tipo: "aura_ataque"; n: number; alcance: Alcance }
+  /**
+   * Auras continuas: +n Ataque, Defensa o Salud mientras la fuente está en juego (y cumple su
+   * requisito). Con `faccion`, solo a los VTubers de esa facción (Escenario de facción, 2026-12-20).
+   */
+  | { tipo: "aura_ataque"; n: number; alcance: Alcance; faccion?: string }
+  | { tipo: "aura_defensa"; n: number; alcance: Alcance; faccion?: string }
+  | { tipo: "aura_salud"; n: number; alcance: Alcance; faccion?: string }
   // --- mano y mazo ---
   | { tipo: "descartar"; n: number }
   | { tipo: "descartar_rival"; n: number }
@@ -179,7 +189,12 @@ export type Efecto =
   /** Mira la mano rival y pone en TU mesa un VTuber de ella de Coste ≤ n (sigue siendo de su dueño). */
   | { tipo: "invocar_de_mano_rival"; n: number }
   /** Rescata n cartas tuyas desterradas hacia `destino` (mano o mazo). */
-  | { tipo: "rescatar_desterrada"; n: number; destino: Destino };
+  | { tipo: "rescatar_desterrada"; n: number; destino: Destino }
+  /**
+   * Interno (no se elige en el mantenedor): la ventana en que el rival puede descartar una carta con
+   * Contra-efecto para anular lo que se está activando.
+   */
+  | { tipo: "contra_efecto" };
 
 /**
  * Indie: siempre activa. Facción: se activa si OTRO VTuber propio en mesa comparte alguna de las
@@ -294,6 +309,11 @@ export type VtuberEnMesa = {
    * cual se quita; sin `vence`, dura mientras siga en mesa.
    */
   clavesOtorgadas?: { clave: ClaveOtorgable; vence?: number }[];
+  /**
+   * Lo que le dan ahora las auras de Defensa y Salud (`sincronizarAuras`): se suma al entrar en su
+   * alcance y se quita al salir (la Salud nunca baja de 1 por eso).
+   */
+  auraAplicada?: { defensa: number; salud: number };
   /** Defensa temporal que le queda (`defensa_temporal`): se descuenta de `defensa` al vencer. */
   defensaTemporal?: { n: number; vence: number }[];
 };
@@ -335,6 +355,8 @@ export type Jugador = {
   jugadasTurno: number;
   /** Cartas que ya volvieron del Hiatus con VOD (una vez por partida cada una). */
   vodUsados: string[];
+  /** Turno en que ya usó un Contra-efecto (uno por turno). */
+  contraTurno?: number;
   /** Fuera del juego (Desterrar): solo vuelven con «Rescate desde el Destierro» (`rescatar_desterrada`). */
   desterradas?: CartaEnJuego[];
   marcas?: Marcas;

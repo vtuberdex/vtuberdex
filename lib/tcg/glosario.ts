@@ -157,7 +157,7 @@ export const GLOSARIO: EntradaGlosario[] = [
   }),
   E("H-47", IC, "Reacción de combate (Destruir atacante/bloqueador)", "Reacción", "Efecto disparado al ser atacado o bloqueado que destruye o elimina al VTuber rival.", "Defensor", al("al_ser_atacado", { tipo: "enviar_al_hiatus", alcance: "atacante" })),
   E("H-48", IC, "Contra-efecto por descarte (Hand Trap)", "Contra-efecto", "Descarta esta carta de tu mano para anular la activación o efecto de una carta rival.", "Defensor / Support", alEntrar({ tipo: "anular" }), {
-    aproximada: "El motor no responde desde la mano: se arma como un Canje con Clipped (se juega al defender) que anula. La plantilla deja la anulación lista.",
+    aproximada: "El de verdad es la palabra clave Contra-efecto en la carta (desde la mano, la descartas para anular lo que activa el rival). Esta plantilla es la versión habilidad: deja una anulación lista.",
   }),
   E("H-49", MZ, "Invocar desde el Hiatus", "Invocar del Hiatus", "Coloca un VTuber desde el Hiatus en mesa (con o sin pagar coste).", "Support / Atacante", alEntrar({ tipo: "invocar", n: 3, origen: "hiatus" })),
   E("H-50", MZ, "Rescate desde el Destierro", "Rescate del destierro", "Recupera una carta desterrada boca arriba hacia mano, mazo o mesa.", "Support", alEntrar({ tipo: "rescatar_desterrada", n: 1, destino: "mano" })),
@@ -165,9 +165,12 @@ export const GLOSARIO: EntradaGlosario[] = [
   E("H-52", MZ, "Vínculo de Arma al Hiatus (Portador)", "Vínculo de Arma", "Si esta Arma va al Hiatus, pon a su portador en juego sin pagar su coste.", "Support / Atacante", null, {
     sinSoporte: "Las Armas no disparan nada al ir al Hiatus y el motor no sabe buscar «a su portador».",
   }),
-  E("H-53", ED, "Aura de Escenario por Facción", "Aura de facción", "Otorga bonificaciones/penalizaciones de ATK, DEF o Vida a una facción específica.", "Support / Defensor", al("continua", { tipo: "aura_ataque", n: 1, alcance: "otros_propios_faccion" }), {
-    aproximada: "El aura continua solo da Ataque; Defensa y Vida en aura todavía no existen.",
-  }),
+  E("H-53", ED, "Aura de Escenario por Facción", "Aura de facción", "Otorga bonificaciones/penalizaciones de ATK, DEF o Vida a una facción específica.", "Support / Defensor", al(
+    "continua",
+    // Elige la facción en el formulario («Solo a la facción»); sin ella, toca a todos tus VTubers.
+    { tipo: "aura_ataque", n: 1, alcance: "todos_propios" },
+    { tipo: "aura_defensa", n: 1, alcance: "todos_propios" },
+  )),
   E("H-54", ED, "Escudo / Barrera Temporal", "Escudo", "Otorga Vida temporal que absorbe daño antes de tocar la Vida base.", "Defensor / Support", alEntrar({ tipo: "defensa_temporal", n: 2, hasta: "hasta_tu_turno", alcance: "propio_elegido" })),
   E("H-55", IC, "Redirección de Objetivo / Daño", "Redirección", "Cambia el objetivo de un ataque o efecto rival a otro objetivo válido.", "Defensor / Support", null, {
     sinSoporte: "El motor no cambia el blanco de un ataque ya declarado; lo más cercano es dar Provocación antes.",

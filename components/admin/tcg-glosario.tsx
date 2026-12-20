@@ -10,8 +10,10 @@ import { useState } from "react";
 
 import { COMBINACIONES, GLOSARIO, coberturaDelGlosario, combinacionDe, entradaGlosario } from "@/lib/tcg/glosario";
 
-import { borradorDesdeGlosario, type Borrador } from "./tcg-formulario";
-import { Field, ghostButton, inputClass } from "./ui";
+import type { HabilidadDeGlosario } from "@/lib/tcg/glosario";
+
+import { borradorDesdeGlosario, habilidadesParaCrear, type Borrador } from "./tcg-formulario";
+import { Field, ghostButton, inputClass, primaryButton } from "./ui";
 
 const CATEGORIAS = [...new Set(GLOSARIO.map((g) => g.categoria))];
 const COBERTURA = coberturaDelGlosario();
@@ -33,7 +35,16 @@ function OpcionesGlosario({ excepto }: Readonly<{ excepto?: string }>) {
   );
 }
 
-export function SelectorGlosario({ onUsar }: Readonly<{ onUsar: (b: Borrador) => void }>) {
+export function SelectorGlosario({
+  onUsar,
+  onCrear,
+  ocupado = false,
+}: Readonly<{
+  onUsar: (b: Borrador) => void;
+  /** Guarda en el catálogo la habilidad (o las dos de una combinación) sin pasar por el formulario. */
+  onCrear?: (habilidades: HabilidadDeGlosario[]) => Promise<void>;
+  ocupado?: boolean;
+}>) {
   const [a, setA] = useState("");
   const [b, setB] = useState("");
   const [codigo, setCodigo] = useState("");
@@ -62,6 +73,15 @@ export function SelectorGlosario({ onUsar }: Readonly<{ onUsar: (b: Borrador) =>
     setNota([...(r.aviso ? [r.aviso] : []), ...(r.aproximada ?? [])]);
   };
 
+  const paraCrear = a ? habilidadesParaCrear(a, b || undefined) : null;
+  const crear = async () => {
+    if (!paraCrear || !onCrear) {
+      return;
+    }
+    await onCrear(paraCrear.habilidades);
+    setNota([]);
+  };
+
   return (
     <details className="rounded-lg border border-dex-line p-3">
       <summary className="cursor-pointer text-xs uppercase tracking-[0.14em] text-dex-muted">
@@ -87,9 +107,24 @@ export function SelectorGlosario({ onUsar }: Readonly<{ onUsar: (b: Borrador) =>
       </div>
       {entradaA && <p className="mt-2 text-xs text-dex-muted">{entradaA.descripcion}</p>}
       {comb && <p className="mt-1 text-xs text-dex-muted">Combinación {comb.id} de la planilla.</p>}
-      <button type="button" className={`${ghostButton} mt-3`} disabled={!entradaA?.plantilla} onClick={usar}>
-        Llenar el formulario
-      </button>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {onCrear && (
+          <button
+            type="button"
+            className={primaryButton}
+            disabled={ocupado || !paraCrear || paraCrear.pideFaccion}
+            onClick={() => void crear()}
+          >
+            {paraCrear?.habilidades.length === 2 ? "Crear las 2 habilidades" : "Crear habilidad"}
+          </button>
+        )}
+        <button type="button" className={ghostButton} disabled={!entradaA?.plantilla} onClick={usar}>
+          Llenar el formulario para ajustarla
+        </button>
+      </div>
+      {paraCrear?.pideFaccion && (
+        <p className="mt-2 text-xs text-dex-muted">Esta pide elegir una facción: llena el formulario y elígela.</p>
+      )}
       {nota.map((t) => (
         <p key={t} className="mt-2 text-xs text-dex-muted">
           {t}

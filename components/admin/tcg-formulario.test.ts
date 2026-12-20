@@ -8,6 +8,9 @@ import {
   asignacionResuelta,
   borradorDesdeGlosario,
   efectoDeTipo,
+  filtrarHabilidades,
+  habilidadesBaseQueFaltan,
+  habilidadesParaCrear,
   faccionAjena,
   usosPorHabilidad,
   vistaPrevia,
@@ -96,5 +99,41 @@ describe("partir del glosario de la planilla", () => {
     expect(borradorDesdeGlosario("H-55")).toBeNull();
     expect(borradorDesdeGlosario("H-01", "H-56")).toBeNull();
     expect(borradorDesdeGlosario("H-99")).toBeNull();
+  });
+});
+
+describe("crear habilidades desde el glosario", () => {
+  it("una combinación da las habilidades listas para guardar", () => {
+    const r = habilidadesParaCrear("H-01", "H-02");
+    expect(r?.combinacion).toBe("P-0001");
+    expect(r?.habilidades).toHaveLength(1);
+    expect(r?.habilidades.every((h) => validarHabilidad(h).ok)).toBe(true);
+    expect(habilidadesParaCrear("H-01", "H-24")?.habilidades).toHaveLength(2);
+    expect(habilidadesParaCrear("H-55")).toBeNull();
+  });
+
+  it("la inmunidad a una facción pide pasar por el formulario", () => {
+    expect(habilidadesParaCrear("H-25")?.pideFaccion).toBe(true);
+    expect(habilidadesParaCrear("H-24")?.pideFaccion).toBe(false);
+  });
+
+  it("las base que faltan son las del glosario que no están por nombre (y todas validan)", () => {
+    const todas = habilidadesBaseQueFaltan([]);
+    // 52 con soporte, menos la inmunidad a una facción.
+    expect(todas).toHaveLength(51);
+    expect(todas.every((h) => validarHabilidad(h).ok)).toBe(true);
+    expect(habilidadesBaseQueFaltan([{ nombre: "robar" }, { nombre: "Ceguera" }])).toHaveLength(49);
+  });
+
+  it("buscar filtra por nombre o texto sin tildes y conserva las marcadas", () => {
+    const lista = [
+      { id: 1, nombre: "Robar" },
+      { id: 2, nombre: "Parálisis" },
+      { id: 3, nombre: "Escudo" },
+    ];
+    expect(filtrarHabilidades(lista, "paralisis").map((h) => h.id)).toEqual([2]);
+    expect(filtrarHabilidades(lista, "paralisis", [3]).map((h) => h.id)).toEqual([2, 3]);
+    expect(filtrarHabilidades(lista, "defensa", [], (h) => (h.id === 3 ? "+2 de Defensa" : "")).map((h) => h.id)).toEqual([3]);
+    expect(filtrarHabilidades(lista, "  ")).toHaveLength(3);
   });
 });

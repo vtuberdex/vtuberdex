@@ -83,7 +83,8 @@ function Marcar({ estado, eleccion, responder, inspeccionar }: Props) {
         onClick={() => responder(marcadas, [])}
         className="min-h-11 rounded-full bg-[#4ff0c8] px-6 font-bold text-[#120b24] transition hover:bg-[#8ff6dc] active:scale-95 disabled:opacity-40"
       >
-        Confirmar ({marcadas.length}/{max})
+        {/* Con mínimo 0 (Contra-efecto) no marcar nada es una respuesta: dejarlo pasar. */}
+        {min === 0 && marcadas.length === 0 ? "Dejar pasar" : `Confirmar (${marcadas.length}/${max})`}
       </button>
     </>
   );

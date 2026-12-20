@@ -19,7 +19,7 @@ import { efectoDeTipo, etiquetaDelNumero, type EfectoBorrador } from "./tcg-form
 import { ghostButton, inputClass } from "./ui";
 
 /** Efectos continuos: no pueden preguntar a quién (no hay momento en que el jugador elija). */
-const CONTINUO = new Set(["aura_ataque", "inmunidad"]);
+const CONTINUO = new Set(["aura_ataque", "aura_defensa", "aura_salud", "inmunidad"]);
 
 /** Efectos agrupados para el menú: los de siempre primero y luego el catálogo ampliado por familia. */
 const GRUPOS_DE_EFECTO: [string, (typeof TIPOS_DE_EFECTO)[number][]][] = agrupar(TIPOS_DE_EFECTO);
@@ -34,7 +34,7 @@ function agrupar(tipos: readonly (typeof TIPOS_DE_EFECTO)[number][]): [string, (
 }
 
 /** Sin los efectos continuos (aura, inmunidad): los de un Arma se resuelven una vez, al equiparla. */
-const GRUPOS_SIN_CONTINUOS = agrupar(TIPOS_DE_EFECTO.filter((t) => t.id !== "aura_ataque" && t.id !== "inmunidad"));
+const GRUPOS_SIN_CONTINUOS = agrupar(TIPOS_DE_EFECTO.filter((t) => !CONTINUO.has(t.id)));
 
 /**
  * Canjes y Escenarios: sin continuos y sin los efectos que necesitan un VTuber que los cause
@@ -157,7 +157,11 @@ export function FilaEfecto({
         })}
       {campos.includes("faccion") && (
         <label className="min-w-[12rem] flex-1 text-[11px] text-dex-muted">
-          {efecto.tipo === "inmunidad" ? "Facción (si es inmune a una facción)" : "De la facción (opcional)"}
+          {efecto.tipo === "inmunidad"
+            ? "Facción (si es inmune a una facción)"
+            : CONTINUO.has(efecto.tipo)
+              ? "Solo a la facción (opcional)"
+              : "De la facción (opcional)"}
           <select
             className={inputClass}
             value={efecto.faccion ?? ""}

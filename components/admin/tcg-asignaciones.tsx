@@ -32,7 +32,7 @@ import type { VtuberCard } from "@/lib/types";
 
 import { CartaPrevia } from "./tcg-carta-previa";
 import { SelectorClaves, type Clave } from "./tcg-claves";
-import { asignacionResuelta, borradorDe, faccionAjena, vistaPrevia } from "./tcg-formulario";
+import { asignacionResuelta, borradorDe, faccionAjena, filtrarHabilidades, vistaPrevia } from "./tcg-formulario";
 import { ghostButton, inputClass, primaryButton } from "./ui";
 
 type Notify = (tipo: "ok" | "error", texto: string) => void;
@@ -240,6 +240,8 @@ function EditorAsignacion({
   /** La ficha como la ve el juego; `null` mientras llega o si no hay vista previa (Express local, sin personaje). */
   const [fichaTcg, setFichaTcg] = useState<FichaTcg | null>(null);
   const [sinVista, setSinVista] = useState(false);
+  /** Buscar en la lista de habilidades (con el glosario pueden ser cientos). */
+  const [filtro, setFiltro] = useState("");
   const apoyo = ficha.apoyo;
   /** Los Canjes no disparan habilidades: solo se les asignan palabras clave (y Coste). */
   const usaHabilidades = !apoyo || apoyo.tipo !== "hechizo";
@@ -338,8 +340,18 @@ function EditorAsignacion({
               (habilidades.length === 0 ? (
                 <p className="text-xs text-dex-muted">Crea primero una habilidad a la izquierda.</p>
               ) : (
-                <ul className="space-y-1">
-                  {habilidades.map((h) => (
+                <>
+                {habilidades.length > 8 && (
+                  <input
+                    className={inputClass}
+                    value={filtro}
+                    onChange={(ev) => setFiltro(ev.target.value)}
+                    placeholder="Buscar habilidad por nombre o texto"
+                    aria-label="Buscar habilidad"
+                  />
+                )}
+                <ul className="max-h-80 space-y-1 overflow-y-auto pr-1">
+                  {filtrarHabilidades(habilidades, filtro, ids, (h) => vistaPrevia(borradorDe(h)) ?? "").map((h) => (
                     <li key={h.id}>
                       <label className="flex items-start gap-2 text-sm text-dex-ink">
                         <input
@@ -365,6 +377,7 @@ function EditorAsignacion({
                     </li>
                   ))}
                 </ul>
+                </>
               ))}
           </fieldset>
         ) : (

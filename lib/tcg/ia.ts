@@ -236,6 +236,11 @@ export function valorEfecto(
       });
       return hay && jug.mesa.length < e.reglas.mesaMaxima ? 12 + ef.n * 2 : 2;
     }
+    case "aura_defensa":
+    case "aura_salud":
+      return jug.mesa.length ? 2 + ef.n * 2 : 1;
+    case "contra_efecto":
+      return 0;
     case "rescatar_desterrada":
       return jug.desterradas?.length ? (ef.destino === "mano" ? 6 : 3) : -4;
     case "tope_rival_boca_abajo":

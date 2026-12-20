@@ -55,6 +55,11 @@ export const PALABRAS_CLAVE: Record<PalabraClave, InfoClave> = {
     nombre: "Robo de vida",
     efecto: "El daño de combate que hace (a un VTuber o a los PV) lo recupera su controlador en PV, sin pasar del valor inicial.",
   },
+  contra_efecto: {
+    nombre: "Contra-efecto",
+    efecto:
+      "Desde tu mano: cuando el rival activa una habilidad o juega un Canje, puedes descartar esta carta para anularlo. Una vez por turno.",
+  },
 };
 
 export const tiene = (def: DefCarta, p: PalabraClave) => def.palabrasClave.includes(p);

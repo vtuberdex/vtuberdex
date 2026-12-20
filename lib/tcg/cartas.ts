@@ -386,9 +386,14 @@ export function textoDeEfecto(ef: Efecto): string {
       return `Manda al Hiatus ${aAlcance(ef.alcance)} si su Ataque es ${ef.maxAtaque} o menos.`;
     case "recuperar_del_hiatus":
       return `Elige un VTuber${ef.faccion ? " de su facción" : ""} de tu Hiatus y devuélvelo a tu mano.`;
-    case "aura_ataque": {
+    case "aura_ataque":
+    case "aura_defensa":
+    case "aura_salud": {
       const a = alcanceDe(ef.alcance);
-      return `${mayus(a.texto)} ${a.plural ? "tienen" : "tiene"} +${ef.n} de Ataque.`;
+      const stat = { aura_ataque: "Ataque", aura_defensa: "Defensa", aura_salud: "Salud" }[ef.tipo];
+      // Con facción: «Tus VTubers de la facción hololive tienen +1 de Defensa.»
+      const quien = ef.faccion ? `${a.texto} de la facción ${ef.faccion}` : a.texto;
+      return `${mayus(quien)} ${a.plural ? "tienen" : "tiene"} +${ef.n} de ${stat}.`;
     }
     // --- mano y mazo ---
     case "descartar":
@@ -490,6 +495,8 @@ export function textoDeEfecto(ef: Efecto): string {
       return gana(ef.alcance, `+${ef.n} de Defensa${DURACION_TEXTO[ef.hasta]}`);
     case "invocar_de_mano_rival":
       return `Mira la mano del rival, elige un VTuber de Coste ${ef.n} o menos y ponlo gratis en tu mesa (al salir, vuelve al Hiatus de su dueño).`;
+    case "contra_efecto":
+      return "Anula el efecto que el rival está activando.";
     case "rescatar_desterrada": {
       const cuales = ef.n === 1 ? "1 carta tuya desterrada" : `${ef.n} cartas tuyas desterradas`;
       const vuelve = ef.n === 1 ? "devuélvela" : "devuélvelas";

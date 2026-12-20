@@ -7,7 +7,14 @@
 import { OPCIONES_DE_CAMPO, TIPOS_DE_EFECTO } from "@/shared/tcg-habilidades.mjs";
 import type { HabilidadTcgAdmin } from "@/lib/api";
 import { textoDeHabilidad, type AsignacionTcg, type StatsManuales } from "@/lib/tcg/cartas";
-import { combinacionDe, entradaGlosario, habilidadDeGlosario, habilidadesDeCombinacion } from "@/lib/tcg/glosario";
+import {
+  GLOSARIO,
+  combinacionDe,
+  entradaGlosario,
+  habilidadDeGlosario,
+  habilidadesDeCombinacion,
+  type HabilidadDeGlosario,
+} from "@/lib/tcg/glosario";
 import type { Habilidad } from "@/lib/tcg/tipos";
 
 export type EfectoBorrador = HabilidadTcgAdmin["efectos"][number];
@@ -44,6 +51,8 @@ const ALCANCE_INICIAL: Record<string, string> = {
   danar: "rival_aleatorio",
   destruir: "rival_aleatorio",
   aura_ataque: "otros_propios_faccion",
+  aura_defensa: "todos_propios",
+  aura_salud: "todos_propios",
   enviar_al_hiatus: "rival_aleatorio",
   devolver: "rival_mas_fuerte",
   girar: "rival_mas_fuerte",
@@ -197,4 +206,63 @@ export function borradorDesdeGlosario(
     ...(otra ? { aviso: `Esta combinación va en dos habilidades: crea aparte «${otra.nombre}» desde el glosario.` } : {}),
     ...(aproximada.length ? { aproximada } : {}),
   };
+}
+
+/**
+ * Habilidades que se pueden CREAR de un clic desde el glosario (Ritcher, 2026-12-20: «esperaba que en
+ * base a esas combinaciones creara las habilidades»): la de una entrada o las de una combinación,
+ * listas para `api.guardarHabilidadTcg`. `pideFaccion`: alguna necesita que se elija una facción
+ * (inmunidad a una facción), así que esa va por el formulario.
+ */
+export function habilidadesParaCrear(
+  idA: string,
+  idB?: string,
+): { habilidades: HabilidadDeGlosario[]; combinacion?: string; pideFaccion: boolean } | null {
+  const a = entradaGlosario(idA);
+  if (!a) {
+    return null;
+  }
+  const c = idB ? combinacionDe(a.id, idB) : undefined;
+  if (idB && !c) {
+    return null;
+  }
+  const sola = habilidadDeGlosario(a);
+  const habilidades = c ? habilidadesDeCombinacion(c) : sola ? [sola] : null;
+  if (!habilidades) {
+    return null;
+  }
+  return { habilidades, ...(c ? { combinacion: c.id } : {}), pideFaccion: habilidades.some(pideFaccion) };
+}
+
+/** Inmunidad «a una facción» sin la facción elegida: no se puede guardar tal cual. */
+const pideFaccion = (h: HabilidadDeGlosario) =>
+  h.efectos.some((e) => e.tipo === "inmunidad" && e.contra === "faccion" && !e.faccion);
+
+/**
+ * Las habilidades base del glosario (una por entrada con soporte) que todavía no están en el catálogo,
+ * por nombre. Deja fuera las que piden elegir una facción: esas se crean desde el formulario.
+ */
+export function habilidadesBaseQueFaltan(existentes: { nombre: string }[]): HabilidadDeGlosario[] {
+  const nombres = new Set(existentes.map((h) => h.nombre.trim().toLowerCase()));
+  return GLOSARIO.map(habilidadDeGlosario)
+    .filter((h): h is HabilidadDeGlosario => h !== null && !pideFaccion(h))
+    .filter((h) => !nombres.has(h.nombre.toLowerCase()));
+}
+
+/**
+ * Filtra una lista de habilidades por lo escrito (nombre o texto de la carta, sin tildes ni
+ * mayúsculas). Las ya marcadas se quedan siempre, para no perderlas de vista al buscar.
+ */
+export function filtrarHabilidades<T extends { id: number; nombre: string }>(
+  lista: T[],
+  texto: string,
+  marcadas: number[] = [],
+  textoDe: (h: T) => string = () => "",
+): T[] {
+  const limpio = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const q = limpio(texto.trim());
+  if (!q) {
+    return lista;
+  }
+  return lista.filter((h) => marcadas.includes(h.id) || limpio(`${h.nombre} ${textoDe(h)}`).includes(q));
 }
