@@ -62,7 +62,7 @@ import { ControlesDeEncuadre } from "./encuadre-dibujo";
 import { CartaPrevia } from "./tcg-carta-previa";
 import { SelectorClaves } from "./tcg-claves";
 import { FilaEfecto } from "./tcg-fila-efecto";
-import { asignacionResuelta, borradorDe, efectoDeTipo, vistaPrevia } from "./tcg-formulario";
+import { asignacionResuelta, borradorDe, efectoDeTipo, filtrarHabilidades, vistaPrevia } from "./tcg-formulario";
 import { Field, ghostButton, inputClass, primaryButton } from "./ui";
 
 type Notify = (tipo: "ok" | "error", texto: string) => void;
@@ -571,6 +571,8 @@ function EditorArma({
   const [urlArte, setUrlArte] = useState("");
   const [cargandoArte, setCargandoArte] = useState(false);
   const [errorArte, setErrorArte] = useState<string | null>(null);
+  /** Buscar en la lista de habilidades (con el glosario pueden ser cientos). */
+  const [filtro, setFiltro] = useState("");
   const tipo = tipoDe(b);
   const nombreTipo = TIPO_TEXTO[tipo] ?? "Carta";
   // `avisosDeBalance` solo mira stats: en Escenarios y Canjes no hay nada que avisar.
@@ -892,8 +894,18 @@ function EditorArma({
             {habilidades.length === 0 ? (
               <p className="text-xs text-dex-muted">Aún no hay habilidades creadas.</p>
             ) : (
+              <>
+              {habilidades.length > 8 && (
+                <input
+                  className={inputClass}
+                  value={filtro}
+                  onChange={(ev) => setFiltro(ev.target.value)}
+                  placeholder="Buscar habilidad por nombre o texto"
+                  aria-label="Buscar habilidad"
+                />
+              )}
               <ul className="max-h-56 space-y-1 overflow-y-auto pr-1">
-                {habilidades.map((h) => {
+                {filtrarHabilidades(habilidades, filtro, b.habilidades, (h) => vistaPrevia(borradorDe(h)) ?? "").map((h) => {
                   const marcada = b.habilidades.includes(h.id);
                   const motivo = tipo === "escenario" ? motivoHabilidadDeEscenario(h) : null;
                   return (
@@ -919,6 +931,7 @@ function EditorArma({
                   );
                 })}
               </ul>
+              </>
             )}
           </fieldset>
         )}
@@ -926,7 +939,10 @@ function EditorArma({
         <fieldset className="space-y-2">
           <legend className="text-xs uppercase tracking-[0.14em] text-dex-muted">Palabras clave (hasta 3)</legend>
           {tipo === "hechizo" && (
-            <p className="text-xs text-dex-muted">Clipped deja jugar el Canje al defender, antes de decidir el bloqueo.</p>
+            <p className="text-xs text-dex-muted">
+              Clipped deja jugar el Canje al defender, antes de decidir el bloqueo. Contra-efecto deja descartarlo desde
+              la mano para anular lo que active el rival (sirve aunque el Canje no tenga efectos).
+            </p>
           )}
           <SelectorClaves claves={b.claves} onCambio={(claves) => setB({ ...b, claves })} />
         </fieldset>
