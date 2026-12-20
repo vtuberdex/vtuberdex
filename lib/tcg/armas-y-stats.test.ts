@@ -18,8 +18,9 @@ import {
   type FichaTcg,
 } from "./cartas";
 import { decidirAccion } from "./ia";
-import { mazoVacio, problemasDelMazo } from "./mazo-guardado";
+import { mazoVacio, problemasDelMazo, type MazoGuardado } from "./mazo-guardado";
 import { aplicarAccion, ataqueEfectivo, crearPartida, habilidadesDe, objetivosDe } from "./motor";
+import { REGLAS_POR_DEFECTO } from "./reglas";
 import type { Accion, DefCarta, Estado, JugadorId, VtuberEnMesa } from "./tipos";
 
 const ficha = (slug: string, extra: Partial<FichaTcg> = {}): FichaTcg => ({
@@ -104,6 +105,15 @@ describe("Coste y stats fijados a mano", () => {
 });
 
 describe("Armas creadas", () => {
+  it("un mazo guardado con un Arma del mantenedor está listo si se valida con las cartas vigentes", () => {
+    const vtubers = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`v-${i + 1}`, 3]));
+    const apoyo = { ...Object.fromEntries(CARTAS_DE_APOYO.slice(0, 4).map((c) => [c.codigo, 2])), "ARM-1": 2 };
+    const mazo: MazoGuardado = { nombre: "Con arma", vtubers, apoyo };
+    // Con las de diseño solas el Arma «no existe»: era lo que hacía el menú y por eso se jugaba al azar.
+    expect(problemasDelMazo(mazo).join(" ")).toMatch(/ARM-1 ya no existe/);
+    expect(problemasDelMazo(mazo, REGLAS_POR_DEFECTO, cartasDeApoyo({ asignaciones: {}, armas: [arma()] }))).toEqual([]);
+  });
+
   it("salen como cartas de apoyo detrás de las de diseño, con su arte y su texto", () => {
     const apoyos = cartasDeApoyo({ asignaciones: {}, armas: [arma({ imagen: "/api/game/armas/1/imagen?v=a" })] });
     expect(apoyos.slice(0, CARTAS_DE_APOYO.length)).toEqual(CARTAS_DE_APOYO);

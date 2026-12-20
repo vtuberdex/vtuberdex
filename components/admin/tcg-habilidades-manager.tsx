@@ -10,17 +10,20 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { ACTIVADORES, MAX_EFECTOS, MAX_TEXTO_PROPIO } from "@/shared/tcg-habilidades.mjs";
+import { ACTIVADORES, EFECTOS_DE_COSTE, MAX_EFECTOS, MAX_TEXTO_PROPIO } from "@/shared/tcg-habilidades.mjs";
 import { ApiError, api, type ArmaTcgAdmin, type AsignacionTcgAdmin, type HabilidadTcgAdmin } from "@/lib/api";
+import type { HabilidadDeGlosario } from "@/lib/tcg/glosario";
 import type { FactionRow } from "@/lib/types";
 
 import { ArmasTcg } from "./tcg-armas";
 import { AsignacionesTcg } from "./tcg-asignaciones";
 import { FilaEfecto } from "./tcg-fila-efecto";
+import { SelectorGlosario } from "./tcg-glosario";
 import {
   BORRADOR_VACIO,
   borradorDe,
   efectoDeTipo,
+  habilidadesBaseQueFaltan,
   usosPorHabilidad,
   vistaPrevia,
   type Borrador,
@@ -64,6 +67,7 @@ export function TcgHabilidadesManager({
   }, [cargar]);
 
   const usos = useMemo(() => usosPorHabilidad(asignaciones), [asignaciones]);
+  const faltanDelGlosario = useMemo(() => habilidadesBaseQueFaltan(habilidades ?? []), [habilidades]);
 
   const abrir = (h: HabilidadTcgAdmin | null) => {
     setEditando(h ? h.id : "nueva");
@@ -83,6 +87,27 @@ export function TcgHabilidadesManager({
       notify("error", motivo(e, "No se pudo guardar la habilidad."));
     } finally {
       setOcupado(false);
+    }
+  };
+
+  /**
+   * Guarda en el catálogo habilidades del glosario tal cual (una, las dos de una combinación o todas
+   * las base que faltan), una tras otra. Si una falla, avisa y deja las ya creadas.
+   */
+  const crearDelGlosario = async (lista: HabilidadDeGlosario[]) => {
+    setOcupado(true);
+    let creadas = 0;
+    try {
+      for (const h of lista) {
+        await api.guardarHabilidadTcg(token, { ...h, textoPropio: "" } as unknown as Borrador);
+        creadas += 1;
+      }
+      notify("ok", creadas === 1 ? `«${lista[0].nombre}» creada.` : `${creadas} habilidades creadas.`);
+    } catch (e) {
+      notify("error", `${creadas ? `Se crearon ${creadas}; ` : ""}${motivo(e, "no se pudo crear la habilidad.")}`);
+    } finally {
+      setOcupado(false);
+      await cargar();
     }
   };
 
@@ -134,6 +159,21 @@ export function TcgHabilidadesManager({
           Se arman con menús porque el motor las ejecuta. Sin asignar a ninguna carta no cambian nada: las cartas sin
           asignación siguen con su habilidad generada.
         </p>
+        <div className="mb-4 space-y-2">
+          <SelectorGlosario
+            onUsar={(b) => {
+              setEditando("nueva");
+              setBorrador(b);
+            }}
+            onCrear={crearDelGlosario}
+            ocupado={ocupado}
+          />
+          {faltanDelGlosario.length > 0 && (
+            <button type="button" className={ghostButton} disabled={ocupado} onClick={() => void crearDelGlosario(faltanDelGlosario)}>
+              Crear las {faltanDelGlosario.length} habilidades base del glosario que faltan
+            </button>
+          )}
+        </div>
 
         {editando !== null && (
           <EditorHabilidad
@@ -217,6 +257,7 @@ export function TcgHabilidadesManager({
       token={token}
       armas={armas}
       habilidades={habilidades}
+      asignaciones={asignaciones}
       factions={factions}
       notify={notify}
       onCambio={cargar}
@@ -258,6 +299,8 @@ function EditorHabilidad({
       }}
     >
       <h3 className="text-sm font-bold text-dex-ink">{nueva ? "Nueva habilidad" : "Editar habilidad"}</h3>
+      {/* Llena nombre, activador y efectos desde la planilla; el texto propio se conserva. */}
+      <SelectorGlosario onUsar={(b) => onCambio({ ...b, requisito: borrador.requisito, textoPropio: borrador.textoPropio })} />
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Nombre">
           <input
@@ -323,7 +366,8 @@ function EditorHabilidad({
             }
           />
         ))}
-        {borrador.efectos.length < MAX_EFECTOS && (
+        {/* Un coste al principio (Sacrificio, Pagar Viewers) no cuenta para el máximo. */}
+        {borrador.efectos.length < MAX_EFECTOS + (EFECTOS_DE_COSTE.has(borrador.efectos[0]?.tipo ?? "") ? 1 : 0) && (
           <button
             type="button"
             className={ghostButton}

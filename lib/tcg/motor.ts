@@ -23,14 +23,15 @@
  *  - Diferencia digital (para fluidez, como en otros TCG digitales): la fase principal y el combate
  *    no van separados; se puede atacar y jugar cartas en cualquier orden dentro del turno.
  */
-import { tiene, valorClave } from "./palabras-clave";
-import { reglasCon, type Reglas } from "./reglas";
+import { ATAQUES_OTORGADOS, PALABRAS_CLAVE, tiene, tieneEnMesa, valorClave } from "./palabras-clave";
+import { copiasPermitidas, reglasCon, type Reglas } from "./reglas";
 import type {
   Accion,
   Alcance,
   CartaEnJuego,
   ContextoEfecto,
   DefCarta,
+  Duracion,
   Efecto,
   Eleccion,
   Estado,
@@ -199,8 +200,14 @@ export function validarMazo(
     copias.set(c, (copias.get(c) ?? 0) + 1);
   }
   for (const [c, n] of copias) {
-    if (n > reglas.copiasMaximas) {
-      problemas.push(`${c} tiene ${n} copias (máximo ${reglas.copiasMaximas}).`);
+    const def = defs[c];
+    const tope = copiasPermitidas(def?.rareza, reglas);
+    if (n > tope) {
+      problemas.push(
+        tope < reglas.copiasMaximas
+          ? `${def?.nombre ?? c} es Legendaria: solo ${tope === 1 ? "cabe 1 copia" : `caben ${tope} copias`} (tiene ${n}).`
+          : `${c} tiene ${n} copias (máximo ${reglas.copiasMaximas}).`,
+      );
     }
   }
   return problemas;
@@ -410,12 +417,51 @@ export function ataqueEfectivo(e: Estado, uid: string): number {
       if (ef.tipo !== "aura_ataque") {
         continue;
       }
-      if (aplicaAura(e, jugador, ef.alcance, fuente, v)) {
+      if (aplicaAura(e, jugador, ef.alcance, fuente, v) && deFaccion(e, v, ef.faccion)) {
         total += ef.n;
       }
     }
   }
   return Math.max(0, total);
+}
+
+/** Sin facción pedida, cualquiera; con ella, solo quien la tiene en su linaje (subfacción = su madre). */
+const deFaccion = (e: Estado, v: VtuberEnMesa, faccion: string | undefined) =>
+  !faccion || defDe(e, v.def).facciones.includes(faccion);
+
+/**
+ * Auras de Defensa y Salud (Escenario de facción, 2026-12-20): a diferencia del Ataque, estos stats se
+ * GASTAN (la Defensa es un escudo, la Salud baja con el daño), así que no se calculan al vuelo. Después
+ * de cada acción se suma a cada VTuber lo que le falta de su aura y se le quita lo que ya no le toca
+ * (la Defensa que quede, la Salud sin bajar de 1). Así el escudo del aura se gasta como cualquier otro.
+ */
+function sincronizarAuras(e: Estado) {
+  for (const j of [0, 1] as const) {
+    const auras = aurasDe(e, j).filter(({ fuente, h }) => requisitoCumplido(e, j, h.requisito, fuente));
+    for (const v of e.jugadores[j].mesa) {
+      const quiere = { defensa: 0, salud: 0 };
+      for (const { fuente, h } of auras) {
+        for (const ef of h.efectos) {
+          if ((ef.tipo === "aura_defensa" || ef.tipo === "aura_salud") && aplicaAura(e, j, ef.alcance, fuente, v) && deFaccion(e, v, ef.faccion)) {
+            quiere[ef.tipo === "aura_defensa" ? "defensa" : "salud"] += ef.n;
+          }
+        }
+      }
+      const tiene = v.auraAplicada ?? { defensa: 0, salud: 0 };
+      if (quiere.defensa === tiene.defensa && quiere.salud === tiene.salud) {
+        continue;
+      }
+      const dDef = quiere.defensa - tiene.defensa;
+      v.defensa = dDef >= 0 ? v.defensa + dDef : Math.max(0, v.defensa + dDef);
+      const dSal = quiere.salud - tiene.salud;
+      v.salud = dSal >= 0 ? v.salud + dSal : Math.max(Math.min(1, v.salud), v.salud + dSal);
+      if (quiere.defensa || quiere.salud) {
+        v.auraAplicada = quiere;
+      } else {
+        delete v.auraAplicada;
+      }
+    }
+  }
 }
 
 function aplicaAura(e: Estado, j: JugadorId, alcance: Alcance, fuente: string | null, v: VtuberEnMesa): boolean {
@@ -447,9 +493,14 @@ export function puedeAtacar(e: Estado, uid: string): boolean {
   );
 }
 
-/** Cuántas veces por turno ataca un VTuber (Ataque múltiple N; 1 sin ella). */
-export function ataquesPorTurno(def: DefCarta): number {
-  return tiene(def, "ataque_multiple") ? Math.max(2, valorClave(def, "ataque_multiple", 2)) : 1;
+/**
+ * Cuántas veces por turno ataca un VTuber (Ataque múltiple N; 1 sin ella). Con `v`, cuenta también
+ * el ataque doble que le dio un efecto (`otorgar_clave`), sin sumarlo al impreso.
+ */
+export function ataquesPorTurno(def: DefCarta, v?: Pick<VtuberEnMesa, "clavesOtorgadas"> | null): number {
+  const impresos = tiene(def, "ataque_multiple") ? Math.max(2, valorClave(def, "ataque_multiple", 2)) : 1;
+  const otorgados = v?.clavesOtorgadas?.some((c) => c.clave === "ataque_multiple") ? ATAQUES_OTORGADOS : 1;
+  return Math.max(impresos, otorgados);
 }
 
 /**
@@ -460,11 +511,11 @@ export function ataquesPorTurno(def: DefCarta): number {
 export function bloqueantes(e: Estado, j: JugadorId, atacante?: string): VtuberEnMesa[] {
   // Sellada o con Parálisis no bloquea. Guardia se interpone aunque ya haya atacado.
   const libres = e.jugadores[j].mesa.filter(
-    (v) => libreDeEstados(v) && (!v.agotado || tiene(defDe(e, v.def), "guardia")),
+    (v) => libreDeEstados(v) && (!v.agotado || tieneEnMesa(defDe(e, v.def), v, "guardia")),
   );
   const at = atacante ? buscarEnMesa(e, atacante) : null;
-  if (at && tiene(defDe(e, at.v.def), "shadowban")) {
-    return libres.filter((v) => tiene(defDe(e, v.def), "mod_shield"));
+  if (at && tieneEnMesa(defDe(e, at.v.def), at.v, "shadowban")) {
+    return libres.filter((v) => tieneEnMesa(defDe(e, v.def), v, "mod_shield"));
   }
   return libres;
 }
@@ -485,11 +536,11 @@ export function blancosDeAtaque(e: Estado, uid: string): (string | null)[] {
   if (!muro.length) {
     return [...todos, null];
   }
-  if (tiene(defDe(e, en.v.def), "callout")) {
+  if (tieneEnMesa(defDe(e, en.v.def), en.v, "callout")) {
     return todos;
   }
   // Guardia (Provocación): si alguno de los bloqueantes la tiene, hay que ir contra ellos primero.
-  const guardias = muro.filter((v) => tiene(defDe(e, v.def), "guardia"));
+  const guardias = muro.filter((v) => tieneEnMesa(defDe(e, v.def), v, "guardia"));
   return (guardias.length ? guardias : muro).map((v) => v.uid);
 }
 
@@ -645,11 +696,14 @@ export function calcularDano(
   return { aDefensa, aSalud, sobrante: sobrantePasa ? resto - aSalud : 0 };
 }
 
-/** `deEfecto`: daño de una carta (no de combate). Con Mod Shield ese daño no gasta la Defensa. */
-function danarVtuber(e: Estado, v: VtuberEnMesa, n: number, ev: Evento[], deEfecto = false): Dano {
+/**
+ * `deEfecto`: daño de una carta (no de combate). Con Mod Shield ese daño no gasta la Defensa.
+ * `rivalDeCombate`: en un choque, el VTuber que le pega (alcance `atacante` de su «Al recibir daño»).
+ */
+function danarVtuber(e: Estado, v: VtuberEnMesa, n: number, ev: Evento[], deEfecto = false, rivalDeCombate?: string): Dano {
   const d = calcularDano(v.defensa, v.salud, n, e.reglas.sobrantePasaASalud);
-  if (!(deEfecto && tiene(defDe(e, v.def), "mod_shield"))) {
-    v.defensa -= d.aDefensa;
+  if (!(deEfecto && tieneEnMesa(defDe(e, v.def), v, "mod_shield"))) {
+    gastarDefensa(v, d.aDefensa);
   }
   v.salud -= d.aSalud;
   ev.push({ tipo: "dano_vtuber", uid: v.uid, aDefensa: d.aDefensa, aSalud: d.aSalud });
@@ -659,7 +713,9 @@ function danarVtuber(e: Estado, v: VtuberEnMesa, n: number, ev: Evento[], deEfec
     if (en && profundidadDano < 2) {
       profundidadDano += 1;
       try {
-        dispararHabilidades(e, en.jugador, v.uid, defDe(e, v.def), "al_recibir_dano", ev);
+        dispararHabilidades(e, en.jugador, v.uid, defDe(e, v.def), "al_recibir_dano", ev, undefined, {
+          atacante: rivalDeCombate,
+        });
       } finally {
         profundidadDano -= 1;
       }
@@ -669,6 +725,58 @@ function danarVtuber(e: Estado, v: VtuberEnMesa, n: number, ev: Evento[], deEfec
 }
 
 let profundidadDano = 0;
+
+/** Baja la Defensa; lo que se gasta sale primero de la Defensa temporal (así al vencer no se quita dos veces). */
+function gastarDefensa(v: VtuberEnMesa, n: number) {
+  v.defensa -= n;
+  let resto = n;
+  for (const t of v.defensaTemporal ?? []) {
+    const quita = Math.min(t.n, resto);
+    t.n -= quita;
+    resto -= quita;
+  }
+  if (v.defensaTemporal) {
+    v.defensaTemporal = v.defensaTemporal.filter((t) => t.n > 0);
+  }
+}
+
+/** Turno al empezar el cual vence lo que da un efecto (ver `Duracion`); `undefined` = no vence. */
+function venceDe(e: Estado, j: JugadorId, duracion: Duracion): number | undefined {
+  if (duracion === "permanente") {
+    return undefined;
+  }
+  if (duracion === "turno") {
+    return e.turno + 1;
+  }
+  // «Hasta tu próximo turno»: dura el turno rival y se va al empezar el siguiente de `j`.
+  return e.activo === j ? e.turno + 2 : e.turno + 1;
+}
+
+/** Al empezar el turno `e.turno`: se van las palabras clave otorgadas y la Defensa temporal que vencen. */
+function vencerTemporales(e: Estado, ev: Evento[]) {
+  for (const p of e.jugadores) {
+    for (const v of p.mesa) {
+      if (v.clavesOtorgadas) {
+        v.clavesOtorgadas = v.clavesOtorgadas.filter((c) => c.vence === undefined || c.vence > e.turno);
+        if (!v.clavesOtorgadas.length) {
+          delete v.clavesOtorgadas;
+        }
+      }
+      if (v.defensaTemporal) {
+        const vencen = v.defensaTemporal.filter((t) => t.vence <= e.turno);
+        const quita = Math.min(v.defensa, vencen.reduce((t, x) => t + x.n, 0));
+        if (quita) {
+          v.defensa -= quita;
+          ev.push({ tipo: "mejora", uid: v.uid, stat: "defensa", n: -quita });
+        }
+        v.defensaTemporal = v.defensaTemporal.filter((t) => t.vence > e.turno);
+        if (!v.defensaTemporal.length) {
+          delete v.defensaTemporal;
+        }
+      }
+    }
+  }
+}
 
 function danarJugador(e: Estado, j: JugadorId, n: number, ev: Evento[]) {
   if (n <= 0) {
@@ -714,7 +822,29 @@ function objetivosDeAlcance(e: Estado, alcance: Alcance, ctx: Contexto): VtuberE
       const en = ctx.objetivo ? buscarEnMesa(e, ctx.objetivo) : null;
       return en && libre(en.v) ? [en.v] : [];
     }
+    case "propio_elegido":
+    case "rival_elegido":
+      // Los elige el jugador con una elección (ver `pedirEleccion`); aquí solo llegan los continuos,
+      // que no pueden preguntar nada: no tocan a nadie.
+      return [];
+    case "atacante":
+      // Solo en combate («Al ser atacado», «Al recibir daño» de un choque): el VTuber rival que pega.
+      return rivales.filter((v) => v.uid === ctx.atacante);
   }
+}
+
+/** El efecto deja que el jugador elija a qué VTuber toca (y no es continuo, que no puede preguntar). */
+function alcanceElegido(ef: Efecto): boolean {
+  if (!("alcance" in ef) || ef.tipo === "aura_ataque" || ef.tipo === "aura_defensa" || ef.tipo === "aura_salud" || ef.tipo === "inmunidad") {
+    return false;
+  }
+  return ef.alcance === "propio_elegido" || ef.alcance === "rival_elegido";
+}
+
+/** Viewers que pide la habilidad como coste (`pagar_viewers` al principio), o 0. */
+function costeEnViewers(h: Habilidad): number {
+  const primero = h.efectos[0];
+  return primero?.tipo === "pagar_viewers" ? primero.n : 0;
 }
 
 function resolverEfectos(e: Estado, efectos: Efecto[], ctx: Contexto, ev: Evento[]) {
@@ -730,7 +860,7 @@ function resolverEfectos(e: Estado, efectos: Efecto[], ctx: Contexto, ev: Evento
         return;
       }
     }
-    if (PIDEN_ELECCION.has(ef.tipo)) {
+    if (PIDEN_ELECCION.has(ef.tipo) || alcanceElegido(ef)) {
       // El jugador elige: si no hay nada que decidir se resuelve ya; si no, el resto de la habilidad
       // espera a su respuesta (y un Sacrificio sin víctima corta lo que queda).
       const r = pedirEleccion(e, ef, ctx, efectos.slice(i + 1), ev);
@@ -739,6 +869,18 @@ function resolverEfectos(e: Estado, efectos: Efecto[], ctx: Contexto, ev: Evento
       }
       comprobarMuertes(e, ev);
       return;
+    }
+    if (ef.tipo === "pagar_viewers") {
+      // Coste: sin Viewers suficientes, el resto de la habilidad no se paga (como un Sacrificio
+      // sin víctima). No es una elección: se cobra solo.
+      if (jug.viewers < ef.n) {
+        ev.push({ tipo: "aviso", jugador: ctx.jugador, uid: ctx.fuente ?? undefined, texto: `Faltan Viewers (pide ${ef.n})` });
+        comprobarMuertes(e, ev);
+        return;
+      }
+      jug.viewers -= ef.n;
+      ev.push({ tipo: "aviso", jugador: ctx.jugador, uid: ctx.fuente ?? undefined, texto: `Paga ${ef.n} Viewer${ef.n === 1 ? "" : "s"}` });
+      continue;
     }
     switch (ef.tipo) {
       case "robar":
@@ -784,21 +926,11 @@ function resolverEfectos(e: Estado, efectos: Efecto[], ctx: Contexto, ev: Evento
           }
         }
         break;
-      case "recuperar_del_hiatus": {
-        for (let i = jug.hiatus.length - 1; i >= 0; i--) {
-          const def = defDe(e, jug.hiatus[i].def);
-          if (def.tipo === "vtuber" && (!ef.faccion || def.facciones.includes(ef.faccion))) {
-            const [carta] = jug.hiatus.splice(i, 1);
-            jug.mano.push(carta);
-            ev.push({ tipo: "robar", jugador: ctx.jugador, uid: carta.uid });
-            break;
-          }
-        }
-        break;
-      }
       case "aura_ataque":
+      case "aura_defensa":
+      case "aura_salud":
       case "inmunidad":
-        break; // continuos: los leen `ataqueEfectivo` y `esInmune`
+        break; // continuos: los leen `ataqueEfectivo`, `sincronizarAuras` y `esInmune`
       default:
         resolverEfectoNuevo(e, ef, ctx, ev);
     }
@@ -815,6 +947,8 @@ function dispararHabilidades(
   ev: Evento[],
   /** Solo estas (las de un Arma al equiparla); sin ellas, las de la fuente o de `def`. */
   soloEstas?: Habilidad[],
+  /** Contexto extra del disparo (el atacante en combate). */
+  extra: Partial<Contexto> = {},
 ) {
   const v = fuente ? e.jugadores[j].mesa.find((x) => x.uid === fuente) : undefined;
   const lista = soloEstas ?? (v ? habilidadesDe(e, v) : def.habilidades);
@@ -830,8 +964,45 @@ function dispararHabilidades(
       return;
     }
     anotar(e, `${nombreJugador(j)}: ${def.nombre} activa «${h.nombre}».`);
-    resolverEfectos(e, h.efectos, { jugador: j, fuente, requisito: h.requisito, origen: def.tipo, facciones: def.facciones }, ev);
+    const ctx: Contexto = { ...extra, jugador: j, fuente, requisito: h.requisito, origen: def.tipo, facciones: def.facciones };
+    if (!abrirContraEfecto(e, ctx, h.efectos)) {
+      resolverEfectos(e, h.efectos, ctx, ev);
+    }
   });
+}
+
+/**
+ * Contra-efecto (glosario de mad, H-48, y pedido de Ritcher, 2026-12-20: «descartar una carta de la
+ * mano para anular un efecto»). Si el rival de quien activa tiene en la mano una carta con
+ * Contra-efecto y no usó ninguna este turno, se le pregunta (una `Eleccion` suya, que puede dejar
+ * pasar sin marcar nada) ANTES de resolver: los efectos esperan como `resto`. Devuelve true si abrió
+ * la ventana (quien llama no resuelve nada más).
+ */
+function abrirContraEfecto(e: Estado, ctx: Contexto, efectos: Efecto[]): boolean {
+  const r = rival(ctx.jugador);
+  if (!efectos.length || !cartasDeContra(e, r).length) {
+    return false;
+  }
+  const el: Eleccion = { id: e.siguienteUid++, jugador: r, efecto: { tipo: "contra_efecto" }, ctx: { ...ctx }, resto: efectos };
+  if (e.elecciones?.length) {
+    e.elecciones.push(el);
+    return true;
+  }
+  prepararEleccion(e, el);
+  if (sinDecision(el)) {
+    return false;
+  }
+  e.elecciones = [el];
+  return true;
+}
+
+/** Cartas con Contra-efecto que `j` puede usar ahora (una por turno). */
+function cartasDeContra(e: Estado, j: JugadorId): CartaEnJuego[] {
+  const jug = e.jugadores[j];
+  if (jug.contraTurno === e.turno) {
+    return [];
+  }
+  return jug.mano.filter((c) => tiene(defDe(e, c.def), "contra_efecto"));
 }
 
 /** Anular: si el rival dejó una anulación pendiente sobre `j`, se gasta y el efecto no ocurre. */
@@ -896,6 +1067,7 @@ function iniciarTurno(e: Estado, j: JugadorId, ev: Evento[]) {
   const jug = e.jugadores[j];
   e.turno += 1;
   e.activo = j;
+  vencerTemporales(e, ev);
   jug.turnosJugados += 1;
   jug.contadorViewers =
     jug.turnosJugados === 1 ? e.reglas.viewersIniciales : jug.contadorViewers + 1;
@@ -979,11 +1151,26 @@ function cerrarTurno(e: Estado, j: JugadorId, ev: Evento[]) {
 function finDeTurno(e: Estado, ev: Evento[]) {
   const j = e.activo;
   const jug = e.jugadores[j];
-  while (jug.mano.length > e.reglas.manoMaxima) {
-    // Se descarta la última robada: la digital no pide elegir (el reglamento deja elegir).
-    const carta = jug.mano.pop() as CartaEnJuego;
-    jug.hiatus.push(carta);
-    ev.push({ tipo: "descartar", jugador: j, uid: carta.uid });
+  e.cerrandoTurno = undefined;
+  const sobran = jug.mano.length - e.reglas.manoMaxima;
+  if (sobran > 0) {
+    // Tope de mano (Ritcher Code, 2026-12-19): quien se pasa elige qué sobrantes van al Hiatus. El
+    // turno queda abierto hasta que elige (`continuarTrasElecciones` lo cierra).
+    const el: Eleccion = {
+      id: e.siguienteUid++,
+      jugador: j,
+      efecto: { tipo: "descartar", n: sobran },
+      ctx: { jugador: j, fuente: null },
+      resto: [],
+    };
+    prepararEleccion(e, el);
+    el.texto = `Tienes más de ${e.reglas.manoMaxima} cartas: elige ${plural(sobran, "carta", "cartas")} para mandar al Hiatus`;
+    if (!sinDecision(el)) {
+      e.elecciones = [el];
+      e.cerrandoTurno = true;
+      return;
+    }
+    aplicarEleccion(e, el, (el.cartas ?? []).map((c) => c.uid), [], ev);
   }
   for (const p of e.jugadores) {
     for (const v of p.mesa) {
@@ -1025,6 +1212,7 @@ function resolverAtaque(e: Estado, atacanteUid: string, objetivo: string | null,
     ev.push({ tipo: "golpe_directo", jugador: j, atacante: atacanteUid });
     danarJugador(e, rival(j), atk, ev);
     anotar(e, `${defA.nombre} ataca directo: −${atk} PV.`);
+    roboDeVida(e, j, en.v, atk, ev);
     comprobarMuertes(e, ev);
     return;
   }
@@ -1036,15 +1224,35 @@ function resolverAtaque(e: Estado, atacanteUid: string, objetivo: string | null,
   // Los dos se golpean a la vez.
   const atkO = ataqueEfectivo(e, objetivo);
   ev.push({ tipo: "choque", jugador: j, atacante: atacanteUid, objetivo });
-  const golpe = danarVtuber(e, ob.v, atk, ev);
-  danarVtuber(e, en.v, atkO, ev);
+  const golpe = danarVtuber(e, ob.v, atk, ev, false, atacanteUid);
+  const devuelto = danarVtuber(e, en.v, atkO, ev, false, objetivo);
+  roboDeVida(e, j, en.v, golpe.aDefensa + golpe.aSalud, ev);
+  roboDeVida(e, ob.jugador, ob.v, devuelto.aDefensa + devuelto.aSalud, ev);
   anotar(e, `${defA.nombre} ataca a ${defDe(e, ob.v.def).nombre}.`);
   // Arrollar: si lo tumba, el daño que sobra va a los PV del rival.
-  if (tiene(defA, "arrollar") && ob.v.salud <= 0 && golpe.sobrante > 0) {
+  if (tieneEnMesa(defA, en.v, "arrollar") && ob.v.salud <= 0 && golpe.sobrante > 0) {
     ev.push({ tipo: "aviso", jugador: j, uid: atacanteUid, texto: `Arrollar: −${golpe.sobrante} PV` });
     danarJugador(e, rival(j), golpe.sobrante, ev);
   }
   comprobarMuertes(e, ev);
+}
+
+/**
+ * Robo de vida (glosario de mad, 2026-12-19: «al atacar o infligir daño, recupera Vida»): el
+ * controlador de `v` recupera en PV el daño de combate que hizo, sin pasar del valor inicial.
+ */
+function roboDeVida(e: Estado, j: JugadorId, v: VtuberEnMesa, hecho: number, ev: Evento[]) {
+  if (hecho <= 0 || !tieneEnMesa(defDe(e, v.def), v, "robo_de_vida")) {
+    return;
+  }
+  const jug = e.jugadores[j];
+  const antes = jug.pv;
+  jug.pv = Math.min(e.reglas.pvInicial, jug.pv + hecho);
+  if (jug.pv > antes) {
+    ev.push({ tipo: "curar_jugador", jugador: j, n: jug.pv - antes });
+    ev.push({ tipo: "aviso", jugador: j, uid: v.uid, texto: `Robo de vida: +${jug.pv - antes} PV` });
+    anotar(e, `${nombreJugador(j)}: ${defDe(e, v.def).nombre} roba ${jug.pv - antes} PV.`);
+  }
 }
 
 /** ¿Puede el defensor responder con alguna Clipped a este ataque? */
@@ -1231,7 +1439,11 @@ function jugarCarta(e: Estado, j: JugadorId, accion: Extract<Accion, { tipo: "ju
   } else {
     // Canje: si el rival dejó un Anular, se paga y va al Hiatus sin hacer nada.
     if (!anulado(e, j, undefined, ev)) {
-      resolverEfectos(e, def.efectos, { jugador: j, fuente: null, objetivo: accion.objetivo, origen: "hechizo" }, ev);
+      const ctx: Contexto = { jugador: j, fuente: null, objetivo: accion.objetivo, origen: "hechizo" };
+      // Un Contra-efecto del rival puede anular sus efectos (sus palabras clave, como Donación, sí ocurren).
+      if (!abrirContraEfecto(e, ctx, def.efectos)) {
+        resolverEfectos(e, def.efectos, ctx, ev);
+      }
       clavesAlJugar(e, j, def, accion.objetivo, ev);
     }
     jug.hiatus.push(carta);
@@ -1372,21 +1584,6 @@ function resolverEfectoNuevo(e: Estado, ef: Efecto, ctx: Contexto, ev: Evento[])
       aviso(`Moler: ${molidas.length} al Hiatus`, undefined, quien);
       break;
     }
-    case "reciclar": {
-      const movidas = jug.hiatus.splice(Math.max(0, jug.hiatus.length - ef.n));
-      for (const c of movidas.reverse()) {
-        jug.vodUsados = jug.vodUsados.filter((u) => u !== c.uid);
-        if (ef.destino === "mano") {
-          jug.mano.push(c);
-          ev.push({ tipo: "robar", jugador: j, uid: c.uid });
-        } else {
-          alMazo(e, j, c, ef.destino);
-        }
-      }
-      const donde = ef.destino === "mano" ? "a la mano" : "al mazo";
-      aviso(movidas.length ? `Recupera ${movidas.length} ${donde}` : "Hiatus vacío");
-      break;
-    }
     case "mirar_mano": {
       const mano = e.jugadores[r].mano;
       const nombres = mano.slice(0, 5).map((c) => nombreDe(e, c));
@@ -1448,13 +1645,6 @@ function resolverEfectoNuevo(e: Estado, ef: Efecto, ctx: Contexto, ev: Evento[])
         }
       }
       break;
-    case "desterrar_hiatus": {
-      const hiatus = e.jugadores[r].hiatus;
-      const fuera = hiatus.splice(Math.max(0, hiatus.length - ef.n));
-      (e.jugadores[r].desterradas ??= []).push(...fuera);
-      aviso(fuera.length ? `Destierra ${fuera.length} del Hiatus` : "Hiatus rival vacío", undefined, r);
-      break;
-    }
     // --- stats y daño ---
     case "bajar_ataque":
     case "bajar_ataque_faccion": {
@@ -1478,12 +1668,12 @@ function resolverEfectoNuevo(e: Estado, ef: Efecto, ctx: Contexto, ev: Evento[])
     }
     case "bajar_defensa":
       for (const v of objetivosDeAlcance(e, ef.alcance, ctx)) {
-        if (tiene(defDe(e, v.def), "mod_shield")) {
+        if (tieneEnMesa(defDe(e, v.def), v, "mod_shield")) {
           aviso("Mod Shield", v.uid);
           continue;
         }
         const baja = Math.min(v.defensa, ef.n);
-        v.defensa -= baja;
+        gastarDefensa(v, baja);
         if (baja) {
           ev.push({ tipo: "mejora", uid: v.uid, stat: "defensa", n: -baja });
         }
@@ -1564,6 +1754,42 @@ function resolverEfectoNuevo(e: Estado, ef: Efecto, ctx: Contexto, ev: Evento[])
       anotar(e, `${nombreJugador(j)}: pone boca abajo en su mesa la primera carta del mazo rival.`);
       break;
     }
+    // --- palabras clave y Defensa con duración (matriz de Ritcher, fase 1) ---
+    case "otorgar_clave": {
+      const vence = venceDe(e, j, ef.duracion);
+      for (const v of objetivosDeAlcance(e, ef.alcance, ctx)) {
+        const lista = (v.clavesOtorgadas ??= []);
+        const ya = lista.find((c) => c.clave === ef.clave);
+        if (!ya) {
+          lista.push(vence === undefined ? { clave: ef.clave } : { clave: ef.clave, vence });
+        } else if (ya.vence !== undefined && (vence === undefined || vence > ya.vence)) {
+          // Dos veces la misma: queda la que dura más.
+          ya.vence = vence;
+          if (vence === undefined) {
+            delete ya.vence;
+          }
+        }
+        if (ef.clave === "debut") {
+          // Debut otorgado: ya no espera al próximo turno para atacar.
+          v.enPreparacion = false;
+        }
+        if (ef.clave === "ataque_multiple" && v.ataquesTurno) {
+          // Ataque doble dado «al atacar»: el primer ataque ya lo había agotado.
+          v.agotado = v.ataquesTurno >= ataquesPorTurno(defDe(e, v.def), v);
+        }
+        aviso(`Gana ${PALABRAS_CLAVE[ef.clave].nombre}`, v.uid);
+      }
+      break;
+    }
+    case "defensa_temporal": {
+      const vence = venceDe(e, j, ef.hasta) as number;
+      for (const v of objetivosDeAlcance(e, ef.alcance, ctx)) {
+        v.defensa += ef.n;
+        (v.defensaTemporal ??= []).push({ n: ef.n, vence });
+        ev.push({ tipo: "mejora", uid: v.uid, stat: "defensa", n: ef.n });
+      }
+      break;
+    }
     default:
       break;
   }
@@ -1590,6 +1816,11 @@ const PIDEN_ELECCION = new Set<Efecto["tipo"]>([
   "tomar_prestado",
   "robar_control",
   "sacrificar",
+  "recuperar_del_hiatus",
+  "reciclar",
+  "desterrar_hiatus",
+  "invocar_de_mano_rival",
+  "rescatar_desterrada",
 ]);
 
 /** Hay elecciones sin responder (la partida espera la acción `elegir`). */
@@ -1620,6 +1851,30 @@ function prepararEleccion(e: Estado, el: Eleccion) {
   el.modo = "elegir";
   el.cartas = [];
   el.min = el.max = 0;
+  llenarOpciones(e, el, ef, j, r, jug, uno);
+  // Copias: las opciones NO pueden ser los mismos objetos que las cartas del mazo o la mano. Si lo
+  // fueran, al ocultar el mazo para mandar la partida por la red (`vistaDe`) también se ocultarían
+  // las opciones, y quien busca vería sus cartas boca abajo.
+  el.cartas = (el.cartas ?? []).map((c) => ({ ...c }));
+}
+
+function llenarOpciones(
+  e: Estado,
+  el: Eleccion,
+  ef: Efecto,
+  j: JugadorId,
+  r: JugadorId,
+  jug: Estado["jugadores"][number],
+  uno: (cartas: CartaEnJuego[], texto: string) => void,
+) {
+  if (alcanceElegido(ef)) {
+    const lado = (ef as { alcance: Alcance }).alcance === "rival_elegido" ? r : j;
+    const aptas = e.jugadores[lado].mesa
+      .filter((v) => !esInmune(e, v, el.ctx.origen, el.ctx.facciones))
+      .map((v) => ({ uid: v.uid, def: v.def, dueno: v.dueno ?? lado }));
+    uno(aptas, lado === j ? "Elige a cuál de tus VTubers le toca el efecto" : "Elige a qué VTuber rival le toca el efecto");
+    return;
+  }
   switch (ef.tipo) {
     case "descartar":
     case "filtrar": {
@@ -1711,6 +1966,59 @@ function prepararEleccion(e: Estado, el: Eleccion) {
       uno(aptas, "Elige qué VTuber tuyo sacrificar");
       break;
     }
+    case "recuperar_del_hiatus": {
+      const aptas = jug.hiatus.filter((c) => {
+        const d = defDe(e, c.def);
+        return d.tipo === "vtuber" && (!ef.faccion || d.facciones.includes(ef.faccion));
+      });
+      uno(aptas, "Elige qué VTuber de tu Hiatus vuelve a tu mano");
+      break;
+    }
+    case "reciclar": {
+      const k = Math.min(ef.n, jug.hiatus.length);
+      el.cartas = [...jug.hiatus];
+      el.min = el.max = k;
+      el.texto = `Elige ${plural(k, "carta", "cartas")} de tu Hiatus para devolver ${ef.destino === "mano" ? "a tu mano" : "a tu mazo"}`;
+      break;
+    }
+    case "desterrar_hiatus": {
+      const hiatus = e.jugadores[r].hiatus;
+      const k = Math.min(ef.n, hiatus.length);
+      el.cartas = [...hiatus];
+      el.min = el.max = k;
+      el.texto = `Elige ${plural(k, "carta", "cartas")} del Hiatus rival para desterrar`;
+      break;
+    }
+    case "invocar_de_mano_rival": {
+      // Mira la mano rival (lo dice el registro) y elige uno que quepa en tu mesa.
+      const mano = e.jugadores[r].mano;
+      anotar(e, `${nombreJugador(j)} mira la mano rival: ${mano.map((c) => nombreDe(e, c)).join(", ") || "vacía"}.`);
+      if (!hayHueco(e, j) || marcasDe(jug).sinInvocar) {
+        break;
+      }
+      const aptas = mano.filter((c) => {
+        const d = defDe(e, c.def);
+        return d.tipo === "vtuber" && d.coste <= ef.n;
+      });
+      uno(aptas, "Elige qué VTuber de la mano rival pasa a tu mesa");
+      break;
+    }
+    case "contra_efecto": {
+      // Quien elige es el rival de quien activa: `jug` es él.
+      el.cartas = cartasDeContra(e, j);
+      el.min = 0;
+      el.max = el.cartas.length ? 1 : 0;
+      el.texto = "El rival activa un efecto: descarta una carta con Contra-efecto para anularlo, o déjalo pasar";
+      break;
+    }
+    case "rescatar_desterrada": {
+      const fuera = jug.desterradas ?? [];
+      const k = Math.min(ef.n, fuera.length);
+      el.cartas = [...fuera];
+      el.min = el.max = k;
+      el.texto = `Elige ${plural(k, "carta desterrada", "cartas desterradas")} para rescatar ${ef.destino === "mano" ? "a tu mano" : "a tu mazo"}`;
+      break;
+    }
     default:
       break;
   }
@@ -1742,6 +2050,16 @@ function aplicarEleccion(e: Estado, el: Eleccion, uids: string[], fondo: string[
     const i = c ? zona.findIndex((x) => x.uid === c.uid) : -1;
     return i < 0 ? null : zona.splice(i, 1)[0];
   };
+  if (alcanceElegido(ef)) {
+    const uid = elegidas[0]?.uid;
+    if (!uid || !buscarEnMesa(e, uid)) {
+      aviso("Nadie a quien aplicarlo");
+      return true;
+    }
+    // Se resuelve como si la carta lo hubiera elegido al jugarse (alcance «objetivo»).
+    resolverEfectos(e, [{ ...ef, alcance: "objetivo" } as Efecto], { ...el.ctx, objetivo: uid }, ev);
+    return true;
+  }
   switch (ef.tipo) {
     case "descartar":
     case "filtrar": {
@@ -1892,6 +2210,103 @@ function aplicarEleccion(e: Estado, el: Eleccion, uids: string[], fondo: string[
       comprobarMuertes(e, ev);
       return true;
     }
+    case "recuperar_del_hiatus": {
+      const carta = sacar(jug.hiatus, elegidas[0]);
+      if (!carta) {
+        aviso("Hiatus sin VTubers");
+        return true;
+      }
+      jug.mano.push(carta);
+      ev.push({ tipo: "robar", jugador: j, uid: carta.uid });
+      aviso(`Recupera: ${nombreDe(e, carta)}`);
+      anotar(e, `${nombreJugador(j)}: recupera a ${nombreDe(e, carta)} de su Hiatus.`);
+      return true;
+    }
+    case "reciclar": {
+      let n = 0;
+      for (const c of elegidas) {
+        const carta = sacar(jug.hiatus, c);
+        if (!carta) {
+          continue;
+        }
+        jug.vodUsados = jug.vodUsados.filter((u) => u !== carta.uid);
+        if (ef.destino === "mano") {
+          jug.mano.push(carta);
+          ev.push({ tipo: "robar", jugador: j, uid: carta.uid });
+        } else {
+          alMazo(e, j, carta, ef.destino);
+        }
+        n += 1;
+      }
+      const donde = ef.destino === "mano" ? "a la mano" : "al mazo";
+      aviso(n ? `Recupera ${n} ${donde}` : "Hiatus vacío");
+      return true;
+    }
+    case "desterrar_hiatus": {
+      const dest = e.jugadores[r];
+      let n = 0;
+      for (const c of elegidas) {
+        const carta = sacar(dest.hiatus, c);
+        if (carta) {
+          (dest.desterradas ??= []).push(carta);
+          anotar(e, `${nombreDe(e, carta)} queda desterrado del Hiatus (fuera del juego).`);
+          n += 1;
+        }
+      }
+      aviso(n ? `Destierra ${n} del Hiatus` : "Hiatus rival vacío", undefined, r);
+      return true;
+    }
+    case "invocar_de_mano_rival": {
+      if (!hayHueco(e, j) || marcasDe(jug).sinInvocar) {
+        aviso(marcasDe(jug).sinInvocar ? "Restringido: no invoca" : "Mesa llena");
+        return true;
+      }
+      const carta = sacar(e.jugadores[r].mano, elegidas[0]);
+      if (!carta) {
+        aviso("Ningún VTuber que tomar de la mano rival");
+        return true;
+      }
+      aviso(`Toma de la mano rival: ${nombreDe(e, carta)}`, carta.uid);
+      anotar(e, `${nombreJugador(j)}: pone en su mesa a ${nombreDe(e, carta)}, de la mano rival.`);
+      const v = ponerEnMesa(e, j, carta, ev);
+      // Sigue siendo del rival: al salir de la mesa va a su Hiatus.
+      if (carta.dueno !== j) {
+        v.dueno = carta.dueno;
+      }
+      return true;
+    }
+    case "contra_efecto": {
+      const carta = sacar(jug.mano, elegidas[0]);
+      if (!carta) {
+        return true; // lo deja pasar: el efecto sigue
+      }
+      jug.hiatus.push(carta);
+      jug.contraTurno = e.turno;
+      ev.push({ tipo: "descartar", jugador: j, uid: carta.uid });
+      aviso(`Contra-efecto: ${nombreDe(e, carta)} lo anula`);
+      anotar(e, `${nombreJugador(j)}: descarta ${nombreDe(e, carta)} y anula el efecto rival.`);
+      return false; // el resto (el efecto anulado) no se resuelve
+    }
+    case "rescatar_desterrada": {
+      const fuera = (jug.desterradas ??= []);
+      let n = 0;
+      for (const c of elegidas) {
+        const carta = sacar(fuera, c);
+        if (!carta) {
+          continue;
+        }
+        if (ef.destino === "mano") {
+          jug.mano.push(carta);
+          ev.push({ tipo: "robar", jugador: j, uid: carta.uid });
+        } else {
+          alMazo(e, j, carta, ef.destino);
+        }
+        anotar(e, `${nombreJugador(j)}: rescata ${nombreDe(e, carta)} del destierro.`);
+        n += 1;
+      }
+      aviso(n ? `Rescata ${n} del destierro` : "Nada desterrado");
+      return true;
+    }
     default:
       return true;
   }
@@ -1951,8 +2366,15 @@ function avanzarElecciones(e: Estado, ev: Evento[]) {
   }
 }
 
-/** Sin elecciones pendientes: si un ataque esperaba (abrió elecciones «al atacar»), sigue. */
+/**
+ * Sin elecciones pendientes: si el turno se estaba cerrando (descarte por tope de mano), se cierra; si
+ * un ataque esperaba (abrió elecciones «al atacar»), sigue.
+ */
 function continuarTrasElecciones(e: Estado, ev: Evento[]) {
+  if (e.cerrandoTurno) {
+    finDeTurno(e, ev);
+    return;
+  }
   const p = e.pendiente;
   if (p?.tipo !== "respuesta") {
     return;
@@ -2008,6 +2430,11 @@ export function respuestaPorDefecto(e: Estado): Extract<Accion, { tipo: "elegir"
   const ids = (lista: CartaEnJuego[]) => lista.map((c) => c.uid);
   const base = { tipo: "elegir" as const, jugador: el.jugador, id: el.id };
   const k = el.min ?? 0;
+  if (alcanceElegido(el.efecto)) {
+    // Rival: el que más pega. Propio: el que más pega también (buenos efectos al más útil).
+    const orden = [...cartas].sort((a, b) => ataqueEfectivo(e, b.uid) - ataqueEfectivo(e, a.uid));
+    return { ...base, uids: ids(orden.slice(0, k)) };
+  }
   switch (el.efecto.tipo) {
     case "mirar_tope": {
       // En el mazo propio quedan arriba las que podrá pagar; en el rival, al revés.
@@ -2038,6 +2465,9 @@ export function respuestaPorDefecto(e: Estado): Extract<Accion, { tipo: "elegir"
       const orden = [...cartas].sort((a, b) => coste(a) - coste(b));
       return { ...base, uids: ids(orden.slice(0, k)) };
     }
+    case "contra_efecto":
+      // La regla fija (IA y `accionesLegales`): la guarda para eso, así que anula lo primero que venga.
+      return { ...base, uids: ids(cartas.slice(0, 1)) };
     default:
       return { ...base, uids: ids(porCosteDesc(e, cartas).slice(0, k)) };
   }
@@ -2050,6 +2480,15 @@ function fallo(estado: Estado, error: string): Resultado {
 }
 
 export function aplicarAccion(original: Estado, accion: Accion): Resultado {
+  const r = aplicarAccionBase(original, accion);
+  if (!r.error && r.estado !== original) {
+    // Auras de Defensa y Salud: lo que cambió la acción (alguien entró o salió de su alcance).
+    sincronizarAuras(r.estado);
+  }
+  return r;
+}
+
+function aplicarAccionBase(original: Estado, accion: Accion): Resultado {
   if (original.fase === "fin") {
     return fallo(original, "La partida terminó.");
   }
@@ -2168,11 +2607,17 @@ export function aplicarAccion(original: Estado, accion: Accion): Resultado {
       if (!requisitoCumplido(e, j, h.requisito, v.uid)) {
         return fallo(original, "Necesitas otro VTuber en tu mesa que comparta facción con este.");
       }
+      if (jug.viewers < costeEnViewers(h)) {
+        return fallo(original, `Necesitas ${costeEnViewers(h)} Viewers para usarla.`);
+      }
       v.habilidadesUsadas.push(accion.indice);
       ev.push({ tipo: "habilidad", jugador: j, uid: v.uid, nombre: h.nombre });
       if (!anulado(e, j, v.uid, ev)) {
         anotar(e, `${nombreJugador(j)}: ${def.nombre} usa «${h.nombre}».`);
-        resolverEfectos(e, h.efectos, { jugador: j, fuente: v.uid, requisito: h.requisito, origen: "vtuber", facciones: def.facciones }, ev);
+        const ctx: Contexto = { jugador: j, fuente: v.uid, requisito: h.requisito, origen: "vtuber", facciones: def.facciones };
+        if (!abrirContraEfecto(e, ctx, h.efectos)) {
+          resolverEfectos(e, h.efectos, ctx, ev);
+        }
       }
       return { estado: e, eventos: ev };
     }
@@ -2191,10 +2636,18 @@ export function aplicarAccion(original: Estado, accion: Accion): Resultado {
       const defV = defDe(e, v.def);
       v.ataquesTurno = (v.ataquesTurno ?? 0) + 1;
       // Ataque múltiple: queda agotado al gastar su último ataque del turno.
-      v.agotado = v.ataquesTurno >= ataquesPorTurno(defV);
+      v.agotado = v.ataquesTurno >= ataquesPorTurno(defV, v);
       ev.push({ tipo: "ataque", jugador: j, atacante: v.uid, objetivo });
       dispararHabilidades(e, j, v.uid, defV, "al_atacar", ev);
       comprobarMuertes(e, ev);
+      // «Al ser atacado» (Reacción de combate): el blanco responde antes del golpe, con el atacante a mano.
+      const blanco = objetivo && !terminada(e) && buscarEnMesa(e, v.uid) ? buscarEnMesa(e, objetivo) : null;
+      if (blanco) {
+        dispararHabilidades(e, blanco.jugador, blanco.v.uid, defDe(e, blanco.v.def), "al_ser_atacado", ev, undefined, {
+          atacante: v.uid,
+        });
+        comprobarMuertes(e, ev);
+      }
       if (hayElecciones(e)) {
         // «Al atacar» pidió elegir: el ataque espera (ver `continuarTrasElecciones`).
         e.pendiente = { tipo: "respuesta", atacante: v.uid, objetivo, defensor: rival(j), trasElegir: true };
@@ -2271,7 +2724,8 @@ export function accionesLegales(e: Estado, j: JugadorId): Accion[] {
       if (
         h.activador === "una_vez_por_turno" &&
         !v.habilidadesUsadas.includes(i) &&
-        requisitoCumplido(e, j, h.requisito, v.uid)
+        requisitoCumplido(e, j, h.requisito, v.uid) &&
+        jug.viewers >= costeEnViewers(h)
       ) {
         lista.push({ tipo: "habilidad", jugador: j, uid: v.uid, indice: i });
       }

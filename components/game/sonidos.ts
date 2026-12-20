@@ -1,11 +1,8 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
 /**
- * Sonidos del TCG, SINTETIZADOS con Web Audio: no hay archivos de audio que bajar ni licencias que
- * revisar, y cada efecto pesa unas líneas. El contexto se crea al primer sonido (los navegadores lo
- * dejan suspendido hasta un gesto de la persona: el primer arrastre o clic lo despierta).
- *
- * Silencio guardado en `localStorage` (`vtd-tcg-silencio`). Cada evento del motor elige UN sonido;
- * una ráfaga de eventos (p. ej. tres robos) se agrupa para no saturar.
+ * La mesa sintetiza los efectos con Web Audio desde el primer gesto del jugador.
+ * Agrupa sonidos repetidos y separa los impactos de defensa y salud.
+ * La preferencia de silencio persiste en localStorage cuando está disponible.
  */
 import type { Evento, JugadorId } from "@/lib/tcg/tipos";
 
@@ -13,24 +10,74 @@ const CLAVE_SILENCIO = "vtd-tcg-silencio";
 
 let contexto: AudioContext | null = null;
 let maestro: GainNode | null = null;
+let entrada: GainNode | null = null;
+let silencioLocal: boolean | undefined;
+const pendientes = new Set<ReturnType<typeof setTimeout>>();
 
-function audio(): { ctx: AudioContext; salida: GainNode } | null {
-  if (typeof window === "undefined" || !("AudioContext" in window)) {
-    return null;
+/** Safari exige que la creación y la reanudación ocurran dentro del gesto, antes del render de React. */
+function activarAudio() {
+  if (silenciado() || typeof window === "undefined" || typeof window.AudioContext !== "function") {
+    return;
   }
-  if (!contexto) {
-    contexto = new AudioContext();
-    maestro = contexto.createGain();
-    maestro.gain.value = 0.35;
-    maestro.connect(contexto.destination);
+  try {
+    if (!contexto || contexto.state === "closed") {
+      const ctx = new window.AudioContext();
+      const mezcla = ctx.createGain();
+      const salida = ctx.createGain();
+      const limitador = ctx.createDynamicsCompressor();
+      salida.gain.value = 0.55;
+      mezcla.connect(limitador).connect(salida).connect(ctx.destination);
+      // Un reflejo corto da espacio a los campanilleos sin repetir el golpe entero.
+      const eco = ctx.createDelay(0.5);
+      const retorno = ctx.createGain();
+      eco.delayTime.value = 0.135;
+      retorno.gain.value = 0.14;
+      mezcla.connect(eco).connect(retorno).connect(limitador);
+      contexto = ctx;
+      entrada = mezcla;
+      maestro = salida;
+    }
+    if (contexto.state !== "running") {
+      void contexto.resume().catch(() => undefined);
+    }
+  } catch {
+    // La mesa sigue siendo jugable si el navegador deniega el dispositivo de salida.
+    return;
   }
-  if (contexto.state === "suspended") {
-    void contexto.resume();
+}
+
+function cancelarPendientes() {
+  pendientes.forEach((id) => clearTimeout(id));
+  pendientes.clear();
+}
+
+/** El contexto y los sonidos en cola pertenecen a la partida actual. */
+export function conectarSonido() {
+  const gestos = ["pointerdown", "pointerup", "keydown", "touchend", "click"];
+  for (const gesto of gestos) {
+    window.addEventListener(gesto, activarAudio, true);
   }
-  return { ctx: contexto, salida: maestro as GainNode };
+  return () => {
+    for (const gesto of gestos) {
+      window.removeEventListener(gesto, activarAudio, true);
+    }
+    cancelarPendientes();
+    detenerCierre();
+    void contexto?.close().catch(() => undefined);
+    contexto = null;
+    maestro = null;
+    entrada = null;
+  };
+}
+
+function audio() {
+  return contexto && entrada && !silenciado() ? { ctx: contexto, salida: entrada } : null;
 }
 
 export function silenciado(): boolean {
+  if (silencioLocal !== undefined) {
+    return silencioLocal;
+  }
   try {
     return localStorage.getItem(CLAVE_SILENCIO) === "1";
   } catch {
@@ -39,16 +86,39 @@ export function silenciado(): boolean {
 }
 
 export function fijarSilencio(valor: boolean) {
+  silencioLocal = valor;
   try {
     localStorage.setItem(CLAVE_SILENCIO, valor ? "1" : "0");
   } catch {
-    // modo privado sin almacenamiento: el silencio dura la sesión
+    // La preferencia en memoria también funciona sin almacenamiento.
+  }
+  if (valor) {
+    cancelarPendientes();
+    detenerCierre();
+  } else {
+    activarAudio();
+  }
+  if (maestro && contexto) {
+    maestro.gain.setTargetAtTime(valor ? 0 : 0.55, contexto.currentTime, 0.008);
+  }
+  if (!valor) {
+    sonarInteraccion("confirmar");
   }
 }
 
 type Nota = { f: number; f2?: number; t: number; dur: number; tipo?: OscillatorType; vol?: number };
 
-function tocar(notas: Nota[]) {
+const cierre = new Set<OscillatorNode>();
+
+/** También cancela las notas programadas si se inicia la revancha antes del último acorde. */
+export function detenerCierre() {
+  for (const nota of cierre) {
+    nota.stop();
+  }
+  cierre.clear();
+}
+
+function tocar(notas: Nota[], final = false) {
   const a = audio();
   if (!a) {
     return;
@@ -67,6 +137,10 @@ function tocar(notas: Nota[]) {
     g.gain.exponentialRampToValueAtTime(vol, ahora + n.t + 0.012);
     g.gain.exponentialRampToValueAtTime(0.0001, ahora + n.t + n.dur);
     osc.connect(g).connect(a.salida);
+    if (final) {
+      cierre.add(osc);
+      osc.onended = () => cierre.delete(osc);
+    }
     osc.start(ahora + n.t);
     osc.stop(ahora + n.t + n.dur + 0.05);
   }
@@ -95,21 +169,44 @@ function ruido(dur: number, frecuencia: number, vol = 0.4) {
   fuente.start();
 }
 
+/** Una segunda parcial más aguda da a las notas el timbre de un cristal. */
+function cristales(frecuencias: number[], paso = 0.075) {
+  tocar(frecuencias.flatMap((f, i) => [
+    { f, t: i * paso, dur: 0.54, vol: 0.21 },
+    { f: f * 2.01, t: i * paso, dur: 0.23, vol: 0.065 },
+  ]));
+}
+
 export const SONIDOS = {
+  tomar: () => {
+    ruido(0.075, 3100, 0.22);
+    tocar([{ f: 475, f2: 790, dur: 0.12, t: 0, vol: 0.14 }]);
+  },
+  confirmar: () => cristales([659, 988], 0.045),
+  error: () => tocar([{ f: 280, f2: 147, t: 0, dur: 0.21, tipo: "triangle", vol: 0.3 }]),
+  curar: () => cristales([523, 659, 784, 1046]),
+  control: () => cristales([988, 659, 880, 1318]),
+  retirar: () => cristales([880, 659, 440]),
+  aviso: () => cristales([1046, 1318], 0.04),
+  rival: () => cristales([587, 440]),
+  empate: () => cristales([523, 659, 523]),
   carta: () => ruido(0.12, 2400, 0.35),
   jugar: () => {
     ruido(0.1, 1800, 0.3);
+    cristales([392, 587, 784, 1175], 0.055);
+  },
+  ataque: () => {
+    ruido(0.27, 2400, 0.33);
     tocar([
-      { f: 520, t: 0, dur: 0.12, tipo: "triangle", vol: 0.25 },
-      { f: 780, t: 0.06, dur: 0.18, tipo: "triangle", vol: 0.2 },
+      { f: 245, f2: 1240, t: 0, dur: 0.26, tipo: "triangle", vol: 0.29 },
+      { f: 494, f2: 1760, t: 0.04, dur: 0.24, vol: 0.12 },
     ]);
   },
-  ataque: () => tocar([{ f: 300, f2: 120, t: 0, dur: 0.22, tipo: "sawtooth", vol: 0.18 }]),
   golpe: () => {
     ruido(0.18, 600, 0.6);
     tocar([{ f: 140, f2: 60, t: 0, dur: 0.25, tipo: "sine", vol: 0.5 }]);
   },
-  escudo: () => tocar([{ f: 1200, f2: 900, t: 0, dur: 0.15, tipo: "square", vol: 0.08 }]),
+  escudo: () => cristales([1479, 1109, 1479], 0.042),
   hiatus: () =>
     tocar([
       { f: 440, f2: 220, t: 0, dur: 0.35, tipo: "triangle", vol: 0.25 },
@@ -155,21 +252,34 @@ export const SONIDOS = {
       { f: 660, t: 0.14, dur: 0.13, tipo: "square", vol: 0.07 },
       { f: 880, t: 0.28, dur: 0.16, tipo: "square", vol: 0.07 },
     ]),
-  /** Victoria: fanfarria (arpegio, acorde mayor sostenido y destellos). */
+  /** El acorde de llegada coincide con la apertura de las alas y el golpe del título. */
   victoria: () => {
-    tocar([523, 659, 784, 1047].map((f, i) => ({ f, t: i * 0.1, dur: 0.22, tipo: "triangle" as const, vol: 0.25 })));
-    tocar([523, 659, 784, 1047].map((f) => ({ f, t: 0.45, dur: 1.1, tipo: "triangle" as const, vol: 0.14 })));
-    tocar([2093, 2637, 3136, 2637, 3520].map((f, i) => ({ f, t: 0.5 + i * 0.09, dur: 0.12, tipo: "sine" as const, vol: 0.06 })));
+    tocar([
+      ...[392, 523, 659, 784, 988].map((f, i) => ({ f, t: 0.08 + i * 0.095, dur: 0.39, tipo: "triangle" as const, vol: 0.17 })),
+      { f: 152, f2: 65, t: 0.54, dur: 0.54, vol: 0.52 },
+      ...[130.81, 261.63, 329.63, 392, 523.25, 1046.5].map((f) => ({ f, t: 0.55, dur: 2.35, tipo: "triangle" as const, vol: 0.135 })),
+      ...[1047, 1319, 1568, 2093, 1568, 2637].map((f, i) => ({ f, t: 0.94 + i * 0.115, dur: 0.83, vol: 0.065 })),
+    ], true);
   },
-  derrota: () =>
-    tocar([392, 330, 262, 196].map((f, i) => ({ f, f2: f * 0.97, t: i * 0.2, dur: 0.45, tipo: "sine" as const, vol: 0.22 }))),
+  /** Caída de señal, golpe grave al partirse la gema y resonancia en re menor. */
+  derrota: () => {
+    tocar([
+      { f: 588, f2: 147, t: 0.04, dur: 0.51, vol: 0.19, tipo: "triangle" },
+      { f: 125, f2: 39, t: 0.55, dur: 1.35, vol: 0.5 },
+      ...[2637, 1976, 1245, 930].map((f, i) => ({ f, f2: f * 0.83, t: 0.55 + i * 0.038, dur: 0.29, vol: 0.07 })),
+      ...[440, 349.23, 293.66, 146.83].map((f, i) => ({ f, t: 0.76 + i * 0.265, dur: 1.68, vol: 0.19 })),
+    ], true);
+  },
 };
 
-/** Elige los sonidos de una tanda de eventos (como mucho uno de cada clase). */
-export function sonarEventos(eventos: Evento[], yo: JugadorId = 0) {
-  if (!eventos.length || silenciado()) {
-    return;
+export function sonarInteraccion(tipo: "tomar" | "confirmar" | "error") {
+  if (!silenciado() && contexto) {
+    SONIDOS[tipo]();
   }
+}
+
+/** Agrupa por timbre, respetando la llegada del cometa y el rebote de la carta. */
+export function partitura(eventos: Evento[], yo: JugadorId) {
   const clases = new Set<keyof typeof SONIDOS>();
   for (const ev of eventos) {
     switch (ev.tipo) {
@@ -184,11 +294,24 @@ export function sonarEventos(eventos: Evento[], yo: JugadorId = 0) {
       case "ataque":
         clases.add(ev.jugador === yo ? "ataque" : "alarma");
         break;
+      case "golpe_directo":
+        clases.add("ataque");
+        break;
+      case "control":
+      case "retirar":
+      case "aviso":
+        clases.add(ev.tipo);
+        break;
       case "choque":
         clases.add("bloqueo");
         break;
       case "dano_vtuber":
-        clases.add(ev.aSalud >= 3 ? "golpeFuerte" : ev.aSalud > 0 ? "golpe" : "escudo");
+        if (ev.aDefensa > 0) {
+          clases.add("escudo");
+        }
+        if (ev.aSalud > 0) {
+          clases.add(ev.aSalud >= 3 ? "golpeFuerte" : "golpe");
+        }
         break;
       case "dano_jugador":
         clases.add("golpeFuerte");
@@ -197,26 +320,48 @@ export function sonarEventos(eventos: Evento[], yo: JugadorId = 0) {
         clases.add("hiatus");
         break;
       case "mejora":
+        clases.add(ev.n < 0 ? "retirar" : ev.stat === "defensa" ? "escudo" : ev.stat === "salud" ? "curar" : "mejora");
+        break;
       case "curar_jugador":
-        clases.add("mejora");
+        clases.add("curar");
         break;
       case "habilidad":
         clases.add("habilidad");
         break;
       case "turno":
-        if (ev.jugador === yo) {
-          clases.add("turno");
-        }
+        clases.add(ev.jugador === yo ? "turno" : "rival");
         break;
       case "fin":
-        clases.add(ev.ganador === yo ? "victoria" : "derrota");
+        clases.add(ev.ganador === null ? "empate" : ev.ganador === yo ? "victoria" : "derrota");
         break;
       default:
         break;
     }
   }
-  // Las ráfagas no se pisan: cada clase sale un poco después de la anterior.
-  [...clases].forEach((c, i) => setTimeout(() => SONIDOS[c](), i * 70));
+  const demoras: Partial<Record<keyof typeof SONIDOS, number>> = {
+    bloqueo: 210, escudo: 150, golpe: 245, golpeFuerte: 245, hiatus: 330,
+  };
+  return [...clases].map((tipo, i) => ({
+    tipo,
+    demora: tipo === "victoria" || tipo === "derrota" ? 0 : Math.max(demoras[tipo] ?? 0, i * 45),
+  }));
+}
+
+export function sonarEventos(eventos: Evento[], yo: JugadorId = 0) {
+  if (!eventos.length || silenciado()) {
+    return;
+  }
+  if (contexto) {
+    for (const { tipo, demora } of partitura(eventos, yo)) {
+      const id = setTimeout(() => {
+        pendientes.delete(id);
+        if (!silenciado() && contexto) {
+          SONIDOS[tipo]();
+        }
+      }, demora);
+      pendientes.add(id);
+    }
+  }
   vibrar(eventos, yo);
 }
 

@@ -9,6 +9,7 @@ import {
   claveDeApoyo,
   costeDe,
   fichaJugable,
+  filasJugables,
   rarezaDe,
   presupuestoBase,
   repartir,
@@ -124,6 +125,30 @@ describe("fichas que entran al juego", () => {
     expect(f("kohne", "1")).toBe(false);
     expect(f("deteriorada-kohne", null)).toBe(false);
     expect(f("kohne", null, false)).toBe(false);
+  });
+
+  it("el arte del mantenedor cuenta: una ficha creada en el admin entra aunque la base no tenga su imagen", async () => {
+    type Fila = { slug: string; premium: { grade: string } | null; images: { character: string | null } };
+    const fila = (slug: string, grade: string | null, character: string | null): Fila => ({
+      slug,
+      premium: grade ? { grade } : null,
+      images: { character },
+    });
+    const filas = [
+      fila("de-siempre", null, "/a.webp"),
+      fila("nueva-del-admin", null, null),
+      fila("sin-arte", null, null),
+      fila("fallecida", "BL", "/b.webp"),
+      fila("de-baja", "1", "/c.webp"),
+    ];
+    const superpuestas: string[] = [];
+    const jugables = await filasJugables(filas, async (lista) => {
+      superpuestas.push(...lista.map((c) => c.slug));
+      return lista.map((c) => (c.slug === "nueva-del-admin" ? { ...c, images: { character: "/turso.webp" } } : c));
+    });
+    expect(jugables.map((c) => c.slug)).toEqual(["de-siempre", "nueva-del-admin"]);
+    // Las Black Label y las de baja ni siquiera se superponen: no llegan al juego por ningún lado.
+    expect(superpuestas).toEqual(["de-siempre", "nueva-del-admin", "sin-arte"]);
   });
 });
 

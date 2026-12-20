@@ -14,6 +14,7 @@
  * campo sin tocar nunca aparece como cambiado por una diferencia de formato.
  */
 import type {
+  Encuadre,
   ProfileField,
   SkillInput,
   SocialInput,
@@ -23,6 +24,7 @@ import type {
   VtuberPatch,
   VtuberStatus,
 } from "@/lib/types";
+import { esEncuadreNeutro } from "@/shared/encuadre.mjs";
 
 /** Atributo tal como se edita: los números viajan como texto para poder dejarlos vacíos. */
 export interface StatForm {
@@ -81,6 +83,8 @@ export interface EditorForm {
   stats: StatForm[];
   skills: SkillForm[];
   socials: SocialForm[];
+  /** Posición y zoom del dibujo en la carta (paso «Imágenes»); `null` = el encuadre de siempre. */
+  artFrame: Encuadre | null;
 }
 
 export const MAX_FACTIONS = 2;
@@ -165,6 +169,7 @@ export function formFromDetail(detail: VtuberDetail): EditorForm {
     stats: detail.stats.map(statDeDetalle),
     skills: detail.skills.map(skillDeDetalle),
     socials: detail.socials.map(socialDeDetalle),
+    artFrame: detail.artFrame ?? null,
   };
 }
 
@@ -391,6 +396,8 @@ export function toPayload(form: EditorForm): {
     stats,
     skills,
     socials,
+    // El neutro viaja como `null` (el servidor lo guarda así): volver a «Restablecer» no es un cambio.
+    artFrame: esEncuadreNeutro(form.artFrame) ? null : form.artFrame,
   };
   if (dexNumber !== undefined) {
     payload.dexNumber = dexNumber;
@@ -461,6 +468,7 @@ export function emptyForm(): EditorForm {
     stats: [],
     skills: [],
     socials: [],
+    artFrame: null,
   };
 }
 

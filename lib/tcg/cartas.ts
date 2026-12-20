@@ -17,7 +17,10 @@ import { BONOS_DE_FACCION } from "@/shared/atributos.mjs";
 import { esBlackLabel } from "@/shared/premium.mjs";
 
 import { linajeDeFicha, nombreDeFaccion, raizDe } from "./facciones";
-import type { DefCarta, Efecto, Habilidad, PalabraClave, Rareza, Requisito } from "./tipos";
+import { PALABRAS_CLAVE } from "./palabras-clave";
+import { copiasPermitidas } from "./reglas";
+import type { Encuadre } from "@/lib/types";
+import type { Alcance, DefCarta, Efecto, Habilidad, PalabraClave, Rareza, Requisito } from "./tipos";
 
 /** Lo que el servidor manda de cada ficha (nada de datos personales ni texto largo). */
 /**
@@ -31,6 +34,24 @@ export function fichaJugable(f: { slug: string; grado: string | null; conImagen:
   return f.conImagen && !f.slug.startsWith("deteriorada-") && f.grado !== "1" && !esBlackLabel(f.grado);
 }
 
+/** Lo que `filasJugables` necesita de una fila del catálogo (`searchVtubers`). */
+type FilaDelCatalogo = { slug: string; premium: { grade: string } | null; images: { character: string | null } };
+
+/**
+ * Las filas del catálogo que entran al juego (`fichaJugable`), con el arte del mantenedor ya puesto.
+ * El arte de una ficha creada o editada en el mantenedor vive fuera de la base (`superponerArte` =
+ * `aplicarReemplazosALista`): si se mira «¿tiene arte?» antes de superponerlo, las fichas nuevas del
+ * admin quedan fuera del juego por «sin arte» aunque en el catálogo se vean con su imagen.
+ */
+export async function filasJugables<T extends FilaDelCatalogo>(
+  filas: T[],
+  superponerArte: (lista: T[]) => Promise<T[]>,
+): Promise<T[]> {
+  const porGrado = filas.filter((c) => fichaJugable({ slug: c.slug, grado: c.premium?.grade ?? null, conImagen: true }));
+  const conArte = porGrado.length ? await superponerArte(porGrado) : porGrado;
+  return conArte.filter((c) => Boolean(c.images.character));
+}
+
 export type FichaTcg = {
   slug: string;
   nombre: string;
@@ -39,8 +60,20 @@ export type FichaTcg = {
   /** Color secundario de la ficha (hex o nombre, como en el catálogo). */
   colorSecundario?: string | null;
   imagen: string | null;
+  /**
+   * Arte propio de la carta del TCG (subido en el mantenedor, `tcg_arte`); cuando está, `imagen` ya es
+   * esta URL. `null` o ausente = la carta usa la imagen del catálogo.
+   */
+  arteTcg?: string | null;
+  /** Encuadre del dibujo (`art_frame` de la ficha); `null` o ausente = el de siempre. */
+  encuadre?: Encuadre | null;
   /** Imagen de fondo asignada a la ficha (casi ninguna la tiene: se usa el degradado de sus colores). */
   fondo?: string | null;
+  /**
+   * Fondo propio de la carta del TCG (subido en el mantenedor, `tcg_fondo`); cuando está, `fondo` ya es
+   * esta URL. `null` o ausente = la carta usa el fondo del catálogo.
+   */
+  fondoTcg?: string | null;
   /**
    * Facciones de la ficha (0 o 2). `madres`: si es una SUBFACCIÓN, la cadena de facciones madre (de la
    * más cercana a la más lejana, `faction.parent_id`). Una subfacción cuenta como su madre: ver
@@ -73,11 +106,16 @@ export type AsignacionTcg = {
 };
 
 /**
- * Arma (Accesorio) creada en el mantenedor (`tcg_arma`), como la manda el servidor al juego: habilidades
- * ya resueltas y la URL de su arte. Entra como carta de apoyo `ARM-<id>` (`cartasDeApoyo`).
+ * Carta creada en el mantenedor (`tcg_arma`), como la manda el servidor al juego: habilidades ya
+ * resueltas y la URL de su arte. Nació para las Armas (de ahí el nombre); desde 2026-12-17 `tipo` dice
+ * si es un Arma, un VTuber, un Escenario o un Canje. Entra como carta de apoyo `ARM-<id>`, `VTC-<id>`,
+ * `ESC-<id>` o `CNJ-<id>` (`cartasDeApoyo` → `cartaDeCartaCreada`). Lo que no aplica a su tipo llega en
+ * 0 o vacío (`validarCartaCreada` de `shared/tcg-habilidades.mjs`).
  */
 export type ArmaCreada = {
   id: number;
+  /** Sin tipo = Arma (lo que mandaba el servidor antes de los demás tipos). */
+  tipo?: "arma" | "vtuber" | "escenario" | "hechizo";
   codigo: string;
   nombre: string;
   rareza: Rareza;
@@ -94,12 +132,31 @@ export type ArmaCreada = {
   portador: string | null;
   portadorNombre: string | null;
   imagen: string | null;
+  /** Encuadre del dibujo fijado en el mantenedor; `null` o ausente = el de siempre. */
+  encuadre?: Encuadre | null;
+  /**
+   * Código de la carta de DISEÑO que esta carta reemplaza (`SUP-H1`); entonces `codigo` es ese mismo y
+   * `cartasDeApoyo` la pone en lugar de la original. `null` o ausente = carta nueva.
+   */
+  reemplaza?: string | null;
+  /**
+   * Solo VTuber: sus facciones como las de una ficha (nombre, emblema y madres: el servidor del juego
+   * las completa en `cargarApoyoTcg` y el mantenedor con su lista de facciones).
+   */
+  facciones?: FichaTcg["facciones"];
 };
 
-/** Lo del mantenedor que cambia las cartas de apoyo: asignaciones (por `claveDeApoyo`) y Armas creadas. */
+/** Cualquier carta creada en el mantenedor (mismo tipo que `ArmaCreada`, con nombre de lo que es hoy). */
+export type CartaCreada = ArmaCreada;
+
+/**
+ * Lo del mantenedor que cambia las cartas de apoyo: asignaciones (por `claveDeApoyo`) y cartas creadas.
+ * `armas` lleva TODAS las creadas (VTubers, Escenarios y Canjes también): el nombre se quedó de cuando
+ * solo había Armas y lo comparten el servidor, la API del constructor y la página del juego.
+ */
 export type ApoyoTcg = {
   asignaciones: Record<string, AsignacionTcg>;
-  armas: ArmaCreada[];
+  armas: CartaCreada[];
 };
 
 // --- perillas (sin confirmar en el reglamento) --------------------------------------------
@@ -255,6 +312,9 @@ const ALCANCE_TEXTO: Record<string, { texto: string; plural: boolean }> = {
   rival_aleatorio: { texto: "un VTuber rival al azar", plural: false },
   todos_rivales: { texto: "todos los VTubers rivales", plural: true },
   rival_mas_fuerte: { texto: "el VTuber rival de más Ataque", plural: false },
+  propio_elegido: { texto: "uno de tus VTubers a tu elección", plural: false },
+  rival_elegido: { texto: "un VTuber rival a tu elección", plural: false },
+  atacante: { texto: "el VTuber que lo ataca", plural: false },
   objetivo: { texto: "el VTuber elegido", plural: false },
 };
 
@@ -271,6 +331,8 @@ const NOMBRE_TIPO_SINGULAR: Record<string, string> = {
   hechizo: "un Canje",
 };
 const ORIGEN_TEXTO: Record<string, string> = { mano: "tu mano", mazo: "tu mazo", hiatus: "tu Hiatus" };
+/** Cola de los efectos con duración: «… este turno», «… hasta tu próximo turno» o nada (dura en mesa). */
+const DURACION_TEXTO: Record<string, string> = { turno: " este turno", hasta_tu_turno: " hasta tu próximo turno", permanente: "" };
 const DESTINO_TEXTO: Record<string, string> = {
   mano: "a la mano de su dueño",
   arriba: "arriba del mazo de su dueño",
@@ -323,10 +385,15 @@ export function textoDeEfecto(ef: Efecto): string {
     case "destruir":
       return `Manda al Hiatus ${aAlcance(ef.alcance)} si su Ataque es ${ef.maxAtaque} o menos.`;
     case "recuperar_del_hiatus":
-      return "Devuelve a tu mano el último VTuber de su facción que llegó a tu Hiatus.";
-    case "aura_ataque": {
+      return `Elige un VTuber${ef.faccion ? " de su facción" : ""} de tu Hiatus y devuélvelo a tu mano.`;
+    case "aura_ataque":
+    case "aura_defensa":
+    case "aura_salud": {
       const a = alcanceDe(ef.alcance);
-      return `${mayus(a.texto)} ${a.plural ? "tienen" : "tiene"} +${ef.n} de Ataque.`;
+      const stat = { aura_ataque: "Ataque", aura_defensa: "Defensa", aura_salud: "Salud" }[ef.tipo];
+      // Con facción: «Tus VTubers de la facción hololive tienen +1 de Defensa.»
+      const quien = ef.faccion ? `${a.texto} de la facción ${ef.faccion}` : a.texto;
+      return `${mayus(quien)} ${a.plural ? "tienen" : "tiene"} +${ef.n} de ${stat}.`;
     }
     // --- mano y mazo ---
     case "descartar":
@@ -345,8 +412,8 @@ export function textoDeEfecto(ef: Efecto): string {
       return `Manda ${ef.n === 1 ? "la primera carta" : `las ${ef.n} primeras cartas`} ${ef.lado === "rival" ? "del mazo rival" : "de tu mazo"} al Hiatus.`;
     case "reciclar":
       return ef.destino === "mano"
-        ? `Devuelve a tu mano ${ef.n === 1 ? "la última carta" : `las ${ef.n} últimas cartas`} de tu Hiatus.`
-        : `Devuelve ${ef.n === 1 ? "la última carta" : `las ${ef.n} últimas cartas`} de tu Hiatus a tu mazo (${{ arriba: "arriba", fondo: "al fondo", barajar: "barajando" }[ef.destino]}).`;
+        ? `Elige ${cartas(ef.n)} de tu Hiatus y ${ef.n === 1 ? "devuélvela" : "devuélvelas"} a tu mano.`
+        : `Elige ${cartas(ef.n)} de tu Hiatus y ${ef.n === 1 ? "devuélvela" : "devuélvelas"} a tu mazo (${{ arriba: "arriba", fondo: "al fondo", barajar: "barajando" }[ef.destino]}).`;
     case "mirar_mano":
       return "Mira la mano del rival.";
     // --- mesa y zonas ---
@@ -369,7 +436,7 @@ export function textoDeEfecto(ef: Efecto): string {
     case "desterrar":
       return `Destierra ${aAlcance(ef.alcance)}: sale del juego para siempre.`;
     case "desterrar_hiatus":
-      return `Destierra ${ef.n === 1 ? "la última carta" : `las ${ef.n} últimas cartas`} del Hiatus rival.`;
+      return `Elige ${cartas(ef.n)} del Hiatus rival y ${ef.n === 1 ? "destiérrala" : "destiérralas"}.`;
     case "transformar":
       return `Transforma a este VTuber en otro de ${ORIGEN_TEXTO[ef.origen]} a tu elección, de Coste hasta ${ef.n} más.`;
     // --- stats y daño ---
@@ -408,12 +475,35 @@ export function textoDeEfecto(ef: Efecto): string {
       return `Ceguera: el rival juega con la mano a oscuras ${turnos(ef.n)}.`;
     case "sacrificar":
       return "Como coste, elige otro de tus VTubers y mándalo al Hiatus; sin él, no pasa nada más.";
+    case "pagar_viewers":
+      return `Como coste, paga ${ef.n} Viewer${ef.n === 1 ? "" : "s"}; si no te alcanzan, no pasa nada más.`;
     case "copiar":
       return ef.origen === "mesa"
         ? "Elige un VTuber en mesa y copia sus stats impresos y sus habilidades."
         : "Elige un VTuber de tu Hiatus y copia sus stats impresos y sus habilidades.";
     case "tope_rival_boca_abajo":
       return "Pon boca abajo en tu mesa la primera carta del mazo rival: cuenta como un VTuber 1/1/1 y, al salir de la mesa, va al Hiatus de su dueño.";
+    case "otorgar_clave": {
+      if (ef.clave === "debut") {
+        // Debut solo importa el turno en que entra: la duración no se lee.
+        return gana(ef.alcance, "Debut: puede atacar este turno");
+      }
+      const nombre = ef.clave === "ataque_multiple" ? "Ataque doble (ataca 2 veces por turno)" : PALABRAS_CLAVE[ef.clave].nombre;
+      return gana(ef.alcance, `${nombre}${DURACION_TEXTO[ef.duracion]}`);
+    }
+    case "defensa_temporal":
+      return gana(ef.alcance, `+${ef.n} de Defensa${DURACION_TEXTO[ef.hasta]}`);
+    case "invocar_de_mano_rival":
+      return `Mira la mano del rival, elige un VTuber de Coste ${ef.n} o menos y ponlo gratis en tu mesa (al salir, vuelve al Hiatus de su dueño).`;
+    case "contra_efecto":
+      return "Anula el efecto que el rival está activando.";
+    case "rescatar_desterrada": {
+      const cuales = ef.n === 1 ? "1 carta tuya desterrada" : `${ef.n} cartas tuyas desterradas`;
+      const vuelve = ef.n === 1 ? "devuélvela" : "devuélvelas";
+      return ef.destino === "mano"
+        ? `Elige ${cuales} y ${vuelve} a tu mano.`
+        : `Elige ${cuales} y ${vuelve} a tu mazo (${{ arriba: "arriba", fondo: "al fondo", barajar: "barajando" }[ef.destino]}).`;
+    }
   }
 }
 
@@ -427,6 +517,7 @@ const ACTIVADOR_TEXTO: Record<Habilidad["activador"], string> = {
   inicio_turno: "Al inicio de tu turno",
   al_atacar: "Al atacar",
   al_recibir_dano: "Al recibir daño",
+  al_ser_atacado: "Al ser atacado",
 };
 
 /** Largo máximo del texto escrito a mano en el mantenedor (cabe en la caja de la carta). */
@@ -625,6 +716,7 @@ export function cartaDeFicha(ficha: FichaTcg): DefCarta {
     texto: lineas.join("\n"),
     slug: ficha.slug,
     imagen: ficha.imagen ?? undefined,
+    ...(ficha.encuadre ? { encuadre: ficha.encuadre } : {}),
     color: ficha.color ?? undefined,
     colorSecundario: ficha.colorSecundario ?? undefined,
     fondo: ficha.fondo ?? undefined,
@@ -899,16 +991,161 @@ function conAsignacion(
 export const claveDeApoyo = (codigo: string) => codigo.toLowerCase();
 
 /**
- * Las cartas de apoyo con lo del mantenedor: las de diseño con lo asignado y, después, las Armas creadas.
+ * Las cartas de apoyo con lo del mantenedor: las de diseño con lo asignado y, después, las cartas creadas (Armas, VTubers, Escenarios y Canjes).
  * Sin argumento: solo las de diseño, tal cual.
  */
 export function cartasDeApoyo(datos?: Partial<ApoyoTcg> | null): DefCarta[] {
   const asignaciones = datos?.asignaciones;
+  const creadas = datos?.armas ?? [];
+  // Las de diseño editadas en el mantenedor: la editada ocupa el lugar (y el código) de la original.
+  const editadas = new Map(
+    creadas.filter((c) => c.reemplaza && CODIGOS_DE_DISENO.has(c.reemplaza)).map((c) => [c.reemplaza as string, c]),
+  );
   const base = APOYO_BASE.map(([codigo, tipo, nombre, coste, rareza, resto]) => {
+    const editada = editadas.get(codigo);
+    if (editada) {
+      return conObjetivoDeDiseno(cartaDeCartaCreada({ ...editada, codigo }), resto.objetivo);
+    }
     const a = asignaciones?.[claveDeApoyo(codigo)];
     return apoyo(codigo, tipo, nombre, a?.stats?.coste ?? coste, rareza, conAsignacion(tipo, resto, a));
   });
-  return [...base, ...(datos?.armas ?? []).map(cartaDeArmaCreada)];
+  const nuevas = creadas.filter((c) => !(c.reemplaza && editadas.get(c.reemplaza) === c));
+  return [...base, ...nuevas.map(cartaDeCartaCreada)];
+}
+
+/**
+ * Las cartas creadas no eligen objetivo al jugarse (eligen sus efectos «a tu elección»), pero la Donación
+ * de un Canje de diseño con objetivo propio («Mensaje con donación») cura al VTuber elegido y no tus PV.
+ * La editada conserva ese objetivo mientras siga con Donación y ningún efecto elija por su cuenta (si no,
+ * se elegiría dos veces).
+ */
+function conObjetivoDeDiseno(carta: DefCarta, objetivo: DefCarta["objetivo"] | undefined): DefCarta {
+  const eligeSolo = carta.efectos.some((ef) => "alcance" in ef && (ef.alcance === "propio_elegido" || ef.alcance === "rival_elegido"));
+  return carta.tipo === "hechizo" && objetivo === "vtuber_propio" && carta.palabrasClave.includes("donacion") && !eligeSolo
+    ? { ...carta, objetivo }
+    : carta;
+}
+
+/** Códigos de las cartas de diseño (`SUP-…`), las que se pueden editar en el mantenedor. */
+export const CODIGOS_DE_DISENO: ReadonlySet<string> = new Set(APOYO_BASE.map(([codigo]) => codigo));
+
+/** Lo que el formulario de cartas creadas necesita para editar una carta de diseño (`borradorDeDiseno`). */
+export type BorradorDeDiseno = {
+  tipo: "arma" | "escenario" | "hechizo";
+  reemplaza: string;
+  nombre: string;
+  rareza: Rareza;
+  coste: number;
+  salud: number;
+  ataque: number;
+  defensa: number;
+  efectos: Efecto[];
+  /** Las habilidades de la carta (sin texto): el mantenedor las busca, o crea, en su catálogo. */
+  habilidades: Omit<Habilidad, "texto">[];
+  claves: { id: PalabraClave; n?: number }[];
+};
+
+/**
+ * Una carta de diseño (con lo asignado en el mantenedor, si se le pasa así) como punto de partida para
+ * editarla como carta creada (mad, 2026-12-18: «crear y editar las cartas antiguas de canjes y
+ * escenario»). Lo que cambia de forma, no de lo que hace:
+ *  - El objetivo de los Canjes de diseño (`objetivo` + alcance «el objetivo») pasa a los alcances «a tu
+ *    elección» de las cartas creadas (`rival_elegido` / `propio_elegido`), que preguntan al resolverse.
+ *  - El texto extra que explicaba una palabra clave («Recuperas 5 PV.») no viaja: lo dice la clave.
+ * `null` si el código no es de una carta de diseño.
+ */
+export function borradorDeDiseno(def: DefCarta): BorradorDeDiseno | null {
+  if (!CODIGOS_DE_DISENO.has(def.codigo) || def.tipo === "vtuber") {
+    return null;
+  }
+  // «El objetivo» de un Canje de diseño pasa a «a tu elección»; en un Arma es quien la porta («Este VTuber»).
+  const delObjetivo: Alcance | null =
+    def.tipo === "arma"
+      ? "propio"
+      : def.objetivo === "vtuber_rival"
+        ? "rival_elegido"
+        : def.objetivo === "vtuber_propio"
+          ? "propio_elegido"
+          : null;
+  const efectos = def.efectos.map((ef) =>
+    delObjetivo && "alcance" in ef && ef.alcance === "objetivo" ? ({ ...ef, alcance: delObjetivo } as Efecto) : ef,
+  );
+  return {
+    tipo: def.tipo,
+    reemplaza: def.codigo,
+    nombre: def.nombre,
+    rareza: def.rareza,
+    coste: def.coste,
+    salud: def.tipo === "arma" ? def.salud : 0,
+    ataque: def.tipo === "arma" ? def.ataque : 0,
+    defensa: def.tipo === "arma" ? def.defensa : 0,
+    efectos,
+    habilidades: def.habilidades.map(({ texto: _texto, ...h }) => h),
+    claves: def.palabrasClave.map((id) => {
+      const n = def.valoresClave?.[id];
+      return n ? { id, n } : { id };
+    }),
+  };
+}
+
+const valoresDe = (claves: CartaCreada["claves"]) => {
+  const conNumero = claves.filter((c) => c.n);
+  return conNumero.length ? Object.fromEntries(conNumero.map((c) => [c.id, c.n])) : undefined;
+};
+
+/**
+ * Carta de cualquier carta creada en el mantenedor, según su tipo (Ritcher Code vía mad, 2026-12-17:
+ * «crear nuevas cartas: VTubers, escenarios y cartas de canjes»):
+ *  - Arma: `cartaDeArmaCreada`.
+ *  - Escenario: habilidades sin «Indie/Facción» (como las de diseño, `sinRequisito`) y efectos al jugarlo.
+ *  - Canje: efectos al resolverse; sin objetivo al jugarlo (los alcances «a tu elección» preguntan solos).
+ *  - VTuber: stats impresos tal cual, sus facciones como LINAJE (igual que `cartaDeFicha`, para que una
+ *    subfacción comparta con su madre) y sus habilidades. No tiene slug ni dex: no es una ficha del
+ *    catálogo, así que no trae Insignia legendaria ni puede ser portador de un Arma.
+ */
+export function cartaDeCartaCreada(c: CartaCreada): DefCarta {
+  const tipo = c.tipo ?? "arma";
+  const claves = {
+    palabrasClave: c.claves.map((k) => k.id),
+    valoresClave: valoresDe(c.claves),
+    ...(c.imagen ? { imagen: c.imagen } : {}),
+    ...(c.encuadre ? { encuadre: c.encuadre } : {}),
+  };
+  if (tipo === "escenario") {
+    return apoyo(c.codigo, "escenario", c.nombre, c.coste, c.rareza, {
+      ...claves,
+      efectos: c.efectos,
+      habilidades: c.habilidades.map((h) => ({ ...h, texto: textoDeHabilidad(h, { sinRequisito: true }) })),
+    });
+  }
+  if (tipo === "hechizo") {
+    return apoyo(c.codigo, "hechizo", c.nombre, c.coste, c.rareza, { ...claves, efectos: c.efectos });
+  }
+  if (tipo === "vtuber") {
+    const facciones = c.facciones ?? [];
+    const habilidades = c.habilidades.map((h) => ({ ...h, texto: textoDeHabilidad(h) }));
+    return {
+      codigo: c.codigo,
+      tipo: "vtuber",
+      nombre: c.nombre,
+      coste: c.coste,
+      rareza: c.rareza,
+      // Como en `cartaDeFicha`: con 0 de Salud entraría muerto.
+      salud: Math.max(1, c.salud),
+      ataque: c.ataque,
+      defensa: c.defensa,
+      facciones: linajeDeFicha({ facciones }),
+      habilidades,
+      ...claves,
+      objetivo: "ninguno",
+      efectos: [],
+      texto: habilidades.map((h) => h.texto).join("\n"),
+      nombresFaccion: facciones.map(nombreDeFaccion),
+      emblemas: facciones.filter((f) => f.icono).map((f) => ({ faccion: f.label, icono: f.icono as string })),
+      origenStats: "manual",
+    };
+  }
+  return cartaDeArmaCreada(c);
 }
 
 /** Carta de un Arma creada en el mantenedor (mismo formato y texto que las de diseño). */
@@ -925,6 +1162,7 @@ export function cartaDeArmaCreada(a: ArmaCreada): DefCarta {
     valoresClave: conNumero.length ? Object.fromEntries(conNumero.map((c) => [c.id, c.n])) : undefined,
     ...(a.portador ? { portador: a.portador, portadorNombre: a.portadorNombre ?? undefined } : {}),
     ...(a.imagen ? { imagen: a.imagen } : {}),
+    ...(a.encuadre ? { encuadre: a.encuadre } : {}),
   });
 }
 
@@ -961,7 +1199,8 @@ export function armasLegendarias(vtubers: DefCarta[]): DefCarta[] {
 /**
  * Arma un mazo de 40: 12 VTubers × 2 copias + el Arma legendaria de cada Legendario + apoyo hasta
  * 40 (máx. 2 copias de cada una). Con `conLegendarias`, hay que sumar `armasLegendarias(vtubers)` a las defs.
- * Con menos de 12 VTubers repite hasta 3 copias y rellena con apoyo hasta llegar a 40.
+ * Con menos de 12 VTubers repite hasta 3 copias y rellena con apoyo hasta llegar a 40. Las cartas
+ * Legendarias van con una sola copia (`copiasPermitidas`, Ritcher Code, 2026-12-19).
  */
 export function armarMazo(
   vtubers: DefCarta[],
@@ -974,7 +1213,7 @@ export function armarMazo(
   const mazo: string[] = [];
   const copias = vtubers.length >= 12 ? 2 : 3;
   for (const v of vtubers.slice(0, 12)) {
-    for (let i = 0; i < copias && mazo.length < 24; i++) {
+    for (let i = 0; i < Math.min(copias, copiasPermitidas(v.rareza)) && mazo.length < 24; i++) {
       mazo.push(v.codigo);
     }
   }
@@ -995,6 +1234,9 @@ export function armarMazo(
     guardia += 1;
     const a = sueltas[Math.floor(azar() * sueltas.length)];
     const n = cuenta.get(a.codigo) ?? 0;
+    if (n >= copiasPermitidas(a.rareza)) {
+      continue;
+    }
     if (n >= 2 && guardia < 900) {
       continue;
     }

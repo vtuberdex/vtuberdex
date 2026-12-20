@@ -2,14 +2,24 @@
 "use client";
 /**
  * Una fila del editor de efectos (tipo, número, a quién y los menús del catálogo ampliado). La usan el
- * editor de habilidades y el de Armas creadas («efectos al equiparla»): el mismo formato que valida
- * `shared/tcg-habilidades.mjs` en el servidor.
+ * editor de habilidades y el de cartas creadas (efectos al equipar un Arma, al jugar un Escenario o un
+ * Canje): el mismo formato que valida `shared/tcg-habilidades.mjs` en el servidor.
  */
-import { ALCANCES, OPCIONES_DE_CAMPO, TIPOS_DE_EFECTO } from "@/shared/tcg-habilidades.mjs";
+import {
+  ALCANCES,
+  ALCANCES_CON_FUENTE,
+  ALCANCES_ELEGIDOS,
+  EFECTOS_CON_FUENTE,
+  OPCIONES_DE_CAMPO,
+  TIPOS_DE_EFECTO,
+} from "@/shared/tcg-habilidades.mjs";
 import type { FactionRow } from "@/lib/types";
 
 import { efectoDeTipo, etiquetaDelNumero, type EfectoBorrador } from "./tcg-formulario";
 import { ghostButton, inputClass } from "./ui";
+
+/** Efectos continuos: no pueden preguntar a quién (no hay momento en que el jugador elija). */
+const CONTINUO = new Set(["aura_ataque", "aura_defensa", "aura_salud", "inmunidad"]);
 
 /** Efectos agrupados para el menú: los de siempre primero y luego el catálogo ampliado por familia. */
 const GRUPOS_DE_EFECTO: [string, (typeof TIPOS_DE_EFECTO)[number][]][] = agrupar(TIPOS_DE_EFECTO);
@@ -24,7 +34,15 @@ function agrupar(tipos: readonly (typeof TIPOS_DE_EFECTO)[number][]): [string, (
 }
 
 /** Sin los efectos continuos (aura, inmunidad): los de un Arma se resuelven una vez, al equiparla. */
-const GRUPOS_SIN_CONTINUOS = agrupar(TIPOS_DE_EFECTO.filter((t) => t.id !== "aura_ataque" && t.id !== "inmunidad"));
+const GRUPOS_SIN_CONTINUOS = agrupar(TIPOS_DE_EFECTO.filter((t) => !CONTINUO.has(t.id)));
+
+/**
+ * Canjes y Escenarios: sin continuos y sin los efectos que necesitan un VTuber que los cause
+ * (`EFECTOS_CON_FUENTE`): se resuelven sin fuente y no harían nada.
+ */
+const GRUPOS_SIN_FUENTE = agrupar(
+  TIPOS_DE_EFECTO.filter((t) => !CONTINUO.has(t.id) && !EFECTOS_CON_FUENTE.has(t.id)),
+);
 
 export function FilaEfecto({
   indice,
@@ -33,6 +51,7 @@ export function FilaEfecto({
   onCambio,
   onQuitar,
   sinContinuos = false,
+  sinFuente = false,
 }: Readonly<{
   indice: number;
   efecto: EfectoBorrador;
@@ -41,8 +60,19 @@ export function FilaEfecto({
   onQuitar?: () => void;
   /** Ocultar aura e inmunidad del menú (Armas: sus efectos no son continuos). */
   sinContinuos?: boolean;
+  /**
+   * Canje o Escenario: además, sin «Este VTuber», «Tus otros VTubers de la facción» ni los efectos que
+   * necesitan un VTuber (`motivoEfectoSinFuente`). Un efecto que nace con «Este VTuber» pasa a «a tu
+   * elección».
+   */
+  sinFuente?: boolean;
 }>) {
   const campos = TIPOS_DE_EFECTO.find((t) => t.id === efecto.tipo)?.campos ?? [];
+  const grupos = sinFuente ? GRUPOS_SIN_FUENTE : sinContinuos ? GRUPOS_SIN_CONTINUOS : GRUPOS_DE_EFECTO;
+  const cambiarTipo = (tipo: string) => {
+    const nuevo = efectoDeTipo(tipo, efecto);
+    onCambio(sinFuente && nuevo.alcance && ALCANCES_CON_FUENTE.has(nuevo.alcance) ? { ...nuevo, alcance: "propio_elegido" } : nuevo);
+  };
   return (
     <div className="flex flex-wrap items-end gap-2 rounded-lg border border-dex-line p-2">
       <label className="min-w-[12rem] flex-1 text-[11px] text-dex-muted">
@@ -50,9 +80,9 @@ export function FilaEfecto({
         <select
           className={inputClass}
           value={efecto.tipo}
-          onChange={(ev) => onCambio(efectoDeTipo(ev.target.value, efecto))}
+          onChange={(ev) => cambiarTipo(ev.target.value)}
         >
-          {(sinContinuos ? GRUPOS_SIN_CONTINUOS : GRUPOS_DE_EFECTO).map(([grupo, tipos]) => (
+          {grupos.map(([grupo, tipos]) => (
             <optgroup key={grupo} label={grupo}>
               {tipos.map((t) => (
                 <option key={t.id} value={t.id}>
@@ -89,7 +119,13 @@ export function FilaEfecto({
             value={efecto.alcance}
             onChange={(ev) => onCambio({ ...efecto, alcance: ev.target.value })}
           >
-            {ALCANCES.map((a) => (
+            {ALCANCES.filter(
+              (a) =>
+                (!CONTINUO.has(efecto.tipo) || !ALCANCES_ELEGIDOS.includes(a.id)) &&
+                (!sinFuente || !ALCANCES_CON_FUENTE.has(a.id)) &&
+                // «El VTuber que lo ataca» solo existe en una habilidad de combate.
+                (a.id !== "atacante" || (!sinFuente && !sinContinuos && !CONTINUO.has(efecto.tipo))),
+            ).map((a) => (
               <option key={a.id} value={a.id}>
                 {a.etiqueta}
               </option>
@@ -121,7 +157,11 @@ export function FilaEfecto({
         })}
       {campos.includes("faccion") && (
         <label className="min-w-[12rem] flex-1 text-[11px] text-dex-muted">
-          {efecto.tipo === "inmunidad" ? "Facción (si es inmune a una facción)" : "De la facción (opcional)"}
+          {efecto.tipo === "inmunidad"
+            ? "Facción (si es inmune a una facción)"
+            : CONTINUO.has(efecto.tipo)
+              ? "Solo a la facción (opcional)"
+              : "De la facción (opcional)"}
           <select
             className={inputClass}
             value={efecto.faccion ?? ""}

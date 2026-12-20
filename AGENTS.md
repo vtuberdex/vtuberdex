@@ -102,7 +102,7 @@ Turso. Si añades tests, actualiza **los dos** archivos.
 - **Remotos (específico de esta sesión)**: en este entorno `vtuberdex` usa HTTPS y funciona. Los remotos `vtuberdex-*` deben usar HTTPS con `GITHUB_TOKEN`; SSH falla con publickey aquí.
 - **Rama principal: `main`** en vtuberdex y en los demás repositorios. `master` no existe en origin.
 - **Pushes**: el push directo falla y los cambios entran solo por PR.
-- **Tiempos medidos**: `npm test` tarda unos 50 a 70 s (91 ficheros, 1055 tests); `npm run lint` es rápido. En `vtuberdex-minecraft`, `./gradlew build --rerun-tasks` tarda unos 10 a 14 s y ejecuta 45 tests en 12 XML bajo `build/test-results/test`; con las tareas UP-TO-DATE tarda unos 1 a 2 s.
+- **Tiempos medidos**: `npm test` tarda unos 50 a 70 s (175 ficheros y 1757 tests de vitest, más los del server); `npm run lint` es rápido. En `vtuberdex-minecraft`, `./gradlew build --rerun-tasks` tarda unos 10 a 14 s y ejecuta 45 tests en 12 XML bajo `build/test-results/test`; con las tareas UP-TO-DATE tarda unos 1 a 2 s.
 
 ## Publicación de cambios (regla operativa)
 
@@ -227,6 +227,32 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   crear y editar fichas; las facciones tienen su propio asistente y pestaña «Emblemas y facciones».
 - **Cartas nuevas nacen en borrador**; el listado del mantenedor (`/api/admin/vtubers`) incluye
   borradores y ocultos (la ruta pública no).
+- **Encuadre del dibujo** (Ritcher Code vía mad, 2026-12-18): posición X/Y y zoom del personaje por carta, relativos a
+  la ventana del arte (`shared/encuadre.mjs`: límites, validación, `rectanguloConEncuadre`). Ficha del catálogo = columna
+  `vtuber.art_frame` (migración `2026-12-encuadre-del-dibujo`, `artFrame` en la API y el PATCH; neutro = `NULL`; la base
+  empaquetada vieja sin la columna se lee con `tieneEncuadre`); carta creada = `tcg_arma.encuadre`. Lo aplican la textura 3D
+  (`capa-personaje.ts`, entra en `claveDe` de la caché) y la carta del juego (`dibujar-carta.ts`, `DefCarta.encuadre`). Se edita
+  con deslizadores y vista previa (catálogo + juego) en el paso «Imágenes» del asistente y en el formulario de cartas creadas
+  (`components/admin/encuadre-dibujo.tsx`); se guarda con «Guardar» como cualquier campo.
+- **Arte propio de la carta del TCG** (mad, 2026-12-18): en la carta del juego el texto tapa la parte de abajo, así que cada
+  ficha puede llevar un PNG diseñado para ella, aparte de la imagen del catálogo. Tabla `tcg_arte` (slug, WebP 720×1008 que
+  convierte el navegador con `normalizarImagenDeSolicitud(…, "character")`, conserva la transparencia), en el executor de
+  solicitudes como el resto del TCG; `PUT/DELETE /api/admin/tcg/arte/:slug` y público `GET /api/game/arte/:slug?v=`.
+  `app/game/_servidor/fichas.ts` la usa como `imagen` (y `arteTcg`) cuando existe, y entonces IGNORA el encuadre de la ficha
+  (el arte ya viene acomodado). Se sube y se quita en el bloque «Arte propio para la carta del juego» del encuadre de la
+  ficha; se guarda al subirlo, no con «Guardar».
+- **Fondo propio de la carta del TCG** (mad, 2026-12-19: «poder modificar el vtuber y el fondo»): la otra capa de la carta del
+  juego. Tabla `tcg_fondo` (misma forma que `tcg_arte`; las dos comparten `guardarCapa`/`leerCapa`/`capasParaJuego` en
+  `server/src/tcg-habilidades.mjs`), `PUT/DELETE /api/admin/tcg/fondo/:slug` y público `GET /api/game/fondo/:slug?v=`.
+  `fichas.ts` lo pone en `fondo` (y `fondoTcg`) por delante de la imagen de fondo del catálogo; va detrás del VTuber (el de la
+  ficha o su arte propio). Se sube y se quita en «Fondo propio para la carta del juego», debajo del arte propio.
+- **Cartas de diseño editables** (mad, 2026-12-18): las de `APOYO_BASE` (`SUP-A*`, `SUP-E*`, `SUP-H*`) se editan en «Cartas
+  de diseño» de `components/admin/tcg-armas.tsx`. Editar una crea una fila de `tcg_arma` con `reemplaza` = código de diseño
+  (índice único; la letra fija el tipo: A arma, E escenario, H canje; no se cambia al editar). Juega con el código `SUP-…`
+  (los mazos guardados la siguen teniendo) y `cartasDeApoyo` la pone en el lugar de la original; borrarla devuelve la
+  original. `borradorDeDiseno` (lib/tcg/cartas.ts) arma el formulario desde la carta de diseño (objetivo → alcance «a tu
+  elección»; sus habilidades que no estén en el catálogo se crean al guardar). Un Canje sin efectos solo vale con Donación
+  o Resub (`CLAVES_QUE_RESUELVEN_SOLAS`), las claves que actúan solas en `clavesAlJugar`.
 - **Carta 3D**: los emblemas de facción van en la cabecera, a la derecha del nombre, sobre un
   engarce oscuro que pinta `capa-titulo.ts` (geometría única en `card-texture/dimensiones.ts`,
   de donde sale `FACTION.slots`). El «fondo rojo/oscuro que no se veía» eran DOS fallos: el color
@@ -275,12 +301,15 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   Parálisis, Ceguera). Un efecto nuevo se añade en TRES sitios a la vez: `Efecto` (`tipos.ts`), `resolverEfectoNuevo` (`motor.ts`)
   y `TIPOS_DE_EFECTO` (`shared/tcg-habilidades.mjs`, con su texto en `textoDeEfecto` de `cartas.ts`); el test del formulario
   comprueba que cada tipo nace válido y redactado. Las elecciones (qué descartar, qué buscar, en qué orden dejar el tope, a quién
-  copiar, robar o sacrificar) las hace el JUGADOR (Ritcher Code, 2026-12-17: nada de «la de mayor Coste»): el efecto deja una
-  `Eleccion` en `estado.elecciones` (si está en `PIDEN_ELECCION` de `motor.ts`) y la habilidad sigue con la acción `elegir`; sin
-  nada que decidir se resuelve sola. Mientras haya cola solo vale `elegir` (un ataque con elección «al atacar» espera,
+  copiar, robar o sacrificar, qué recuperar, reciclar o desterrar del Hiatus) las hace el JUGADOR (Ritcher Code, 2026-12-17:
+  nada de «la de mayor Coste»): el efecto deja una `Eleccion` en `estado.elecciones` (si está en `PIDEN_ELECCION` de
+  `motor.ts`) y la habilidad sigue con la acción `elegir`; sin nada que decidir se resuelve sola. Mientras haya cola solo vale `elegir` (un ataque con elección «al atacar» espera,
   `trasElegir`). La IA y `accionesLegales` ofrecen la regla fija de antes (`respuestaPorDefecto`); en el cliente la muestra
-  `selector-eleccion.tsx`. Siguen al azar o por reciencia: Descartar rival, Reciclar, Desterrar del Hiatus y el límite de
-  mano al acabar el turno. Estados y marcas de turno (`Marcas`) se descuentan en `cerrarTurno`. «Canje» = id `hechizo`.
+  `selector-eleccion.tsx`. Los alcances `propio_elegido`/`rival_elegido` («que elija el jugador», mad 2026-12-17) abren una
+  elección sobre la mesa y luego se resuelven como `objetivo`; un efecto continuo (aura, inmunidad) no puede usarlos. Las
+  opciones son COPIAS de las cartas (si fueran los mismos objetos, `vistaDe` las taparía al tapar el mazo). Solo siguen al
+  azar Descartar rival y el límite de mano al acabar el turno. Estados y marcas de turno (`Marcas`) se descuentan en
+  `cerrarTurno`. «Canje» = id `hechizo`.
   Arma legendaria = `portador` (slug): solo la equipa ese VTuber (`armaLegendariaDe`).
 - **Armas creadas y stats a mano** (mad, 2026-12-16). Pestaña «Habilidades TCG» del mantenedor:
   · **Armas creadas** (`tcg_arma`, mismo ejecutor que `tcg_habilidad`; `validarArma` en `shared/tcg-habilidades.mjs`): entran como
@@ -288,12 +317,54 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   constructor, en los mazos al azar y en las salas sin tocar nada más. Bonus + efectos al equiparla + habilidades del catálogo que
   usa QUIEN LA PORTA (`habilidadesDe` añade las del Arma detrás de las suyas; las «Al entrar» se disparan al equiparla) + portador
   opcional. Un Arma con portador solo entra al azar si su VTuber está en el mazo, y el constructor avisa si falta.
+  · **Cartas creadas por tipo** (Ritcher Code vía mad, 2026-12-17): la misma tabla y pantalla crean VTubers, Escenarios y Canjes
+  (columna `tipo`, por defecto `arma`; `facciones` JSON solo en VTuber). Códigos `VTC-`/`ESC-`/`CNJ-<id>` (`codigoDeCartaCreada`;
+  `ARM-` no cambia), validación por tipo en `validarCartaCreada` y carta en `cartaDeCartaCreada` (`cartas.ts`). El tipo no se cambia al
+  editar (el código depende de él). Escenario y Canje juegan sin fuente: solo efectos/alcances que no la necesitan
+  (`motivoEfectoSinFuente`) y, en Escenario, habilidades indie «Al entrar», «Inicio de turno» o continuas (`motivoHabilidadDeEscenario`).
+  Un VTuber creado no tiene slug ni dex (sin Insignia ni portador), la rareza sale del Coste y en el mazo guardado va en `apoyo`
+  por código pero cuenta como VTuber (mínimo y facción).
   · **Arte**: el navegador lo convierte a WebP 720×1008 (`normalizarImagenDeSolicitud`, como los formularios) y se guarda en la fila
   (BLOB); lo sirve `GET /api/game/armas/:id/imagen?v=` desde el MISMO origen (una imagen ajena sin CORS ensucia la textura WebGL).
   «Pegar URL» solo funciona con sitios que permiten CORS; si no, se baja y se sube como archivo.
   · **Coste/stats a mano** (`tcg_asignacion.stats`, `{ coste?, salud?, ataque?, defensa? }`): solo los campos fijados mandan. En un
   VTuber el Coste cambia la rareza pero NO vuelve a repartir los stats; en Canjes y Escenarios solo el Coste; en Armas, el bonus.
   `avisosDeBalance` (`cartas.ts`) avisa si pasa el presupuesto/topes del Coste (VTuber) o Coste + 1 (+2 con portador) de bonus (Arma); no bloquea.
+- **Habilidades de la matriz** (Ritcher Code, 2026-12-17: «aplica las habilidades, a excepción de las ya creadas»). La matriz
+  `matriz-tcg-vtuberdex.xlsx` (Indie al entrar + una de Facción con su disparador) está traducida a efectos del motor en
+  `lib/tcg/habilidades-matriz.ts` (GENERADO, no se edita a mano). Precedencia: lo asignado en el mantenedor > la matriz > la
+  generada (`asignacionConMatriz`, que aplica `cargarFichasTcg`: la tabla pesa ~250 KB y así no viaja en el JS del juego). Las 14
+  cartas protegidas (Corny Holocean, Crimson Kalo, Dany Dark Kat, Drawchii, El pibe sekiro, Falnik, Luka Lightwing, Mizuno Arkss,
+  Nero Schiffer, Pipa Hiyoko, Ravenyer, Raylog, Ritcher Code, Yeicokp Harv) NO están en la tabla y un test lo vigila. Lo que el
+  motor no sabe hacer quedó fuera (lista en `docs/tcg-matriz-sin-soporte.md`, para rehacerlo en el mantenedor), y el texto de la
+  carta sale de los efectos, así que dice lo que el motor hace de verdad. «Transformar» = coste `pagar_viewers` (primer efecto,
+  no cuenta para `MAX_EFECTOS`, como el Sacrificio; sin Viewers no se activa a mano y una «al entrar» no resuelve nada más).
+- **Palabras clave otorgadas y Defensa temporal** (fase 1 de la matriz, mad 2026-12-19: «Implementar fase 1»). `otorgar_clave`
+  da Guardia (= Provocación), Arrollar, ataque doble (`ataque_multiple`, otorgado vale `ATAQUES_OTORGADOS` = 2 ataques), Shadowban,
+  Mod Shield o Callout con `duracion` `turno` / `hasta_tu_turno` / `permanente`; `defensa_temporal` suma Defensa con `hasta`.
+  Se guardan en el VTuber en mesa (`clavesOtorgadas`, `defensaTemporal`) con `vence` = número de turno al EMPEZAR el cual se
+  quitan (`vencerTemporales` en `iniciarTurno`; «hasta tu próximo turno» = el siguiente turno de quien usó el efecto). El motor
+  pregunta con `tieneEnMesa(def, v, clave)`, no con `tiene(def, …)`, en todo lo que mira un VTuber en mesa. El daño gasta primero
+  la Defensa temporal (`gastarDefensa`), así al vencer no se quita dos veces. Un ataque doble dado «al atacar» desagota al que
+  ya atacó una vez. Con esto entraron 83 habilidades de la matriz que estaban sin soporte (`docs/tcg-matriz-sin-soporte.md`).
+- **Glosario de habilidades y combinaciones** (planilla de mad, 2026-12-19): `lib/tcg/glosario.ts` guarda las 55 habilidades
+  (H-01…H-56, Copiar = H-37/H-38) con la plantilla de efectos del motor que la hace, y numera las 1485 combinaciones P-xxxx en el
+  orden de la planilla (no se guardan: salen del orden, y `glosario.test.ts` fija los extremos). `habilidadesDeCombinacion` junta
+  dos en UNA habilidad (coste primero; el activador que no es «Al entrar») o en DOS si no caben (una continua, dos momentos). El
+  mantenedor lo ofrece en «Partir del glosario» (`components/admin/tcg-glosario.tsx`), que solo LLENA el formulario. Para
+  cubrirlo entraron: palabra clave `robo_de_vida`, activador `al_ser_atacado` con alcance `atacante` (también en «Al recibir
+  daño» de un choque, vía `ContextoEfecto.atacante`; fuera de combate no toca a nadie y la validación lo rechaza), efectos
+  `invocar_de_mano_rival` y `rescatar_desterrada`, y Debut otorgable. Sin soporte: H-52, H-55 y H-56. Cobertura y tabla en
+  `docs/tcg-glosario.md`.
+- **Escenarios de facción, Contra-efecto y crear desde el glosario** (Ritcher vía mad, 2026-12-20). Auras `aura_ataque`,
+  `aura_defensa` y `aura_salud` con `faccion` opcional (`deFaccion`, linaje): el Ataque se calcula al vuelo
+  (`ataqueEfectivo`); Defensa y Salud se GASTAN, así que `sincronizarAuras` (lo llama `aplicarAccion` tras cada acción
+  válida) suma o quita la diferencia y la anota en `VtuberEnMesa.auraAplicada` (la Salud no baja de 1 al irse el aura).
+  Palabra clave `contra_efecto`: `abrirContraEfecto` (en `dispararHabilidades`, la acción `habilidad` y los efectos de un
+  Canje) deja una `Eleccion` del RIVAL con `min` 0 y los efectos como `resto`; descartar corta el resto, no marcar lo deja
+  pasar; una por turno (`Jugador.contraTurno`). Las palabras clave de un Canje (Donación…) ocurren igual. En el
+  mantenedor, «Crear habilidad» / «Crear las N habilidades base» guardan del glosario sin formulario
+  (`habilidadesParaCrear`, `habilidadesBaseQueFaltan`) y las listas de habilidades tienen buscador (`filtrarHabilidades`).
 
 ## Inscripción, baja y términos: formularios públicos con cola de revisión
 

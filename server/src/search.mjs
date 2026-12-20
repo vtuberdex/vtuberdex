@@ -13,6 +13,7 @@ import { valorEquilibrado } from "./equilibrio.mjs";
 import { GRADOS, GRADO_DE_BAJA, numeroDeCertificado } from "../../shared/premium.mjs";
 import { ocultarFichaDeteriorada } from "../../shared/ficha-deteriorada.mjs";
 import { cadenaDeMadres, familiaDe, mapaDeMadres } from "../../shared/facciones-madre.mjs";
+import { encuadreDeTexto } from "../../shared/encuadre.mjs";
 import { normalizeText } from "./text.mjs";
 
 const SORT_SQL = {
@@ -54,13 +55,37 @@ export function tienePremium(db) {
   return hay;
 }
 
+/**
+ * ¿Tiene esta base la columna `vtuber.art_frame` (encuadre del dibujo, `shared/encuadre.mjs`)? Una base
+ * empaquetada anterior se abre en SOLO LECTURA y no recibe la migración: sin esta pregunta, el `SELECT`
+ * fallaría con `no such column` y se caería el catálogo entero. Como `tienePremium`, solo se recuerda el SÍ.
+ */
+const conEncuadre = new WeakSet();
+export function tieneEncuadre(db) {
+  if (conEncuadre.has(db)) {
+    return true;
+  }
+  const hay = Boolean(
+    db
+      .prepare(
+        `SELECT 1 FROM pragma_table_info('vtuber') WHERE name = 'art_frame'`,
+      )
+      .get(),
+  );
+  if (hay) {
+    conEncuadre.add(db);
+  }
+  return hay;
+}
+
 /** Expresión SQL que arma el objeto VTuber de la vista de carta. */
-const armarSelect = (premium) => `
+const armarSelect = (premium, encuadre) => `
   SELECT
     v.id, v.dex_number AS dexNumber, v.slug, v.name, v.phrase,
     v.card_text AS cardText, v.card_text_confidence AS cardTextConfidence,
     v.theme_color AS themeColor, v.secondary_color AS secondaryColor,
-    v.palette AS paletteJson, v.level, v.power_score AS powerScore,
+    v.palette AS paletteJson, ${encuadre ? "v.art_frame" : "NULL"} AS artFrameJson,
+    v.level, v.power_score AS powerScore,
     v.exp_current AS expCurrent, v.exp_max AS expMax,
     v.has_detail AS hasDetail, v.status, v.created_at AS createdAt,
     v.birthday, v.height, v.hashtag, v.favorite_color AS favoriteColor,
@@ -102,11 +127,17 @@ const armarSelect = (premium) => `
   ${premium ? PREMIUM_UNION : ""}
 `;
 
-// Se arman UNA vez: el texto no depende de la consulta, solo de si la base conoce el premium.
-const SELECT_CON_PREMIUM = armarSelect(true);
-const SELECT_SIN_PREMIUM = armarSelect(false);
+// Se arman UNA vez: el texto no depende de la consulta, solo de si la base conoce el premium y el encuadre.
+const SELECTS = new Map(
+  [true, false].flatMap((premium) =>
+    [true, false].map((encuadre) => [
+      `${premium}|${encuadre}`,
+      armarSelect(premium, encuadre),
+    ]),
+  ),
+);
 const cardSelect = (db) =>
-  tienePremium(db) ? SELECT_CON_PREMIUM : SELECT_SIN_PREMIUM;
+  SELECTS.get(`${tienePremium(db)}|${tieneEncuadre(db)}`);
 
 const parseJsonArray = (value) => {
   if (!value) {
@@ -153,6 +184,8 @@ export function mapCard(row) {
     themeColor: row.themeColor,
     secondaryColor: row.secondaryColor,
     palette: parseJsonArray(row.paletteJson),
+    /** Encuadre del dibujo en la carta (`shared/encuadre.mjs`); `null` = como siempre. */
+    artFrame: encuadreDeTexto(row.artFrameJson),
     level: row.level,
     powerScore: row.powerScore,
     hasDetail: Boolean(row.hasDetail),

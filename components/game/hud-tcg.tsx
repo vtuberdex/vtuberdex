@@ -35,8 +35,6 @@ export const ESTILOS_HUD = `
 @keyframes foco{0%,100%{box-shadow:0 0 0 2px #ffd27a,0 0 0 6px rgba(255,210,122,.35),0 0 28px rgba(255,210,122,.45)}50%{box-shadow:0 0 0 2px #ffd27a,0 0 0 14px rgba(255,210,122,0),0 0 40px rgba(255,210,122,.7)}}
 .tcg-foco{animation:foco 1.4s ease-in-out infinite}
 @keyframes trazo{0%{opacity:0;letter-spacing:.3em}100%{opacity:1;letter-spacing:normal}}
-@keyframes confeti{0%{transform:translate3d(0,-10vh,0) rotate(0)}100%{transform:translate3d(var(--dx),110vh,0) rotate(var(--giro))}}
-@keyframes coronar{0%{opacity:0;transform:scale(.4) rotate(-6deg)}60%{opacity:1;transform:scale(1.12) rotate(2deg)}100%{transform:none}}
 @keyframes velo{0%{opacity:0}100%{opacity:1}}
 @keyframes girar{0%{opacity:0;transform:rotateY(80deg) scale(.6)}100%{opacity:1;transform:none}}
 @keyframes caer{0%{opacity:0;transform:translateY(-14px) scale(.92)}100%{opacity:1;transform:none}}
@@ -699,36 +697,6 @@ export function TarjetaTutorial({ paso, alSiguiente, alSaltar }: { paso: PasoTut
           {ultimo ? "¡A jugar!" : "Siguiente"}
         </button>
       ) : null}
-    </div>
-  );
-}
-
-/** Lluvia de confeti al ganar (CSS puro, posiciones fijas por índice: sin azar en el render). */
-export function Confeti() {
-  const colores = [COLOR.menta, COLOR.coral, COLOR.foco, COLOR.bruma, "#7dd3fc"];
-  return (
-    <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
-      {Array.from({ length: 42 }, (_, i) => {
-        const x = (i * 37) % 100;
-        const retraso = (i % 7) * 0.18 + Math.floor(i / 14) * 0.5;
-        return (
-          <span
-            key={i}
-            className="tcg-anim absolute top-0 block rounded-[2px]"
-            style={
-              {
-                left: `${x}%`,
-                width: i % 3 ? 8 : 12,
-                height: i % 3 ? 14 : 8,
-                background: colores[i % colores.length],
-                "--dx": `${((i * 53) % 40) - 20}vw`,
-                "--giro": `${(i % 2 ? 1 : -1) * (360 + (i % 5) * 120)}deg`,
-                animation: `confeti ${2.4 + (i % 4) * 0.35}s cubic-bezier(.3,.1,.6,1) ${retraso}s both`,
-              } as React.CSSProperties
-            }
-          />
-        );
-      })}
     </div>
   );
 }

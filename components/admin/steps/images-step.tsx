@@ -1,17 +1,26 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
 "use client";
-/** Paso 2: imágenes — reutiliza el gestor (arrastrar y soltar, vista previa) y avisa de lo que falta. */
-import type { VtuberDetail } from "@/lib/types";
+/**
+ * Paso 2: imágenes — reutiliza el gestor (arrastrar y soltar, vista previa), avisa de lo que falta y,
+ * con personaje, deja alinear el dibujo (encuadre) viendo la carta del catálogo y la del juego.
+ */
+import type { Encuadre, VtuberDetail } from "@/lib/types";
+import { EncuadreDeFicha } from "@/components/admin/encuadre-dibujo";
 import { ImageManager } from "@/components/image-manager";
 
 export function ImagesStep({
   token,
   detail,
   onUpdated,
+  encuadre,
+  onEncuadre,
 }: Readonly<{
   token: string;
   detail: VtuberDetail;
   onUpdated: (detail: VtuberDetail) => void;
+  /** Encuadre del dibujo en el formulario (se guarda con «Guardar», como el resto de la ficha). */
+  encuadre: Encuadre | null;
+  onEncuadre: (encuadre: Encuadre | null) => void;
 }>) {
   return (
     <div className="space-y-4">
@@ -30,6 +39,7 @@ export function ImagesStep({
         </output>
       )}
       <ImageManager token={token} detail={detail} onUpdated={onUpdated} />
+      <EncuadreDeFicha token={token} card={detail} valor={encuadre} onCambio={onEncuadre} />
     </div>
   );
 }

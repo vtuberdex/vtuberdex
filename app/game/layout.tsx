@@ -15,5 +15,5 @@ const saira = Saira_Condensed({
 });
 
 export default function GameLayout({ children }: { children: React.ReactNode }) {
-  return <div className={saira.variable}>{children}</div>;
+  return <div data-tcg className={saira.variable}>{children}</div>;
 }

@@ -737,3 +737,24 @@ test("una solicitud de modificación aprobada se aplica a la ficha existente", a
   assert.equal(fallida.status, 404);
   assert.equal((await fallida.json()).error, "ficha_no_encontrada");
 });
+
+test("el encuadre del dibujo se guarda, se devuelve en la ficha y el neutro lo borra", async () => {
+  const fuera = await admin("PATCH", "/vtubers/1", { artFrame: { x: 0, y: 0, zoom: 9 } });
+  assert.equal(fuera.status, 400);
+  assert.equal((await fuera.json()).issues[0].path, "artFrame.zoom");
+
+  const ok = await admin("PATCH", "/vtubers/1", { artFrame: { x: 0.1234, y: -0.05, zoom: 1.2 } });
+  assert.equal(ok.status, 200);
+  // Redondeado a 3 decimales, igual en el detalle del mantenedor que en la API pública.
+  assert.deepEqual((await ok.json()).artFrame, { x: 0.123, y: -0.05, zoom: 1.2 });
+  const publica = await get("/api/vtubers?sort=dex");
+  const gkuro = publica.body.items.find((item) => item.id === 1);
+  assert.deepEqual(gkuro.artFrame, { x: 0.123, y: -0.05, zoom: 1.2 });
+
+  // «Restablecer» manda el neutro: la columna vuelve a NULL y la carta se dibuja como siempre.
+  const neutro = await admin("PATCH", "/vtubers/1", { artFrame: { x: 0, y: 0, zoom: 1 } });
+  assert.equal((await neutro.json()).artFrame, null);
+  await admin("PATCH", "/vtubers/1", { artFrame: { x: 0.2, y: 0, zoom: 1 } });
+  const borrado = await admin("PATCH", "/vtubers/1", { artFrame: null });
+  assert.equal((await borrado.json()).artFrame, null);
+});

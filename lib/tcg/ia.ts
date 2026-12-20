@@ -115,7 +115,7 @@ function rivalesAlcanzados(e: Estado, j: JugadorId, alcance: Alcance, objetivo: 
   if (alcance === "todos_rivales") {
     return rivales;
   }
-  if (alcance === "rival_aleatorio" || alcance === "rival_mas_fuerte") {
+  if (alcance === "rival_aleatorio" || alcance === "rival_mas_fuerte" || alcance === "rival_elegido") {
     return [...rivales].sort((a, b) => ataqueEfectivo(e, b.uid) - ataqueEfectivo(e, a.uid)).slice(0, 1);
   }
   return [];
@@ -221,6 +221,28 @@ export function valorEfecto(
     }
     case "copiar":
       return 5;
+    case "pagar_viewers":
+      // Los Viewers que paga dejan de servir para jugar cartas este turno; sin ellos, no pasa nada.
+      return jug.viewers >= ef.n ? -2 * ef.n : -12;
+    case "otorgar_clave":
+      // Dar Guardia, Arrollar o ataque doble a quien ya está en mesa: vale si hay a quién.
+      return fuente || jug.mesa.length ? 4 : -4;
+    case "defensa_temporal":
+      return jug.mesa.length ? 2 + ef.n : -4;
+    case "invocar_de_mano_rival": {
+      const hay = r.mano.some((c) => {
+        const d = defDe(e, c.def);
+        return d.tipo === "vtuber" && d.coste <= ef.n;
+      });
+      return hay && jug.mesa.length < e.reglas.mesaMaxima ? 12 + ef.n * 2 : 2;
+    }
+    case "aura_defensa":
+    case "aura_salud":
+      return jug.mesa.length ? 2 + ef.n * 2 : 1;
+    case "contra_efecto":
+      return 0;
+    case "rescatar_desterrada":
+      return jug.desterradas?.length ? (ef.destino === "mano" ? 6 : 3) : -4;
     case "tope_rival_boca_abajo":
       return r.mazo.length && jug.mesa.length < e.reglas.mesaMaxima ? 5 + (r.mazo.length <= 5 ? 4 : 0) : -6;
     default:

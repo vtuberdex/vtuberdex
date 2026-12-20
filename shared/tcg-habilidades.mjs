@@ -9,8 +9,10 @@
  * Si el motor aprende un efecto nuevo, se añade aquí y en `tipos.ts` a la vez (`tcg-habilidades.test.ts`
  * comprueba que las plantillas de `cartas.ts` pasan esta validación).
  *
- * JS puro sin imports: lo importan `shared/`, `server/` y el navegador.
+ * JS puro (solo importa otros módulos de `shared/`): lo importan `shared/`, `server/` y el navegador.
  */
+
+import { validarEncuadre } from "./encuadre.mjs";
 
 /** Cuándo se dispara. */
 export const ACTIVADORES = [
@@ -21,6 +23,8 @@ export const ACTIVADORES = [
   { id: "inicio_turno", etiqueta: "Al inicio de tu turno" },
   { id: "al_atacar", etiqueta: "Al atacar" },
   { id: "al_recibir_dano", etiqueta: "Al recibir daño" },
+  // Glosario de mad (2026-12-19), «Reacción de combate»: antes del golpe, con el atacante a mano.
+  { id: "al_ser_atacado", etiqueta: "Al ser atacado" },
 ];
 
 /** A quién toca un efecto. */
@@ -33,7 +37,21 @@ export const ALCANCES = [
   { id: "rival_aleatorio", etiqueta: "Un VTuber rival al azar" },
   { id: "todos_rivales", etiqueta: "Todos los VTubers rivales" },
   { id: "rival_mas_fuerte", etiqueta: "El VTuber rival de más Ataque" },
+  { id: "propio_elegido", etiqueta: "Un VTuber propio que elija el jugador" },
+  { id: "rival_elegido", etiqueta: "Un VTuber rival que elija el jugador" },
+  { id: "atacante", etiqueta: "El VTuber que lo ataca (en combate)" },
 ];
+
+/**
+ * El alcance `atacante` solo tiene a quién tocar en combate: en una habilidad «Al ser atacado» o
+ * «Al recibir daño» (si el daño viene de un choque). En cualquier otro sitio no tocaría a nadie.
+ */
+export const ACTIVADORES_DE_COMBATE = ["al_ser_atacado", "al_recibir_dano"];
+const MENSAJE_ATACANTE = "«El VTuber que lo ataca» solo sirve en habilidades «Al ser atacado» o «Al recibir daño».";
+
+/** Alcances que preguntan al resolverse: un efecto continuo (aura, inmunidad) no puede usarlos. */
+export const ALCANCES_ELEGIDOS = ["propio_elegido", "rival_elegido"];
+const CONTINUOS = new Set(["aura_ataque", "aura_defensa", "aura_salud", "inmunidad"]);
 
 /**
  * Opciones de los campos de lista que piden algunos efectos (además de `alcance`). El formulario
@@ -90,6 +108,34 @@ export const OPCIONES_DE_CAMPO = {
       { id: "faccion", etiqueta: "Una facción" },
     ],
   },
+  clave: {
+    etiqueta: "Palabra clave",
+    opciones: [
+      { id: "guardia", etiqueta: "Guardia (Provocación)" },
+      { id: "arrollar", etiqueta: "Arrollar" },
+      { id: "ataque_multiple", etiqueta: "Ataque doble" },
+      { id: "shadowban", etiqueta: "Shadowban" },
+      { id: "mod_shield", etiqueta: "Mod Shield" },
+      { id: "callout", etiqueta: "Callout" },
+      { id: "debut", etiqueta: "Debut (ataca el turno en que entra)" },
+      { id: "robo_de_vida", etiqueta: "Robo de vida" },
+    ],
+  },
+  duracion: {
+    etiqueta: "Cuánto dura",
+    opciones: [
+      { id: "turno", etiqueta: "Este turno" },
+      { id: "hasta_tu_turno", etiqueta: "Hasta tu próximo turno" },
+      { id: "permanente", etiqueta: "Mientras siga en mesa" },
+    ],
+  },
+  hasta: {
+    etiqueta: "Cuánto dura",
+    opciones: [
+      { id: "turno", etiqueta: "Este turno" },
+      { id: "hasta_tu_turno", etiqueta: "Hasta tu próximo turno" },
+    ],
+  },
   que: {
     etiqueta: "Qué impide",
     opciones: [
@@ -118,7 +164,10 @@ export const TIPOS_DE_EFECTO = [
   { id: "viewers", etiqueta: "+Viewers este turno", campos: ["n"] },
   { id: "destruir", etiqueta: "Enviar al Hiatus (Ataque ≤ N)", campos: ["maxAtaque", "alcance"] },
   { id: "recuperar_del_hiatus", etiqueta: "Recuperar VTuber del Hiatus", campos: ["faccion"] },
-  { id: "aura_ataque", etiqueta: "Aura de +Ataque (continua)", campos: ["n", "alcance"] },
+  // Con facción (opcional), el aura solo toca a esa facción: un Escenario de facción (Ritcher, 2026-12-20).
+  { id: "aura_ataque", etiqueta: "Aura de +Ataque (continua)", campos: ["n", "alcance", "faccion"] },
+  { id: "aura_defensa", etiqueta: "Aura de +Defensa (continua)", campos: ["n", "alcance", "faccion"] },
+  { id: "aura_salud", etiqueta: "Aura de +Salud (continua)", campos: ["n", "alcance", "faccion"] },
   // Catálogo ampliado (mad, 2026-12-16).
   { id: "descartar", etiqueta: "Descartar de tu mano", campos: ["n"], grupo: "Mano y mazo" },
   { id: "descartar_rival", etiqueta: "El rival descarta al azar", campos: ["n"], grupo: "Mano y mazo" },
@@ -156,11 +205,19 @@ export const TIPOS_DE_EFECTO = [
   { id: "paralizar", etiqueta: "Parálisis (turnos)", campos: ["n", "alcance"], grupo: "Control y turno" },
   { id: "cegar", etiqueta: "Ceguera (turnos)", campos: ["n"], grupo: "Control y turno" },
   { id: "sacrificar", etiqueta: "Sacrificio (coste)", campos: [], grupo: "Control y turno" },
+  // Coste en Viewers (matriz de Ritcher, 2026-12-17: «Transformar = pagar Viewers para subir stats»).
+  { id: "pagar_viewers", etiqueta: "Pagar Viewers (coste)", campos: ["n"], grupo: "Viewers" },
   { id: "copiar", etiqueta: "Copiar VTuber", campos: ["origenCopia"], grupo: "Control y turno" },
+  // Matriz de Ritcher, fase 1 (2026-12-19): Provocación/Guardia, ataque doble y Arrollar que da una habilidad.
+  { id: "otorgar_clave", etiqueta: "Dar palabra clave", campos: ["clave", "duracion", "alcance"], grupo: "Control y turno" },
+  { id: "defensa_temporal", etiqueta: "+Defensa por un tiempo", campos: ["n", "hasta", "alcance"], grupo: "Stats y daño" },
+  // Glosario de mad (2026-12-19): «Mirar mano y tomar control» y «Rescate desde el Destierro».
+  { id: "invocar_de_mano_rival", etiqueta: "Tomar VTuber de la mano rival (Coste ≤ N)", campos: ["n"], grupo: "Mesa y zonas" },
+  { id: "rescatar_desterrada", etiqueta: "Rescatar cartas desterradas", campos: ["n", "destino"], grupo: "Mesa y zonas" },
 ];
 
 /** Efectos continuos: los únicos que van en una habilidad «Siempre» (y solo ahí). */
-export const EFECTOS_CONTINUOS = new Set(["aura_ataque", "inmunidad"]);
+export const EFECTOS_CONTINUOS = new Set(["aura_ataque", "aura_defensa", "aura_salud", "inmunidad"]);
 
 /** Palabras clave que se pueden asignar a un VTuber; `numero` = llevan valor (Raid 2). */
 export const CLAVES_ASIGNABLES = [
@@ -177,9 +234,19 @@ export const CLAVES_ASIGNABLES = [
   { id: "guardia", etiqueta: "Guardia (Provocación)", numero: false },
   { id: "arrollar", etiqueta: "Arrollar", numero: false },
   { id: "ataque_multiple", etiqueta: "Ataque múltiple", numero: true },
+  { id: "robo_de_vida", etiqueta: "Robo de vida", numero: false },
+  { id: "contra_efecto", etiqueta: "Contra-efecto (desde la mano anula)", numero: false },
 ];
 
+/** Palabras clave que hacen algo por sí solas al jugar la carta (Donación cura, Resub recupera cartas). */
+export const CLAVES_QUE_RESUELVEN_SOLAS = new Set(["donacion", "resub"]);
+
 export const MAX_EFECTOS = 3;
+/**
+ * Efectos que son un coste: van primero y no cuentan para `MAX_EFECTOS`, para que «paga 2 Viewers:
+ * +2 Ataque, +2 Defensa y roba 1» siga cabiendo en una habilidad.
+ */
+export const EFECTOS_DE_COSTE = new Set(["sacrificar", "pagar_viewers"]);
 export const MAX_HABILIDADES_POR_CARTA = 3;
 export const MAX_NOMBRE = 40;
 /**
@@ -222,6 +289,9 @@ function validarEfecto(crudo, i) {
     } else if (campo === "alcance") {
       if (!ALCANCE_IDS.has(v)) {
         return { error: { ruta: `${ruta}.alcance`, mensaje: "Elige a quién afecta." } };
+      }
+      if (CONTINUOS.has(tipo.id) && ALCANCES_ELEGIDOS.includes(v)) {
+        return { error: { ruta: `${ruta}.alcance`, mensaje: "Un efecto continuo no puede pedir que el jugador elija." } };
       }
       limpio.alcance = v;
     } else if (campo === "faccion" && v !== undefined && v !== null && v !== "") {
@@ -271,8 +341,10 @@ export function validarHabilidad(crudo) {
     errores.push({ ruta: "requisito", mensaje: "Elige Indie o Facción." });
   }
   const efectos = [];
-  if (!Array.isArray(h.efectos) || h.efectos.length === 0 || h.efectos.length > MAX_EFECTOS) {
-    errores.push({ ruta: "efectos", mensaje: `Entre 1 y ${MAX_EFECTOS} efectos.` });
+  // Un coste al principio no cuenta para el máximo (ver `EFECTOS_DE_COSTE`).
+  const conCoste = Array.isArray(h.efectos) && EFECTOS_DE_COSTE.has(h.efectos[0]?.tipo) ? 1 : 0;
+  if (!Array.isArray(h.efectos) || h.efectos.length === 0 || h.efectos.length > MAX_EFECTOS + conCoste) {
+    errores.push({ ruta: "efectos", mensaje: `Entre 1 y ${MAX_EFECTOS} efectos (más un coste al principio).` });
   } else {
     h.efectos.forEach((e, i) => {
       const res = validarEfecto(e, i);
@@ -292,10 +364,21 @@ export function validarHabilidad(crudo) {
     } else if (h.activador !== "continua" && auras > 0) {
       errores.push({ ruta: "efectos", mensaje: "El aura y la inmunidad solo van en habilidades «Siempre»." });
     }
+    if (!ACTIVADORES_DE_COMBATE.includes(h.activador)) {
+      const iAtacante = efectos.findIndex((e) => e.alcance === "atacante");
+      if (iAtacante >= 0) {
+        errores.push({ ruta: `efectos.${iAtacante}.alcance`, mensaje: MENSAJE_ATACANTE });
+      }
+    }
     // Sacrificio es un coste: va primero, para que sin víctima no se resuelva nada más.
     const iSac = efectos.findIndex((e) => e.tipo === "sacrificar");
     if (iSac > 0) {
       errores.push({ ruta: `efectos.${iSac}`, mensaje: "El Sacrificio es un coste: ponlo como primer efecto." });
+    }
+    // Pagar Viewers también es un coste: primero, para que sin Viewers no se resuelva nada más.
+    const iPago = efectos.findIndex((e) => e.tipo === "pagar_viewers");
+    if (iPago > 0) {
+      errores.push({ ruta: `efectos.${iPago}`, mensaje: "Pagar Viewers es un coste: ponlo como primer efecto." });
     }
   }
   const textoPropio = typeof h.textoPropio === "string" ? h.textoPropio.trim().replace(/\s+/g, " ") : "";
@@ -457,6 +540,8 @@ export function validarArma(crudo) {
         errores.push(res.error);
       } else if (EFECTOS_CONTINUOS.has(res.efecto.tipo)) {
         errores.push({ ruta: `efectos.${i}`, mensaje: "El aura y la inmunidad van en una habilidad «Siempre», no al equipar." });
+      } else if (res.efecto.alcance === "atacante") {
+        errores.push({ ruta: `efectos.${i}.alcance`, mensaje: MENSAJE_ATACANTE });
       } else {
         efectos.push(res.efecto);
       }
@@ -488,3 +573,252 @@ export function validarArma(crudo) {
 }
 
 export const esSlugDeFicha = (slug) => typeof slug === "string" && SLUG.test(slug);
+
+// --- Cartas creadas por tipo -----------------------------------------------------------------
+
+/**
+ * Tipos de carta que se crean en el mantenedor (Ritcher Code vía mad, 2026-12-17: «dame la opción de
+ * crear nuevas cartas: VTubers, escenarios y cartas de canjes»). Todas viven en `tcg_arma` (una sola
+ * tabla, columna `tipo`) y cada tipo tiene su prefijo de código. El de las Armas NO cambia (`ARM-<id>`):
+ * hay mazos guardados en los navegadores que ya lo usan. «hechizo» es el id interno de los Canjes.
+ */
+export const TIPOS_CREABLES = [
+  { id: "vtuber", etiqueta: "VTuber", prefijo: "VTC" },
+  { id: "arma", etiqueta: "Arma", prefijo: "ARM" },
+  { id: "escenario", etiqueta: "Escenario", prefijo: "ESC" },
+  { id: "hechizo", etiqueta: "Canje", prefijo: "CNJ" },
+];
+const PREFIJO_POR_TIPO = new Map(TIPOS_CREABLES.map((t) => [t.id, t.prefijo]));
+
+/** Código de la carta en el juego y en los mazos guardados: `VTC-3`, `ARM-3`, `ESC-3`, `CNJ-3`. */
+export const codigoDeCartaCreada = (tipo, id) => `${PREFIJO_POR_TIPO.get(tipo) ?? "ARM"}-${id}`;
+
+/** Facciones de un VTuber creado: como las fichas del catálogo, 0 a 2. */
+export const MAX_FACCIONES = 2;
+
+/**
+ * Cuándo se dispara una habilidad de Escenario. El motor solo las mira al jugarlo (`al_entrar`), al
+ * inicio del turno de su dueño y como aura (`continua`): un Escenario no ataca, no recibe daño ni va al
+ * Hiatus por combate, así que con otro activador la habilidad nunca se dispararía.
+ */
+export const ACTIVADORES_DE_ESCENARIO = ["al_entrar", "continua", "inicio_turno"];
+
+/**
+ * Efectos y alcances que necesitan un VTuber que los cause (la «fuente»). Un Canje o un Escenario se
+ * resuelven SIN fuente (`fuente: null` en el motor): «este VTuber» no toca a nadie, Transformar y Copiar
+ * no tienen a quién cambiar y la facción de nadie no cuenta aliados. Se rechazan en vez de imprimir una
+ * carta que no hace lo que dice.
+ */
+export const EFECTOS_CON_FUENTE = new Set(["transformar", "copiar", "bajar_ataque_faccion"]);
+export const ALCANCES_CON_FUENTE = new Set(["propio", "otros_propios_faccion"]);
+
+/** Por qué un efecto ya validado no sirve sin fuente (Canje, Escenario), o `null` si sirve. */
+export function motivoEfectoSinFuente(ef) {
+  if (EFECTOS_CON_FUENTE.has(ef?.tipo)) {
+    return "Ese efecto necesita un VTuber que lo cause: no sirve en un Canje ni en un Escenario.";
+  }
+  if (ALCANCES_CON_FUENTE.has(ef?.alcance)) {
+    return "«Este VTuber» y «Tus otros VTubers de la facción» necesitan un VTuber que lo cause: elige otro alcance.";
+  }
+  if (ef?.alcance === "atacante") {
+    return MENSAJE_ATACANTE;
+  }
+  return null;
+}
+
+/** Por qué una habilidad del catálogo no funcionaría en un Escenario, o `null` si funciona. */
+export function motivoHabilidadDeEscenario(h) {
+  if (!ACTIVADORES_DE_ESCENARIO.includes(h?.activador)) {
+    return "Un Escenario solo dispara habilidades «Al entrar», «Al inicio de tu turno» o «Siempre».";
+  }
+  if (h?.requisito?.tipo !== "indie") {
+    return "Un Escenario no tiene facción: sus habilidades tienen que ser Indie.";
+  }
+  if ((h.efectos ?? []).some((ef) => motivoEfectoSinFuente(ef))) {
+    return "Esa habilidad usa «Este VTuber» u otro efecto que necesita un VTuber: en un Escenario no haría nada.";
+  }
+  return null;
+}
+
+/**
+ * Rareza de un VTuber según su Coste: la misma regla que `rarezaDe(coste, null)` de `lib/tcg/cartas.ts`
+ * (un VTuber del catálogo no elige rareza, sale de su Coste). Duplicada a propósito porque `shared/` no
+ * importa `lib/`; `cartas-creadas.test.ts` comprueba que ambas dan lo mismo.
+ */
+export function rarezaDeCoste(coste) {
+  return coste >= 8 ? "legendaria" : coste >= 6 ? "epica" : coste >= 4 ? "rara" : "normal";
+}
+
+const TIPO_CREABLE_IDS = new Set(TIPOS_CREABLES.map((t) => t.id));
+
+/** Efectos de un Canje o Escenario: validados, sin continuos y sin depender de una fuente. */
+function validarEfectosSinFuente(crudos, min, errores) {
+  const lista = crudos ?? [];
+  if (!Array.isArray(lista) || lista.length < min || lista.length > MAX_EFECTOS) {
+    errores.push({ ruta: "efectos", mensaje: min ? `Entre ${min} y ${MAX_EFECTOS} efectos.` : `Hasta ${MAX_EFECTOS} efectos.` });
+    return [];
+  }
+  const efectos = [];
+  lista.forEach((e, i) => {
+    const res = validarEfecto(e, i);
+    if (res.error) {
+      errores.push(res.error);
+    } else if (EFECTOS_CONTINUOS.has(res.efecto.tipo)) {
+      errores.push({ ruta: `efectos.${i}`, mensaje: "El aura y la inmunidad van en una habilidad «Siempre», no como efecto suelto." });
+    } else if (motivoEfectoSinFuente(res.efecto)) {
+      errores.push({ ruta: `efectos.${i}`, mensaje: motivoEfectoSinFuente(res.efecto) });
+    } else {
+      efectos.push(res.efecto);
+    }
+  });
+  return efectos;
+}
+
+/** Slugs de facción de un VTuber creado (0 a `MAX_FACCIONES`, sin repetir). */
+function validarFacciones(crudas, errores) {
+  const lista = crudas ?? [];
+  if (
+    !Array.isArray(lista) ||
+    lista.length > MAX_FACCIONES ||
+    !lista.every((s) => typeof s === "string" && SLUG.test(s)) ||
+    new Set(lista).size !== lista.length
+  ) {
+    errores.push({ ruta: "facciones", mensaje: `Hasta ${MAX_FACCIONES} facciones distintas del catálogo.` });
+    return [];
+  }
+  return [...lista];
+}
+
+/**
+ * Valida una carta creada en el mantenedor de cualquier tipo. Todas salen con la MISMA forma (la fila de
+ * `tcg_arma`): lo que no aplica a su tipo queda en 0, `[]` o `null`. Sin `tipo` = Arma (las filas y los
+ * clientes de antes no lo mandaban).
+ *  - Arma: `validarArma`.
+ *  - VTuber: nombre, Coste, Salud ≥ 1, Ataque, Defensa, habilidades (ids), palabras clave y facciones
+ *    (slugs). La rareza no se elige: sale del Coste, como en las del catálogo (`rarezaDeCoste`).
+ *  - Escenario: nombre, rareza, Coste, habilidades (ids; el servidor comprueba que sirvan en un
+ *    Escenario con `motivoHabilidadDeEscenario`) y efectos al jugarlo. Al menos una de las dos cosas.
+ *  - Canje: nombre, rareza, Coste, hasta `MAX_EFECTOS` efectos y palabras clave (Clipped, Donación…), al menos
+ *    un efecto o Donación/Resub (`CLAVES_QUE_RESUELVEN_SOLAS`). Sin habilidades: un Canje se resuelve y va al Hiatus. Para elegir objetivo, los alcances «que elija el
+ *    jugador» (`rival_elegido`, `propio_elegido`): no hace falta un campo de objetivo aparte.
+ * @returns {{ ok: true, carta: { tipo: string, nombre: string, rareza: string, coste: number, salud: number, ataque: number, defensa: number, efectos: object[], habilidades: number[], claves: string[], portador: string | null, portadorNombre: string | null, facciones: string[], encuadre: { x: number, y: number, zoom: number } | null, reemplaza: string | null } } | { ok: false, errores: { ruta: string, mensaje: string }[] }}
+ */
+export function validarCartaCreada(crudo) {
+  const r = validarCartaSinEncuadre(crudo);
+  const c = crudo && typeof crudo === "object" ? crudo : {};
+  const errores = r.ok ? [] : [...r.errores];
+  // El encuadre del dibujo (posición y zoom) vale igual para todos los tipos: se valida aparte y se
+  // suma a la carta. Neutro o ausente = `null` (el dibujo se ve como siempre).
+  const e = validarEncuadre(c.encuadre ?? null);
+  if (!e.ok) {
+    errores.push({ ruta: "encuadre", mensaje: e.mensaje });
+  }
+  const reemplaza = validarReemplazo(c.reemplaza, c.tipo ?? "arma", errores);
+  if (errores.length) {
+    return { ok: false, errores };
+  }
+  return { ok: true, carta: { ...r.carta, encuadre: e.encuadre, reemplaza } };
+}
+
+/**
+ * Cartas de DISEÑO (las de `APOYO_BASE` en `lib/tcg/cartas.ts`): `SUP-A…` Armas, `SUP-E…` Escenarios y
+ * `SUP-H…` Canjes. Una carta creada con `reemplaza: "SUP-H1"` TOMA el lugar de esa carta de diseño
+ * (mad, 2026-12-18: «necesito crear y editar las cartas antiguas de canjes y escenario»): mismo código,
+ * así los mazos guardados que la tenían la siguen teniendo, ahora con lo editado.
+ */
+const CODIGO_DE_DISENO = /^SUP-([AEH])([1-9]\d{0,2})$/;
+const TIPO_POR_LETRA = { A: "arma", E: "escenario", H: "hechizo" };
+
+/** Tipo de una carta de diseño por su código (`SUP-H1` → `hechizo`), o `null` si no es un código de diseño. */
+export function tipoDeCartaDeDiseno(codigo) {
+  const m = typeof codigo === "string" ? CODIGO_DE_DISENO.exec(codigo) : null;
+  return m ? TIPO_POR_LETRA[m[1]] : null;
+}
+
+/** `reemplaza` de una carta creada: `null` (carta nueva) o el código de una carta de diseño de su mismo tipo. */
+function validarReemplazo(crudo, tipo, errores) {
+  if (crudo === undefined || crudo === null || crudo === "") {
+    return null;
+  }
+  if (tipoDeCartaDeDiseno(crudo) !== tipo) {
+    errores.push({ ruta: "reemplaza", mensaje: "Esa carta de diseño no existe o es de otro tipo." });
+    return null;
+  }
+  return crudo;
+}
+
+/** `validarCartaCreada` sin el encuadre del dibujo (lo propio de cada tipo). */
+function validarCartaSinEncuadre(crudo) {
+  const c = crudo && typeof crudo === "object" ? crudo : {};
+  const tipo = c.tipo ?? "arma";
+  if (!TIPO_CREABLE_IDS.has(tipo)) {
+    return { ok: false, errores: [{ ruta: "tipo", mensaje: "Elige el tipo de carta." }] };
+  }
+  if (tipo === "arma") {
+    const r = validarArma(c);
+    return r.ok ? { ok: true, carta: { tipo, ...r.arma, facciones: [] } } : r;
+  }
+  const errores = [];
+  const nombre = typeof c.nombre === "string" ? c.nombre.trim().replace(/\s+/g, " ") : "";
+  if (!nombre || nombre.length > MAX_NOMBRE_ARMA) {
+    errores.push({ ruta: "nombre", mensaje: `El nombre va de 1 a ${MAX_NOMBRE_ARMA} caracteres.` });
+  }
+  const { min, max, etiqueta } = LIMITES_DE_STATS.coste;
+  if (!entero(c.coste, min, max)) {
+    errores.push({ ruta: "coste", mensaje: `${etiqueta} va de ${min} a ${max}.` });
+  }
+  let rareza = c.rareza;
+  if (tipo === "vtuber") {
+    rareza = rarezaDeCoste(entero(c.coste, min, max) ? c.coste : 0);
+  } else if (!RAREZA_IDS.has(rareza)) {
+    errores.push({ ruta: "rareza", mensaje: "Elige la rareza." });
+  }
+  const carta = {
+    tipo,
+    nombre,
+    rareza,
+    coste: c.coste,
+    salud: 0,
+    ataque: 0,
+    defensa: 0,
+    efectos: [],
+    habilidades: [],
+    claves: validarClaves(c.claves ?? [], errores) ?? [],
+    portador: null,
+    portadorNombre: null,
+    facciones: [],
+  };
+  if (tipo === "vtuber") {
+    for (const campo of ["salud", "ataque", "defensa"]) {
+      const { max: tope, etiqueta: nombreStat } = LIMITES_DE_STATS[campo];
+      // Con Salud 0 entraría muerto a la mesa: un VTuber necesita al menos 1.
+      const minimo = campo === "salud" ? 1 : LIMITES_DE_STATS[campo].min;
+      if (!entero(c[campo], minimo, tope)) {
+        errores.push({ ruta: campo, mensaje: `${nombreStat} va de ${minimo} a ${tope}.` });
+      } else {
+        carta[campo] = c[campo];
+      }
+    }
+    carta.habilidades = validarIdsDeHabilidad(c.habilidades ?? [], errores) ?? [];
+    carta.facciones = validarFacciones(c.facciones, errores);
+  } else if (tipo === "escenario") {
+    carta.habilidades = validarIdsDeHabilidad(c.habilidades ?? [], errores) ?? [];
+    carta.efectos = validarEfectosSinFuente(c.efectos, 0, errores);
+    if (!errores.length && !carta.habilidades.length && !carta.efectos.length) {
+      errores.push({ ruta: "efectos", mensaje: "El Escenario no hace nada: dale una habilidad o un efecto al jugarlo." });
+    }
+  } else {
+    // Un Canje hace algo con sus efectos o con una palabra clave que se resuelve sola al jugarlo
+    // («Donación sorpresa», de diseño, solo trae Donación 5). Sin ninguna de las dos no haría nada.
+    carta.efectos = validarEfectosSinFuente(c.efectos, 0, errores);
+    // Contra-efecto también vale sin efectos: su gracia es descartarla desde la mano para anular.
+    const haceAlgo = carta.claves.some((k) => CLAVES_QUE_RESUELVEN_SOLAS.has(k.id) || k.id === "contra_efecto");
+    if (!errores.length && !carta.efectos.length && !haceAlgo) {
+      errores.push({ ruta: "efectos", mensaje: "El Canje no hace nada: dale un efecto, Donación, Resub o Contra-efecto." });
+    }
+  }
+  if (errores.length) {
+    return { ok: false, errores };
+  }
+  return { ok: true, carta };
+}

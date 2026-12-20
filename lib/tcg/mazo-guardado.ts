@@ -13,10 +13,14 @@
  *    valen las VTubers que comparten alguna de sus facciones. Las cartas de apoyo no se filtran.
  *    Las SUBFACCIONES cuentan como su madre (como en el catálogo): con una insignia de «Glovecaller
  *    (Elfs)» valen las de Glovecaller y las de sus otras subfacciones, y al revés.
+ *
+ * Los VTubers CREADOS en el mantenedor (`VTC-<id>`, 2026-12-17) no son fichas del catálogo (no tienen
+ * slug): van en `apoyo` por código, como las demás cartas creadas, pero cuentan como VTubers para el
+ * mínimo del mazo y en modo Facción tienen que compartir facción con la insignia.
  */
 import { CARTAS_DE_APOYO, cartaDeFicha, type FichaTcg } from "./cartas";
 import { compartenFaccion, linajeDeFicha } from "./facciones";
-import { REGLAS_POR_DEFECTO, type Reglas } from "./reglas";
+import { copiasPermitidas, REGLAS_POR_DEFECTO, type Reglas } from "./reglas";
 import type { DefCarta } from "./tipos";
 
 export type ModoMazo = "indie" | "faccion";
@@ -29,7 +33,7 @@ export type MazoGuardado = {
   insignia?: string;
   /** slug → copias */
   vtubers: Record<string, number>;
-  /** código de apoyo (`SUP-A1`) → copias */
+  /** código de apoyo (`SUP-A1`, o de una carta creada: `ARM-3`, `VTC-3`…) → copias */
   apoyo: Record<string, number>;
 };
 
@@ -81,13 +85,29 @@ export function fueraDeFaccion(m: MazoGuardado, fichas: Iterable<FichaTcg>): str
   });
 }
 
+/**
+ * Códigos de los VTubers creados del mazo (en `apoyo`) que NO comparten facción con la insignia. Igual
+ * que `fueraDeFaccion`, pero con su carta (`apoyos`): su linaje ya viene en `DefCarta.facciones`.
+ */
+export function creadosFueraDeFaccion(m: MazoGuardado, fichas: Iterable<FichaTcg>, apoyos: DefCarta[]): string[] {
+  const facciones = faccionesDeInsignia(m, fichas);
+  if (!facciones) {
+    return [];
+  }
+  const porCodigo = new Map(apoyos.map((c) => [c.codigo, c]));
+  return Object.keys(m.apoyo).filter((codigo) => {
+    const def = porCodigo.get(codigo);
+    return def?.tipo === "vtuber" && !compartenFaccion(facciones, def.facciones);
+  });
+}
+
 export function totalDe(m: MazoGuardado): number {
   return [...Object.values(m.vtubers), ...Object.values(m.apoyo)].reduce((a, n) => a + n, 0);
 }
 
 /**
  * Motivos por los que el mazo no sirve para jugar (lista vacía = listo). `apoyos` = las cartas de apoyo
- * vigentes (con las Armas creadas en el mantenedor, `cartasDeApoyo`). `fichas` = las fichas que se
+ * vigentes (con las cartas creadas en el mantenedor, `cartasDeApoyo`). `fichas` = las fichas que se
  * conocen del mazo: con ellas se comprueba el filtro de Facción (sin ellas, solo que haya insignia).
  */
 export function problemasDelMazo(
@@ -97,21 +117,26 @@ export function problemasDelMazo(
   fichas?: Iterable<FichaTcg>,
 ): string[] {
   const problemas: string[] = [];
+  // Una sola pasada: `fichas` puede ser un iterador (`Map.values()`) y se usa dos veces.
+  const listaFichas = fichas ? [...fichas] : undefined;
   if (modoDe(m) === "faccion") {
     if (!m.insignia) {
       problemas.push("Elige la carta insignia del mazo de Facción.");
     } else if (!m.vtubers[m.insignia]) {
       problemas.push("La carta insignia tiene que ir en el mazo: añade al menos una copia.");
-    } else if (fichas) {
-      const lista = [...fichas];
+    } else if (listaFichas) {
+      const lista = listaFichas;
       const facciones = faccionesDeInsignia(m, lista);
       if (!facciones) {
         problemas.push("La carta insignia ya no está en el juego: elige otra.");
       } else if (!facciones.length) {
         problemas.push("La carta insignia no tiene facción: elige otra.");
       } else {
-        const nombres = new Map(lista.map((f) => [f.slug, f.nombre]));
-        const fuera = fueraDeFaccion(m, lista);
+        const nombres = new Map<string, string>([
+          ...lista.map((f) => [f.slug, f.nombre] as const),
+          ...apoyos.map((c) => [c.codigo, c.nombre] as const),
+        ]);
+        const fuera = [...fueraDeFaccion(m, lista), ...creadosFueraDeFaccion(m, lista, apoyos)];
         if (fuera.length) {
           problemas.push(`No comparten facción con la insignia: ${fuera.map((s) => nombres.get(s) ?? s).join(", ")}.`);
         }
@@ -125,16 +150,32 @@ export function problemasDelMazo(
   if (total > reglas.mazoMaximo) {
     problemas.push(`Sobran ${total - reglas.mazoMaximo} cartas (máximo ${reglas.mazoMaximo}).`);
   }
-  const vtubers = Object.values(m.vtubers).reduce((a, n) => a + n, 0);
+  const apoyoConocido = new Map(apoyos.map((c) => [c.codigo, c]));
+  // Los VTubers creados en el mantenedor van en `apoyo` (no tienen slug), pero son VTubers.
+  const creados = Object.entries(m.apoyo)
+    .filter(([codigo]) => apoyoConocido.get(codigo)?.tipo === "vtuber")
+    .reduce((a, [, n]) => a + n, 0);
+  const vtubers = Object.values(m.vtubers).reduce((a, n) => a + n, 0) + creados;
   if (vtubers < 8) {
     problemas.push("Pon al menos 8 VTubers: sin ellas no hay con qué atacar.");
   }
-  for (const [clave, n] of [...Object.entries(m.vtubers), ...Object.entries(m.apoyo)]) {
-    if (n > reglas.copiasMaximas) {
-      problemas.push(`${clave}: ${n} copias (máximo ${reglas.copiasMaximas}).`);
+  // Copias: 3 por carta, y 1 si es Legendaria (Ritcher Code, 2026-12-19). La rareza de una VTuber del
+  // catálogo sale de su ficha: sin `fichas` solo se comprueba el tope general.
+  const cartaPorSlug = new Map((listaFichas ?? []).map((f) => [f.slug, cartaDeFicha(f)] as const));
+  for (const [tipo, clave, n] of [
+    ...Object.entries(m.vtubers).map(([k, v]) => ["vtubers", k, v] as const),
+    ...Object.entries(m.apoyo).map(([k, v]) => ["apoyo", k, v] as const),
+  ]) {
+    const def = tipo === "vtubers" ? cartaPorSlug.get(clave) : apoyoConocido.get(clave);
+    const tope = copiasPermitidas(def?.rareza, reglas);
+    if (n > tope) {
+      problemas.push(
+        tope < reglas.copiasMaximas
+          ? `${def?.nombre ?? clave} es Legendaria: solo ${tope === 1 ? "cabe 1 copia" : `caben ${tope} copias`} por mazo (tiene ${n}).`
+          : `${clave}: ${n} copias (máximo ${reglas.copiasMaximas}).`,
+      );
     }
   }
-  const apoyoConocido = new Map(apoyos.map((c) => [c.codigo, c]));
   for (const codigo of Object.keys(m.apoyo)) {
     const def = apoyoConocido.get(codigo);
     if (!def) {
@@ -144,6 +185,77 @@ export function problemasDelMazo(
     }
   }
   return problemas;
+}
+
+/**
+ * Mazos guardados antes de la regla de Legendarias (Ritcher Code, 2026-12-19) pueden traer 2 o 3
+ * copias de una. No se recortan solos: el menú y el servidor de salas no los dejan jugar
+ * (`problemasDelMazo`) y el constructor ofrece dejarlas en su tope con un botón. Devuelve las claves
+ * (slug o código) que se pasan, con su tope. Las VTubers sin ficha en `fichas` no se juzgan.
+ */
+export function legendariasDeMas(
+  m: MazoGuardado,
+  fichas: Iterable<FichaTcg>,
+  apoyos: DefCarta[] = CARTAS_DE_APOYO,
+  reglas: Reglas = REGLAS_POR_DEFECTO,
+): { tipo: "vtubers" | "apoyo"; clave: string; tope: number }[] {
+  const porSlug = new Map([...fichas].map((f) => [f.slug, f]));
+  const porCodigo = new Map(apoyos.map((c) => [c.codigo, c]));
+  const sobran: { tipo: "vtubers" | "apoyo"; clave: string; tope: number }[] = [];
+  for (const [slug, n] of Object.entries(m.vtubers)) {
+    const f = porSlug.get(slug);
+    const tope = f ? copiasPermitidas(cartaDeFicha(f).rareza, reglas) : n;
+    if (n > tope && tope < reglas.copiasMaximas) {
+      sobran.push({ tipo: "vtubers", clave: slug, tope });
+    }
+  }
+  for (const [codigo, n] of Object.entries(m.apoyo)) {
+    const tope = copiasPermitidas(porCodigo.get(codigo)?.rareza, reglas);
+    if (n > tope && tope < reglas.copiasMaximas) {
+      sobran.push({ tipo: "apoyo", clave: codigo, tope });
+    }
+  }
+  return sobran;
+}
+
+/** El mazo con cada Legendaria dejada en su tope de copias (el botón del constructor). */
+export function sinLegendariasDeMas(
+  m: MazoGuardado,
+  fichas: Iterable<FichaTcg>,
+  apoyos: DefCarta[] = CARTAS_DE_APOYO,
+  reglas: Reglas = REGLAS_POR_DEFECTO,
+): MazoGuardado {
+  const sobran = legendariasDeMas(m, fichas, apoyos, reglas);
+  if (!sobran.length) {
+    return m;
+  }
+  const vtubers = { ...m.vtubers };
+  const apoyo = { ...m.apoyo };
+  for (const { tipo, clave, tope } of sobran) {
+    (tipo === "vtubers" ? vtubers : apoyo)[clave] = tope;
+  }
+  return { ...m, vtubers, apoyo };
+}
+
+/**
+ * El mazo guardado sin las VTubers que ya no están en el juego: las que el servidor no devolvió al
+ * pedirlas por slug (Black Label de VTubers fallecidos, bajas, slug cambiado). Sin esto se quedaban en
+ * el mazo del navegador: salían en la lista del constructor y contaban para el total aunque en la
+ * partida no se jugaran. `vigentes` = slugs que SÍ trajo el servidor; solo se llama con una respuesta
+ * buena (un 429 o un error no puede vaciar el mazo).
+ */
+export function sinFichasRetiradas(m: MazoGuardado, vigentes: Iterable<string>): { mazo: MazoGuardado; quitadas: number } {
+  const siguen = new Set(vigentes);
+  let quitadas = 0;
+  const vtubers: Record<string, number> = {};
+  for (const [slug, n] of Object.entries(m.vtubers)) {
+    if (siguen.has(slug)) {
+      vtubers[slug] = n;
+    } else {
+      quitadas += n;
+    }
+  }
+  return quitadas ? { mazo: { ...m, vtubers }, quitadas } : { mazo: m, quitadas: 0 };
 }
 
 /** Lee lo guardado sin fiarse de la forma (puede venir de otra versión o editado a mano). */

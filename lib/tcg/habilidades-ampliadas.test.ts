@@ -220,11 +220,15 @@ describe("mano y mazo", () => {
     expect(r.estado.jugadores[1].mazo.length).toBe(e.jugadores[1].mazo.length - 3);
   });
 
-  it("Reciclar devuelve las últimas del Hiatus al mazo o a la mano; Mirar mano lo avisa", () => {
+  it("Reciclar devuelve del Hiatus las que elige el jugador al mazo o a la mano; Mirar mano lo avisa", () => {
     const e = partida();
     e.jugadores[0].hiatus.push({ uid: "x1", def: "B", dueno: 0 }, { uid: "x2", def: "B", dueno: 0 });
     let r = jugarCanje(e, [{ tipo: "reciclar", n: 1, destino: "arriba" }]);
-    expect(r.estado.jugadores[0].mazo[0].uid).toBe("x2");
+    // Con más cartas que las que se devuelven, elige el jugador (no «las últimas»).
+    expect(r.estado.elecciones?.[0].cartas?.map((c) => c.uid)).toEqual(["x1", "x2"]);
+    r = elegir(r.estado, ["x1"]);
+    expect(r.estado.jugadores[0].mazo[0].uid).toBe("x1");
+    expect(r.estado.jugadores[0].hiatus.some((c) => c.uid === "x2")).toBe(true);
     r = jugarCanje(e, [{ tipo: "reciclar", n: 2, destino: "mano" }, { tipo: "mirar_mano" }]);
     expect(r.estado.jugadores[0].mano.some((c) => c.uid === "x1")).toBe(true);
     expect(r.eventos.some((ev) => ev.tipo === "aviso" && ev.texto.startsWith("Mano rival: B"))).toBe(true);
@@ -675,5 +679,82 @@ describe("elecciones del jugador", () => {
     expect(suya?.jugador).toBe(1);
     expect(suya?.cartas?.every((c) => c.def === CARTA_OCULTA)).toBe(true);
     expect(vistaDe(r.estado, 0).elecciones?.[0].cartas?.some((c) => c.def !== CARTA_OCULTA)).toBe(true);
+  });
+
+  it("Buscar online: quien busca ve las caras de su mazo (también como jugador 1); el rival no", () => {
+    const e = partida();
+    const r = jugarCanje(e, [{ tipo: "buscar", tipoCarta: "vtuber" }]);
+    const opciones = r.estado.elecciones?.[0].cartas ?? [];
+    expect(opciones.length).toBeGreaterThan(1);
+    // Copias, no las mismas cartas del mazo: ocultar el mazo no puede ocultar las opciones.
+    expect(opciones.some((c) => r.estado.jugadores[0].mazo.includes(c))).toBe(false);
+    expect(vistaDe(r.estado, 0).elecciones?.[0].cartas?.every((c) => c.def === "B")).toBe(true);
+    expect(vistaDe(r.estado, 0).jugadores[0].mazo.every((c) => c.def === CARTA_OCULTA)).toBe(true);
+    expect(vistaDe(r.estado, 1).elecciones?.[0].cartas?.every((c) => c.def === CARTA_OCULTA)).toBe(true);
+
+    // Lo mismo si busca el jugador 1 (su vista va rotada).
+    const s = hacer(partida(), { tipo: "terminar_turno", jugador: 0 });
+    const uid = enMano(s, 1, canje("BUSCA1", [{ tipo: "buscar", tipoCarta: "vtuber" }]));
+    const t = hacer(s, { tipo: "jugar", jugador: 1, uid });
+    const suya = vistaDe(t, 1).elecciones?.[0];
+    expect(suya?.jugador).toBe(0);
+    expect(suya?.cartas?.length).toBeGreaterThan(1);
+    expect(suya?.cartas?.every((c) => c.def === "B" && c.dueno === 0)).toBe(true);
+  });
+
+  it("«Un VTuber rival que elija el jugador»: elige a cuál manda al Hiatus y el resto de la habilidad sigue", () => {
+    const e = partida();
+    const debil = enMesa(e, 1, vt("RD", 1, 5, 1, 1));
+    const fuerte = enMesa(e, 1, vt("RF", 1, 5, 4, 1));
+    let r = jugarCanje(e, [{ tipo: "enviar_al_hiatus", alcance: "rival_elegido" }, { tipo: "robar", n: 1 }]);
+    const el = r.estado.elecciones?.[0];
+    expect(el?.cartas?.map((c) => c.uid).sort()).toEqual([debil, fuerte].sort());
+    // La IA (y la sugerencia) se quedan con el que más pega.
+    expect(respuestaPorDefecto(r.estado)?.uids).toEqual([fuerte]);
+    const mano = r.estado.jugadores[0].mano.length;
+    r = elegir(r.estado, [debil]);
+    expect(vtuberEn(r.estado, 1, debil)).toBeUndefined();
+    expect(vtuberEn(r.estado, 1, fuerte)).toBeDefined();
+    expect(r.estado.jugadores[0].mano.length).toBe(mano + 1);
+  });
+
+  it("«Un VTuber propio que elija el jugador»: la mejora va al elegido; con uno solo, se aplica sin preguntar", () => {
+    const e = partida();
+    const a = enMesa(e, 0, vt("PA", 1, 3, 1, 1));
+    const b = enMesa(e, 0, vt("PB", 1, 3, 1, 1));
+    let r = jugarCanje(e, [{ tipo: "ataque", n: 2, alcance: "propio_elegido" }]);
+    r = elegir(r.estado, [b]);
+    expect(vtuberEn(r.estado, 0, a)?.ataque).toBe(1);
+    expect(vtuberEn(r.estado, 0, b)?.ataque).toBe(3);
+
+    const s = partida();
+    const solo = enMesa(s, 0, vt("PS", 1, 3, 1, 1));
+    const t = jugarCanje(s, [{ tipo: "defensa", n: 1, alcance: "propio_elegido" }]);
+    expect(t.estado.elecciones ?? []).toEqual([]);
+    expect(vtuberEn(t.estado, 0, solo)?.defensa).toBe(2);
+  });
+
+  it("Recuperar del Hiatus y Desterrar del Hiatus rival: elige el jugador cuál", () => {
+    const e = partida();
+    e.jugadores[0].hiatus.push({ uid: "v1", def: "B", dueno: 0 }, { uid: "v2", def: "B", dueno: 0 });
+    let r = jugarCanje(e, [{ tipo: "recuperar_del_hiatus" }]);
+    r = elegir(r.estado, ["v1"]);
+    expect(r.estado.jugadores[0].mano.some((c) => c.uid === "v1")).toBe(true);
+    expect(r.estado.jugadores[0].hiatus.some((c) => c.uid === "v2")).toBe(true);
+
+    const s = partida();
+    s.jugadores[1].hiatus.push({ uid: "y1", def: "B", dueno: 1 }, { uid: "y2", def: "B", dueno: 1 }, { uid: "y3", def: "B", dueno: 1 });
+    let t = jugarCanje(s, [{ tipo: "desterrar_hiatus", n: 2 }]);
+    t = elegir(t.estado, ["y1", "y3"]);
+    expect(t.estado.jugadores[1].hiatus.map((c) => c.uid)).toEqual(["y2"]);
+    expect(t.estado.jugadores[1].desterradas?.map((c) => c.uid)).toEqual(["y1", "y3"]);
+  });
+
+  it("los textos de carta dicen que elige el jugador", () => {
+    expect(textoDeEfecto({ tipo: "danar", n: 2, alcance: "rival_elegido" })).toBe("Haz 2 de daño a un VTuber rival a tu elección.");
+    expect(textoDeEfecto({ tipo: "ataque", n: 1, alcance: "propio_elegido" })).toBe("Uno de tus VTubers a tu elección gana +1 de Ataque.");
+    expect(textoDeEfecto({ tipo: "recuperar_del_hiatus", faccion: "x" })).toBe("Elige un VTuber de su facción de tu Hiatus y devuélvelo a tu mano.");
+    expect(textoDeEfecto({ tipo: "reciclar", n: 2, destino: "mano" })).toBe("Elige 2 cartas de tu Hiatus y devuélvelas a tu mano.");
+    expect(textoDeEfecto({ tipo: "desterrar_hiatus", n: 1 })).toBe("Elige 1 carta del Hiatus rival y destiérrala.");
   });
 });

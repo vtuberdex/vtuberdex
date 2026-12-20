@@ -19,17 +19,29 @@ import { ataqueEfectivo, blancosDeAtaque, bloqueantes, defDe, estadosVisibles, r
 import type { Estado, Evento } from "@/lib/tcg/tipos";
 
 import { ALTO, ANCHO, dibujarCarta, dibujarDorso } from "./dibujar-carta";
-import { COLORES, disponer, ZONAS_ANCHAS, ZONAS_VERTICALES, type EstadoUi, type Puesto, type Zonas } from "./disposicion";
+import { COLORES, destinoDeAtaque, disponer, ZONAS_ANCHAS, ZONAS_VERTICALES, type EstadoUi, type Puesto, type Zonas } from "./disposicion";
 import { crearEscenario, PALETA, texturaHalo, texturaSombra, type Escenario } from "./escenario-3d";
 import { Magia } from "./magia-3d";
 import { crearEscritorio } from "./escritorio-3d";
 import { imagenesDeCarta, imagenLista } from "./imagenes";
+import { curvaVuelo, duracionVuelo, type Ruta } from "./vuelo";
+
+type Vuelo = {
+  ruta: Ruta;
+  inicio: number;
+  origen: THREE.Vector3;
+  giro: number;
+  inclinacion: number;
+  cara: number;
+  escala: number;
+};
 
 export type Callbacks = {
   jugar(uid: string, objetivo?: string): void;
   /** Sin `objetivo`, a los PV del rival; con él, contra ese VTuber rival. */
   atacar(uid: string, objetivo?: string): void;
   habilidad(uid: string): void;
+  tomar(): void;
   encima(carta: { uid: string; x: number; y: number } | null): void;
   /** Mantener pulsada una carta (o tocarla en táctil si no tiene otra acción): verla ampliada. */
   inspeccionar(uid: string): void;
@@ -108,6 +120,7 @@ type ObjCarta = {
   textura: THREE.CanvasTexture;
   clave: string;
   puesto: Puesto;
+  vuelo: Vuelo | null;
   saliendo: number | null;
   embestida: { t0: number; dir: THREE.Vector3 } | null;
   temblor: number | null;
@@ -165,9 +178,6 @@ function lienzoCanto() {
   return c;
 }
 
-/** Onda expansiva sobre la mesa (carta que aterriza, golpe que entra). */
-type Onda = { malla: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>; t0: number; vida: number; radio: number };
-
 const reducirMovimiento = () =>
   typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 
@@ -180,14 +190,11 @@ export class MesaTres {
   private geoCarta = new THREE.PlaneGeometry(ANCHO_CARTA, ALTO_CARTA);
   private geoHalo = new THREE.PlaneGeometry(ANCHO_CARTA * 1.36, ALTO_CARTA * 1.33);
   private geoSombra = new THREE.PlaneGeometry(ANCHO_CARTA * 1.5, ALTO_CARTA * 1.4);
-  private geoOnda = new THREE.RingGeometry(0.86, 1, 64);
   private texHalo = texturaHalo();
   private texSombra = texturaSombra();
   private zonas: Zonas = ZONAS_ANCHAS;
   private escenario: Escenario = crearEscenario(ZONAS_ANCHAS);
   private readonly escritorio = crearEscritorio();
-  private ondas: Onda[] = [];
-  private fantasmas: { malla: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>; t0: number }[] = [];
   private calma = reducirMovimiento();
   private texDorso: THREE.CanvasTexture;
   private readonly canto = new THREE.CanvasTexture(lienzoCanto());
@@ -330,7 +337,7 @@ export class MesaTres {
     const punta = new THREE.Mesh(new THREE.ShapeGeometry(forma), mat);
     punta.name = "punta";
     punta.renderOrder = 12;
-    const diana = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.52, 48), mat);
+    const diana = new THREE.Mesh(new THREE.TorusGeometry(0.47, 0.036, 8, 48), mat);
     diana.name = "diana";
     diana.rotation.x = -Math.PI / 2;
     diana.renderOrder = 11;
@@ -555,6 +562,7 @@ export class MesaTres {
       textura,
       clave: "",
       puesto: p,
+      vuelo: null,
       saliendo: null,
       embestida: null,
       temblor: null,
@@ -654,20 +662,61 @@ export class MesaTres {
       return;
     }
     const puestos = disponer(e, this.ui, this.zonas);
+    const ahora = performance.now();
+    const reparto = [0, 0];
+    const esperaHiatus = new Map<string, number>();
     const vistos = new Set<string>();
+    // Una derrota múltiple puede poner varias cartas en la pila durante la misma acción.
+    // Conservamos las que estaban en juego hasta que aterricen bajo el nuevo tope.
+    for (const tope of puestos.filter((p) => p.zona === "hiatus")) {
+      const pila = e.jugadores[tope.dueno].hiatus;
+      let demora = 0;
+      for (const [i, carta] of pila.entries()) {
+        const previa = this.cartas.get(carta.uid);
+        if (!previa) {
+          continue;
+        }
+        if (previa.puesto.zona !== "hiatus") {
+          esperaHiatus.set(carta.uid, demora);
+          demora += 85;
+        }
+        if (carta.uid !== tope.uid) {
+          puestos.push({ ...tope, uid: carta.uid, def: carta.def, y: 0.01 + (i + 1) * 0.004, interactivo: false });
+        }
+      }
+    }
     for (const p of puestos) {
       vistos.add(p.uid);
       let o = this.cartas.get(p.uid);
+      const anterior = o?.puesto.zona;
+      const repartoNuevo = !o && p.zona === "mano";
       if (!o) {
-        const desde =
-          p.zona === "mano"
-            ? new THREE.Vector3(this.zonas.mazo.x, 0.3, this.zonas.mazo.z[p.dueno])
-            : p.dueno === 0
-              ? new THREE.Vector3(p.x, 1.4, this.zonas.mano[0])
-              : new THREE.Vector3(p.x, 1.2, this.zonas.mano[1]);
+        const desde = new THREE.Vector3(p.x, p.y, p.z);
+        if (repartoNuevo && !this.calma) {
+          const altura = e.jugadores[p.dueno].mazo.length * 0.012 + 0.025;
+          desde.set(this.zonas.mazo.x, altura, this.zonas.mazo.z[p.dueno]);
+        }
         o = this.crearCarta(p, desde);
+        o.grupo.scale.setScalar(repartoNuevo && !this.calma ? 0.8 : p.escala);
+        o.grupo.children[0].rotation.y = p.dorso || (repartoNuevo && !this.calma) ? Math.PI : 0;
         this.cartas.set(p.uid, o);
       }
+      if (anterior !== p.zona) {
+        o.vuelo = null;
+        o.aterrizaje = null;
+        if (!this.calma && (anterior || repartoNuevo) && p.zona !== "arma") {
+          const espera = repartoNuevo ? reparto[p.dueno]++ * 95 : (esperaHiatus.get(p.uid) ?? 0);
+          this.iniciarVuelo(o, p.zona, ahora + espera);
+        } else if (this.calma) {
+          o.grupo.position.set(p.x, p.y, p.z);
+          o.grupo.children[0].rotation.y = p.dorso ? Math.PI : 0;
+        }
+      }
+      if (o.saliendo !== null) {
+        o.frente.material.uniforms.uDisolver.value = 0;
+        o.dorso.visible = true;
+      }
+      o.frente.material.uniforms.map.value = p.dorso ? this.texDorso : o.textura;
       o.puesto = p;
       if (o.def !== p.def) {
         // Una carta oculta (mano del rival en PvP) se revela al jugarse.
@@ -675,14 +724,70 @@ export class MesaTres {
         o.frente.material.uniforms.uHolo.value = holoDe(this.estado ? defDe(this.estado, p.def) : null);
       }
       o.saliendo = null;
-      o.grupo.visible = true;
+      o.grupo.visible = !o.vuelo || o.vuelo.ruta !== "mano" || o.vuelo.inicio <= ahora;
+      o.sombra.visible = o.grupo.visible;
       this.repintar(o);
     }
     for (const o of this.cartas.values()) {
       if (!vistos.has(o.uid) && o.saliendo === null) {
-        o.saliendo = performance.now();
+        if (o.puesto.zona === "hiatus") {
+          this.quitar(o);
+          continue;
+        }
+        o.vuelo = null;
+        o.saliendo = ahora;
       }
     }
+  }
+
+  /** Captura la pose visible, incluso si otra acción interrumpió el trayecto anterior. */
+  private iniciarVuelo(o: ObjCarta, ruta: Ruta, inicio: number) {
+    const interior = o.grupo.children[0];
+    o.vuelo = {
+      ruta,
+      inicio,
+      origen: o.grupo.position.clone(),
+      giro: o.grupo.rotation.y,
+      inclinacion: interior.rotation.x,
+      cara: interior.rotation.y,
+      escala: o.grupo.scale.x,
+    };
+    o.embestida = null;
+  }
+
+  /** La posición final sigue el layout actual al redimensionar o reorganizar la mano. */
+  private volar(o: ObjCarta, vuelo: Vuelo, destino: THREE.Vector3, ahora: number) {
+    const p = o.puesto;
+    const fase = (ahora - vuelo.inicio) / duracionVuelo(vuelo.ruta);
+    const c = curvaVuelo(vuelo.ruta, fase, p.dueno, this.zonas.vertical);
+    const grupo = o.grupo;
+    grupo.visible = fase >= 0 || vuelo.ruta !== "mano";
+    o.sombra.visible = grupo.visible;
+    grupo.position.lerpVectors(vuelo.origen, destino, c.avance);
+    grupo.position.x *= 1 - c.centrado;
+    grupo.position.y += c.altura;
+    grupo.position.z += c.desvio;
+    grupo.scale.setScalar(THREE.MathUtils.lerp(vuelo.escala, p.escala, c.avance));
+    grupo.rotation.y = THREE.MathUtils.lerp(vuelo.giro, p.giro, c.avance) + c.giro;
+    const interior = grupo.children[0];
+    interior.rotation.x = THREE.MathUtils.lerp(vuelo.inclinacion, -Math.PI / 2 + p.inclinacion, c.avance) + c.inclinacion;
+    interior.rotation.y = THREE.MathUtils.lerp(vuelo.cara, p.dorso ? Math.PI : 0, c.avance);
+    if (fase >= 1) {
+      grupo.rotation.y = p.giro;
+      o.vuelo = null;
+      if (p.zona !== "mano") {
+        o.aterrizaje = ahora;
+        const color = p.zona === "hiatus" ? PALETA.bruma : PALETA.foco;
+        this.estallar(destino, color, 24, 1.25);
+        if (p.zona === "escenario" || p.zona === "mesa") {
+          this.magia.emitir("invocacion", destino);
+        }
+      }
+    } else if (fase > 0) {
+      const color = p.zona === "hiatus" ? PALETA.bruma : p.zona === "escenario" ? PALETA.foco : PALETA.menta;
+      this.magia.auras.marcar(grupo.position, grupo.scale.x, color, ahora / 1000);
+    }
+    return c.realce;
   }
 
   private animarEvento(ev: Evento) {
@@ -717,7 +822,6 @@ export class MesaTres {
           this.magia.lanzar(o.grupo.position, b.grupo.position);
           b.colorDestello = PALETA.coral;
           b.destello = ahora + 180;
-          this.onda(b.grupo.position, PALETA.coral, 1.6, 520, 200);
         }
         break;
       }
@@ -733,7 +837,6 @@ export class MesaTres {
             this.magia.emitir("impacto", o.grupo.position, ev.aDefensa ? 460 : 210);
           }
           if (total > 0) {
-            this.onda(o.grupo.position, ev.aSalud ? PALETA.coral : "#7dd3fc", 1.1, 450, 120);
             this.flotar(o.grupo.position, `−${total}`, ev.aSalud ? PALETA.coral : "#7dd3fc");
           }
         }
@@ -756,21 +859,19 @@ export class MesaTres {
           const def = this.estado ? defDe(this.estado, o.def) : null;
           this.estallar(o.grupo.position, colorDeRareza(def?.rareza), 70, 2.6);
           this.magia.emitir("despedida", o.grupo.position);
-          this.quemar(o);
         }
         break;
       }
       case "jugar": {
-        const p = this.cartas.get(ev.uid)?.puesto;
-        if (p) {
+        const o = this.cartas.get(ev.uid);
+        const p = o?.puesto;
+        if (p && (p.zona === "hiatus" || !o.vuelo)) {
           const objetivo = ev.objetivo ? this.cartas.get(ev.objetivo)?.puesto : null;
           const lugar = p.zona === "hiatus" ? objetivo : p;
           const punto = new THREE.Vector3(lugar?.x ?? 0, 0, lugar?.z ?? this.zonas.mesa[ev.jugador]);
           this.magia.emitir(p.zona === "hiatus" ? "habilidad" : "invocacion", punto, 120);
           this.estallar(punto, PALETA.menta, 36, 1.4);
-          this.onda(punto, PALETA.menta, 1.5, 600, 160);
-          const o = this.cartas.get(ev.uid);
-          if (o && p.zona === "mesa") {
+          if (p.zona === "mesa") {
             o.aterrizaje = ahora + 160;
           }
         }
@@ -779,14 +880,12 @@ export class MesaTres {
       case "dano_jugador": {
         const lugar = new THREE.Vector3(0, 0, ev.jugador === 0 ? this.zonas.mesa[0] + 1.6 : this.zonas.mesa[1] - 1.6);
         this.magia.emitir("impacto", lugar, 200);
-        this.onda(lugar, PALETA.coral, 3.2, 700, 0);
         this.flotar(lugar, `−${ev.n}`, PALETA.coral, 1.15);
         break;
       }
       case "curar_jugador": {
         const lugar = new THREE.Vector3(0, 0, ev.jugador === 0 ? this.zonas.mesa[0] + 1.6 : this.zonas.mesa[1] - 1.6);
         this.magia.emitir("cura", lugar);
-        this.onda(lugar, PALETA.menta, 2.6, 650, 0);
         this.flotar(lugar, `+${ev.n} PV`, PALETA.menta, 1.0);
         break;
       }
@@ -803,6 +902,7 @@ export class MesaTres {
         // Avisos del motor (Resub, Donación sin nada que curar): flotan en el lado de quien juega.
         const lado = ev.jugador ?? this.estado?.activo ?? 0;
         const lugar = new THREE.Vector3(0, 0.4, lado === 0 ? this.zonas.mesa[0] + 1.2 : this.zonas.mesa[1] - 1.2);
+        this.magia.emitir("habilidad", lugar);
         this.flotar(lugar, ev.texto, "#ffd27a", 0.75);
         break;
       }
@@ -820,7 +920,7 @@ export class MesaTres {
       case "turno": {
         // Barrido del cambio de turno: una onda grande cruza el lado de quien empieza.
         const z = ev.jugador === 0 ? this.zonas.mesa[0] + 0.6 : this.zonas.mesa[1] - 0.6;
-        this.onda(new THREE.Vector3(0, 0, z), ev.jugador === 0 ? PALETA.menta : PALETA.coral, 5.5, 900, 0);
+        this.magia.auras.emitir("turno", new THREE.Vector3(0, 0, z), ev.jugador === 0 ? PALETA.menta : PALETA.coral, 3.9, 1100);
         break;
       }
       case "habilidad": {
@@ -865,45 +965,6 @@ export class MesaTres {
     puntos.renderOrder = 15;
     this.escena.add(puntos);
     this.chispas.push({ puntos, vel, t0: performance.now(), vida: 900 });
-  }
-
-  /**
-   * Hiatus: un doble de la carta se quema donde estaba y la carta real aparece ya en la pila,
-   * así la disolución se ve en su sitio y la pila queda bien sin otro viaje por la mesa.
-   */
-  private quemar(o: ObjCarta) {
-    o.frente.updateWorldMatrix(true, false);
-    const material = o.frente.material.clone();
-    material.uniforms.map.value = o.textura;
-    material.uniforms.uDisolver.value = 0.001;
-    const malla = new THREE.Mesh(this.geoCarta, material);
-    o.frente.matrixWorld.decompose(malla.position, malla.quaternion, malla.scale);
-    malla.position.y += 0.05;
-    this.escena.add(malla);
-    this.fantasmas.push({ malla, t0: performance.now() });
-    const p = o.puesto;
-    o.grupo.position.set(p.x, p.y, p.z);
-    o.grupo.scale.setScalar(p.escala * 0.6);
-  }
-
-  /** Anillo que se expande sobre la mesa; `retraso` en ms para que coincida con el aterrizaje. */
-  private onda(pos: THREE.Vector3, color: string, radio: number, vida: number, retraso: number) {
-    const malla = new THREE.Mesh(
-      this.geoOnda,
-      new THREE.MeshBasicMaterial({
-        color,
-        transparent: true,
-        opacity: 0,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      }),
-    );
-    malla.rotation.x = -Math.PI / 2;
-    malla.position.set(pos.x, 0.03, pos.z);
-    malla.renderOrder = 2;
-    malla.visible = false;
-    this.escena.add(malla);
-    this.ondas.push({ malla, t0: performance.now() + retraso, vida, radio });
   }
 
   /**
@@ -1003,6 +1064,7 @@ export class MesaTres {
         destino.y += 0.08 + Math.sin(t * 3 + p.x) * 0.05;
       }
       if (this.arrastre?.tipo === "mano" && this.arrastre.uid === o.uid && this.arrastre.movio) {
+        o.vuelo = null;
         destino.copy(this.arrastre.punto).add(new THREE.Vector3(0, 0.9, 0));
         escala = 0.95;
       }
@@ -1045,9 +1107,20 @@ export class MesaTres {
       interior.rotation.x = THREE.MathUtils.lerp(interior.rotation.x, -Math.PI / 2 + p.inclinacion, k);
       interior.rotation.y = THREE.MathUtils.lerp(interior.rotation.y, p.dorso ? Math.PI : 0, k);
       o.grupo.rotation.y = THREE.MathUtils.lerp(o.grupo.rotation.y, p.giro, k);
+      const brillo = o.vuelo ? this.volar(o, o.vuelo, destino, ahora) : 0;
+      if (p.zona === "hiatus" && !p.interactivo && !o.vuelo) {
+        const tope = this.estado?.jugadores[p.dueno].hiatus.at(-1);
+        if (!tope || !this.cartas.get(tope.uid)?.vuelo) {
+          this.quitar(o);
+          continue;
+        }
+      }
       // halo
       let color = p.halo;
-      let opacidad = p.halo ? 0.55 + Math.sin(t * 4) * 0.2 : 0;
+      let opacidad = p.halo ? (this.calma ? 0.58 : 0.35 + Math.sin(t * 4) * 0.09) : 0;
+      if (p.halo && !o.vuelo && !o.saliendo && !this.ui.arrastrando) {
+        this.magia.auras.marcar(o.grupo.position, o.grupo.scale.x, p.halo, t);
+      }
       if (o.destello !== null) {
         const f = (ahora - o.destello) / 700;
         if (f >= 1) {
@@ -1060,7 +1133,7 @@ export class MesaTres {
       if (color) {
         o.halo.material.color.set(color);
       }
-      o.halo.material.opacity = THREE.MathUtils.lerp(o.halo.material.opacity, opacidad, k * 2);
+      o.halo.material.opacity = o.vuelo ? 0 : THREE.MathUtils.lerp(o.halo.material.opacity, opacidad, Math.min(1, k * 2));
       // Sombra: se separa y aclara cuanto más alta va la carta.
       const altura = Math.max(0, o.grupo.position.y);
       o.sombra.position.set(o.grupo.position.x, 0.012, o.grupo.position.z + altura * 0.12);
@@ -1069,7 +1142,7 @@ export class MesaTres {
       o.sombra.material.opacity =
         (o.saliendo !== null ? 0 : 0.62) * THREE.MathUtils.clamp(1 - altura / 3.2, 0.15, 1);
       o.frente.material.uniforms.uTiempo.value = t;
-      o.frente.material.uniforms.uRealce.value = this.ui.encima === o.uid ? 0.06 : 0;
+      o.frente.material.uniforms.uRealce.value = brillo + (this.ui.encima === o.uid ? 0.06 : 0);
     }
     for (let i = this.flotantes.length - 1; i >= 0; i--) {
       const f = this.flotantes[i];
@@ -1109,36 +1182,9 @@ export class MesaTres {
       pos.needsUpdate = true;
       (c.puntos.material as THREE.PointsMaterial).opacity = 1 - edad * edad;
     }
-    for (let i = this.ondas.length - 1; i >= 0; i--) {
-      const w = this.ondas[i];
-      const edad = (ahora - w.t0) / w.vida;
-      if (edad >= 1) {
-        this.escena.remove(w.malla);
-        w.malla.material.dispose();
-        this.ondas.splice(i, 1);
-        continue;
-      }
-      w.malla.visible = edad >= 0;
-      const f = Math.max(0, edad);
-      w.malla.scale.setScalar(0.2 + w.radio * (1 - Math.pow(1 - f, 3)));
-      w.malla.material.opacity = (1 - f) * 0.85;
-    }
-    for (let i = this.fantasmas.length - 1; i >= 0; i--) {
-      const g = this.fantasmas[i];
-      const f = (ahora - g.t0) / (this.calma ? 350 : 900);
-      if (f >= 1) {
-        this.escena.remove(g.malla);
-        g.malla.material.dispose();
-        this.fantasmas.splice(i, 1);
-        continue;
-      }
-      g.malla.material.uniforms.uDisolver.value = Math.max(0.001, f);
-      g.malla.material.uniforms.uTiempo.value = t;
-      g.malla.position.y += dt * 0.5;
-    }
     this.escenario.animar(this.calma ? 0 : t, dt, this.estado?.activo === 1 ? -1 : 1, this.calma);
     this.escritorio.animar(this.calma ? 0 : t);
-    this.magia.animar(ahora);
+    this.magia.animar(ahora, this.camara);
     this.actualizarFlecha();
     this.renderer.render(this.escena, this.camara);
   };
@@ -1152,16 +1198,6 @@ export class MesaTres {
     this.escena.remove(o.sombra);
     o.sombra.material.dispose();
     this.cartas.delete(o.uid);
-  }
-
-  /** VTuber rival bajo el puntero que este atacante puede elegir como blanco. */
-  private blancoBajoPuntero(atacante: string): ObjCarta | null {
-    const e = this.estado;
-    const o = this.ui.encima ? this.cartas.get(this.ui.encima) : undefined;
-    if (!e || !o || o.puesto.zona !== "mesa" || o.puesto.dueno !== 1) {
-      return null;
-    }
-    return blancosDeAtaque(e, atacante).includes(o.uid) ? o : null;
   }
 
   private actualizarFlecha() {
@@ -1178,12 +1214,13 @@ export class MesaTres {
       desdeO = this.cartas.get(a.uid);
       const n = ataqueEfectivo(e, a.uid);
       const blancos = blancosDeAtaque(e, a.uid);
-      const blanco = this.blancoBajoPuntero(a.uid);
+      const destino = destinoDeAtaque(blancos, this.ui.encima, a.punto.z);
+      const blanco = destino ? this.cartas.get(destino) : undefined;
       if (blanco) {
         hasta = blanco.grupo.position.clone();
         const vuelta = ataqueEfectivo(e, blanco.uid);
         rotulo = vuelta > 0 ? `Pelean: le haces ${n}, te devuelve ${vuelta}` : `Pelean: le haces ${n}`;
-      } else if (a.punto.z < 0.2 && blancos.includes(null)) {
+      } else if (destino === null) {
         hasta = this.puntoDeJugador(1);
         rotulo = `Atacas a sus PV: −${n}`;
       } else {
@@ -1240,7 +1277,7 @@ export class MesaTres {
   private cartaBajoPuntero(excluir?: string): ObjCarta | null {
     const mallas: THREE.Object3D[] = [];
     for (const o of this.cartas.values()) {
-      if (o.saliendo === null && o.puesto.interactivo && o.uid !== excluir) {
+      if (o.grupo.visible && o.saliendo === null && o.puesto.interactivo && o.uid !== excluir) {
         mallas.push(o.frente, o.dorso);
       }
     }
@@ -1276,6 +1313,7 @@ export class MesaTres {
       this.arrastre = { tipo: "toque", uid: o.uid, inicio, punto, movio: false, tactil };
     }
     this.cb.encima(null);
+    this.cb.tomar();
     this.renderer.domElement.setPointerCapture(ev.pointerId);
     // Mantener pulsado sin mover = leer la carta ampliada (en el teléfono no hay «pasar por encima»).
     this.cancelarPulsacion();
@@ -1353,12 +1391,13 @@ export class MesaTres {
         }
       }
     } else if (a.tipo === "ataque" && a.movio) {
-      const blanco = this.blancoBajoPuntero(a.uid);
-      const punto = this.puntoEnMesa(0);
-      if (blanco) {
-        this.cb.atacar(a.uid, blanco.uid);
-      } else if (punto.z < 0.2 && blancosDeAtaque(e, a.uid).includes(null)) {
+      // El último movimiento puede no coincidir con la posición final de pointerup.
+      const carta = this.cartaBajoPuntero(a.uid);
+      const destino = destinoDeAtaque(blancosDeAtaque(e, a.uid), carta?.uid ?? null, this.puntoEnMesa().z);
+      if (destino === null) {
         this.cb.atacar(a.uid);
+      } else if (destino !== undefined) {
+        this.cb.atacar(a.uid, destino);
       }
     } else if (!a.movio) {
       const o = this.cartas.get(a.uid);
@@ -1429,15 +1468,8 @@ export class MesaTres {
     this.geoCarta.dispose();
     this.geoHalo.dispose();
     this.geoSombra.dispose();
-    this.geoOnda.dispose();
     this.texHalo.dispose();
     this.texSombra.dispose();
-    for (const g of this.fantasmas) {
-      g.malla.material.dispose();
-    }
-    for (const w of this.ondas) {
-      w.malla.material.dispose();
-    }
     this.escenario.destruir();
     this.escritorio.destruir();
     this.renderer.dispose();

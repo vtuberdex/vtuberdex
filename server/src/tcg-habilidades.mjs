@@ -13,13 +13,32 @@
  *  - `tcg_asignacion`: por slug de ficha (o clave de carta de apoyo, `sup-a1`), qué habilidades (ids en
  *    orden), qué palabras clave y qué Coste/stats fijados a mano lleva la carta. `null` en una columna = esa
  *    parte sale como siempre (generada por `cartas.ts`).
- *  - `tcg_arma`: Armas (Accesorios) creadas en el mantenedor, con su imagen (WebP en la misma fila). Entran
- *    al juego como cartas de apoyo `ARM-<id>` (`armasParaJuego` → `cartasDeApoyo`).
+ *  - `tcg_arma`: cartas CREADAS en el mantenedor, con su imagen (WebP en la misma fila). Nació para las Armas
+ *    y desde 2026-12-17 guarda también VTubers, Escenarios y Canjes (columna `tipo`, `'arma'` por defecto:
+ *    las filas de antes siguen siendo Armas sin migrar nada). Una sola tabla porque comparten casi todo
+ *    (nombre, Coste, efectos, habilidades, claves, arte) y así las rutas, el arte y la carga del juego son
+ *    las mismas. Entran al juego como cartas de apoyo `ARM-<id>`, `VTC-<id>`, `ESC-<id>` o `CNJ-<id>`
+ *    (`codigoDeCartaCreada`, `armasParaJuego` → `cartasDeApoyo`). Con `reemplaza` (`SUP-H1`, 2026-12-18) la
+ *    fila es la versión editada de esa carta de DISEÑO y juega con su código (una fila por carta de diseño).
+ *  - `tcg_arte`: por slug de ficha, el arte PROPIO de su carta del TCG (WebP, puede traer transparencia),
+ *    aparte de la imagen del catálogo (mad, 2026-12-18: «poner un diseño acomodado a la carta del TCG
+ *    subiendo el png»). Es dato del juego, no de la ficha: por eso vive aquí y no en el diario.
+ *  - `tcg_fondo`: por slug de ficha, el FONDO propio de su carta del TCG (mad, 2026-12-19: «poder
+ *    modificar el VTuber y el fondo»). Va detrás del VTuber (el de la ficha o el de `tcg_arte`) y en el
+ *    juego manda sobre la imagen de fondo del catálogo. Misma forma que `tcg_arte`.
  *
  * Borrar una habilidad la QUITA de las cartas que la tenían (no deja ids colgando) y lo dice en la respuesta.
  */
-import { validarArma, validarAsignacion, validarHabilidad, esSlugDeFicha } from "../../shared/tcg-habilidades.mjs";
+import {
+  codigoDeCartaCreada,
+  esSlugDeFicha,
+  motivoHabilidadDeEscenario,
+  validarAsignacion,
+  validarCartaCreada,
+  validarHabilidad,
+} from "../../shared/tcg-habilidades.mjs";
 
+import { encuadreDeTexto, textoDeEncuadre } from "../../shared/encuadre.mjs";
 import { preparadorDeTablas } from "./db/tablas.mjs";
 import { validarWebp } from "./imagenes-solicitud.mjs";
 
@@ -40,6 +59,20 @@ const DDL = `
     claves      TEXT,
     actualizado TEXT NOT NULL,
     autor       TEXT
+  );
+  CREATE TABLE IF NOT EXISTS tcg_arte (
+    slug           TEXT PRIMARY KEY,
+    imagen         BLOB NOT NULL,
+    imagen_version TEXT NOT NULL,
+    actualizado    TEXT NOT NULL,
+    autor          TEXT
+  );
+  CREATE TABLE IF NOT EXISTS tcg_fondo (
+    slug           TEXT PRIMARY KEY,
+    imagen         BLOB NOT NULL,
+    imagen_version TEXT NOT NULL,
+    actualizado    TEXT NOT NULL,
+    autor          TEXT
   );
   CREATE TABLE IF NOT EXISTS tcg_arma (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -66,6 +99,15 @@ const DDL = `
 const COLUMNAS_NUEVAS = [
   "ALTER TABLE tcg_habilidad ADD COLUMN texto_propio TEXT",
   "ALTER TABLE tcg_asignacion ADD COLUMN stats TEXT",
+  // Cartas creadas de cualquier tipo (2026-12-17): las filas de antes son Armas.
+  "ALTER TABLE tcg_arma ADD COLUMN tipo TEXT NOT NULL DEFAULT 'arma'",
+  // Solo VTuber: slugs de sus facciones (JSON).
+  "ALTER TABLE tcg_arma ADD COLUMN facciones TEXT",
+  // Encuadre del dibujo (2026-12-18): JSON {x, y, zoom}; NULL = el de siempre.
+  "ALTER TABLE tcg_arma ADD COLUMN encuadre TEXT",
+  // Carta de DISEÑO que esta fila reemplaza (`SUP-H1`, 2026-12-18); NULL = carta nueva. Una por código.
+  "ALTER TABLE tcg_arma ADD COLUMN reemplaza TEXT",
+  "CREATE UNIQUE INDEX IF NOT EXISTS tcg_arma_reemplaza ON tcg_arma (reemplaza) WHERE reemplaza IS NOT NULL",
 ];
 
 const propias = preparadorDeTablas(DDL);
@@ -138,10 +180,16 @@ const filaAAsignacion = (f) => ({
 /** Ruta pública de la imagen de un Arma; la versión en la URL deja cachearla para siempre. */
 export const urlImagenDeArma = (id, version) => `/api/game/armas/${id}/imagen?v=${encodeURIComponent(version)}`;
 
-/** Fila → Arma del mantenedor (sin los bytes de la imagen: solo su URL). */
+/** Tipo de una fila de `tcg_arma` (sin la columna, o vacía, era un Arma). */
+const tipoDeFila = (f) => (f.tipo ? String(f.tipo) : "arma");
+
+/** Fila → carta creada del mantenedor (sin los bytes de la imagen: solo su URL). */
 const filaAArma = (f) => ({
   id: Number(f.id),
-  codigo: `ARM-${Number(f.id)}`,
+  tipo: tipoDeFila(f),
+  // La que reemplaza a una carta de diseño juega con el código de esa carta (los mazos guardados la usan).
+  codigo: f.reemplaza ? String(f.reemplaza) : codigoDeCartaCreada(tipoDeFila(f), Number(f.id)),
+  reemplaza: f.reemplaza ? String(f.reemplaza) : null,
   nombre: String(f.nombre),
   rareza: String(f.rareza),
   coste: Number(f.coste),
@@ -153,15 +201,17 @@ const filaAArma = (f) => ({
   claves: json(f.claves, []),
   portador: f.portador ? String(f.portador) : null,
   portadorNombre: f.portador_nombre ? String(f.portador_nombre) : null,
+  facciones: json(f.facciones, []),
+  encuadre: encuadreDeTexto(f.encuadre),
   imagen: f.imagen_version ? urlImagenDeArma(Number(f.id), String(f.imagen_version)) : null,
   actualizado: String(f.actualizado),
 });
 
 /** Columnas de `tcg_arma` sin los bytes de la imagen (para listar sin bajar cada WebP). */
-const COLUMNAS_ARMA = `id, nombre, rareza, coste, salud, ataque, defensa, efectos, habilidades, claves, portador,
-  portador_nombre, imagen_version, actualizado`;
+const COLUMNAS_ARMA = `id, tipo, nombre, rareza, coste, salud, ataque, defensa, efectos, habilidades, claves, portador,
+  portador_nombre, facciones, encuadre, reemplaza, imagen_version, actualizado`;
 
-/** Todo lo que necesita el mantenedor: habilidades, asignaciones y Armas creadas. Tres consultas. */
+/** Todo lo que necesita el mantenedor: habilidades, asignaciones y cartas creadas (`armas`). Tres consultas. */
 export async function listarTcg(ejecutor) {
   const e = await conTablas(ejecutor);
   const { rows: hs } = await e.execute("SELECT * FROM tcg_habilidad ORDER BY nombre COLLATE NOCASE, id");
@@ -244,11 +294,11 @@ export async function eliminarHabilidad(ejecutor, id, ahora = new Date()) {
       ]);
     }
   }
-  const { rows: armas } = await e.execute("SELECT id, nombre, habilidades FROM tcg_arma");
+  const { rows: armas } = await e.execute("SELECT id, tipo, habilidades FROM tcg_arma");
   for (const fila of armas) {
     const ids = json(fila.habilidades, []);
     if (Array.isArray(ids) && ids.includes(n)) {
-      afectadas.push(`ARM-${Number(fila.id)}`);
+      afectadas.push(codigoDeCartaCreada(tipoDeFila(fila), Number(fila.id)));
       await e.execute("UPDATE tcg_arma SET habilidades = ?, actualizado = ? WHERE id = ?", [
         JSON.stringify(ids.filter((x) => x !== n)),
         ahora.toISOString(),
@@ -259,15 +309,26 @@ export async function eliminarHabilidad(ejecutor, id, ahora = new Date()) {
   return { id: n, cartasAfectadas: afectadas };
 }
 
-/** Lanza si algún id de habilidad no existe (al asignar a una carta o a un Arma). */
-async function exigirHabilidades(e, ids) {
+/**
+ * Lanza si algún id de habilidad no existe (al asignar a una carta o a una carta creada). Con `tipo`
+ * `escenario`, además, si alguna no se dispararía nunca en un Escenario (`motivoHabilidadDeEscenario`).
+ */
+async function exigirHabilidades(e, ids, tipo = null) {
   if (!ids?.length) {
     return;
   }
   const marcas = ids.map(() => "?").join(",");
-  const { rows } = await e.execute(`SELECT id FROM tcg_habilidad WHERE id IN (${marcas})`, ids);
+  const { rows } = await e.execute(`SELECT * FROM tcg_habilidad WHERE id IN (${marcas})`, ids);
   if (rows.length !== ids.length) {
     throw new TcgError("payload_invalido", 400, "Alguna de esas habilidades ya no existe.");
+  }
+  if (tipo === "escenario") {
+    for (const fila of rows) {
+      const motivo = motivoHabilidadDeEscenario(filaAHabilidad(fila));
+      if (motivo) {
+        throw new TcgError("payload_invalido", 400, `«${String(fila.nombre)}»: ${motivo}`, [{ ruta: "habilidades", mensaje: motivo }]);
+      }
+    }
   }
 }
 
@@ -347,12 +408,12 @@ async function habilidadesValidas(e) {
   return porId;
 }
 
-// --- Armas creadas -------------------------------------------------------------------------
+// --- Cartas creadas (Armas, VTubers, Escenarios y Canjes) ------------------------------------
 
 const idDeArma = (id) => {
   const n = Number(id);
   if (!Number.isInteger(n) || n < 1) {
-    throw new TcgError("no_encontrado", 404, "Esa Arma no existe.");
+    throw new TcgError("no_encontrado", 404, "Esa carta no existe.");
   }
   return n;
 };
@@ -360,11 +421,12 @@ const idDeArma = (id) => {
 async function leerArma(e, id) {
   const { rows } = await e.execute(`SELECT ${COLUMNAS_ARMA} FROM tcg_arma WHERE id = ?`, [id]);
   if (!rows[0]) {
-    throw new TcgError("no_encontrado", 404, "Esa Arma ya no existe.");
+    throw new TcgError("no_encontrado", 404, "Esa carta ya no existe.");
   }
   return filaAArma(rows[0]);
 }
 
+/** Valores de las columnas editables, en el orden de `INSERT`/`UPDATE` (sin `tipo`, que no se edita). */
 const valoresDeArma = (a) => [
   a.nombre,
   a.rareza,
@@ -377,59 +439,95 @@ const valoresDeArma = (a) => [
   JSON.stringify(a.claves),
   a.portador,
   a.portadorNombre,
+  a.tipo === "vtuber" ? JSON.stringify(a.facciones) : null,
+  textoDeEncuadre(a.encuadre),
 ];
 
+/**
+ * Crea una carta (`validarCartaCreada`: sin `tipo` es un Arma, como antes). El nombre de la función se
+ * quedó de cuando solo había Armas: lo usan las rutas de Next y el Express local.
+ */
 export async function crearArma(ejecutor, cuerpo, autor = null, ahora = new Date()) {
-  const r = validarArma(cuerpo);
+  const r = validarCartaCreada(cuerpo);
   exigirValida(r);
   const e = await conTablas(ejecutor);
-  await exigirHabilidades(e, r.arma.habilidades);
+  await exigirHabilidades(e, r.carta.habilidades, r.carta.tipo);
+  if (r.carta.reemplaza) {
+    const { rows } = await e.execute("SELECT id FROM tcg_arma WHERE reemplaza = ?", [r.carta.reemplaza]);
+    if (rows[0]) {
+      throw new TcgError("conflicto", 409, `${r.carta.reemplaza} ya está editada: edita esa carta.`);
+    }
+  }
   const marca = ahora.toISOString();
   const res = await e.execute(
     `INSERT INTO tcg_arma (nombre, rareza, coste, salud, ataque, defensa, efectos, habilidades, claves, portador,
-       portador_nombre, creado, actualizado, autor) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [...valoresDeArma(r.arma), marca, marca, autor],
+       portador_nombre, facciones, encuadre, tipo, reemplaza, creado, actualizado, autor)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [...valoresDeArma(r.carta), r.carta.tipo, r.carta.reemplaza, marca, marca, autor],
   );
   return leerArma(e, Number(res.lastInsertRowid));
 }
 
+/**
+ * Edita una carta creada. El TIPO no cambia: el código (`ARM-3` → `VTC-3`) cambiaría con él y los mazos
+ * guardados la perderían. Un cuerpo sin `tipo` se valida con el guardado; con otro, se rechaza.
+ */
 export async function editarArma(ejecutor, id, cuerpo, autor = null, ahora = new Date()) {
   const n = idDeArma(id);
-  const r = validarArma(cuerpo);
-  exigirValida(r);
   const e = await conTablas(ejecutor);
-  await exigirHabilidades(e, r.arma.habilidades);
+  const { rows } = await e.execute("SELECT tipo, reemplaza FROM tcg_arma WHERE id = ?", [n]);
+  if (!rows[0]) {
+    throw new TcgError("no_encontrado", 404, "Esa carta ya no existe.");
+  }
+  const tipo = tipoDeFila(rows[0]);
+  if (cuerpo?.tipo !== undefined && cuerpo?.tipo !== null && cuerpo.tipo !== tipo) {
+    throw new TcgError("payload_invalido", 400, "El tipo de una carta creada no se cambia: crea una carta nueva.", [
+      { ruta: "tipo", mensaje: "El tipo no se cambia." },
+    ]);
+  }
+  // Qué carta de diseño reemplaza tampoco cambia: se valida con la guardada.
+  const r = validarCartaCreada({
+    ...(cuerpo && typeof cuerpo === "object" ? cuerpo : {}),
+    tipo,
+    reemplaza: rows[0].reemplaza ?? null,
+  });
+  exigirValida(r);
+  await exigirHabilidades(e, r.carta.habilidades, tipo);
   const res = await e.execute(
     `UPDATE tcg_arma SET nombre = ?, rareza = ?, coste = ?, salud = ?, ataque = ?, defensa = ?, efectos = ?,
-       habilidades = ?, claves = ?, portador = ?, portador_nombre = ?, actualizado = ?, autor = ? WHERE id = ?`,
-    [...valoresDeArma(r.arma), ahora.toISOString(), autor, n],
+       habilidades = ?, claves = ?, portador = ?, portador_nombre = ?, facciones = ?, encuadre = ?, actualizado = ?,
+       autor = ?
+       WHERE id = ?`,
+    [...valoresDeArma(r.carta), ahora.toISOString(), autor, n],
   );
   if (!Number(res.rowsAffected)) {
-    throw new TcgError("no_encontrado", 404, "Esa Arma ya no existe.");
+    throw new TcgError("no_encontrado", 404, "Esa carta ya no existe.");
   }
   return leerArma(e, n);
 }
 
-/** Borra el Arma (y su imagen). Los mazos guardados que la tenían la pierden al jugar («ya no existe»). */
+/**
+ * Borra la carta creada (y su imagen). Los mazos guardados que la tenían la pierden al jugar («ya no existe»).
+ * La que reemplazaba a una carta de diseño no se pierde: vuelve la de diseño original, con el mismo código.
+ */
 export async function eliminarArma(ejecutor, id) {
   const n = idDeArma(id);
   const e = await conTablas(ejecutor);
   const res = await e.execute("DELETE FROM tcg_arma WHERE id = ?", [n]);
   if (!Number(res.rowsAffected)) {
-    throw new TcgError("no_encontrado", 404, "Esa Arma ya no existe.");
+    throw new TcgError("no_encontrado", 404, "Esa carta ya no existe.");
   }
   return { id: n };
 }
 
-/** Medidas máximas del arte de un Arma: el lienzo de la carta (720×1008, como el personaje). */
+/** Medidas máximas del arte de una carta creada: el lienzo de la carta (720×1008, como el personaje). */
 export const IMAGEN_ARMA = { maxAncho: 1440, maxAlto: 2016, maxBytes: 1024 * 1024 };
 
 /**
- * Guarda el arte del Arma: un WebP estático (el mantenedor lo convierte en el navegador, como los
- * formularios), validado por su contenedor con `validarWebp` (sin `sharp` en producción).
+ * Los bytes de un arte de carta, validados: WebP binario (lo arma el navegador del mantenedor), de hasta
+ * 1 MB y no más grande que `IMAGEN_ARMA`. Devuelve una copia propia (no el objeto de la petición).
  */
-export async function guardarImagenDeArma(ejecutor, id, bytes, ahora = new Date()) {
-  const n = idDeArma(id);
+function webpDeCarta(bytes) {
   // Solo binario: un cuerpo JSON (objeto o arreglo) no es una imagen aunque Buffer.from lo aceptara.
   if (!(bytes instanceof Uint8Array)) {
     throw new TcgError("imagen_invalida", 400, "La imagen debe llegar como WebP binario.");
@@ -438,7 +536,6 @@ export async function guardarImagenDeArma(ejecutor, id, bytes, ahora = new Date(
   if (!(tamano > 0 && tamano <= IMAGEN_ARMA.maxBytes)) {
     throw new TcgError("imagen_invalida", 400, "La imagen está vacía o pesa más de 1 MB.");
   }
-  // Copia a un Buffer propio: lo que sigue ya no trabaja sobre el objeto que llegó en la petición.
   const buf = Buffer.alloc(tamano);
   buf.set(bytes);
   let medidas;
@@ -450,6 +547,16 @@ export async function guardarImagenDeArma(ejecutor, id, bytes, ahora = new Date(
   if (medidas.ancho > IMAGEN_ARMA.maxAncho || medidas.alto > IMAGEN_ARMA.maxAlto) {
     throw new TcgError("imagen_invalida", 400, `La imagen mide más de ${IMAGEN_ARMA.maxAncho}×${IMAGEN_ARMA.maxAlto}.`);
   }
+  return buf;
+}
+
+/**
+ * Guarda el arte del Arma: un WebP estático (el mantenedor lo convierte en el navegador, como los
+ * formularios), validado por su contenedor con `validarWebp` (sin `sharp` en producción).
+ */
+export async function guardarImagenDeArma(ejecutor, id, bytes, ahora = new Date()) {
+  const n = idDeArma(id);
+  const buf = webpDeCarta(bytes);
   const e = await conTablas(ejecutor);
   const version = ahora.getTime().toString(36);
   const res = await e.execute("UPDATE tcg_arma SET imagen = ?, imagen_version = ?, actualizado = ? WHERE id = ?", [
@@ -459,7 +566,7 @@ export async function guardarImagenDeArma(ejecutor, id, bytes, ahora = new Date(
     n,
   ]);
   if (!Number(res.rowsAffected)) {
-    throw new TcgError("no_encontrado", 404, "Esa Arma ya no existe.");
+    throw new TcgError("no_encontrado", 404, "Esa carta ya no existe.");
   }
   return leerArma(e, n);
 }
@@ -492,8 +599,9 @@ export async function leerImagenDeArma(ejecutor, id) {
 }
 
 /**
- * Las Armas creadas como las usa el JUEGO: habilidades ya resueltas (objetos, en orden) y la URL de su
- * arte. Dos consultas. Un Arma que ya no pasa la validación se omite en vez de romper la partida.
+ * Las cartas creadas como las usa el JUEGO: habilidades ya resueltas (objetos, en orden), la URL de su
+ * arte y, en los VTubers, los slugs de sus facciones (`cargarApoyoTcg` les pone nombre, emblema y madres).
+ * Dos consultas. Una carta que ya no pasa la validación se omite en vez de romper la partida.
  */
 export async function armasParaJuego(ejecutor) {
   const e = await conTablas(ejecutor);
@@ -505,17 +613,128 @@ export async function armasParaJuego(ejecutor) {
   const salida = [];
   for (const f of rows) {
     const a = filaAArma(f);
-    const v = validarArma(a);
+    const v = validarCartaCreada(a);
     if (!v.ok) {
       continue;
     }
     salida.push({
-      ...v.arma,
+      ...v.carta,
       id: a.id,
       codigo: a.codigo,
       imagen: a.imagen,
-      habilidades: v.arma.habilidades.map((id) => porId.get(id)).filter(Boolean),
+      habilidades: v.carta.habilidades.map((id) => porId.get(id)).filter(Boolean),
     });
   }
   return salida;
 }
+
+// --- Arte propio (VTuber) y fondo propio de la carta del TCG de una ficha ---------------------------
+
+/**
+ * Las dos capas propias de la carta del juego de una ficha: el VTuber (`tcg_arte`, 2026-12-18) y el
+ * fondo (`tcg_fondo`, 2026-12-19). Mismas reglas y mismas consultas; cambia la tabla y la ruta pública.
+ */
+const CAPAS = {
+  vtuber: { tabla: "tcg_arte", ruta: "/api/game/arte" },
+  fondo: { tabla: "tcg_fondo", ruta: "/api/game/fondo" },
+};
+
+/** Ruta pública del arte TCG de una ficha; la versión en la URL deja cachearla para siempre. */
+export const urlArteDeFicha = (slug, version) => `${CAPAS.vtuber.ruta}/${slug}?v=${encodeURIComponent(version)}`;
+/** Ruta pública del fondo TCG de una ficha (misma regla de versión). */
+export const urlFondoDeFicha = (slug, version) => `${CAPAS.fondo.ruta}/${slug}?v=${encodeURIComponent(version)}`;
+
+const slugDeArte = (slug) => {
+  if (!esSlugDeFicha(slug)) {
+    throw new TcgError("no_encontrado", 404, "Esa ficha no existe.");
+  }
+  return slug;
+};
+
+const urlDeCapa = (capa, slug, version) => `${CAPAS[capa].ruta}/${slug}?v=${encodeURIComponent(version)}`;
+
+async function guardarCapa(capa, ejecutor, slug, bytes, autor, ahora) {
+  const s = slugDeArte(slug);
+  const buf = webpDeCarta(bytes);
+  const e = await conTablas(ejecutor);
+  const version = ahora.getTime().toString(36);
+  await e.execute(
+    `INSERT INTO ${CAPAS[capa].tabla} (slug, imagen, imagen_version, actualizado, autor) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(slug) DO UPDATE SET imagen = excluded.imagen, imagen_version = excluded.imagen_version,
+       actualizado = excluded.actualizado, autor = excluded.autor`,
+    [s, buf, version, ahora.toISOString(), autor],
+  );
+  return { slug: s, imagen: urlDeCapa(capa, s, version) };
+}
+
+async function quitarCapa(capa, ejecutor, slug) {
+  const s = slugDeArte(slug);
+  const e = await conTablas(ejecutor);
+  await e.execute(`DELETE FROM ${CAPAS[capa].tabla} WHERE slug = ?`, [s]);
+  return { slug: s, imagen: null };
+}
+
+async function leerCapa(capa, ejecutor, slug) {
+  if (!esSlugDeFicha(slug)) {
+    return null;
+  }
+  const e = await conTablas(ejecutor);
+  const { rows } = await e.execute(`SELECT imagen, imagen_version FROM ${CAPAS[capa].tabla} WHERE slug = ?`, [slug]);
+  const f = rows[0];
+  if (!f?.imagen) {
+    return null;
+  }
+  const v = f.imagen;
+  const bytes = Buffer.isBuffer(v) ? v : Buffer.from(v instanceof ArrayBuffer ? new Uint8Array(v) : v);
+  return { bytes, version: String(f.imagen_version ?? "") };
+}
+
+async function capasParaJuego(capa, ejecutor, slugs) {
+  const unicos = [...new Set(slugs)].filter(esSlugDeFicha);
+  const salida = new Map();
+  if (!unicos.length) {
+    return salida;
+  }
+  const e = await conTablas(ejecutor);
+  const marcas = unicos.map(() => "?").join(",");
+  const { rows } = await e.execute(`SELECT slug, imagen_version FROM ${CAPAS[capa].tabla} WHERE slug IN (${marcas})`, unicos);
+  for (const f of rows) {
+    salida.set(String(f.slug), urlDeCapa(capa, String(f.slug), String(f.imagen_version)));
+  }
+  return salida;
+}
+
+/**
+ * Guarda el arte propio de la carta del TCG de una ficha (reemplaza el anterior). Mismas reglas que el
+ * arte de una carta creada (`webpDeCarta`). No mira si la ficha existe: el catálogo vive en otra base;
+ * un arte de un slug sin ficha simplemente no lo usa nadie.
+ * @returns {Promise<{ slug: string, imagen: string }>}
+ */
+export const guardarArteDeFicha = (ejecutor, slug, bytes, autor = null, ahora = new Date()) =>
+  guardarCapa("vtuber", ejecutor, slug, bytes, autor, ahora);
+
+/** Quita el arte TCG de la ficha: su carta vuelve a usar la imagen del catálogo. */
+export const quitarArteDeFicha = (ejecutor, slug) => quitarCapa("vtuber", ejecutor, slug);
+
+/** Los bytes del arte TCG (WebP) o `null`. Lo sirve `GET /api/game/arte/:slug` a cualquiera. */
+export const leerArteDeFicha = (ejecutor, slug) => leerCapa("vtuber", ejecutor, slug);
+
+/**
+ * Por slug, la URL del arte TCG de las fichas que lo tienen. UNA consulta para toda la página y sin bajar
+ * los bytes (solo la versión).
+ * @returns {Promise<Map<string, string>>}
+ */
+export const artesParaJuego = (ejecutor, slugs) => capasParaJuego("vtuber", ejecutor, slugs);
+
+/** Guarda el fondo propio de la carta del TCG de una ficha (mismas reglas que el arte). */
+export const guardarFondoDeFicha = (ejecutor, slug, bytes, autor = null, ahora = new Date()) =>
+  guardarCapa("fondo", ejecutor, slug, bytes, autor, ahora);
+
+/** Quita el fondo TCG de la ficha: su carta vuelve al fondo del catálogo (o al degradado de sus colores). */
+export const quitarFondoDeFicha = (ejecutor, slug) => quitarCapa("fondo", ejecutor, slug);
+
+/** Los bytes del fondo TCG (WebP) o `null`. Lo sirve `GET /api/game/fondo/:slug` a cualquiera. */
+export const leerFondoDeFicha = (ejecutor, slug) => leerCapa("fondo", ejecutor, slug);
+
+/** Por slug, la URL del fondo TCG de las fichas que lo tienen (una consulta por página). */
+export const fondosParaJuego = (ejecutor, slugs) => capasParaJuego("fondo", ejecutor, slugs);

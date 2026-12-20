@@ -5,6 +5,7 @@
  */
 import type {
   AdminStats,
+  Encuadre,
   AdminCorreoFilter,
   AdminListResponse,
   AdminStatusFilter,
@@ -448,6 +449,9 @@ export interface HabilidadTcgAdmin {
     origen?: string;
     contra?: string;
     que?: string;
+    clave?: string;
+    duracion?: string;
+    hasta?: string;
   }>;
   /** Cómo se lee el efecto en la carta, escrito a mano; sin él se genera de los efectos. */
   textoPropio?: string;
@@ -468,10 +472,21 @@ export interface AsignacionTcgAdmin {
   actualizado: string;
 }
 
-/** Arma (Accesorio) creada en el mantenedor (`validarArma` de `shared/tcg-habilidades.mjs`). */
+/** Tipos de carta que se crean en el mantenedor («hechizo» = Canje). */
+export type TipoCartaCreada = "vtuber" | "arma" | "escenario" | "hechizo";
+
+/**
+ * Carta creada en el mantenedor (`validarCartaCreada` de `shared/tcg-habilidades.mjs`): Arma, VTuber,
+ * Escenario o Canje. Lo que no aplica a su tipo llega en 0, `[]` o `null`.
+ */
 export interface ArmaTcgAdmin {
   id: number;
-  /** `ARM-<id>`: el código de la carta en el juego y en los mazos guardados. */
+  /** No cambia al editar (el código depende de él). */
+  tipo: TipoCartaCreada;
+  /**
+   * `ARM-<id>`, `VTC-<id>`, `ESC-<id>` o `CNJ-<id>`: el código de la carta en el juego y en los mazos
+   * guardados (`codigoDeCartaCreada`).
+   */
   codigo: string;
   nombre: string;
   rareza: "normal" | "rara" | "epica" | "legendaria";
@@ -485,12 +500,23 @@ export interface ArmaTcgAdmin {
   claves: Array<{ id: string; n?: number }>;
   portador: string | null;
   portadorNombre: string | null;
+  /** Solo VTuber: slugs de sus facciones (0 a 2). */
+  facciones: string[];
+  /** Posición y zoom del dibujo; `null` o ausente = el encuadre de siempre. */
+  encuadre?: Encuadre | null;
+  /**
+   * Código de la carta de DISEÑO que esta reemplaza (`SUP-H1`): entonces `codigo` es ese mismo. Solo se
+   * fija al crearla; `null` o ausente = carta nueva.
+   */
+  reemplaza?: string | null;
   /** URL del arte (con versión) o `null`. */
   imagen: string | null;
   actualizado: string;
 }
 
+/** Lo que manda el formulario. `tipo` solo cuenta al crear: al editar, el servidor usa el guardado. */
 export type ArmaTcgBorrador = Omit<ArmaTcgAdmin, "id" | "codigo" | "imagen" | "actualizado">;
+export type CartaTcgAdmin = ArmaTcgAdmin;
 
 export interface ResumenRechazos {
   dias: number;
@@ -1000,6 +1026,34 @@ export const api = {
     });
   },
   /** La ficha como la ve el juego (para la vista previa de la carta). Sin Next (Express local) da 404. */
+  /** Arte propio de la carta del TCG de una ficha (WebP, aparte de la imagen del catálogo). */
+  subirArteTcg(token: string, slug: string, imagen: Blob) {
+    return request<{ slug: string; imagen: string }>(`/api/admin/tcg/arte/${encodeURIComponent(slug)}`, {
+      method: "PUT",
+      headers: { ...bearer(token), "content-type": "image/webp" },
+      body: imagen,
+    });
+  },
+  /** Fondo propio de la carta del TCG de una ficha (WebP, va detrás del VTuber). */
+  subirFondoTcg(token: string, slug: string, imagen: Blob) {
+    return request<{ slug: string; imagen: string }>(`/api/admin/tcg/fondo/${encodeURIComponent(slug)}`, {
+      method: "PUT",
+      headers: { ...bearer(token), "content-type": "image/webp" },
+      body: imagen,
+    });
+  },
+  quitarFondoTcg(token: string, slug: string) {
+    return request<{ slug: string; imagen: null }>(`/api/admin/tcg/fondo/${encodeURIComponent(slug)}`, {
+      method: "DELETE",
+      headers: bearer(token),
+    });
+  },
+  quitarArteTcg(token: string, slug: string) {
+    return request<{ slug: string; imagen: null }>(`/api/admin/tcg/arte/${encodeURIComponent(slug)}`, {
+      method: "DELETE",
+      headers: bearer(token),
+    });
+  },
   fichaTcg(token: string, slug: string) {
     return request<{ ficha: FichaTcg | null }>(`/api/admin/tcg/ficha/${encodeURIComponent(slug)}`, {
       headers: bearer(token),

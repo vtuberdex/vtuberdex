@@ -1,8 +1,19 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
 import { describe, expect, it } from "vitest";
 
-import { CARTAS_DE_APOYO, type FichaTcg } from "./cartas";
-import { fueraDeFaccion, leerMazo, mazoDesdeGuardado, modoDe, problemasDelMazo, totalDe, type MazoGuardado } from "./mazo-guardado";
+import { armarMazo, CARTAS_DE_APOYO, cartaDeFicha, type FichaTcg } from "./cartas";
+import {
+  fueraDeFaccion,
+  legendariasDeMas,
+  leerMazo,
+  mazoDesdeGuardado,
+  modoDe,
+  problemasDelMazo,
+  sinFichasRetiradas,
+  sinLegendariasDeMas,
+  totalDe,
+  type MazoGuardado,
+} from "./mazo-guardado";
 
 const ficha = (i: number): FichaTcg => ({
   slug: `v-${i}`,
@@ -15,6 +26,8 @@ const ficha = (i: number): FichaTcg => ({
   powerScore: null,
   premium: null,
   habilidades: [],
+  // Coste fijo: sin stats el Coste sale de un hash del slug y alguna saldría Legendaria (1 copia).
+  tcg: { habilidades: null, claves: null, stats: { coste: 3 } },
 });
 
 const conFacciones = (f: FichaTcg, ...slugs: string[]): FichaTcg => ({
@@ -42,6 +55,18 @@ describe("mazo guardado", () => {
     expect(p).toMatch(/a: 4 copias/);
     expect(p).toMatch(/al menos 8 VTubers/);
     expect(p).toMatch(/SUP-ZZ/);
+  });
+
+  it("quita del mazo guardado las VTubers que el servidor ya no devuelve (Black Label, bajas)", () => {
+    const m = mazoCompleto();
+    const vigentes = Object.keys(m.vtubers).filter((s) => s !== "v-3"); // v-3: Black Label
+    const { mazo, quitadas } = sinFichasRetiradas(m, vigentes);
+    expect(quitadas).toBe(3);
+    expect(mazo.vtubers["v-3"]).toBeUndefined();
+    expect(totalDe(mazo)).toBe(37);
+    expect(mazo.apoyo).toEqual(m.apoyo);
+    // Sin nada que quitar devuelve el mismo mazo (no dispara un guardado de más).
+    expect(sinFichasRetiradas(m, Object.keys(m.vtubers))).toEqual({ mazo: m, quitadas: 0 });
   });
 
   it("leerMazo descarta basura sin romperse", () => {
@@ -100,5 +125,71 @@ describe("mazo guardado", () => {
       expect(raro?.modo).toBeUndefined();
       expect(raro?.insignia).toBeUndefined();
     });
+  });
+});
+
+describe("una copia por Legendaria (Ritcher Code, 2026-12-19)", () => {
+  const legendaria = (i: number): FichaTcg => ({ ...ficha(i), tcg: { habilidades: null, claves: null, stats: { coste: 8 } } });
+  // 3 Legendarias distintas + 9 VTubers comunes × 3 + 5 apoyos × 2 = 40.
+  const fichas = [legendaria(1), legendaria(2), legendaria(3), ...Array.from({ length: 9 }, (_, i) => ficha(i + 4))];
+  const mazo = (copiasLeg: number): MazoGuardado => ({
+    nombre: "Leg",
+    vtubers: {
+      "v-1": copiasLeg,
+      "v-2": 1,
+      "v-3": 1,
+      ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`v-${i + 4}`, 3])),
+    },
+    apoyo: Object.fromEntries(CARTAS_DE_APOYO.filter((c) => c.rareza !== "legendaria").slice(0, 5).map((c) => [c.codigo, 2])),
+  });
+
+  it("las fichas de prueba son Legendarias", () => {
+    expect(cartaDeFicha(legendaria(1)).rareza).toBe("legendaria");
+  });
+
+  it("una copia de cada Legendaria distinta vale", () => {
+    expect(totalDe(mazo(1))).toBe(40);
+    expect(problemasDelMazo(mazo(1), undefined, undefined, fichas)).toEqual([]);
+    expect(legendariasDeMas(mazo(1), fichas)).toEqual([]);
+  });
+
+  it("dos o tres copias de la misma Legendaria no valen, aunque quepan en el tope general", () => {
+    const m = { ...mazo(3), vtubers: { ...mazo(3).vtubers, "v-4": 1 } };
+    const p = problemasDelMazo(m, undefined, undefined, fichas).join(" ");
+    expect(p).toMatch(/V1 es Legendaria: solo cabe 1 copia por mazo \(tiene 3\)/);
+    expect(p).not.toMatch(/V2|V3/);
+  });
+
+  it("el constructor deja cada Legendaria en 1 copia con un botón (mazos guardados de antes)", () => {
+    const m = mazo(3);
+    expect(legendariasDeMas(m, fichas)).toEqual([{ tipo: "vtubers", clave: "v-1", tope: 1 }]);
+    const arreglado = sinLegendariasDeMas(m, fichas);
+    expect(arreglado.vtubers["v-1"]).toBe(1);
+    expect(arreglado.vtubers["v-4"]).toBe(3);
+    expect(legendariasDeMas(arreglado, fichas)).toEqual([]);
+    // Sin Legendarias de más, devuelve el mismo mazo.
+    const bien = mazo(1);
+    expect(sinLegendariasDeMas(bien, fichas)).toBe(bien);
+  });
+
+  it("también cuenta para las cartas de apoyo Legendarias", () => {
+    const leg = CARTAS_DE_APOYO.find((c) => c.rareza === "legendaria");
+    expect(leg).toBeDefined();
+    const m = { ...mazo(1), apoyo: { ...mazo(1).apoyo, [leg!.codigo]: 2 } };
+    expect(problemasDelMazo(m, undefined, undefined, fichas).join(" ")).toMatch(/es Legendaria: solo cabe 1 copia/);
+  });
+
+  it("los mazos al azar llevan una sola copia de cada Legendaria", () => {
+    const cartas = fichas.map(cartaDeFicha);
+    let s = 5;
+    const codigos = armarMazo(cartas, CARTAS_DE_APOYO, () => ((s = (s * 16807) % 2147483647) / 2147483647));
+    const cuenta = new Map<string, number>();
+    for (const c of codigos) {
+      cuenta.set(c, (cuenta.get(c) ?? 0) + 1);
+    }
+    for (const c of [...cartas, ...CARTAS_DE_APOYO].filter((d) => d.rareza === "legendaria")) {
+      expect(cuenta.get(c.codigo) ?? 0, c.codigo).toBeLessThanOrEqual(1);
+    }
+    expect(codigos).toHaveLength(40);
   });
 });

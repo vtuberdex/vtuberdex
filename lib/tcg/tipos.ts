@@ -6,6 +6,7 @@
  * `aplicarAccion(estado, accion) → estado` que se pueda clonar, guardar o comparar en un test.
  */
 
+import type { Encuadre } from "@/lib/types";
 import type { Reglas } from "./reglas";
 
 /**
@@ -24,7 +25,12 @@ export type Activador =
   /** Al declarar un ataque con este VTuber (antes de que se resuelva). */
   | "al_atacar"
   /** Cuando este VTuber recibe daño y sigue en mesa. */
-  | "al_recibir_dano";
+  | "al_recibir_dano"
+  /**
+   * Cuando un VTuber rival lo elige como blanco de un ataque, antes del golpe (glosario de mad,
+   * 2026-12-19, «Reacción de combate»): el atacante es el alcance `atacante`.
+   */
+  | "al_ser_atacado";
 /** Palabras clave (ver `palabras-clave.ts`, donde está qué hace cada una). */
 export type PalabraClave =
   | "debut"
@@ -42,7 +48,14 @@ export type PalabraClave =
   /** Si tumba a un VTuber en combate, el daño que sobra va a los PV del rival. */
   | "arrollar"
   /** Puede atacar N veces por turno. */
-  | "ataque_multiple";
+  | "ataque_multiple"
+  /** Drenaje de Vida: el daño de combate que hace lo recupera su controlador en PV. */
+  | "robo_de_vida"
+  /**
+   * Contra-efecto (hand trap): desde la mano, cuando el rival activa una habilidad o juega un Canje,
+   * su dueño puede descartarla para anularlo (una vez por turno).
+   */
+  | "contra_efecto";
 export type JugadorId = 0 | 1;
 
 /** A quién toca un efecto sin objetivo elegido. */
@@ -55,6 +68,9 @@ export type Alcance =
   | "rival_aleatorio"
   | "todos_rivales"
   | "rival_mas_fuerte" // el VTuber rival de más Ataque
+  | "propio_elegido" // uno de tus VTubers, a elección del jugador al resolverse
+  | "rival_elegido" // un VTuber rival, a elección del jugador al resolverse
+  | "atacante" // el VTuber rival que lo ataca o con el que choca («Al ser atacado», «Al recibir daño» en combate)
   | "objetivo"; // lo eligió quien jugó la carta
 
 /** De dónde sale o adónde va una carta en los efectos de zonas. */
@@ -65,6 +81,23 @@ export type Lado = "propio" | "rival";
 export type Contra = TipoCarta | "faccion";
 /** Qué impide «Restringir» al rival durante su próximo turno. */
 export type Restriccion = "atacar" | "habilidades" | "invocar" | "robar";
+/**
+ * Cuánto dura lo que da un efecto temporal (palabra clave otorgada, Defensa temporal):
+ * `turno` = hasta el final de este turno; `hasta_tu_turno` = hasta que empiece el próximo turno de
+ * quien usó el efecto (protege durante el turno rival); `permanente` = mientras siga en mesa.
+ */
+export type Duracion = "turno" | "hasta_tu_turno" | "permanente";
+/** Palabras clave que un efecto puede dar a un VTuber en mesa (`otorgar_clave`). */
+export type ClaveOtorgable =
+  | "guardia"
+  | "arrollar"
+  | "ataque_multiple"
+  | "shadowban"
+  | "mod_shield"
+  | "callout"
+  /** Dado al entrar, le deja atacar ese mismo turno. */
+  | "debut"
+  | "robo_de_vida";
 
 /** Efectos que el motor sabe ejecutar. El texto impreso se genera a partir de esto. */
 export type Efecto =
@@ -79,8 +112,13 @@ export type Efecto =
   | { tipo: "viewers"; n: number }
   | { tipo: "destruir"; maxAtaque: number; alcance: Alcance }
   | { tipo: "recuperar_del_hiatus"; faccion?: string }
-  /** Aura continua: +n Ataque mientras la fuente está en juego (y cumple su requisito). */
-  | { tipo: "aura_ataque"; n: number; alcance: Alcance }
+  /**
+   * Auras continuas: +n Ataque, Defensa o Salud mientras la fuente está en juego (y cumple su
+   * requisito). Con `faccion`, solo a los VTubers de esa facción (Escenario de facción, 2026-12-20).
+   */
+  | { tipo: "aura_ataque"; n: number; alcance: Alcance; faccion?: string }
+  | { tipo: "aura_defensa"; n: number; alcance: Alcance; faccion?: string }
+  | { tipo: "aura_salud"; n: number; alcance: Alcance; faccion?: string }
   // --- mano y mazo ---
   | { tipo: "descartar"; n: number }
   | { tipo: "descartar_rival"; n: number }
@@ -131,10 +169,32 @@ export type Efecto =
   | { tipo: "cegar"; n: number }
   /** Coste: manda al Hiatus a otro VTuber propio; si no hay, el resto de la habilidad no se resuelve. */
   | { tipo: "sacrificar" }
+  /**
+   * Coste: paga N Viewers de los que tienes este turno; si no te alcanzan, el resto de la habilidad
+   * no se resuelve. Es el «Transformar» de la matriz de Ritcher (pagar Viewers para subir stats).
+   */
+  | { tipo: "pagar_viewers"; n: number }
   /** La fuente copia stats impresos y habilidades del VTuber más caro de `origen` (mesa o Hiatus). */
   | { tipo: "copiar"; origen: "mesa" | "hiatus" }
   /** Pone boca abajo en la mesa propia la primera carta del mazo rival (cuenta como un VTuber 1/1/1). */
-  | { tipo: "tope_rival_boca_abajo" };
+  | { tipo: "tope_rival_boca_abajo" }
+  /**
+   * Da una palabra clave a los VTubers de `alcance` por un tiempo (Provocación = `guardia`, ataque
+   * doble = `ataque_multiple`, que otorgada vale 2 ataques por turno). Matriz de Ritcher, fase 1.
+   */
+  | { tipo: "otorgar_clave"; clave: ClaveOtorgable; duracion: Duracion; alcance: Alcance }
+  /** +n Defensa que se va al vencer (lo que quede de ella: el daño gasta primero esta Defensa). */
+  | { tipo: "defensa_temporal"; n: number; hasta: Exclude<Duracion, "permanente">; alcance: Alcance }
+  // --- glosario de mad (2026-12-19) ---
+  /** Mira la mano rival y pone en TU mesa un VTuber de ella de Coste ≤ n (sigue siendo de su dueño). */
+  | { tipo: "invocar_de_mano_rival"; n: number }
+  /** Rescata n cartas tuyas desterradas hacia `destino` (mano o mazo). */
+  | { tipo: "rescatar_desterrada"; n: number; destino: Destino }
+  /**
+   * Interno (no se elige en el mantenedor): la ventana en que el rival puede descartar una carta con
+   * Contra-efecto para anular lo que se está activando.
+   */
+  | { tipo: "contra_efecto" };
 
 /**
  * Indie: siempre activa. Facción: se activa si OTRO VTuber propio en mesa comparte alguna de las
@@ -179,6 +239,8 @@ export type DefCarta = {
   /** Vista: slug de la ficha, imagen del personaje, color de tema, emblemas. */
   slug?: string;
   imagen?: string;
+  /** Posición y zoom del dibujo fijados en el mantenedor (sin él, el encuadre de siempre). */
+  encuadre?: Encuadre;
   color?: string;
   /** Fondo de la ficha: color secundario e imagen de fondo (si la tiene), como su carta del catálogo. */
   colorSecundario?: string;
@@ -242,6 +304,18 @@ export type VtuberEnMesa = {
   copia?: string;
   /** Boca abajo: la carta real que esconde (de otro mazo); al salir de la mesa va al Hiatus de su dueño. */
   oculta?: CartaEnJuego;
+  /**
+   * Palabras clave que le dio un efecto (`otorgar_clave`). `vence` = número de turno al EMPEZAR el
+   * cual se quita; sin `vence`, dura mientras siga en mesa.
+   */
+  clavesOtorgadas?: { clave: ClaveOtorgable; vence?: number }[];
+  /**
+   * Lo que le dan ahora las auras de Defensa y Salud (`sincronizarAuras`): se suma al entrar en su
+   * alcance y se quita al salir (la Salud nunca baja de 1 por eso).
+   */
+  auraAplicada?: { defensa: number; salud: number };
+  /** Defensa temporal que le queda (`defensa_temporal`): se descuenta de `defensa` al vencer. */
+  defensaTemporal?: { n: number; vence: number }[];
 };
 
 /**
@@ -281,7 +355,9 @@ export type Jugador = {
   jugadasTurno: number;
   /** Cartas que ya volvieron del Hiatus con VOD (una vez por partida cada una). */
   vodUsados: string[];
-  /** Fuera del juego (Desterrar): no vuelven por ningún efecto. */
+  /** Turno en que ya usó un Contra-efecto (uno por turno). */
+  contraTurno?: number;
+  /** Fuera del juego (Desterrar): solo vuelven con «Rescate desde el Destierro» (`rescatar_desterrada`). */
   desterradas?: CartaEnJuego[];
   marcas?: Marcas;
 };
@@ -308,6 +384,8 @@ export type ContextoEfecto = {
   /** Tipo de la carta que causa el efecto (para Inmunidad). */
   origen?: TipoCarta;
   facciones?: string[];
+  /** El VTuber rival del combate («Al ser atacado», o «Al recibir daño» de un choque): alcance `atacante`. */
+  atacante?: string;
 };
 
 /**
@@ -376,6 +454,8 @@ export type Estado = {
   registro: string[];
   /** Elecciones pendientes (ver `Eleccion`); la primera es la que toca. */
   elecciones?: Eleccion[];
+  /** El jugador activo terminó su turno y está eligiendo qué descartar por el tope de mano. */
+  cerrandoTurno?: boolean;
 };
 
 export type Accion =

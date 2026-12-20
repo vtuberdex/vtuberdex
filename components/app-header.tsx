@@ -25,7 +25,7 @@ export function AppHeader() {
       <div className="mx-auto flex h-14 w-full max-w-[1600px] items-center gap-2 px-3 sm:gap-4 sm:px-6 lg:px-8">
         <SideMenu />
         <Link href="/" className="dex-marca flex items-center gap-2.5">
-          <span className="font-heading text-sm uppercase tracking-[0.08em] text-dex-ink sm:text-base sm:tracking-[0.2em]">
+          <span className="dex-oro-texto font-heading text-sm uppercase tracking-[0.08em] sm:text-base sm:tracking-[0.2em]">
             VTuberDex
           </span>
         </Link>
