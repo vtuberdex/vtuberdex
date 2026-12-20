@@ -417,12 +417,51 @@ export function ataqueEfectivo(e: Estado, uid: string): number {
       if (ef.tipo !== "aura_ataque") {
         continue;
       }
-      if (aplicaAura(e, jugador, ef.alcance, fuente, v)) {
+      if (aplicaAura(e, jugador, ef.alcance, fuente, v) && deFaccion(e, v, ef.faccion)) {
         total += ef.n;
       }
     }
   }
   return Math.max(0, total);
+}
+
+/** Sin facción pedida, cualquiera; con ella, solo quien la tiene en su linaje (subfacción = su madre). */
+const deFaccion = (e: Estado, v: VtuberEnMesa, faccion: string | undefined) =>
+  !faccion || defDe(e, v.def).facciones.includes(faccion);
+
+/**
+ * Auras de Defensa y Salud (Escenario de facción, 2026-12-20): a diferencia del Ataque, estos stats se
+ * GASTAN (la Defensa es un escudo, la Salud baja con el daño), así que no se calculan al vuelo. Después
+ * de cada acción se suma a cada VTuber lo que le falta de su aura y se le quita lo que ya no le toca
+ * (la Defensa que quede, la Salud sin bajar de 1). Así el escudo del aura se gasta como cualquier otro.
+ */
+function sincronizarAuras(e: Estado) {
+  for (const j of [0, 1] as const) {
+    const auras = aurasDe(e, j).filter(({ fuente, h }) => requisitoCumplido(e, j, h.requisito, fuente));
+    for (const v of e.jugadores[j].mesa) {
+      const quiere = { defensa: 0, salud: 0 };
+      for (const { fuente, h } of auras) {
+        for (const ef of h.efectos) {
+          if ((ef.tipo === "aura_defensa" || ef.tipo === "aura_salud") && aplicaAura(e, j, ef.alcance, fuente, v) && deFaccion(e, v, ef.faccion)) {
+            quiere[ef.tipo === "aura_defensa" ? "defensa" : "salud"] += ef.n;
+          }
+        }
+      }
+      const tiene = v.auraAplicada ?? { defensa: 0, salud: 0 };
+      if (quiere.defensa === tiene.defensa && quiere.salud === tiene.salud) {
+        continue;
+      }
+      const dDef = quiere.defensa - tiene.defensa;
+      v.defensa = dDef >= 0 ? v.defensa + dDef : Math.max(0, v.defensa + dDef);
+      const dSal = quiere.salud - tiene.salud;
+      v.salud = dSal >= 0 ? v.salud + dSal : Math.max(Math.min(1, v.salud), v.salud + dSal);
+      if (quiere.defensa || quiere.salud) {
+        v.auraAplicada = quiere;
+      } else {
+        delete v.auraAplicada;
+      }
+    }
+  }
 }
 
 function aplicaAura(e: Estado, j: JugadorId, alcance: Alcance, fuente: string | null, v: VtuberEnMesa): boolean {
@@ -796,7 +835,7 @@ function objetivosDeAlcance(e: Estado, alcance: Alcance, ctx: Contexto): VtuberE
 
 /** El efecto deja que el jugador elija a qué VTuber toca (y no es continuo, que no puede preguntar). */
 function alcanceElegido(ef: Efecto): boolean {
-  if (!("alcance" in ef) || ef.tipo === "aura_ataque" || ef.tipo === "inmunidad") {
+  if (!("alcance" in ef) || ef.tipo === "aura_ataque" || ef.tipo === "aura_defensa" || ef.tipo === "aura_salud" || ef.tipo === "inmunidad") {
     return false;
   }
   return ef.alcance === "propio_elegido" || ef.alcance === "rival_elegido";
@@ -888,8 +927,10 @@ function resolverEfectos(e: Estado, efectos: Efecto[], ctx: Contexto, ev: Evento
         }
         break;
       case "aura_ataque":
+      case "aura_defensa":
+      case "aura_salud":
       case "inmunidad":
-        break; // continuos: los leen `ataqueEfectivo` y `esInmune`
+        break; // continuos: los leen `ataqueEfectivo`, `sincronizarAuras` y `esInmune`
       default:
         resolverEfectoNuevo(e, ef, ctx, ev);
     }
@@ -923,8 +964,45 @@ function dispararHabilidades(
       return;
     }
     anotar(e, `${nombreJugador(j)}: ${def.nombre} activa «${h.nombre}».`);
-    resolverEfectos(e, h.efectos, { ...extra, jugador: j, fuente, requisito: h.requisito, origen: def.tipo, facciones: def.facciones }, ev);
+    const ctx: Contexto = { ...extra, jugador: j, fuente, requisito: h.requisito, origen: def.tipo, facciones: def.facciones };
+    if (!abrirContraEfecto(e, ctx, h.efectos)) {
+      resolverEfectos(e, h.efectos, ctx, ev);
+    }
   });
+}
+
+/**
+ * Contra-efecto (glosario de mad, H-48, y pedido de Ritcher, 2026-12-20: «descartar una carta de la
+ * mano para anular un efecto»). Si el rival de quien activa tiene en la mano una carta con
+ * Contra-efecto y no usó ninguna este turno, se le pregunta (una `Eleccion` suya, que puede dejar
+ * pasar sin marcar nada) ANTES de resolver: los efectos esperan como `resto`. Devuelve true si abrió
+ * la ventana (quien llama no resuelve nada más).
+ */
+function abrirContraEfecto(e: Estado, ctx: Contexto, efectos: Efecto[]): boolean {
+  const r = rival(ctx.jugador);
+  if (!efectos.length || !cartasDeContra(e, r).length) {
+    return false;
+  }
+  const el: Eleccion = { id: e.siguienteUid++, jugador: r, efecto: { tipo: "contra_efecto" }, ctx: { ...ctx }, resto: efectos };
+  if (e.elecciones?.length) {
+    e.elecciones.push(el);
+    return true;
+  }
+  prepararEleccion(e, el);
+  if (sinDecision(el)) {
+    return false;
+  }
+  e.elecciones = [el];
+  return true;
+}
+
+/** Cartas con Contra-efecto que `j` puede usar ahora (una por turno). */
+function cartasDeContra(e: Estado, j: JugadorId): CartaEnJuego[] {
+  const jug = e.jugadores[j];
+  if (jug.contraTurno === e.turno) {
+    return [];
+  }
+  return jug.mano.filter((c) => tiene(defDe(e, c.def), "contra_efecto"));
 }
 
 /** Anular: si el rival dejó una anulación pendiente sobre `j`, se gasta y el efecto no ocurre. */
@@ -1361,7 +1439,11 @@ function jugarCarta(e: Estado, j: JugadorId, accion: Extract<Accion, { tipo: "ju
   } else {
     // Canje: si el rival dejó un Anular, se paga y va al Hiatus sin hacer nada.
     if (!anulado(e, j, undefined, ev)) {
-      resolverEfectos(e, def.efectos, { jugador: j, fuente: null, objetivo: accion.objetivo, origen: "hechizo" }, ev);
+      const ctx: Contexto = { jugador: j, fuente: null, objetivo: accion.objetivo, origen: "hechizo" };
+      // Un Contra-efecto del rival puede anular sus efectos (sus palabras clave, como Donación, sí ocurren).
+      if (!abrirContraEfecto(e, ctx, def.efectos)) {
+        resolverEfectos(e, def.efectos, ctx, ev);
+      }
       clavesAlJugar(e, j, def, accion.objetivo, ev);
     }
     jug.hiatus.push(carta);
@@ -1921,6 +2003,14 @@ function llenarOpciones(
       uno(aptas, "Elige qué VTuber de la mano rival pasa a tu mesa");
       break;
     }
+    case "contra_efecto": {
+      // Quien elige es el rival de quien activa: `jug` es él.
+      el.cartas = cartasDeContra(e, j);
+      el.min = 0;
+      el.max = el.cartas.length ? 1 : 0;
+      el.texto = "El rival activa un efecto: descarta una carta con Contra-efecto para anularlo, o déjalo pasar";
+      break;
+    }
     case "rescatar_desterrada": {
       const fuera = jug.desterradas ?? [];
       const k = Math.min(ef.n, fuera.length);
@@ -2185,6 +2275,18 @@ function aplicarEleccion(e: Estado, el: Eleccion, uids: string[], fondo: string[
       }
       return true;
     }
+    case "contra_efecto": {
+      const carta = sacar(jug.mano, elegidas[0]);
+      if (!carta) {
+        return true; // lo deja pasar: el efecto sigue
+      }
+      jug.hiatus.push(carta);
+      jug.contraTurno = e.turno;
+      ev.push({ tipo: "descartar", jugador: j, uid: carta.uid });
+      aviso(`Contra-efecto: ${nombreDe(e, carta)} lo anula`);
+      anotar(e, `${nombreJugador(j)}: descarta ${nombreDe(e, carta)} y anula el efecto rival.`);
+      return false; // el resto (el efecto anulado) no se resuelve
+    }
     case "rescatar_desterrada": {
       const fuera = (jug.desterradas ??= []);
       let n = 0;
@@ -2363,6 +2465,9 @@ export function respuestaPorDefecto(e: Estado): Extract<Accion, { tipo: "elegir"
       const orden = [...cartas].sort((a, b) => coste(a) - coste(b));
       return { ...base, uids: ids(orden.slice(0, k)) };
     }
+    case "contra_efecto":
+      // La regla fija (IA y `accionesLegales`): la guarda para eso, así que anula lo primero que venga.
+      return { ...base, uids: ids(cartas.slice(0, 1)) };
     default:
       return { ...base, uids: ids(porCosteDesc(e, cartas).slice(0, k)) };
   }
@@ -2375,6 +2480,15 @@ function fallo(estado: Estado, error: string): Resultado {
 }
 
 export function aplicarAccion(original: Estado, accion: Accion): Resultado {
+  const r = aplicarAccionBase(original, accion);
+  if (!r.error && r.estado !== original) {
+    // Auras de Defensa y Salud: lo que cambió la acción (alguien entró o salió de su alcance).
+    sincronizarAuras(r.estado);
+  }
+  return r;
+}
+
+function aplicarAccionBase(original: Estado, accion: Accion): Resultado {
   if (original.fase === "fin") {
     return fallo(original, "La partida terminó.");
   }
@@ -2500,7 +2614,10 @@ export function aplicarAccion(original: Estado, accion: Accion): Resultado {
       ev.push({ tipo: "habilidad", jugador: j, uid: v.uid, nombre: h.nombre });
       if (!anulado(e, j, v.uid, ev)) {
         anotar(e, `${nombreJugador(j)}: ${def.nombre} usa «${h.nombre}».`);
-        resolverEfectos(e, h.efectos, { jugador: j, fuente: v.uid, requisito: h.requisito, origen: "vtuber", facciones: def.facciones }, ev);
+        const ctx: Contexto = { jugador: j, fuente: v.uid, requisito: h.requisito, origen: "vtuber", facciones: def.facciones };
+        if (!abrirContraEfecto(e, ctx, h.efectos)) {
+          resolverEfectos(e, h.efectos, ctx, ev);
+        }
       }
       return { estado: e, eventos: ev };
     }

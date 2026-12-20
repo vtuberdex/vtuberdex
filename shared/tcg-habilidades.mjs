@@ -51,7 +51,7 @@ const MENSAJE_ATACANTE = "«El VTuber que lo ataca» solo sirve en habilidades �
 
 /** Alcances que preguntan al resolverse: un efecto continuo (aura, inmunidad) no puede usarlos. */
 export const ALCANCES_ELEGIDOS = ["propio_elegido", "rival_elegido"];
-const CONTINUOS = new Set(["aura_ataque", "inmunidad"]);
+const CONTINUOS = new Set(["aura_ataque", "aura_defensa", "aura_salud", "inmunidad"]);
 
 /**
  * Opciones de los campos de lista que piden algunos efectos (además de `alcance`). El formulario
@@ -164,7 +164,10 @@ export const TIPOS_DE_EFECTO = [
   { id: "viewers", etiqueta: "+Viewers este turno", campos: ["n"] },
   { id: "destruir", etiqueta: "Enviar al Hiatus (Ataque ≤ N)", campos: ["maxAtaque", "alcance"] },
   { id: "recuperar_del_hiatus", etiqueta: "Recuperar VTuber del Hiatus", campos: ["faccion"] },
-  { id: "aura_ataque", etiqueta: "Aura de +Ataque (continua)", campos: ["n", "alcance"] },
+  // Con facción (opcional), el aura solo toca a esa facción: un Escenario de facción (Ritcher, 2026-12-20).
+  { id: "aura_ataque", etiqueta: "Aura de +Ataque (continua)", campos: ["n", "alcance", "faccion"] },
+  { id: "aura_defensa", etiqueta: "Aura de +Defensa (continua)", campos: ["n", "alcance", "faccion"] },
+  { id: "aura_salud", etiqueta: "Aura de +Salud (continua)", campos: ["n", "alcance", "faccion"] },
   // Catálogo ampliado (mad, 2026-12-16).
   { id: "descartar", etiqueta: "Descartar de tu mano", campos: ["n"], grupo: "Mano y mazo" },
   { id: "descartar_rival", etiqueta: "El rival descarta al azar", campos: ["n"], grupo: "Mano y mazo" },
@@ -214,7 +217,7 @@ export const TIPOS_DE_EFECTO = [
 ];
 
 /** Efectos continuos: los únicos que van en una habilidad «Siempre» (y solo ahí). */
-export const EFECTOS_CONTINUOS = new Set(["aura_ataque", "inmunidad"]);
+export const EFECTOS_CONTINUOS = new Set(["aura_ataque", "aura_defensa", "aura_salud", "inmunidad"]);
 
 /** Palabras clave que se pueden asignar a un VTuber; `numero` = llevan valor (Raid 2). */
 export const CLAVES_ASIGNABLES = [
@@ -232,6 +235,7 @@ export const CLAVES_ASIGNABLES = [
   { id: "arrollar", etiqueta: "Arrollar", numero: false },
   { id: "ataque_multiple", etiqueta: "Ataque múltiple", numero: true },
   { id: "robo_de_vida", etiqueta: "Robo de vida", numero: false },
+  { id: "contra_efecto", etiqueta: "Contra-efecto (desde la mano anula)", numero: false },
 ];
 
 /** Palabras clave que hacen algo por sí solas al jugar la carta (Donación cura, Resub recupera cartas). */
@@ -807,8 +811,10 @@ function validarCartaSinEncuadre(crudo) {
     // Un Canje hace algo con sus efectos o con una palabra clave que se resuelve sola al jugarlo
     // («Donación sorpresa», de diseño, solo trae Donación 5). Sin ninguna de las dos no haría nada.
     carta.efectos = validarEfectosSinFuente(c.efectos, 0, errores);
-    if (!errores.length && !carta.efectos.length && !carta.claves.some((k) => CLAVES_QUE_RESUELVEN_SOLAS.has(k.id))) {
-      errores.push({ ruta: "efectos", mensaje: "El Canje no hace nada: dale un efecto, Donación o Resub." });
+    // Contra-efecto también vale sin efectos: su gracia es descartarla desde la mano para anular.
+    const haceAlgo = carta.claves.some((k) => CLAVES_QUE_RESUELVEN_SOLAS.has(k.id) || k.id === "contra_efecto");
+    if (!errores.length && !carta.efectos.length && !haceAlgo) {
+      errores.push({ ruta: "efectos", mensaje: "El Canje no hace nada: dale un efecto, Donación, Resub o Contra-efecto." });
     }
   }
   if (errores.length) {
