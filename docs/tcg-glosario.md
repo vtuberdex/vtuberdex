@@ -8,7 +8,7 @@ actualízala) y el mantenedor lo ofrece en «Partir del glosario», arriba del e
 
 ## Cobertura
 
-- **Habilidades:** 52 de 55 tienen plantilla en el motor (8 aproximadas). Sin soporte: 3.
+- **Habilidades:** 52 de 55 tienen plantilla en el motor (7 aproximadas). Sin soporte: 3.
 - **Combinaciones:** 1326 de 1485 arman habilidades válidas (las otras 159 usan una de las 3 sin
   soporte). Cuando dos no caben en UNA habilidad (una continua, o dos momentos distintos como «Al atacar» y
   «Al ser atacado») salen como dos habilidades para la misma carta.
@@ -34,6 +34,18 @@ Todas las filas repiten las mismas opciones; en el formulario son menús, no hab
 - **Tomar VTuber de la mano rival** (efecto): mira la mano rival y pone uno de Coste ≤ N en tu mesa; sigue siendo del rival (H-45).
 - **Rescatar cartas desterradas** (efecto): del destierro a la mano o al mazo (H-50).
 - **Debut otorgado**: «Dar palabra clave» ofrece Debut; quien lo recibe ataca ese mismo turno (H-35).
+
+## Pedidos de Ritcher del 2026-12-20
+
+- **Escenarios de facción:** auras continuas de Ataque, Defensa y Salud con «Solo a la facción». Se crea la
+  habilidad «Siempre» (por ejemplo, «Tus VTubers de la facción X tienen +1 de Defensa») y se asigna al
+  Escenario. Defensa y Salud se suman al entrar en el aura y se quitan al salir (la Salud no baja de 1).
+- **Contra-efecto:** palabra clave de carta. Desde la mano, cuando el rival activa una habilidad o juega un
+  Canje, su dueño elige si la descarta para anularlo (una vez por turno; la IA la usa en cuanto puede). Un
+  Canje con solo Contra-efecto es válido.
+- **Crear desde el glosario:** «Crear habilidad» guarda en el catálogo la habilidad o la combinación elegida
+  sin pasar por el formulario, y «Crear las N habilidades base» agrega las del glosario que faltan. Las
+  listas para asignar habilidades tienen buscador.
 
 ## Las 55 habilidades
 
@@ -85,12 +97,12 @@ Todas las filas repiten las mismas opciones; en el formulario son menús, no hab
 | H-45 | Mirar mano y tomar control / invocar | Exacta | Al entrar · Indie: Mira la mano del rival, elige un VTuber de Coste 3 o menos y ponlo gratis en tu mesa (al salir, vuelve al Hiatus de su dueño). |
 | H-46 | Drenaje de Vida (al atacar/dañar) | Aproximada | Al entrar · Indie: Este VTuber gana Robo de vida. *(Recupera en PV todo el daño de combate que hace; el daño de efectos no cuenta.)* |
 | H-47 | Reacción de combate (Destruir atacante/bloqueador) | Exacta | Al ser atacado · Indie: Manda al Hiatus al VTuber que lo ataca. |
-| H-48 | Contra-efecto por descarte (Hand Trap) | Aproximada | Al entrar · Indie: Anula el próximo Canje o habilidad que active el rival antes del final de su próximo turno. *(El motor no responde desde la mano: se arma como un Canje con Clipped (se juega al defender) que anula. La plantilla deja la anulación lista.)* |
+| H-48 | Contra-efecto por descarte (Hand Trap) | Aproximada | Al entrar · Indie: Anula el próximo Canje o habilidad que active el rival antes del final de su próximo turno. *(El de verdad es la palabra clave Contra-efecto en la carta (desde la mano, la descartas para anular lo que activa el rival). Esta plantilla es la versión habilidad: deja una anulación lista.)* |
 | H-49 | Invocar desde el Hiatus | Exacta | Al entrar · Indie: Elige un VTuber de Coste 3 o menos de tu Hiatus y ponlo en juego gratis. |
 | H-50 | Rescate desde el Destierro | Exacta | Al entrar · Indie: Elige 1 carta tuya desterrada y devuélvela a tu mano. |
 | H-51 | Invocar desde el Mazo | Exacta | Al entrar · Indie: Elige un VTuber de Coste 3 o menos de tu mazo y ponlo en juego gratis. |
 | H-52 | Vínculo de Arma al Hiatus (Portador) | Sin soporte | Las Armas no disparan nada al ir al Hiatus y el motor no sabe buscar «a su portador». |
-| H-53 | Aura de Escenario por Facción | Aproximada | Siempre · Indie: Tus otros VTubers que comparten su facción tienen +1 de Ataque. *(El aura continua solo da Ataque; Defensa y Vida en aura todavía no existen.)* |
+| H-53 | Aura de Escenario por Facción | Exacta | Siempre · Indie: Tus VTubers tienen +1 de Ataque. Tus VTubers tienen +1 de Defensa. |
 | H-54 | Escudo / Barrera Temporal | Exacta | Al entrar · Indie: Uno de tus VTubers a tu elección gana +2 de Defensa hasta tu próximo turno. |
 | H-55 | Redirección de Objetivo / Daño | Sin soporte | El motor no cambia el blanco de un ataque ya declarado; lo más cercano es dar Provocación antes. |
 | H-56 | Sacrificio Preventivo (Escudo de Mesa) | Sin soporte | El motor no tiene efectos de reemplazo («en lugar de…»). |

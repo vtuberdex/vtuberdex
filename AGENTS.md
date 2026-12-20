@@ -356,6 +356,15 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   daño» de un choque, vía `ContextoEfecto.atacante`; fuera de combate no toca a nadie y la validación lo rechaza), efectos
   `invocar_de_mano_rival` y `rescatar_desterrada`, y Debut otorgable. Sin soporte: H-52, H-55 y H-56. Cobertura y tabla en
   `docs/tcg-glosario.md`.
+- **Escenarios de facción, Contra-efecto y crear desde el glosario** (Ritcher vía mad, 2026-12-20). Auras `aura_ataque`,
+  `aura_defensa` y `aura_salud` con `faccion` opcional (`deFaccion`, linaje): el Ataque se calcula al vuelo
+  (`ataqueEfectivo`); Defensa y Salud se GASTAN, así que `sincronizarAuras` (lo llama `aplicarAccion` tras cada acción
+  válida) suma o quita la diferencia y la anota en `VtuberEnMesa.auraAplicada` (la Salud no baja de 1 al irse el aura).
+  Palabra clave `contra_efecto`: `abrirContraEfecto` (en `dispararHabilidades`, la acción `habilidad` y los efectos de un
+  Canje) deja una `Eleccion` del RIVAL con `min` 0 y los efectos como `resto`; descartar corta el resto, no marcar lo deja
+  pasar; una por turno (`Jugador.contraTurno`). Las palabras clave de un Canje (Donación…) ocurren igual. En el
+  mantenedor, «Crear habilidad» / «Crear las N habilidades base» guardan del glosario sin formulario
+  (`habilidadesParaCrear`, `habilidadesBaseQueFaltan`) y las listas de habilidades tienen buscador (`filtrarHabilidades`).
 
 ## Inscripción, baja y términos: formularios públicos con cola de revisión
 
