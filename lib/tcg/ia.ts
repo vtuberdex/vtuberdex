@@ -241,6 +241,9 @@ export function valorEfecto(
       return jug.mesa.length ? 2 + ef.n * 2 : 1;
     case "contra_efecto":
       return 0;
+    case "redirigir_ataque":
+      // Solo sirve con un ataque rival en curso y otro VTuber propio que lo reciba.
+      return jug.mesa.length > 1 ? 3 : -2;
     case "rescatar_desterrada":
       return jug.desterradas?.length ? (ef.destino === "mano" ? 6 : 3) : -4;
     case "tope_rival_boca_abajo":

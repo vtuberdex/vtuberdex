@@ -8,8 +8,8 @@ actualízala) y el mantenedor lo ofrece en «Partir del glosario», arriba del e
 
 ## Cobertura
 
-- **Habilidades:** 52 de 55 tienen plantilla en el motor (7 aproximadas). Sin soporte: 3.
-- **Combinaciones:** 1326 de 1485 arman habilidades válidas (las otras 159 usan una de las 3 sin
+- **Habilidades:** 53 de 55 tienen plantilla en el motor (8 aproximadas). Sin soporte: 2.
+- **Combinaciones:** 1378 de 1485 arman habilidades válidas (las otras 107 usan una de las 2 sin
   soporte). Cuando dos no caben en UNA habilidad (una continua, o dos momentos distintos como «Al atacar» y
   «Al ser atacado») salen como dos habilidades para la misma carta.
 
@@ -46,6 +46,9 @@ Todas las filas repiten las mismas opciones; en el formulario son menús, no hab
 - **Crear desde el glosario:** «Crear habilidad» guarda en el catálogo la habilidad o la combinación elegida
   sin pasar por el formulario, y «Crear las N habilidades base» agrega las del glosario que faltan. Las
   listas para asignar habilidades tienen buscador.
+- **Redirección (H-55):** efecto «Desviar el ataque rival». Con un ataque rival en curso, el golpe va a otro
+  VTuber tuyo (este, uno a tu elección o uno al azar; nunca al que ya iba). Sirve «Al ser atacado» o en una
+  Clipped jugada en la respuesta, y también desvía un ataque a los PV. Los efectos rivales no cambian de blanco.
 
 ## Las 55 habilidades
 
@@ -104,5 +107,5 @@ Todas las filas repiten las mismas opciones; en el formulario son menús, no hab
 | H-52 | Vínculo de Arma al Hiatus (Portador) | Sin soporte | Las Armas no disparan nada al ir al Hiatus y el motor no sabe buscar «a su portador». |
 | H-53 | Aura de Escenario por Facción | Exacta | Siempre · Indie: Tus VTubers tienen +1 de Ataque. Tus VTubers tienen +1 de Defensa. |
 | H-54 | Escudo / Barrera Temporal | Exacta | Al entrar · Indie: Uno de tus VTubers a tu elección gana +2 de Defensa hasta tu próximo turno. |
-| H-55 | Redirección de Objetivo / Daño | Sin soporte | El motor no cambia el blanco de un ataque ya declarado; lo más cercano es dar Provocación antes. |
+| H-55 | Redirección de Objetivo / Daño | Aproximada | Al ser atacado · Indie: Si el rival te está atacando, el ataque va a uno de tus VTubers a tu elección en su lugar. *(Desvía ataques (Al ser atacado o con una Clipped en la respuesta); los efectos rivales no cambian de blanco.)* |
 | H-56 | Sacrificio Preventivo (Escudo de Mesa) | Sin soporte | El motor no tiene efectos de reemplazo («en lugar de…»). |

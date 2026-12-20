@@ -8,6 +8,7 @@
 import {
   ALCANCES,
   ALCANCES_CON_FUENTE,
+  ALCANCES_DE_REDIRECCION,
   ALCANCES_ELEGIDOS,
   EFECTOS_CON_FUENTE,
   OPCIONES_DE_CAMPO,
@@ -124,7 +125,9 @@ export function FilaEfecto({
                 (!CONTINUO.has(efecto.tipo) || !ALCANCES_ELEGIDOS.includes(a.id)) &&
                 (!sinFuente || !ALCANCES_CON_FUENTE.has(a.id)) &&
                 // «El VTuber que lo ataca» solo existe en una habilidad de combate.
-                (a.id !== "atacante" || (!sinFuente && !sinContinuos && !CONTINUO.has(efecto.tipo))),
+                (a.id !== "atacante" || (!sinFuente && !sinContinuos && !CONTINUO.has(efecto.tipo))) &&
+                // Un ataque solo se desvía a uno de tus VTubers.
+                (efecto.tipo !== "redirigir_ataque" || ALCANCES_DE_REDIRECCION.includes(a.id)),
             ).map((a) => (
               <option key={a.id} value={a.id}>
                 {a.etiqueta}

@@ -4,7 +4,7 @@
  * el borrador del formulario, qué efecto nace al cambiar de tipo y el texto que se imprimirá en la carta.
  * El texto sale de `textoDeHabilidad` de `lib/tcg/cartas.ts`: el MISMO que verá la partida.
  */
-import { OPCIONES_DE_CAMPO, TIPOS_DE_EFECTO } from "@/shared/tcg-habilidades.mjs";
+import { ALCANCES_DE_REDIRECCION, OPCIONES_DE_CAMPO, TIPOS_DE_EFECTO } from "@/shared/tcg-habilidades.mjs";
 import type { HabilidadTcgAdmin } from "@/lib/api";
 import { textoDeHabilidad, type AsignacionTcg, type StatsManuales } from "@/lib/tcg/cartas";
 import {
@@ -51,6 +51,7 @@ const ALCANCE_INICIAL: Record<string, string> = {
   danar: "rival_aleatorio",
   destruir: "rival_aleatorio",
   aura_ataque: "otros_propios_faccion",
+  redirigir_ataque: "propio_elegido",
   aura_defensa: "todos_propios",
   aura_salud: "todos_propios",
   enviar_al_hiatus: "rival_aleatorio",
@@ -99,6 +100,10 @@ export function efectoDeTipo(tipo: string, previo?: EfectoBorrador): EfectoBorra
       efecto.maxAtaque = previo?.maxAtaque ?? previo?.n ?? 3;
     } else if (campo === "alcance") {
       efecto.alcance = previo?.alcance ?? ALCANCE_INICIAL[tipo] ?? "propio";
+      if (tipo === "redirigir_ataque" && !ALCANCES_DE_REDIRECCION.includes(efecto.alcance)) {
+        // Un ataque solo se desvía a un VTuber propio.
+        efecto.alcance = "propio_elegido";
+      }
     } else if (campo in OPCIONES_DE_CAMPO) {
       const info = OPCIONES_DE_CAMPO[campo as keyof typeof OPCIONES_DE_CAMPO];
       const clave = (campo === "origenCopia" ? "origen" : campo) as keyof EfectoBorrador;

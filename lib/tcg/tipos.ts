@@ -191,6 +191,12 @@ export type Efecto =
   /** Rescata n cartas tuyas desterradas hacia `destino` (mano o mazo). */
   | { tipo: "rescatar_desterrada"; n: number; destino: Destino }
   /**
+   * Redirección (glosario H-55): el ataque rival en curso cambia de blanco a un VTuber tuyo de
+   * `alcance` (otro que el que iba a recibirlo). Solo hace algo con un ataque declarado contra ti:
+   * en «Al ser atacado» o en una Clipped jugada en la ventana de respuesta.
+   */
+  | { tipo: "redirigir_ataque"; alcance: Alcance }
+  /**
    * Interno (no se elige en el mantenedor): la ventana en que el rival puede descartar una carta con
    * Contra-efecto para anular lo que se está activando.
    */
@@ -456,6 +462,11 @@ export type Estado = {
   elecciones?: Eleccion[];
   /** El jugador activo terminó su turno y está eligiendo qué descartar por el tope de mano. */
   cerrandoTurno?: boolean;
+  /**
+   * Ataque declarado mientras se disparan sus «Al atacar» y «Al ser atacado» (antes de abrir la
+   * ventana de respuesta): lo lee y lo cambia `redirigir_ataque`. Vacío fuera de ese momento.
+   */
+  golpe?: { atacante: string; objetivo: string | null };
 };
 
 export type Accion =

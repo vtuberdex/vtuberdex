@@ -96,7 +96,7 @@ describe("partir del glosario de la planilla", () => {
   });
 
   it("lo que el motor no soporta no llena nada", () => {
-    expect(borradorDesdeGlosario("H-55")).toBeNull();
+    expect(borradorDesdeGlosario("H-52")).toBeNull();
     expect(borradorDesdeGlosario("H-01", "H-56")).toBeNull();
     expect(borradorDesdeGlosario("H-99")).toBeNull();
   });
@@ -109,7 +109,7 @@ describe("crear habilidades desde el glosario", () => {
     expect(r?.habilidades).toHaveLength(1);
     expect(r?.habilidades.every((h) => validarHabilidad(h).ok)).toBe(true);
     expect(habilidadesParaCrear("H-01", "H-24")?.habilidades).toHaveLength(2);
-    expect(habilidadesParaCrear("H-55")).toBeNull();
+    expect(habilidadesParaCrear("H-56")).toBeNull();
   });
 
   it("la inmunidad a una facción pide pasar por el formulario", () => {
@@ -119,10 +119,10 @@ describe("crear habilidades desde el glosario", () => {
 
   it("las base que faltan son las del glosario que no están por nombre (y todas validan)", () => {
     const todas = habilidadesBaseQueFaltan([]);
-    // 52 con soporte, menos la inmunidad a una facción.
-    expect(todas).toHaveLength(51);
+    // 53 con soporte, menos la inmunidad a una facción.
+    expect(todas).toHaveLength(52);
     expect(todas.every((h) => validarHabilidad(h).ok)).toBe(true);
-    expect(habilidadesBaseQueFaltan([{ nombre: "robar" }, { nombre: "Ceguera" }])).toHaveLength(49);
+    expect(habilidadesBaseQueFaltan([{ nombre: "robar" }, { nombre: "Ceguera" }])).toHaveLength(50);
   });
 
   it("buscar filtra por nombre o texto sin tildes y conserva las marcadas", () => {

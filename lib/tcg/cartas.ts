@@ -497,6 +497,8 @@ export function textoDeEfecto(ef: Efecto): string {
       return `Mira la mano del rival, elige un VTuber de Coste ${ef.n} o menos y ponlo gratis en tu mesa (al salir, vuelve al Hiatus de su dueño).`;
     case "contra_efecto":
       return "Anula el efecto que el rival está activando.";
+    case "redirigir_ataque":
+      return `Si el rival te está atacando, el ataque va ${aAlcance(ef.alcance)} en su lugar.`;
     case "rescatar_desterrada": {
       const cuales = ef.n === 1 ? "1 carta tuya desterrada" : `${ef.n} cartas tuyas desterradas`;
       const vuelve = ef.n === 1 ? "devuélvela" : "devuélvelas";
