@@ -370,15 +370,19 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   mientras la acción `atacar` dispara «Al atacar» y «Al ser atacado» (se borra antes de abrir la respuesta), o el
   `pendiente` de respuesta (Clipped, o elecciones que dejó el ataque). Nunca al blanco actual. Sin soporte quedan H-52 y H-56.
 - **Catálogo v19 de efectos** (mad, 2026-12-21). `lib/tcg/catalogo-datos.ts` (309 filas tal cual) y
-  `lib/tcg/catalogo.ts` (clasificación: `existe` con plantilla, `clave`, `regla` o `roster` con motivo; reglas de mad: lo
-  que existe no se cambia, solo gana la excepción; lo nuevo va al roster). Excepciones nuevas como activadores:
-  `al_final_turno` (en `finDeTurno`, también Escenarios; `Estado.finalDisparado` evita repetirlo si el cierre espera
-  elecciones), `al_graduar` (desterrar) y las REACCIONES (`al_robar`, `al_descartar`, `al_recibir_dano_directo`,
-  `al_curar_pv`, `al_ganar_viewers`, `al_anular`, `al_equipar_arma`, `al_activar_escenario`, `al_invocar_token`):
-  `marcarReaccion` las anota en `Estado.reacciones` y `aplicarAccion` las dispara al cerrar la acción, una vez por turno
-  por habilidad (`habilidadesUsadas`). «Al ir al Hiatus» y «Al ser desterrado» pasan por `dispararAlSalir` (Anular y
-  Contra-efecto ya los alcanzan). Redirección acepta también `rival_elegido`/`rival_aleatorio` (nunca el atacante).
-  Mantenedor: «Partir del catálogo v19» (`components/admin/tcg-catalogo.tsx`). Detalle en `docs/tcg-catalogo.md`.
+  `lib/tcg/catalogo.ts` (clasificación: `existe` con plantilla, `clave`, `regla` o `roster` con motivo). NO tiene panel
+  propio: mad pidió que lo nuevo entre en la MISMA lista de efectos del formulario (`TIPOS_DE_EFECTO`), no en un glosario
+  nuevo. Reglas de mad: lo que existe no se cambia, solo gana la excepción; lo nuevo se agrega como tipo de efecto.
+  31 tipos nuevos (grupos nuevos «Control por Coste» y «Cadena y reacción»; el resto en los grupos de antes), con
+  `claveDeCampo` para los campos con alias (`origenDesvio`/`origenCopia` → `origen`, `destinoArma` → `destino`).
+  Excepciones nuevas como activadores: `al_final_turno` (en `finDeTurno`, también Escenarios; `Estado.finalDisparado`
+  evita repetirlo si el cierre espera elecciones), `al_graduar` (desterrar), `al_finalizar_cadena` (`cerrarCadena`: al
+  cerrarse la ventana de respuestas que marcó `Estado.cadenaAbierta`) y las REACCIONES (`al_robar`, `al_descartar`,
+  `al_recibir_dano_directo`, `al_curar_pv`, `al_ganar_viewers`, `al_anular`, `al_equipar_arma`, `al_activar_escenario`,
+  `al_invocar_token`): `marcarReaccion` las anota en `Estado.reacciones` y `aplicarAccion` las dispara al cerrar la
+  acción, una vez por turno por habilidad (`habilidadesUsadas`). Marcas nuevas en `Marcas`: `bloqueoCoste`,
+  `negarCoste` (en `anulado`, que recibe el Coste), `maxJugadas`, `hiatusSellado`, `desvio` (`desviar`) y `blindado`
+  (sin Anular ni Contra-efecto). Fuera quedan solo DCK-0247 y STR-0280 (VTuber Insignia). Detalle en `docs/tcg-catalogo.md`.
 - **Carta ampliada y descarga en PNG** (mad, 2026-12-21: «descarga de la carta en formato png con letra nítida y que al
   seleccionar la carta se agrande para ver el efecto. No en partida sino que en selección»). En `/game/mazo` tocar una carta
   (catálogo, apoyo, insignia o la lista del mazo) abre `CartaAmpliada` (`components/game/carta-ampliada.tsx`): el lienzo a la
