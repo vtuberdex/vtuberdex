@@ -15,6 +15,7 @@ import {
   habilidadesDeCombinacion,
   type HabilidadDeGlosario,
 } from "@/lib/tcg/glosario";
+import { entradaCatalogo, plantillaDeCatalogo } from "@/lib/tcg/catalogo";
 import type { Habilidad } from "@/lib/tcg/tipos";
 
 export type EfectoBorrador = HabilidadTcgAdmin["efectos"][number];
@@ -101,7 +102,7 @@ export function efectoDeTipo(tipo: string, previo?: EfectoBorrador): EfectoBorra
     } else if (campo === "alcance") {
       efecto.alcance = previo?.alcance ?? ALCANCE_INICIAL[tipo] ?? "propio";
       if (tipo === "redirigir_ataque" && !ALCANCES_DE_REDIRECCION.includes(efecto.alcance)) {
-        // Un ataque solo se desvía a un VTuber propio.
+        // Un ataque se desvía a un VTuber de a uno.
         efecto.alcance = "propio_elegido";
       }
     } else if (campo in OPCIONES_DE_CAMPO) {
@@ -270,4 +271,22 @@ export function filtrarHabilidades<T extends { id: number; nombre: string }>(
     return lista;
   }
   return lista.filter((h) => marcadas.includes(h.id) || limpio(`${h.nombre} ${textoDe(h)}`).includes(q));
+}
+
+/**
+ * «Partir del catálogo v19» (mad, 2026-12-21): la plantilla de una entrada del catálogo en el
+ * formulario, con la nota de lo que cambia si no es exacta. null = no es un efecto que el motor haga
+ * (palabra clave, regla de mazo, excepción o roster).
+ */
+export function borradorDesdeCatalogo(id: string): { borrador: Borrador; aproximada?: string } | null {
+  const c = entradaCatalogo(id);
+  const h = c ? plantillaDeCatalogo(c) : null;
+  if (!c || !h) {
+    return null;
+  }
+  const aproximada = c.resultado.estado === "existe" ? c.resultado.aproximada : undefined;
+  return {
+    borrador: { ...BORRADOR_VACIO, nombre: h.nombre, activador: h.activador, requisito: h.requisito, efectos: h.efectos as EfectoBorrador[] },
+    ...(aproximada ? { aproximada } : {}),
+  };
 }
