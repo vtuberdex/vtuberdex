@@ -996,6 +996,12 @@ function validarCartaSinEncuadre(crudo) {
     carta.facciones = validarFacciones(c.facciones, errores);
   } else if (tipo === "escenario") {
     carta.habilidades = validarIdsDeHabilidad(c.habilidades ?? [], errores) ?? [];
+    // Ritcher (2026-12-21): «El Escenario puede ser para todas las cartas o a una facción en específico».
+    // Sin facción, para todas (como siempre); con una, sus efectos solo tocan a tus VTubers de ella.
+    carta.facciones = validarFacciones(c.facciones, errores);
+    if (carta.facciones.length > 1) {
+      errores.push({ ruta: "facciones", mensaje: "Un Escenario es para todas las facciones o para una sola." });
+    }
     carta.efectos = validarEfectosSinFuente(c.efectos, 0, errores);
     if (!errores.length && !carta.habilidades.length && !carta.efectos.length) {
       errores.push({ ruta: "efectos", mensaje: "El Escenario no hace nada: dale una habilidad o un efecto al jugarlo." });

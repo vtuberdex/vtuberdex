@@ -101,7 +101,7 @@ const COLUMNAS_NUEVAS = [
   "ALTER TABLE tcg_asignacion ADD COLUMN stats TEXT",
   // Cartas creadas de cualquier tipo (2026-12-17): las filas de antes son Armas.
   "ALTER TABLE tcg_arma ADD COLUMN tipo TEXT NOT NULL DEFAULT 'arma'",
-  // Solo VTuber: slugs de sus facciones (JSON).
+  // VTuber: slugs de sus facciones (JSON). Escenario (2026-12-21): 0 o 1, la facción a la que se asocia.
   "ALTER TABLE tcg_arma ADD COLUMN facciones TEXT",
   // Encuadre del dibujo (2026-12-18): JSON {x, y, zoom}; NULL = el de siempre.
   "ALTER TABLE tcg_arma ADD COLUMN encuadre TEXT",
@@ -439,7 +439,7 @@ const valoresDeArma = (a) => [
   JSON.stringify(a.claves),
   a.portador,
   a.portadorNombre,
-  a.tipo === "vtuber" ? JSON.stringify(a.facciones) : null,
+  a.tipo === "vtuber" || a.tipo === "escenario" ? JSON.stringify(a.facciones) : null,
   textoDeEncuadre(a.encuadre),
 ];
 
