@@ -44,6 +44,8 @@ import type {
   Marcas,
   Requisito,
   Resultado,
+  StatsBono,
+  StatVtuber,
   TipoToken,
   TipoCarta,
   VtuberEnMesa,
@@ -82,6 +84,8 @@ export type OpcionesPartida = {
   reglas?: Partial<Reglas>;
   /** Quién empieza; sin él se lanza una moneda con la semilla. */
   primero?: JugadorId;
+  /** Código de la carta insignia del mazo de Facción de cada jugador (si tiene). */
+  insignias?: [string | undefined, string | undefined];
 };
 
 function jugadorVacio(pv: number): Jugador {
@@ -267,6 +271,10 @@ export function crearPartida(op: OpcionesPartida): Resultado {
       dueno: j,
     }));
     barajar(e, e.jugadores[j].mazo);
+    const insignia = op.insignias?.[j];
+    if (insignia && defs[insignia]?.tipo === "vtuber" && op.mazos[j].includes(insignia)) {
+      e.jugadores[j].insignia = insignia;
+    }
   });
   e.primero = op.primero ?? (azar(e) < 0.5 ? 0 : 1);
   e.activo = e.primero;
@@ -315,6 +323,10 @@ export function buscarEnMesa(
 export function requisitoCumplido(e: Estado, j: JugadorId, r: Requisito, fuente: string | null): boolean {
   if (r.tipo === "indie") {
     return true;
+  }
+  if (r.tipo === "insignia") {
+    const insignia = e.jugadores[j].insignia;
+    return Boolean(insignia) && e.jugadores[j].mesa.some((v) => v.def === insignia);
   }
   return aliadosDeFaccion(e, j, fuente).length > 0;
 }
@@ -439,15 +451,30 @@ export function ataqueEfectivo(e: Estado, uid: string): number {
       continue;
     }
     for (const ef of h.efectos) {
-      if (ef.tipo !== "aura_ataque") {
-        continue;
-      }
-      if (aplicaAura(e, jugador, ef.alcance, fuente, v) && deFaccion(e, v, ef.faccion)) {
-        total += ef.n;
-      }
+      total += auraPara(e, jugador, ef, "ataque", fuente, v);
     }
   }
   return Math.max(0, total - restaDeAuras(e, jugador, "ataque"));
+}
+
+/** Stats que sube un bono de Escenario por Facción. */
+const STATS_DE_BONO: Record<StatsBono, StatVtuber[]> = {
+  todos: ["ataque", "defensa", "salud"],
+  ataque: ["ataque"],
+  defensa: ["defensa"],
+  salud: ["salud"],
+  ataque_defensa: ["ataque", "defensa"],
+  ataque_salud: ["ataque", "salud"],
+  defensa_salud: ["defensa", "salud"],
+};
+
+/** Cuánto da un aura (o un bono de facción) a `stat` de `v`. */
+function auraPara(e: Estado, j: JugadorId, ef: Efecto, stat: StatVtuber, fuente: string | null, v: VtuberEnMesa): number {
+  if (ef.tipo === "bono_faccion") {
+    return STATS_DE_BONO[ef.stats].includes(stat) && deFaccion(e, v, ef.faccion) ? ef.n : 0;
+  }
+  const tipo = stat === "ataque" ? "aura_ataque" : stat === "defensa" ? "aura_defensa" : "aura_salud";
+  return ef.tipo === tipo && aplicaAura(e, j, ef.alcance, fuente, v) && deFaccion(e, v, ef.faccion) ? ef.n : 0;
 }
 
 /** Sin facción pedida, cualquiera; con ella, solo quien la tiene en su linaje (subfacción = su madre). */
@@ -467,9 +494,8 @@ function sincronizarAuras(e: Estado) {
       const quiere = { defensa: 0, salud: 0 };
       for (const { fuente, h } of auras) {
         for (const ef of h.efectos) {
-          if ((ef.tipo === "aura_defensa" || ef.tipo === "aura_salud") && aplicaAura(e, j, ef.alcance, fuente, v) && deFaccion(e, v, ef.faccion)) {
-            quiere[ef.tipo === "aura_defensa" ? "defensa" : "salud"] += ef.n;
-          }
+          quiere.defensa += auraPara(e, j, ef, "defensa", fuente, v);
+          quiere.salud += auraPara(e, j, ef, "salud", fuente, v);
         }
       }
       // Lo que restan las auras del rival («Aura rival»).
@@ -938,7 +964,7 @@ function desviar(e: Estado, ef: Efecto, ctx: Contexto, ev: Evento[]): { ef: Efec
   return { ef: { ...ef, alcance: "objetivo" } as Efecto, ctx: { ...ctx, objetivo: d.hacia } };
 }
 
-const EFECTOS_CONTINUOS_MOTOR = new Set<Efecto["tipo"]>(["aura_ataque", "aura_defensa", "aura_salud", "inmunidad", "aura_rival", "ampliar_mano"]);
+const EFECTOS_CONTINUOS_MOTOR = new Set<Efecto["tipo"]>(["aura_ataque", "aura_defensa", "aura_salud", "inmunidad", "aura_rival", "ampliar_mano", "bono_faccion"]);
 
 function resolverEfectos(e: Estado, efectos: Efecto[], ctx: Contexto, ev: Evento[]) {
   const jug = e.jugadores[ctx.jugador];
@@ -1035,6 +1061,7 @@ function resolverEfectos(e: Estado, efectos: Efecto[], ctx: Contexto, ev: Evento
       case "aura_defensa":
       case "aura_salud":
       case "inmunidad":
+      case "bono_faccion":
         break; // continuos: los leen `ataqueEfectivo`, `sincronizarAuras` y `esInmune`
       default:
         resolverEfectoNuevo(e, ef, ctx, ev);

@@ -36,11 +36,10 @@ describe("catálogo v19", () => {
     expect(FILAS_V19.filter((f) => !nombres.has(f.excepcion)).map((f) => f.id)).toEqual([]);
   });
 
-  it("todo queda en la lista de efectos: solo dos reglas de mazo (Insignia) quedan fuera", () => {
+  it("todo queda en la lista de efectos: no queda nada fuera", () => {
     const r = resumenCatalogo();
     expect(r.existe + r.claves + r.reglas + r.roster).toBe(309);
-    expect(r).toMatchObject({ total: 309, claves: 23, reglas: 22, roster: 2, existe: 262, excepcionesConSoporte: 20 });
-    expect(CATALOGO.filter((c) => c.resultado.estado === "roster").map((c) => c.id)).toEqual(["DCK-0247", "STR-0280"]);
+    expect(r).toMatchObject({ total: 309, claves: 23, reglas: 23, roster: 0, existe: 263, excepcionesConSoporte: 20 });
     for (const c of CATALOGO) {
       if (c.resultado.estado === "roster") {
         expect(c.resultado.motivo).not.toMatch(/Sin clasificar/);
@@ -62,7 +61,7 @@ describe("catálogo v19", () => {
       const r = validarHabilidad(h);
       expect(r.ok ? "ok" : `${c.id}: ${JSON.stringify(r.errores)}`).toBe("ok");
     }
-    expect(plantillas).toBe(262);
+    expect(plantillas).toBe(263);
   });
 
   it("lo que ya existe no cambia: la excepción de la planilla pasa a ser el activador", () => {

@@ -163,15 +163,17 @@ export function FilaEfecto({
         <label className="min-w-[12rem] flex-1 text-[11px] text-dex-muted">
           {efecto.tipo === "inmunidad"
             ? "Facción (si es inmune a una facción)"
-            : CONTINUO.has(efecto.tipo)
-              ? "Solo a la facción (opcional)"
-              : "De la facción (opcional)"}
+            : efecto.tipo === "bono_faccion"
+              ? "Facción que recibe el bono"
+              : CONTINUO.has(efecto.tipo)
+                ? "Solo a la facción (opcional)"
+                : "De la facción (opcional)"}
           <select
             className={inputClass}
             value={efecto.faccion ?? ""}
             onChange={(ev) => onCambio({ ...efecto, faccion: ev.target.value || undefined })}
           >
-            <option value="">Cualquiera</option>
+            <option value="">{efecto.tipo === "bono_faccion" ? "Elige una facción" : "Cualquiera"}</option>
             {factions.map((f) => (
               <option key={f.slug} value={f.slug}>
                 {f.label}

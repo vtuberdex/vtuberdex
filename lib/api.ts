@@ -435,7 +435,7 @@ export interface HabilidadTcgAdmin {
   id: number;
   nombre: string;
   activador: string;
-  requisito: { tipo: "indie" } | { tipo: "faccion" };
+  requisito: { tipo: "indie" } | { tipo: "faccion" } | { tipo: "insignia" };
   efectos: Array<{
     tipo: string;
     n?: number;
@@ -458,6 +458,7 @@ export interface HabilidadTcgAdmin {
     sentido?: string;
     modoViewers?: string;
     stat?: string;
+    stats?: string;
     token?: string;
     zona?: string;
     luego?: string;

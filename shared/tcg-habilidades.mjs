@@ -14,33 +14,40 @@
 
 import { validarEncuadre } from "./encuadre.mjs";
 
-/** Cuándo se dispara. */
+/**
+ * Cuándo se activa una habilidad. `grupo` sigue la hoja «Excepciones_Reglas» del catálogo v19 de mad
+ * (Base / Nueva v15); «Siempre (continua)» es del motor y no está en la hoja. El mantenedor los
+ * muestra agrupados.
+ */
 export const ACTIVADORES = [
-  { id: "al_entrar", etiqueta: "Al entrar" },
-  { id: "una_vez_por_turno", etiqueta: "Una vez por turno" },
-  { id: "continua", etiqueta: "Siempre (continua)" },
-  { id: "al_hiatus", etiqueta: "Al ir al Hiatus" },
-  { id: "inicio_turno", etiqueta: "Al inicio de tu turno" },
-  { id: "al_atacar", etiqueta: "Al atacar" },
-  { id: "al_recibir_dano", etiqueta: "Al recibir daño" },
+  { id: "al_entrar", etiqueta: "Al entrar", grupo: "Base" },
+  { id: "una_vez_por_turno", etiqueta: "Una vez por turno", grupo: "Base" },
+  { id: "continua", etiqueta: "Siempre (continua)", grupo: "Del motor" },
+  { id: "al_hiatus", etiqueta: "Al ir al Hiatus", grupo: "Base" },
+  { id: "inicio_turno", etiqueta: "Al inicio de tu turno", grupo: "Base" },
+  { id: "al_atacar", etiqueta: "Al atacar", grupo: "Base" },
+  { id: "al_recibir_dano", etiqueta: "Al recibir daño", grupo: "Base" },
   // Glosario de mad (2026-12-19), «Reacción de combate»: antes del golpe, con el atacante a mano.
-  { id: "al_ser_atacado", etiqueta: "Al ser atacado" },
+  { id: "al_ser_atacado", etiqueta: "Al ser atacado", grupo: "Base" },
   // Catálogo v19 de mad (2026-12-21): las excepciones que faltaban. Las reacciones (robar, descartar,
   // daño directo, curar PV, ganar Viewers, anular, equipar, Escenario, Token) se disparan tras
   // resolverse lo que pasó, una vez por turno por habilidad.
-  { id: "al_final_turno", etiqueta: "Al final del turno" },
-  { id: "al_robar", etiqueta: "Al robar carta" },
-  { id: "al_descartar", etiqueta: "Al descartar carta" },
-  { id: "al_recibir_dano_directo", etiqueta: "Al recibir daño directo (PV)" },
-  { id: "al_curar_pv", etiqueta: "Al curar PV" },
-  { id: "al_ganar_viewers", etiqueta: "Al ganar Viewers" },
-  { id: "al_anular", etiqueta: "Al anular un efecto rival" },
-  { id: "al_equipar_arma", etiqueta: "Al equipar un Arma" },
-  { id: "al_activar_escenario", etiqueta: "Al activar un Escenario" },
-  { id: "al_invocar_token", etiqueta: "Al invocar un Token" },
-  { id: "al_graduar", etiqueta: "Al ser desterrado (Graduados)" },
-  { id: "al_finalizar_cadena", etiqueta: "Al finalizar cadena (respuestas)" },
+  { id: "al_final_turno", etiqueta: "Al final del turno", grupo: "Base" },
+  { id: "al_robar", etiqueta: "Al robar carta", grupo: "Nuevas (v15)" },
+  { id: "al_descartar", etiqueta: "Al descartar carta", grupo: "Nuevas (v15)" },
+  { id: "al_recibir_dano_directo", etiqueta: "Al recibir daño directo (PV)", grupo: "Base" },
+  { id: "al_curar_pv", etiqueta: "Al curar PV", grupo: "Nuevas (v15)" },
+  { id: "al_ganar_viewers", etiqueta: "Al ganar Viewers", grupo: "Nuevas (v15)" },
+  { id: "al_anular", etiqueta: "Al anular un efecto rival", grupo: "Nuevas (v15)" },
+  { id: "al_equipar_arma", etiqueta: "Al equipar un Arma", grupo: "Nuevas (v15)" },
+  { id: "al_activar_escenario", etiqueta: "Al activar un Escenario", grupo: "Nuevas (v15)" },
+  { id: "al_invocar_token", etiqueta: "Al invocar un Token", grupo: "Nuevas (v15)" },
+  { id: "al_graduar", etiqueta: "Al ser desterrado (Graduados)", grupo: "Base" },
+  { id: "al_finalizar_cadena", etiqueta: "Al finalizar cadena (respuestas)", grupo: "Nuevas (v15)" },
 ];
+
+/** Grupos del menú «Se activa», en orden. */
+export const GRUPOS_DE_ACTIVADOR = ["Base", "Nuevas (v15)", "Del motor"];
 
 /** Excepciones de reacción del catálogo v19 (ver `resolverReacciones` en el motor). */
 export const ACTIVADORES_DE_REACCION = [
@@ -80,7 +87,7 @@ const MENSAJE_ATACANTE = "«El VTuber que lo ataca» solo sirve en habilidades �
 
 /** Alcances que preguntan al resolverse: un efecto continuo (aura, inmunidad) no puede usarlos. */
 export const ALCANCES_ELEGIDOS = ["propio_elegido", "rival_elegido"];
-const CONTINUOS = new Set(["aura_ataque", "aura_defensa", "aura_salud", "inmunidad", "aura_rival", "ampliar_mano"]);
+const CONTINUOS = new Set(["aura_ataque", "aura_defensa", "aura_salud", "inmunidad", "aura_rival", "ampliar_mano", "bono_faccion"]);
 
 /**
  * A quién se puede desviar un ataque rival (`redirigir_ataque`): a uno de tus VTubers (glosario H-55)
@@ -254,6 +261,19 @@ export const OPCIONES_DE_CAMPO = {
       { id: "desterrar", etiqueta: "Se destierra" },
     ],
   },
+  // Hoja «Decks_y_Escenarios» del catálogo v19: el bono del Escenario va a los stats que elijas.
+  statsBono: {
+    etiqueta: "Stats del bono",
+    opciones: [
+      { id: "todos", etiqueta: "Ataque + Defensa + Salud" },
+      { id: "ataque", etiqueta: "Ataque" },
+      { id: "defensa", etiqueta: "Defensa" },
+      { id: "salud", etiqueta: "Salud" },
+      { id: "ataque_defensa", etiqueta: "Ataque + Defensa" },
+      { id: "ataque_salud", etiqueta: "Ataque + Salud" },
+      { id: "defensa_salud", etiqueta: "Defensa + Salud" },
+    ],
+  },
   que: {
     etiqueta: "Qué impide",
     opciones: [
@@ -366,6 +386,9 @@ export const TIPOS_DE_EFECTO = [
   { id: "redirigir_efecto", etiqueta: "Desviar el próximo efecto rival", campos: ["alcance", "origenDesvio"], grupo: "Cadena y reacción" },
   { id: "sin_negacion", etiqueta: "Bloqueo de negación (este turno)", campos: [], grupo: "Cadena y reacción" },
   { id: "repetir_canje", etiqueta: "Repetir el último Canje del Hiatus (Echo)", campos: ["luego"], grupo: "Cadena y reacción" },
+  // Hoja «Decks_y_Escenarios» del catálogo v19: el Escenario da ATK, DEF y/o Salud solo a los VTubers
+  // de la facción asignada en la habilidad (uno, dos o los tres stats).
+  { id: "bono_faccion", etiqueta: "Bono de Escenario por Facción (continuo)", campos: ["n", "statsBono", "faccion"], grupo: "Escenarios por Facción" },
   { id: "reflejar_dano", etiqueta: "Reflejar el daño directo recibido", campos: [], grupo: "Cadena y reacción" },
 ];
 
@@ -373,11 +396,11 @@ export const TIPOS_DE_EFECTO = [
  * Menús que se guardan con otra clave en el efecto: Copiar y el desvío usan `origen`, quitar el Arma
  * usa `destino` (con opciones propias de cada uno).
  */
-export const CLAVE_DE_CAMPO = { origenCopia: "origen", origenDesvio: "origen", destinoArma: "destino" };
+export const CLAVE_DE_CAMPO = { origenCopia: "origen", origenDesvio: "origen", destinoArma: "destino", statsBono: "stats" };
 export const claveDeCampo = (campo) => CLAVE_DE_CAMPO[campo] ?? campo;
 
 /** Efectos continuos: los únicos que van en una habilidad «Siempre» (y solo ahí). */
-export const EFECTOS_CONTINUOS = new Set(["aura_ataque", "aura_defensa", "aura_salud", "inmunidad", "aura_rival", "ampliar_mano"]);
+export const EFECTOS_CONTINUOS = new Set(["aura_ataque", "aura_defensa", "aura_salud", "inmunidad", "aura_rival", "ampliar_mano", "bono_faccion"]);
 
 /** Palabras clave que se pueden asignar a un VTuber; `numero` = llevan valor (Raid 2). */
 export const CLAVES_ASIGNABLES = [
@@ -473,6 +496,9 @@ function validarEfecto(crudo, i) {
       limpio[clave] = valor;
     }
   }
+  if (limpio.tipo === "bono_faccion" && !limpio.faccion) {
+    return { error: { ruta: `${ruta}.faccion`, mensaje: "Elige la facción que recibe el bono." } };
+  }
   if (limpio.tipo === "inmunidad" && limpio.contra === "faccion" && !limpio.faccion) {
     return { error: { ruta: `${ruta}.faccion`, mensaje: "Elige de qué facción protege." } };
   }
@@ -500,8 +526,12 @@ export function validarHabilidad(crudo) {
     // Facción = se activa con otro VTuber propio que comparta alguna facción con el dueño (mad,
     // 2026-12-16). Ya no hay facción fija ni 1+/2+/3+: los campos viejos se aceptan y se descartan.
     requisito = { tipo: "faccion" };
+  } else if (r?.tipo === "insignia") {
+    // Insignia (catálogo v19, «Sinergia Insignia»): se activa si la VTuber insignia del mazo de
+    // Facción de su dueño está en su mesa.
+    requisito = { tipo: "insignia" };
   } else if (r?.tipo !== "indie") {
-    errores.push({ ruta: "requisito", mensaje: "Elige Indie o Facción." });
+    errores.push({ ruta: "requisito", mensaje: "Elige Indie, Facción o Insignia." });
   }
   const efectos = [];
   // Un coste al principio no cuenta para el máximo (ver `EFECTOS_DE_COSTE`).
@@ -794,8 +824,8 @@ export function motivoHabilidadDeEscenario(h) {
   if (!ACTIVADORES_DE_ESCENARIO.includes(h?.activador)) {
     return "Un Escenario solo dispara habilidades «Al entrar», «Al inicio de tu turno», «Al final del turno» o «Siempre».";
   }
-  if (h?.requisito?.tipo !== "indie") {
-    return "Un Escenario no tiene facción: sus habilidades tienen que ser Indie.";
+  if (h?.requisito?.tipo === "faccion") {
+    return "Un Escenario no tiene facción: sus habilidades tienen que ser Indie (o Insignia).";
   }
   if ((h.efectos ?? []).some((ef) => motivoEfectoSinFuente(ef))) {
     return "Esa habilidad usa «Este VTuber» u otro efecto que necesita un VTuber: en un Escenario no haría nada.";

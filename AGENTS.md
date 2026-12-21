@@ -382,7 +382,12 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   `al_invocar_token`): `marcarReaccion` las anota en `Estado.reacciones` y `aplicarAccion` las dispara al cerrar la
   acción, una vez por turno por habilidad (`habilidadesUsadas`). Marcas nuevas en `Marcas`: `bloqueoCoste`,
   `negarCoste` (en `anulado`, que recibe el Coste), `maxJugadas`, `hiatusSellado`, `desvio` (`desviar`) y `blindado`
-  (sin Anular ni Contra-efecto). Fuera quedan solo DCK-0247 y STR-0280 (VTuber Insignia). Detalle en `docs/tcg-catalogo.md`.
+  (sin Anular ni Contra-efecto). Las otras 5 hojas de la planilla (mad 2026-12-21: «solo leíste la primera hoja») están tal cual en
+  `lib/tcg/catalogo-hojas.ts` y `catalogo-hojas.test.ts` las compara con el motor: «Se activa» va agrupado Base /
+  Nuevas (v15) / Del motor (`GRUPOS_DE_ACTIVADOR`), `PALABRAS_CLAVE` ganó `excepcion` y `velocidad` (efecto sin
+  cambios), efecto `bono_faccion` (stats `todos`/sueltos/pares, facción obligatoria, continuo; `auraPara` lo suma con
+  las auras) y requisito `insignia` (`Jugador.insignia` desde `mazoDesdeGuardado` → `crearPartida({ insignias })`;
+  se cumple con esa carta en tu mesa). No queda nada fuera. Detalle en `docs/tcg-catalogo.md`.
 - **Carta ampliada y descarga en PNG** (mad, 2026-12-21: «descarga de la carta en formato png con letra nítida y que al
   seleccionar la carta se agrande para ver el efecto. No en partida sino que en selección»). En `/game/mazo` tocar una carta
   (catálogo, apoyo, insignia o la lista del mazo) abre `CartaAmpliada` (`components/game/carta-ampliada.tsx`): el lienzo a la

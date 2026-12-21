@@ -1,9 +1,18 @@
 # Catálogo TCG v19 de efectos
 
-Fuente: la planilla `Catalogo de efectos` que mandó mad el 2026-12-21 (hoja `Catalogo_TCG_v19`): 309
-efectos «depurados» (sin combinaciones), cada uno con su excepción, como base para diseñar cartas. Los datos
-están en `lib/tcg/catalogo-datos.ts` (tal cual vienen) y la clasificación contra el motor en
-`lib/tcg/catalogo.ts`, que los tests recorren para comprobar que cada fila tiene su efecto.
+Fuente: la planilla `Catalogo de efectos` que mandó mad el 2026-12-21. Tiene 6 hojas:
+
+| Hoja | Qué trae | Dónde está |
+| --- | --- | --- |
+| `Catalogo_TCG_v19` | 309 efectos «depurados» (sin combinaciones), cada uno con su excepción y 13 columnas | `lib/tcg/catalogo-datos.ts` (datos) y `lib/tcg/catalogo.ts` (clasificación) |
+| `Excepciones_Reglas` | Las 20 excepciones, Base o Nueva v15 | Activadores del motor; «Se activa» va agrupado igual |
+| `Tokens_Invocables` | Suscriptor 1/1/1, Máximo Donador 2/2/2, Moderador 3/3/3 | `TOKENS` del motor, efecto «Invocar tokens» |
+| `Decks_y_Escenarios` | Deck Indie, Deck de Facción por Insignia y bonos de Escenario por Facción | Requisitos Indie, Facción e Insignia; efecto «Bono de Escenario por Facción» |
+| `Habilidades_Clave` | 15 palabras clave con su excepción y su velocidad (SS) | `PALABRAS_CLAVE` (ganaron `excepcion` y `velocidad`) |
+| `Dashboard` | Regla de los modificadores (X al crear la carta) y 31 categorías | Las categorías de la primera hoja; X es el número del formulario |
+
+Las 5 hojas que no son la lista de efectos están tal cual en `lib/tcg/catalogo-hojas.ts`, y
+`lib/tcg/catalogo-hojas.test.ts` comprueba cada una contra el motor y el mantenedor.
 
 **No hay panel aparte.** mad pidió (2026-12-21) que lo nuevo entrara en la MISMA lista de efectos del mantenedor
 («Efecto» en el formulario de habilidades), no en un glosario nuevo. El panel «Partir del catálogo v19» se quitó.
@@ -12,18 +21,20 @@ Reglas de fusión que pidió mad:
 
 - **Deduplicación:** lo que ya existe en el motor queda igual y solo gana la excepción (los activadores nuevos de
   abajo). Se agregan únicamente los efectos nuevos.
-- **Ampliación:** los efectos nuevos entran al desplegable de efectos, en los grupos que ya había o en dos grupos
-  nuevos: «Control por Coste» y «Cadena y reacción» (efecto en cadena y efecto por reacción).
+- **Ampliación:** los efectos nuevos entran al desplegable de efectos, en los grupos que ya había o en grupos
+  nuevos: «Control por Coste», «Cadena y reacción» (efecto en cadena y efecto por reacción) y «Escenarios por
+  Facción».
 - **Validación:** se prueba si los efectos que se disparan tras resolverse un evento dejan responder con negar o
   anular (abajo).
 
 ## Resumen
 
-- **Efectos:** 309. Ya existen 262 (132 aproximadas), de ellos 31 tipos de efecto nuevos en el desplegable; 23 son
-  palabras clave; 22 son reglas o excepciones (no son efectos). Quedan fuera 2.
+- **Efectos:** 309. Ya existen 263 (133 aproximadas), de ellos 31 tipos de efecto nuevos en el desplegable; 23 son
+  palabras clave; 23 son reglas o excepciones (no son efectos). No queda ninguno fuera.
 - **Excepciones:** 20 de 20 con activador en el motor (nueva: «Al finalizar cadena»).
 - **Mecánicas:** Efecto en cadena (157 efectos) y Efecto por reacción (185).
-- **Desplegable de efectos:** 88 tipos (57 de antes + 31 nuevos).
+- **Desplegable de efectos:** 89 tipos (57 de antes, 31 de la primera hoja y el bono de Escenario por Facción).
+- **Requisitos:** Indie, Facción e Insignia (nuevo).
 
 ## Validación: ¿se puede responder a un efecto disparado?
 
@@ -104,9 +115,38 @@ Lo prueban `lib/tcg/reacciones.test.ts` y `lib/tcg/efectos-v19.test.ts`:
 | Reiniciar «Una vez por turno» | Control y turno | ECO-0302 |
 | Adivinar el tipo del tope y tomarla | Mano y mazo | EFF-0304, EFF-0305, EFF-0306 |
 
-## Fuera del motor
+## Hoja Decks_y_Escenarios
 
-| ID | Acción | Motivo |
+| Fila de la hoja | En el juego |
+| --- | --- |
+| Deck Indie (VTubers libres) | Mazo Indie y requisito Indie (ya existía). |
+| Deck de Facción (2 facciones por VTuber Insignia) | Mazo de Facción: la insignia fija las facciones (ya existía). |
+| Escenario ATK + DEF + Salud / individual / pares, solo a la facción | Nuevo efecto «Bono de Escenario por Facción»: N, los stats (7 opciones) y la facción, obligatoria. |
+
+Nuevo requisito **Insignia** (lo pide STR-0280 «Emote Exclusivo»): la habilidad se activa si la VTuber insignia del
+mazo de Facción de su dueño está en su mesa. La partida conoce la insignia desde el mazo guardado
+(`mazoDesdeGuardado` → `insignias` de `crearPartida`). En un mazo Indie no se cumple nunca.
+
+## Hoja Habilidades_Clave
+
+Las 15 ya existían y su efecto no cambia; ganaron la excepción y la velocidad de la hoja (se ven en la ayuda de la
+partida). Donde la regla de la hoja difiere del motor, se dejó la del motor:
+
+| Clave | Hoja | Motor (se queda así) |
 | --- | --- | --- |
-| DCK-0247 | Deck de Facción (Doble Facción por VTuber Insignia) · 2 Facciones específicas (definidas por Insignia) | No hay VTuber Insignia ni mazos de doble facción. |
-| STR-0280 | Emote Exclusivo (Sinergia Insignia) · VTuber Insignia | No hay VTuber Insignia. |
+| Callout | Sin cartas propias en juego, cuesta X Viewers | Ataca a cualquier VTuber rival aunque haya bloqueantes |
+| Hype Train | Cuesta X menos si jugaste otra carta de tu facción | Cuesta 1 menos si jugaste otra carta o tienes 3 VTubers |
+| Resub | Recupera N cartas del Hiatus | Baraja N cartas del Hiatus en el mazo |
+| Shadowban | Ataca directo a los PV | Ignora a los bloqueantes (salvo Mod Shield) |
+| Ataque múltiple | Paga su coste para un segundo ataque | Ataca N veces por turno, sin pagar |
+
+## Columnas de la primera hoja
+
+| Columna | En el juego |
+| --- | --- |
+| Excepción / Disparador | Activador de la habilidad (las 20). |
+| Coste / Condición | Filtro de Coste (≤, ≥, =) en «Control por Coste»; «Pagar Viewers» y «Sacrificio» como coste; requisitos. |
+| Objetivo / Alcance | «A quién afecta» de cada efecto. |
+| Duración | Los efectos con turnos (Sellada, Parálisis, +Defensa por un tiempo…) y los continuos («Siempre»). |
+| Tipos Compatibles | El mantenedor ya avisa cuando un efecto no sirve en un Escenario, Canje o Arma. |
+| Tipo de Efecto (YGO), Velocidad (SS), Ventana / Timing, Zona | Referencia. El motor tiene dos velocidades: lo normal y las respuestas (Contra-efecto y Clipped); no tiene SS0 a SS3 por carta. |

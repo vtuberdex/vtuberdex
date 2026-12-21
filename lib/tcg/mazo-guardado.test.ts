@@ -119,6 +119,11 @@ describe("mazo guardado", () => {
       expect(problemasDelMazo(faccion(), undefined, undefined, fichas.slice(1)).join(" ")).toMatch(/ya no está en el juego/);
     });
 
+    it("el mazo de partida lleva el código de la insignia (requisito «Insignia»); Indie no", () => {
+      expect(mazoDesdeGuardado(faccion(), fichas).insignia).toBe("VTD-001");
+      expect(mazoDesdeGuardado(mazoCompleto(), fichas).insignia).toBeUndefined();
+    });
+
     it("leerMazo conserva modo e insignia y descarta valores raros", () => {
       expect(leerMazo(JSON.stringify(faccion()))).toMatchObject({ modo: "faccion", insignia: "v-1" });
       const raro = leerMazo(JSON.stringify({ ...mazoCompleto(), modo: "otro", insignia: "v-1" }));

@@ -396,7 +396,10 @@ const REGLAS: Regla[] = [
   ],
   // --- reglas de mazo y tokens ---
   [/^Deck Indie/, () => ({ estado: "regla", nota: "Es el requisito Indie de la habilidad." })],
-  [/^Deck de Facción \(Doble Facción/, () => roster("No hay VTuber Insignia ni mazos de doble facción.")],
+  [
+    /^Deck de Facción \(Doble Facción/,
+    () => ({ estado: "regla", nota: "Es el mazo de Facción: la VTuber insignia fija sus facciones (dos, si la insignia tiene dos)." }),
+  ],
   [/^Efecto Facción/, () => ({ estado: "regla", nota: "Es el requisito Facción de la habilidad (≥1 aliado de su facción en mesa)." })],
   [/^Token Suscriptor/, () => existe([{ tipo: "token", n: 1 }], { aproximada: "El token es el Mod del chat 1/1/1." })],
   [/^Token Máximo Donador/, () => nuevo([{ tipo: "invocar_token", n: 1, token: "donador" }])],
@@ -440,7 +443,14 @@ const REGLAS: Regla[] = [
   [/^Raid Coordinado/, () => existe([{ tipo: "invocar", n: 3, origen: "mano" }], { aproximada: "Invoca uno, no varios." })],
   [/^Subathon/, () => nuevo([{ tipo: "extender_estados", n: 1 }], { aproximada: "Alarga Selladas y Parálisis rivales." })],
   [/^Chat Tóxico/, () => nuevo([{ tipo: "aura_rival", stat: "ataque", n: 1 }], { activador: "continua", requisito: { tipo: "faccion" } })],
-  [/^Emote Exclusivo/, () => roster("No hay VTuber Insignia.")],
+  [
+    /^Emote Exclusivo/,
+    () =>
+      existe([{ tipo: "robar", n: 1 }], {
+        requisito: { tipo: "insignia" },
+        aproximada: "Requisito «Insignia» (nuevo); el beneficio es a elegir: robo, Escudo o rebaja de Coste.",
+      }),
+  ],
   // --- zonas ---
   [/^Rescate desde Zona de Graduados/, () => existe([{ tipo: "rescatar_desterrada", n: 1, destino: "mano" }])],
   [/^Clonar efecto desde Hiatus/, () => nuevo([{ tipo: "repetir_canje", luego: "desterrar" }])],

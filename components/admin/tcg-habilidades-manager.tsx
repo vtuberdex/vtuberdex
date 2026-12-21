@@ -10,7 +10,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { ACTIVADORES, EFECTOS_DE_COSTE, MAX_EFECTOS, MAX_TEXTO_PROPIO } from "@/shared/tcg-habilidades.mjs";
+import { ACTIVADORES, EFECTOS_DE_COSTE, GRUPOS_DE_ACTIVADOR, MAX_EFECTOS, MAX_TEXTO_PROPIO } from "@/shared/tcg-habilidades.mjs";
 import { ApiError, api, type ArmaTcgAdmin, type AsignacionTcgAdmin, type HabilidadTcgAdmin } from "@/lib/api";
 import type { HabilidadDeGlosario } from "@/lib/tcg/glosario";
 import type { FactionRow } from "@/lib/types";
@@ -317,10 +317,14 @@ function EditorHabilidad({
             value={borrador.activador}
             onChange={(ev) => onCambio({ ...borrador, activador: ev.target.value })}
           >
-            {ACTIVADORES.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.etiqueta}
-              </option>
+            {GRUPOS_DE_ACTIVADOR.map((g) => (
+              <optgroup key={g} label={g}>
+                {ACTIVADORES.filter((a) => a.grupo === g).map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.etiqueta}
+                  </option>
+                ))}
+              </optgroup>
             ))}
           </select>
         </Field>
@@ -332,20 +336,28 @@ function EditorHabilidad({
               onCambio({
                 ...borrador,
                 requisito:
-                  ev.target.value === "indie"
-                    ? { tipo: "indie" }
-                    : { tipo: "faccion" },
+                  ev.target.value === "faccion"
+                    ? { tipo: "faccion" }
+                    : ev.target.value === "insignia"
+                      ? { tipo: "insignia" }
+                      : { tipo: "indie" },
               })
             }
           >
             <option value="indie">Indie (sin requisito)</option>
             <option value="faccion">Facción (con un aliado que comparta facción)</option>
+            <option value="insignia">Insignia (con tu VTuber insignia en mesa)</option>
           </select>
         </Field>
         {req.tipo === "faccion" && (
           <p className="self-end text-xs text-dex-muted sm:pb-2">
             Se activa si hay otro VTuber tuyo en mesa que comparta alguna de las facciones (hasta 2) de quien
             la tiene. Una subfacción cuenta como su facción madre.
+          </p>
+        )}
+        {req.tipo === "insignia" && (
+          <p className="self-end text-xs text-dex-muted sm:pb-2">
+            Se activa si la VTuber insignia de tu mazo de Facción está en tu mesa. En un mazo Indie no se activa.
           </p>
         )}
       </div>
