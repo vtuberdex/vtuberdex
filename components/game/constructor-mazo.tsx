@@ -13,6 +13,10 @@
  * Los VTubers CREADOS en el mantenedor (`VTC-<id>`) llegan con las cartas de apoyo (no son fichas del
  * catálogo) pero se ofrecen en la pestaña VTubers, en la primera página y con el mismo filtro de Facción
  * y de búsqueda; en el mazo se guardan por código, en `apoyo`.
+ *
+ * Tocar una carta (catálogo, apoyo, insignia o la lista del mazo) la AMPLÍA (`CartaAmpliada`) para leer
+ * su efecto, con los botones para añadirla, quitarla o elegirla como insignia y la descarga en PNG.
+ * Para armar rápido, cada miniatura del catálogo lleva además su botón «+».
  */
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -37,10 +41,15 @@ import {
 import { copiasPermitidas, REGLAS_POR_DEFECTO } from "@/lib/tcg/reglas";
 import type { DefCarta } from "@/lib/tcg/tipos";
 
+import { CartaAmpliada, type AccionCarta } from "./carta-ampliada";
 import { ALTO, ANCHO, dibujarCarta } from "./dibujar-carta";
 import { imagenesDeCarta } from "./imagenes";
 
-const ESCALA_MINI = 0.5;
+/**
+ * Resolución de las miniaturas. Se ven a ~150-220 px de ancho; a 0.5 (180 px) el texto salía
+ * estirado y borroso en pantallas de alta densidad, así que se pintan a tamaño completo (360 px).
+ */
+const ESCALA_MINI = 1;
 
 function MiniCarta({ def }: { def: DefCarta }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -93,6 +102,9 @@ export function ConstructorMazo() {
   const [error, setError] = useState<string | null>(null);
   /** Aviso de una vez: cartas que se quitaron del mazo guardado al abrirlo. */
   const [aviso, setAviso] = useState<string | null>(null);
+  /** Carta abierta en grande: qué lista (vtubers/apoyo/insignia) y su clave. */
+  const [ampliada, setAmpliada] = useState<null | { tipo: "vtubers" | "apoyo" | "insignia"; clave: string; def: DefCarta; ficha?: FichaTcg }>(null);
+  const cerrarAmpliada = useCallback(() => setAmpliada(null), []);
   /** Fichas conocidas (de las páginas vistas y del mazo guardado), por slug. */
   const [conocidas, setConocidas] = useState<Map<string, FichaTcg>>(new Map());
   // Cartas de apoyo con lo del mantenedor (asignaciones y cartas creadas; llega con cada página de /api/game/cartas).
@@ -277,25 +289,70 @@ export function ConstructorMazo() {
   const paginas = pagina ? Math.max(1, Math.ceil(pagina.total / pagina.porPagina)) : 1;
   const insigniaPerdida = modo === "faccion" && fichasDelMazo && (!mazo.insignia || !insignia);
 
+  const etiquetasFaccion = (f: FichaTcg) => f.facciones.map(nombreDeFaccion).join(" · ");
+
   const tarjeta = (tipo: "vtubers" | "apoyo", clave: string, def: DefCarta) => {
     const n = mazo[tipo][clave] ?? 0;
+    const lleno = n >= copiasPermitidas(def.rareza);
     return (
       <li key={clave} className="relative">
         <button
           type="button"
-          onClick={() => cambiar(tipo, clave, 1)}
-          disabled={n >= copiasPermitidas(def.rareza)}
-          className="block w-full transition hover:-translate-y-1 disabled:opacity-60"
-          aria-label={`Añadir ${def.nombre} al mazo`}
+          onClick={() => setAmpliada({ tipo, clave, def })}
+          className={`block w-full rounded-lg transition hover:-translate-y-1 ${lleno ? "opacity-60" : ""}`}
+          aria-label={`Ver ${def.nombre} en grande`}
         >
           <MiniCarta def={def} />
         </button>
         {n ? (
           <span className="pointer-events-none absolute right-1 top-1 rounded-full bg-teal-400 px-2 text-xs font-black text-slate-950">×{n}</span>
         ) : null}
+        <button
+          type="button"
+          onClick={() => cambiar(tipo, clave, 1)}
+          disabled={lleno}
+          className="absolute bottom-1 right-1 grid h-8 w-8 place-items-center rounded-full bg-teal-400 text-lg font-black text-slate-950 shadow-lg transition hover:bg-teal-300 active:scale-90 disabled:hidden"
+          aria-label={`Añadir ${def.nombre} al mazo`}
+        >
+          +
+        </button>
       </li>
     );
   };
+
+  /** Botones de la carta ampliada según de dónde se abrió. */
+  const accionesAmpliada = (a: NonNullable<typeof ampliada>): { acciones: AccionCarta[]; nota?: string } => {
+    if (a.tipo === "insignia") {
+      return {
+        acciones: [
+          {
+            etiqueta: mazo.insignia === a.clave ? "Seguir con esta insignia" : "Elegir como insignia",
+            principal: true,
+            alHacer: () => {
+              if (a.ficha) {
+                elegirInsignia(a.ficha);
+              }
+              setAmpliada(null);
+            },
+            deshabilitada: !a.ficha,
+          },
+        ],
+        nota: a.ficha ? `Facciones: ${etiquetasFaccion(a.ficha)}` : undefined,
+      };
+    }
+    const n = mazo[a.tipo][a.clave] ?? 0;
+    const tope = copiasPermitidas(a.def.rareza);
+    const esInsignia = a.tipo === "vtubers" && modo === "faccion" && mazo.insignia === a.clave;
+    return {
+      acciones: [
+        { etiqueta: "Añadir al mazo", principal: true, alHacer: () => cambiar(a.tipo as "vtubers" | "apoyo", a.clave, 1), deshabilitada: n >= tope },
+        { etiqueta: "Quitar una", alHacer: () => cambiar(a.tipo as "vtubers" | "apoyo", a.clave, -1), deshabilitada: n === 0 || (esInsignia && n <= 1) },
+      ],
+      nota: `En tu mazo: ${n} de ${tope}${esInsignia ? " · insignia" : ""}`,
+    };
+  };
+
+  const ventanaAmpliada = ampliada ? <CartaAmpliada def={ampliada.def} cerrar={cerrarAmpliada} {...accionesAmpliada(ampliada)} /> : null;
 
   const buscador = (
     <form
@@ -335,8 +392,6 @@ export function ConstructorMazo() {
       </button>
     </nav>
   );
-
-  const etiquetasFaccion = (f: FichaTcg) => f.facciones.map(nombreDeFaccion).join(" · ");
 
   if (eligiendo === "modo") {
     const puedeVolver = Boolean(mazo.modo) || total > 0;
@@ -404,9 +459,9 @@ export function ConstructorMazo() {
               <li key={ficha.slug}>
                 <button
                   type="button"
-                  onClick={() => elegirInsignia(ficha)}
+                  onClick={() => setAmpliada({ tipo: "insignia", clave: ficha.slug, def, ficha })}
                   className={`block w-full rounded-lg transition hover:-translate-y-1 ${mazo.insignia === ficha.slug ? "ring-2 ring-fuchsia-300" : ""}`}
-                  aria-label={`Elegir a ${def.nombre} como insignia (${etiquetasFaccion(ficha)})`}
+                  aria-label={`Ver ${def.nombre} en grande para elegirla como insignia (${etiquetasFaccion(ficha)})`}
                 >
                   <MiniCarta def={def} />
                 </button>
@@ -418,6 +473,7 @@ export function ConstructorMazo() {
           </ul>
           {paginador}
         </div>
+        {ventanaAmpliada}
       </main>
     );
   }
@@ -548,10 +604,19 @@ export function ConstructorMazo() {
                   title={noEncaja ? "No comparte facción con la insignia" : esInsignia ? "Carta insignia" : undefined}
                 >
                   <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-teal-950 text-xs font-black text-teal-200">{f.def?.coste ?? "?"}</span>
-                  <span className="min-w-0 flex-1 truncate">
-                    {esInsignia ? <span aria-label="Insignia">★ </span> : null}
-                    {f.def?.nombre ?? f.clave}
-                  </span>
+                  {f.def ? (
+                    <button
+                      type="button"
+                      onClick={() => f.def && setAmpliada({ tipo: f.tipo, clave: f.clave, def: f.def })}
+                      className="min-w-0 flex-1 truncate text-left hover:text-teal-200 hover:underline"
+                      aria-label={`Ver ${f.def.nombre} en grande`}
+                    >
+                      {esInsignia ? <span aria-label="Insignia">★ </span> : null}
+                      {f.def.nombre}
+                    </button>
+                  ) : (
+                    <span className="min-w-0 flex-1 truncate">{f.clave}</span>
+                  )}
                   <button
                     type="button"
                     onClick={() => cambiar(f.tipo, f.clave, -1)}
@@ -593,6 +658,7 @@ export function ConstructorMazo() {
           </div>
         </aside>
       </div>
+      {ventanaAmpliada}
     </main>
   );
 }
