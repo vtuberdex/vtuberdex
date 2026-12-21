@@ -291,13 +291,14 @@ export function leerMazo(texto: string | null): MazoGuardado | null {
 
 /**
  * Del mazo guardado a cartas de partida, con las fichas que trajo el servidor. Las VTubers que ya
- * no están en el catálogo (baja, slug cambiado) se omiten y se cuentan en `faltan`.
+ * no están en el catálogo (baja, slug cambiado) se omiten y se cuentan en `faltan`. En modo Facción,
+ * `insignia` es el código de la carta insignia (para el requisito «Insignia» de las habilidades).
  */
 export function mazoDesdeGuardado(
   m: MazoGuardado,
   fichas: FichaTcg[],
   apoyos: DefCarta[] = CARTAS_DE_APOYO,
-): { defs: DefCarta[]; codigos: string[]; faltan: number } {
+): { defs: DefCarta[]; codigos: string[]; faltan: number; insignia?: string } {
   const porSlug = new Map(fichas.map((f) => [f.slug, cartaDeFicha(f)]));
   const apoyo = new Map(apoyos.map((c) => [c.codigo, c]));
   const defs = new Map<string, DefCarta>();
@@ -321,5 +322,6 @@ export function mazoDesdeGuardado(
     defs.set(def.codigo, def);
     codigos.push(...Array<string>(n).fill(def.codigo));
   }
-  return { defs: [...defs.values()], codigos, faltan };
+  const insignia = modoDe(m) === "faccion" && m.insignia ? porSlug.get(m.insignia)?.codigo : undefined;
+  return { defs: [...defs.values()], codigos, faltan, ...(insignia && codigos.includes(insignia) ? { insignia } : {}) };
 }

@@ -578,6 +578,18 @@ export function textoDeEfecto(ef: Efecto): string {
     }
     case "sin_negacion":
       return "Este turno el rival no puede anular tus efectos ni responder con Contra-efecto.";
+    case "bono_faccion": {
+      const stats = {
+        todos: "Ataque, Defensa y Salud",
+        ataque: "Ataque",
+        defensa: "Defensa",
+        salud: "Salud",
+        ataque_defensa: "Ataque y Defensa",
+        ataque_salud: "Ataque y Salud",
+        defensa_salud: "Defensa y Salud",
+      }[ef.stats];
+      return `Tus VTubers de la facción ${ef.faccion} tienen +${ef.n} de ${stats}.`;
+    }
     case "repetir_canje":
       return ef.luego === "desterrar"
         ? "Repite el último Canje de tu Hiatus y luego destiérralo."
@@ -595,6 +607,8 @@ export function textoDeEfecto(ef: Efecto): string {
 }
 
 const mayus = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
+const NOMBRE_REQUISITO: Record<Requisito["tipo"], string> = { indie: "Indie", faccion: "Facción", insignia: "Insignia" };
 
 const ACTIVADOR_TEXTO: Record<Habilidad["activador"], string> = {
   al_entrar: "Al entrar",
@@ -635,7 +649,7 @@ export function textoDeHabilidad(
   opciones: { sinRequisito?: boolean } = {},
 ): string {
   const cuando = ACTIVADOR_TEXTO[h.activador];
-  const cabecera = opciones.sinRequisito ? cuando : `${cuando} · ${h.requisito.tipo === "indie" ? "Indie" : "Facción"}`;
+  const cabecera = opciones.sinRequisito ? cuando : `${cuando} · ${NOMBRE_REQUISITO[h.requisito.tipo]}`;
   const propio = h.textoPropio?.trim();
   return `${cabecera}: ${propio || h.efectos.map(textoDeEfecto).join(" ")}`;
 }

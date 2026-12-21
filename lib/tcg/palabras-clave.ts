@@ -10,55 +10,109 @@
  */
 import type { DefCarta, PalabraClave, VtuberEnMesa } from "./tipos";
 
-export type InfoClave = { nombre: string; efecto: string; numero?: boolean };
+/**
+ * `excepcion` y `velocidad`: la excepción (cuándo actúa) y la velocidad (SS0 a SS3) que les da la hoja
+ * «Habilidades_Clave» del catálogo v19 de mad (2026-12-21). Son referencia: el efecto no cambió.
+ */
+export type InfoClave = { nombre: string; efecto: string; numero?: boolean; excepcion: string; velocidad: string };
 
 export const PALABRAS_CLAVE: Record<PalabraClave, InfoClave> = {
-  debut: { nombre: "Debut", efecto: "Puede atacar el turno en que entra en juego." },
-  shadowban: { nombre: "Shadowban", efecto: "Al atacar ignora a los bloqueantes rivales, salvo a los que tienen Mod Shield." },
+  debut: {
+    nombre: "Debut",
+    efecto: "Puede atacar el turno en que entra en juego.",
+    excepcion: "Al entrar en juego",
+    velocidad: "SS1",
+  },
+  shadowban: {
+    nombre: "Shadowban",
+    efecto: "Al atacar ignora a los bloqueantes rivales, salvo a los que tienen Mod Shield.",
+    excepcion: "Una vez por turno",
+    velocidad: "SS1",
+  },
   mod_shield: {
     nombre: "Mod Shield",
     efecto: "Los efectos de cartas no le bajan la Defensa (el daño de combate sí). Sigue protegiendo a su dueño ante VTubers con Shadowban.",
+    excepcion: "Al recibir daño directo",
+    velocidad: "SS0 / SS2",
   },
-  callout: { nombre: "Callout", efecto: "Puede atacar a cualquier VTuber rival aunque haya bloqueantes (a los PV, solo cuando no los hay)." },
+  callout: {
+    nombre: "Callout",
+    efecto: "Puede atacar a cualquier VTuber rival aunque haya bloqueantes (a los PV, solo cuando no los hay).",
+    excepcion: "Una vez por turno",
+    velocidad: "SS0",
+  },
   hype_train: {
     nombre: "Hype Train",
     efecto: "Cuesta 1 Viewer menos si ya jugaste otra carta este turno o si tienes 3 o más VTubers en mesa.",
+    excepcion: "Una vez por turno",
+    velocidad: "SS0",
   },
   raid: {
     nombre: "Raid",
     numero: true,
     efecto: "Al entrar, trae a la mesa un VTuber de Coste N o menos de tu mano (o, si no hay, de tu mazo) pagándolo con los Viewers que te queden.",
+    excepcion: "Al entrar en juego",
+    velocidad: "SS1",
   },
-  vod: { nombre: "VOD", efecto: "Desde el Hiatus puedes volver a jugarla pagando su Coste, una vez por partida." },
+  vod: {
+    nombre: "VOD",
+    efecto: "Desde el Hiatus puedes volver a jugarla pagando su Coste, una vez por partida.",
+    excepcion: "Al ser enviada a Hiatus",
+    velocidad: "SS1",
+  },
   clipped: {
     nombre: "Clipped",
     efecto: "Se puede jugar en respuesta durante el turno rival: cuando te atacan, antes de que llegue el golpe.",
+    excepcion: "Una vez por turno",
+    velocidad: "SS2",
   },
   donacion: {
     nombre: "Donación",
     numero: true,
     efecto:
       "Recupera N de Salud al VTuber propio que elijas. Si no elige a nadie, recupera N PV; con los PV llenos, cura a tu VTuber más herido. Nunca pasa del valor inicial.",
+    excepcion: "Al entrar en juego",
+    velocidad: "SS1",
   },
-  resub: { nombre: "Resub", numero: true, efecto: "Baraja N cartas al azar de tu Hiatus dentro de tu mazo." },
+  resub: {
+    nombre: "Resub",
+    numero: true,
+    efecto: "Baraja N cartas al azar de tu Hiatus dentro de tu mazo.",
+    excepcion: "Al entrar en juego",
+    velocidad: "SS1",
+  },
   guardia: {
     nombre: "Guardia",
     efecto:
       "Provocación: mientras esté en mesa (aunque ya haya atacado), los ataques rivales tienen que ir contra él antes que contra otros VTubers o tus PV. Shadowban y Callout la saltan.",
+    excepcion: "Al defender",
+    velocidad: "SS0 / SS2",
   },
   arrollar: {
     nombre: "Arrollar",
     efecto: "Si tumba a un VTuber en combate, el daño que sobra pasa a los PV del rival.",
+    excepcion: "Al ataque",
+    velocidad: "SS0",
   },
-  ataque_multiple: { nombre: "Ataque múltiple", numero: true, efecto: "Puede atacar N veces en el mismo turno." },
+  ataque_multiple: {
+    nombre: "Ataque múltiple",
+    numero: true,
+    efecto: "Puede atacar N veces en el mismo turno.",
+    excepcion: "Al ataque",
+    velocidad: "SS1",
+  },
   robo_de_vida: {
     nombre: "Robo de vida",
     efecto: "El daño de combate que hace (a un VTuber o a los PV) lo recupera su controlador en PV, sin pasar del valor inicial.",
+    excepcion: "Al ataque",
+    velocidad: "SS1",
   },
   contra_efecto: {
     nombre: "Contra-efecto",
     efecto:
       "Desde tu mano: cuando el rival activa una habilidad o juega un Canje, puedes descartar esta carta para anularlo. Una vez por turno.",
+    excepcion: "Una vez por turno",
+    velocidad: "SS2 / SS3",
   },
 };
 

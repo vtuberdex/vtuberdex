@@ -23,7 +23,8 @@ export const SALA_INACTIVA_MS = 2 * 60 * 60 * 1000;
 export const DESCONECTADO_MS = 45_000;
 const EVENTOS_GUARDADOS = 300;
 
-export type MazoDeSala = { defs: DefCarta[]; codigos: string[] };
+/** `insignia`: código de la carta insignia del mazo de Facción (requisito «Insignia»). */
+export type MazoDeSala = { defs: DefCarta[]; codigos: string[]; insignia?: string };
 
 type Sala = {
   codigo: string;
@@ -152,6 +153,7 @@ export function unirseASala(
     r = crearPartida({
       defs: [...defs.values()],
       mazos: [s.mazos[0].codigos, mazo.codigos],
+      insignias: [s.mazos[0].insignia, mazo.insignia],
       semilla,
       primero: (semilla & 1) as JugadorId,
     });

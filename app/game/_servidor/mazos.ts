@@ -32,11 +32,11 @@ export async function mazoParaSala(red: string, mazoCrudo: unknown): Promise<Maz
     if (fuera.length) {
       throw new ErrorDeSala("mazo_invalido", 400, fuera.join(" "));
     }
-    const { defs, codigos, faltan } = mazoDesdeGuardado(mazo, r.fichas, apoyos);
+    const { defs, codigos, faltan, insignia } = mazoDesdeGuardado(mazo, r.fichas, apoyos);
     if (faltan && codigos.length < REGLAS_POR_DEFECTO.mazoMinimo) {
       throw new ErrorDeSala("mazo_invalido", 400, `A tu mazo le faltan ${faltan} cartas que ya no están en el catálogo.`);
     }
-    return { defs, codigos };
+    return insignia ? { defs, codigos, insignia } : { defs, codigos };
   }
   const r = await cargarFichasTcg(red, { tipo: "azar", cantidad: 24 });
   if (r.esperaS) {

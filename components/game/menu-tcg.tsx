@@ -32,12 +32,12 @@ async function cargarMazoPropio(m: MazoGuardado, apoyos: DefCarta[]): Promise<Ma
   if (problemas.length) {
     throw new Error(`${problemas[0]} Corrígelo en el constructor.`);
   }
-  const { defs, codigos, faltan } = mazoDesdeGuardado(m, datos.fichas, apoyos);
+  const { defs, codigos, faltan, insignia } = mazoDesdeGuardado(m, datos.fichas, apoyos);
   // Cartas que salieron del juego (p. ej. Black Label): si el mazo queda corto, hay que rehacerlo.
   if (faltan && codigos.length < REGLAS_POR_DEFECTO.mazoMinimo) {
     throw new Error(`A tu mazo le faltan ${faltan} cartas que ya no están en el juego. Complétalo en el constructor.`);
   }
-  return { defs, codigos };
+  return insignia ? { defs, codigos, insignia } : { defs, codigos };
 }
 
 async function postJson(url: string, cuerpo: unknown): Promise<{ codigo: string; token: string }> {

@@ -35,7 +35,8 @@ import { conectarSonido, detenerCierre, fijarSilencio, silenciado, sonarEventos,
 const CLAVE_TIPS = "tcg-tips";
 
 /** Mazo propio ya resuelto (del constructor). */
-export type MazoPropio = { defs: DefCarta[]; codigos: string[] };
+/** `insignia`: código de la carta insignia del mazo de Facción (requisito «Insignia»). */
+export type MazoPropio = { defs: DefCarta[]; codigos: string[]; insignia?: string };
 /** Partida online: la sala y el token de quien juega. */
 export type Online = { codigo: string; token: string };
 
@@ -94,6 +95,7 @@ function partidaNueva(
   return crearPartida({
     defs: [...defs.values()],
     mazos: [mazoPropio ? [...mazoPropio.codigos] : armarMazo(mias, apoyos, azar, 40, true), armarMazo(suyas, apoyos, azar, 40, true)],
+    insignias: [mazoPropio?.insignia, undefined],
     semilla,
   }).estado;
 }
@@ -893,7 +895,7 @@ function Ayuda({ estado, cerrar, repetirTutorial }: { estado: Estado; cerrar: ()
           <li>Un VTuber recién jugado no ataca ese turno (salvo con Debut). <strong>Quien ataca elige el blanco</strong>: arrastra tu VTuber y suéltalo sobre un VTuber rival (los dos se golpean a la vez) o en su lado para ir a sus PV.</li>
           <li><strong>Bloqueantes</strong>: los VTubers con marco de metal (los que no atacaron en su turno) protegen a su dueño. Mientras el rival tenga alguno, solo puedes atacar a esos; cuando no le queda ninguno, eliges cualquier carta o sus PV. Shadowban y Callout cambian esta regla.</li>
           <li>Accesorios (Armas) se unen a un VTuber propio (las Legendarias, solo a su VTuber); Escenarios dan efectos continuos (uno por jugador); Canjes se resuelven y van al Hiatus.</li>
-          <li>Habilidades «Indie» funcionan siempre. Las de «Facción» se activan cuando tienes en mesa otro VTuber que comparta alguna de sus facciones (cada VTuber tiene hasta 2; una subfacción cuenta como su facción madre). Las de «Una vez por turno» se activan tocando al VTuber (brillo lila).</li>
+          <li>Habilidades «Indie» funcionan siempre. Las de «Facción» se activan cuando tienes en mesa otro VTuber que comparta alguna de sus facciones (cada VTuber tiene hasta 2; una subfacción cuenta como su facción madre). Las de «Insignia», con la VTuber insignia de tu mazo de Facción en tu mesa. Las de «Una vez por turno» se activan tocando al VTuber (brillo lila).</li>
           <li>
             Mesa: hasta {r.mesaMaxima} VTubers. Mano: hasta {r.manoMaxima} cartas; si al terminar el turno tienes más, eliges cuáles sobrantes van al Hiatus.
           </li>
@@ -906,7 +908,9 @@ function Ayuda({ estado, cerrar, repetirTutorial }: { estado: Estado; cerrar: ()
           {Object.values(PALABRAS_CLAVE).map((p) => (
             <div key={p.nombre}>
               <dt className="inline font-bold text-slate-100">{p.nombre}{p.numero ? " N" : ""}: </dt>
-              <dd className="inline">{p.efecto}</dd>
+              <dd className="inline">
+                {p.efecto} <span className="text-xs text-slate-400">({p.excepcion} · {p.velocidad})</span>
+              </dd>
             </div>
           ))}
         </dl>

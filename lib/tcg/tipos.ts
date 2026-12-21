@@ -105,6 +105,8 @@ export type Comparador = "menor_igual" | "mayor_igual" | "igual";
 export type Quien = "propio" | "rival" | "ambos";
 export type StatVtuber = "ataque" | "defensa" | "salud";
 export type TipoToken = "suscriptor" | "donador" | "moderador";
+/** Stats del bono de Escenario por Facción (hoja «Decks_y_Escenarios» del catálogo v19). */
+export type StatsBono = "todos" | "ataque" | "defensa" | "salud" | "ataque_defensa" | "ataque_salud" | "defensa_salud";
 /** Contra qué protege una Inmunidad: un tipo de carta o una facción (`faccion` en el efecto). */
 export type Contra = TipoCarta | "faccion";
 /** Qué impide «Restringir» al rival durante su próximo turno. */
@@ -282,6 +284,8 @@ export type Efecto =
   | { tipo: "sin_negacion" }
   /** Resuelve otra vez el último Canje de tu Hiatus; después queda o se destierra (Echo / Clonar). */
   | { tipo: "repetir_canje"; luego: "queda" | "desterrar" }
+  /** Continuo: +N a los stats elegidos de tus VTubers de esa facción (Escenario por Facción). */
+  | { tipo: "bono_faccion"; n: number; stats: StatsBono; faccion: string }
   /**
    * Interno (no se elige en el mantenedor): la ventana en que el rival puede descartar una carta con
    * Contra-efecto para anular lo que se está activando.
@@ -292,7 +296,11 @@ export type Efecto =
  * Indie: siempre activa. Facción: se activa si OTRO VTuber propio en mesa comparte alguna de las
  * facciones de quien tiene la habilidad (no hay facción fija ni conteo).
  */
-export type Requisito = { tipo: "indie" } | { tipo: "faccion" };
+/**
+ * Indie: siempre. Facción: con otro VTuber propio en mesa que comparta facción. Insignia (catálogo v19,
+ * «Sinergia Insignia»): con la VTuber insignia del mazo de Facción de su dueño en su mesa.
+ */
+export type Requisito = { tipo: "indie" } | { tipo: "faccion" } | { tipo: "insignia" };
 
 export type Habilidad = {
   nombre: string;
@@ -473,6 +481,8 @@ export type Jugador = {
   marcas?: Marcas;
   /** Último daño directo a sus PV (Reflejo de daño). */
   ultimoDano?: { n: number; turno: number };
+  /** Código de la carta insignia de su mazo de Facción (para el requisito «Insignia»). */
+  insignia?: string;
 };
 
 export type Pendiente =
