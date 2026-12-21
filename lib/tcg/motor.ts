@@ -27,6 +27,7 @@ import { ATAQUES_OTORGADOS, PALABRAS_CLAVE, tiene, tieneEnMesa, valorClave } fro
 import { copiasPermitidas, reglasCon, type Reglas } from "./reglas";
 import type {
   Accion,
+  Activador,
   Alcance,
   CartaEnJuego,
   ContextoEfecto,
@@ -655,6 +656,9 @@ function robar(e: Estado, j: JugadorId, n: number, ev: Evento[]) {
     jug.mano.push(carta);
     ev.push({ tipo: "robar", jugador: j, uid: carta.uid });
   }
+  if (n > 0) {
+    marcarReaccion(e, j, "al_robar");
+  }
 }
 
 function terminar(e: Estado, ganador: JugadorId | null, motivo: string, ev: Evento[]) {
@@ -784,6 +788,7 @@ function danarJugador(e: Estado, j: JugadorId, n: number, ev: Evento[]) {
   }
   e.jugadores[j].pv -= n;
   ev.push({ tipo: "dano_jugador", jugador: j, n });
+  marcarReaccion(e, j, "al_recibir_dano_directo");
 }
 
 type Contexto = ContextoEfecto;
@@ -894,11 +899,13 @@ function resolverEfectos(e: Estado, efectos: Efecto[], ctx: Contexto, ev: Evento
         jug.pv = Math.min(e.reglas.pvInicial, jug.pv + ef.n);
         if (jug.pv > antes) {
           ev.push({ tipo: "curar_jugador", jugador: ctx.jugador, n: jug.pv - antes });
+          marcarReaccion(e, ctx.jugador, "al_curar_pv");
         }
         break;
       }
       case "viewers":
         jug.viewers += ef.n;
+        marcarReaccion(e, ctx.jugador, "al_ganar_viewers");
         break;
       case "danar":
         for (const v of objetivosDeAlcance(e, ef.alcance, ctx)) {
@@ -1013,8 +1020,76 @@ function anulado(e: Estado, j: JugadorId, uid: string | undefined, ev: Evento[])
   }
   m.anular -= 1;
   ev.push({ tipo: "aviso", jugador: j, uid, texto: "¡Anulado!" });
+  marcarReaccion(e, rival(j), "al_anular");
   anotar(e, `${nombreJugador(j)}: el efecto queda anulado.`);
   return true;
+}
+
+/**
+ * Habilidades de una carta que ya salió de la mesa («Al ir al Hiatus», «Al ser desterrado»). Pasan
+ * por lo mismo que cualquier habilidad disparada: un Anular del rival las anula y el rival puede
+ * responder con Contra-efecto (validación del catálogo v19, 2026-12-21: antes se resolvían sin
+ * dar esa ventana).
+ */
+function dispararAlSalir(e: Estado, j: JugadorId, uid: string, def: DefCarta, habilidades: Habilidad[], ev: Evento[]) {
+  for (const h of habilidades) {
+    if (terminada(e)) {
+      break;
+    }
+    ev.push({ tipo: "habilidad", jugador: j, uid, nombre: h.nombre });
+    if (anulado(e, j, uid, ev)) {
+      continue;
+    }
+    anotar(e, `${def.nombre} activa «${h.nombre}» al irse.`);
+    const ctx: Contexto = { jugador: j, fuente: uid, requisito: h.requisito, origen: def.tipo, facciones: def.facciones };
+    if (!abrirContraEfecto(e, ctx, h.efectos)) {
+      resolverEfectos(e, h.efectos, ctx, ev);
+    }
+  }
+}
+
+/** Anota una reacción (catálogo v19) para dispararla al cerrar la acción; ver `resolverReacciones`. */
+function marcarReaccion(e: Estado, j: JugadorId, activador: Activador) {
+  if (e.fase !== "juego") {
+    return;
+  }
+  (e.reacciones ??= []).push({ jugador: j, activador });
+}
+
+/**
+ * Reacciones del catálogo v19 («Al robar carta», «Al descartar», «Al recibir daño directo»…): se
+ * disparan DESPUÉS de resolverse lo que las causó, al cerrar la acción, en los VTubers del jugador al
+ * que le pasó. Cada habilidad reacciona una vez por turno (se anota en `habilidadesUsadas`, que se
+ * limpia al empezar el turno de su controlador): así una que roba al robar no entra en bucle. Pasan
+ * por `dispararHabilidades`, así que el rival puede anularlas o responder con Contra-efecto.
+ */
+function resolverReacciones(e: Estado, ev: Evento[]) {
+  for (let vuelta = 0; e.reacciones?.length && vuelta < 20; vuelta++) {
+    const lista = e.reacciones;
+    e.reacciones = [];
+    const hechas = new Set<string>();
+    for (const { jugador, activador } of lista) {
+      const clave = `${jugador}:${activador}`;
+      if (hechas.has(clave) || e.fase !== "juego") {
+        continue;
+      }
+      hechas.add(clave);
+      for (const v of [...e.jugadores[jugador].mesa]) {
+        if (!buscarEnMesa(e, v.uid) || sellado(v)) {
+          continue;
+        }
+        const hs = habilidadesDe(e, v);
+        const indices = hs.flatMap((h, i) => (h.activador === activador && !v.habilidadesUsadas.includes(i) ? [i] : []));
+        if (!indices.length) {
+          continue;
+        }
+        v.habilidadesUsadas.push(...indices);
+        dispararHabilidades(e, jugador, v.uid, defDe(e, v.def), activador, ev, indices.map((i) => hs[i]));
+      }
+    }
+    comprobarMuertes(e, ev);
+  }
+  delete e.reacciones;
 }
 
 function comprobarMuertes(e: Estado, ev: Evento[]) {
@@ -1049,14 +1124,7 @@ function comprobarMuertes(e: Estado, ev: Evento[]) {
           e.jugadores[dueno].hiatus.push({ uid: v.arma, def: v.armaDef, dueno });
           ev.push({ tipo: "hiatus", jugador: j, uid: v.arma });
         }
-        for (const h of alMorir) {
-          if (terminada(e)) {
-            break;
-          }
-          ev.push({ tipo: "habilidad", jugador: j, uid: v.uid, nombre: h.nombre });
-          anotar(e, `${def.nombre} activa «${h.nombre}» al irse.`);
-          resolverEfectos(e, h.efectos, { jugador: j, fuente: v.uid, requisito: h.requisito, origen: "vtuber", facciones: def.facciones }, ev);
-        }
+        dispararAlSalir(e, j, v.uid, def, alMorir, ev);
       }
     }
   }
@@ -1152,6 +1220,27 @@ function finDeTurno(e: Estado, ev: Evento[]) {
   const j = e.activo;
   const jug = e.jugadores[j];
   e.cerrandoTurno = undefined;
+  if (!e.finalDisparado) {
+    // «Al final del turno» (catálogo v19, End Phase): Escenario y VTubers de quien cierra, una vez.
+    e.finalDisparado = true;
+    if (jug.escenario) {
+      dispararHabilidades(e, j, null, defDe(e, jug.escenario.def), "al_final_turno", ev);
+    }
+    for (const v of [...jug.mesa]) {
+      if (buscarEnMesa(e, v.uid)) {
+        dispararHabilidades(e, j, v.uid, defDe(e, v.def), "al_final_turno", ev);
+      }
+    }
+    comprobarMuertes(e, ev);
+    if (terminada(e)) {
+      return;
+    }
+    if (hayElecciones(e)) {
+      // Lo que pidió elegir se responde antes de cerrar (`continuarTrasElecciones` vuelve aquí).
+      e.cerrandoTurno = true;
+      return;
+    }
+  }
   const sobran = jug.mano.length - e.reglas.manoMaxima;
   if (sobran > 0) {
     // Tope de mano (Ritcher Code, 2026-12-19): quien se pasa elige qué sobrantes van al Hiatus. El
@@ -1177,6 +1266,7 @@ function finDeTurno(e: Estado, ev: Evento[]) {
       v.ataqueTemporal = 0;
     }
   }
+  delete e.finalDisparado;
   cerrarTurno(e, j, ev);
   iniciarTurno(e, rival(j), ev);
 }
@@ -1250,6 +1340,7 @@ function roboDeVida(e: Estado, j: JugadorId, v: VtuberEnMesa, hecho: number, ev:
   jug.pv = Math.min(e.reglas.pvInicial, jug.pv + hecho);
   if (jug.pv > antes) {
     ev.push({ tipo: "curar_jugador", jugador: j, n: jug.pv - antes });
+    marcarReaccion(e, j, "al_curar_pv");
     ev.push({ tipo: "aviso", jugador: j, uid: v.uid, texto: `Robo de vida: +${jug.pv - antes} PV` });
     anotar(e, `${nombreJugador(j)}: ${defDe(e, v.def).nombre} roba ${jug.pv - antes} PV.`);
   }
@@ -1296,6 +1387,7 @@ function donar(e: Estado, j: JugadorId, n: number, objetivo: string | undefined,
   jug.pv = Math.min(e.reglas.pvInicial, jug.pv + n);
   if (jug.pv > antes) {
     ev.push({ tipo: "curar_jugador", jugador: j, n: jug.pv - antes });
+    marcarReaccion(e, j, "al_curar_pv");
     anotar(e, `${nombreJugador(j)}: Donación recupera ${jug.pv - antes} PV.`);
     return;
   }
@@ -1426,6 +1518,7 @@ function jugarCarta(e: Estado, j: JugadorId, accion: Extract<Accion, { tipo: "ju
     if (def.habilidades.length && !sellado(v)) {
       dispararHabilidades(e, j, v.uid, defDe(e, v.def), "al_entrar", ev, def.habilidades);
     }
+    marcarReaccion(e, j, "al_equipar_arma");
     clavesAlJugar(e, j, def, accion.objetivo, ev);
   } else if (def.tipo === "escenario") {
     if (jug.escenario) {
@@ -1435,6 +1528,9 @@ function jugarCarta(e: Estado, j: JugadorId, accion: Extract<Accion, { tipo: "ju
     jug.escenario = carta;
     resolverEfectos(e, def.efectos, { jugador: j, fuente: null, origen: "escenario" }, ev);
     dispararHabilidades(e, j, null, def, "al_entrar", ev);
+    // «Al activar Escenario» reacciona en los dos lados de la mesa.
+    marcarReaccion(e, j, "al_activar_escenario");
+    marcarReaccion(e, rival(j), "al_activar_escenario");
     clavesAlJugar(e, j, def, accion.objetivo, ev);
   } else {
     // Canje: si el rival dejó un Anular, se paga y va al Hiatus sin hacer nada.
@@ -1483,6 +1579,9 @@ function descartarAlAzar(e: Estado, j: JugadorId, n: number, ev: Evento[]): numb
     ev.push({ tipo: "descartar", jugador: j, uid: carta.uid });
     anotar(e, `${nombreJugador(j)}: descarta ${nombreDe(e, carta)}.`);
     hechas += 1;
+  }
+  if (hechas) {
+    marcarReaccion(e, j, "al_descartar");
   }
   return hechas;
 }
@@ -1573,15 +1672,26 @@ function golpeEnCurso(e: Estado): { atacante: string; objetivo: string | null } 
 }
 
 /**
- * A qué VTubers propios puede ir un ataque desviado: los de `alcance` que no son el blanco actual.
- * Los «al azar» sortean entre los que sirven (si no, el sorteo podría caer en el mismo blanco).
+ * A qué VTubers puede ir un ataque desviado: los de `alcance` que no son el blanco actual ni el
+ * atacante. Propios (glosario H-55) o del lado del atacante (catálogo v19, RDR-0181/0182: que se
+ * golpee con un aliado suyo). Los «al azar» sortean entre los que sirven.
  */
-function blancosDeRedireccion(e: Estado, alcance: Alcance, ctx: Contexto, actual: string | null): VtuberEnMesa[] {
-  const mesa = e.jugadores[ctx.jugador].mesa;
-  const sirve = (v: VtuberEnMesa) => v.uid !== actual && mesa.includes(v);
-  if (alcance === "propio_aleatorio" || alcance === "otro_propio_aleatorio") {
-    const v = elegir(e, mesa.filter((x) => sirve(x) && (alcance === "propio_aleatorio" || x.uid !== ctx.fuente)));
+function blancosDeRedireccion(
+  e: Estado,
+  alcance: Alcance,
+  ctx: Contexto,
+  golpe: { atacante: string; objetivo: string | null },
+): VtuberEnMesa[] {
+  const sirve = (v: VtuberEnMesa) => v.uid !== golpe.objetivo && v.uid !== golpe.atacante;
+  const sortear = (lista: VtuberEnMesa[]) => {
+    const v = elegir(e, lista.filter(sirve));
     return v ? [v] : [];
+  };
+  if (alcance === "propio_aleatorio" || alcance === "otro_propio_aleatorio") {
+    return sortear(e.jugadores[ctx.jugador].mesa.filter((x) => alcance === "propio_aleatorio" || x.uid !== ctx.fuente));
+  }
+  if (alcance === "rival_aleatorio") {
+    return sortear(e.jugadores[rival(ctx.jugador)].mesa);
   }
   return objetivosDeAlcance(e, alcance, ctx).filter(sirve);
 }
@@ -1621,6 +1731,7 @@ function resolverEfectoNuevo(e: Estado, ef: Efecto, ctx: Contexto, ev: Evento[])
       for (let i = 0; i < ef.n && hayHueco(e, j); i++) {
         e.defs[TOKEN_MOD.codigo] = TOKEN_MOD;
         ponerEnMesa(e, j, { uid: `t${e.siguienteUid++}`, def: TOKEN_MOD.codigo, dueno: j }, ev);
+        marcarReaccion(e, j, "al_invocar_token");
       }
       break;
     }
@@ -1661,6 +1772,11 @@ function resolverEfectoNuevo(e: Estado, ef: Efecto, ctx: Contexto, ev: Evento[])
     case "desterrar":
       for (const v of objetivosDeAlcance(e, ef.alcance, ctx)) {
         const quien = buscarEnMesa(e, v.uid)?.jugador ?? j;
+        const def = defDe(e, v.def);
+        // «Al ser desterrado» (Zona de Graduados): el requisito se mira con la carta aún en mesa.
+        const alGraduar = habilidadesDe(e, v).filter(
+          (h) => h.activador === "al_graduar" && requisitoCumplido(e, quien, h.requisito, v.uid),
+        );
         const carta = sacarDeMesa(e, v);
         ev.push({ tipo: "retirar", jugador: quien, uid: v.uid, destino: "fuera" });
         if (carta) {
@@ -1668,6 +1784,7 @@ function resolverEfectoNuevo(e: Estado, ef: Efecto, ctx: Contexto, ev: Evento[])
           (dest.desterradas ??= []).push(carta);
           anotar(e, `${nombreDe(e, carta)} queda desterrado (fuera del juego).`);
         }
+        dispararAlSalir(e, quien, v.uid, def, alGraduar, ev);
       }
       break;
     // --- stats y daño ---
@@ -1719,6 +1836,7 @@ function resolverEfectoNuevo(e: Estado, ef: Efecto, ctx: Contexto, ev: Evento[])
     case "viewers_permanentes":
       jug.contadorViewers += ef.n;
       jug.viewers += ef.n;
+      marcarReaccion(e, j, "al_ganar_viewers");
       aviso(`+${ef.n} Viewers para siempre`);
       break;
     case "descuento":
@@ -1732,6 +1850,7 @@ function resolverEfectoNuevo(e: Estado, ef: Efecto, ctx: Contexto, ev: Evento[])
     case "drenar":
       marcasDe(e.jugadores[r]).drenaje += ef.n;
       jug.viewers += ef.n;
+      marcarReaccion(e, j, "al_ganar_viewers");
       aviso(`Drena ${ef.n} Viewers`);
       break;
     // --- control y turno ---
@@ -1812,7 +1931,7 @@ function resolverEfectoNuevo(e: Estado, ef: Efecto, ctx: Contexto, ev: Evento[])
         aviso("No hay un ataque rival que desviar");
         break;
       }
-      const nuevo = blancosDeRedireccion(e, ef.alcance, ctx, golpe.objetivo)[0];
+      const nuevo = blancosDeRedireccion(e, ef.alcance, ctx, golpe)[0];
       if (!nuevo) {
         aviso("No hay otro VTuber al que desviar el ataque");
         break;
@@ -1911,9 +2030,9 @@ function llenarOpciones(
   if (alcanceElegido(ef)) {
     const lado = (ef as { alcance: Alcance }).alcance === "rival_elegido" ? r : j;
     // Redirección: el blanco actual del ataque no es opción (desviarlo a él no cambia nada).
-    const actual = ef.tipo === "redirigir_ataque" ? golpeEnCurso(e)?.objetivo : undefined;
+    const golpe = ef.tipo === "redirigir_ataque" ? golpeEnCurso(e) : null;
     const aptas = e.jugadores[lado].mesa
-      .filter((v) => !esInmune(e, v, el.ctx.origen, el.ctx.facciones) && v.uid !== actual)
+      .filter((v) => !esInmune(e, v, el.ctx.origen, el.ctx.facciones) && v.uid !== golpe?.objetivo && v.uid !== golpe?.atacante)
       .map((v) => ({ uid: v.uid, def: v.def, dueno: v.dueno ?? lado }));
     uno(aptas, lado === j ? "Elige a cuál de tus VTubers le toca el efecto" : "Elige a qué VTuber rival le toca el efecto");
     return;
@@ -2116,6 +2235,9 @@ function aplicarEleccion(e: Estado, el: Eleccion, uids: string[], fondo: string[
         ev.push({ tipo: "descartar", jugador: j, uid: carta.uid });
         anotar(e, `${nombreJugador(j)}: descarta ${nombreDe(e, carta)}.`);
         n += 1;
+      }
+      if (n) {
+        marcarReaccion(e, j, "al_descartar");
       }
       if (ef.tipo === "filtrar") {
         aviso(`Filtra ${plural(ef.n, "carta", "cartas")}`);
@@ -2326,6 +2448,8 @@ function aplicarEleccion(e: Estado, el: Eleccion, uids: string[], fondo: string[
       jug.hiatus.push(carta);
       jug.contraTurno = e.turno;
       ev.push({ tipo: "descartar", jugador: j, uid: carta.uid });
+      marcarReaccion(e, j, "al_descartar");
+      marcarReaccion(e, j, "al_anular");
       aviso(`Contra-efecto: ${nombreDe(e, carta)} lo anula`);
       anotar(e, `${nombreJugador(j)}: descarta ${nombreDe(e, carta)} y anula el efecto rival.`);
       return false; // el resto (el efecto anulado) no se resuelve
@@ -2533,6 +2657,8 @@ function fallo(estado: Estado, error: string): Resultado {
 export function aplicarAccion(original: Estado, accion: Accion): Resultado {
   const r = aplicarAccionBase(original, accion);
   if (!r.error && r.estado !== original) {
+    // Reacciones del catálogo v19: tras resolverse lo que pasó en la acción.
+    resolverReacciones(r.estado, r.eventos);
     // Auras de Defensa y Salud: lo que cambió la acción (alguien entró o salió de su alcance).
     sincronizarAuras(r.estado);
   }

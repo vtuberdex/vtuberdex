@@ -142,10 +142,10 @@ describe("Redirección (H-55)", () => {
     expect(tras.golpe).toBeUndefined();
   });
 
-  it("solo valida con un alcance propio y se lee en la carta", () => {
+  it("valida con un VTuber de a uno y se lee en la carta", () => {
     const base = { nombre: "Redirección", activador: "al_ser_atacado", requisito: { tipo: "indie" } };
     expect(validarHabilidad({ ...base, efectos: [{ tipo: "redirigir_ataque", alcance: "propio_elegido" }] }).ok).toBe(true);
-    expect(validarHabilidad({ ...base, efectos: [{ tipo: "redirigir_ataque", alcance: "rival_elegido" }] }).ok).toBe(false);
+    expect(validarHabilidad({ ...base, efectos: [{ tipo: "redirigir_ataque", alcance: "todos_rivales" }] }).ok).toBe(false);
     expect(textoDeEfecto({ tipo: "redirigir_ataque", alcance: "propio_elegido" })).toBe(
       "Si el rival te está atacando, el ataque va a uno de tus VTubers a tu elección en su lugar.",
     );
@@ -159,5 +159,26 @@ describe("Redirección (H-55)", () => {
     expect(hs![0].activador).toBe("al_ser_atacado");
     expect(hs![0].efectos.map((ef) => ef.tipo)).toEqual(["enviar_al_hiatus", "redirigir_ataque"]);
     expect(validarHabilidad(hs![0]).ok).toBe(true);
+  });
+});
+
+describe("Redirección al lado del atacante (catálogo v19, RDR-0181/0182)", () => {
+  it("el golpe va a un aliado del atacante: chocan entre ellos", () => {
+    const e = partida();
+    const atacante = enMesa(e, 0, carta("A"));
+    const aliado = enMesa(e, 0, carta("ALIADO"));
+    const blanco = enMesa(e, 1, carta("R", { habilidades: [hab([{ tipo: "redirigir_ataque", alcance: "rival_aleatorio" }])] }));
+    const tras = hacer(e, { tipo: "atacar", jugador: 0, uid: atacante, objetivo: blanco });
+    expect(salud(tras, 1, blanco)).toBe(4);
+    expect(salud(tras, 0, aliado)).toBe(1);
+    expect(salud(tras, 0, atacante)).toBe(1);
+  });
+
+  it("si el atacante no tiene aliados, el ataque sigue como iba", () => {
+    const e = partida();
+    const atacante = enMesa(e, 0, carta("A"));
+    const blanco = enMesa(e, 1, carta("R", { habilidades: [hab([{ tipo: "redirigir_ataque", alcance: "rival_aleatorio" }])] }));
+    const tras = hacer(e, { tipo: "atacar", jugador: 0, uid: atacante, objetivo: blanco });
+    expect(salud(tras, 1, blanco)).toBe(1);
   });
 });

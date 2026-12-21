@@ -723,7 +723,7 @@ function EditorArma({
     escenario: {
       titulo: "Habilidades del Escenario",
       ayuda:
-        "Del catálogo de arriba. Un Escenario solo dispara habilidades Indie «Al entrar», «Al inicio de tu turno» o «Siempre»: las demás salen bloqueadas.",
+        "Del catálogo de arriba. Un Escenario solo dispara habilidades Indie «Al entrar», «Al inicio de tu turno», «Al final del turno» o «Siempre»: las demás salen bloqueadas.",
     },
     hechizo: { titulo: "", ayuda: "" },
   };

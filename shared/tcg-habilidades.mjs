@@ -25,6 +25,33 @@ export const ACTIVADORES = [
   { id: "al_recibir_dano", etiqueta: "Al recibir daño" },
   // Glosario de mad (2026-12-19), «Reacción de combate»: antes del golpe, con el atacante a mano.
   { id: "al_ser_atacado", etiqueta: "Al ser atacado" },
+  // Catálogo v19 de mad (2026-12-21): las excepciones que faltaban. Las reacciones (robar, descartar,
+  // daño directo, curar PV, ganar Viewers, anular, equipar, Escenario, Token) se disparan tras
+  // resolverse lo que pasó, una vez por turno por habilidad.
+  { id: "al_final_turno", etiqueta: "Al final del turno" },
+  { id: "al_robar", etiqueta: "Al robar carta" },
+  { id: "al_descartar", etiqueta: "Al descartar carta" },
+  { id: "al_recibir_dano_directo", etiqueta: "Al recibir daño directo (PV)" },
+  { id: "al_curar_pv", etiqueta: "Al curar PV" },
+  { id: "al_ganar_viewers", etiqueta: "Al ganar Viewers" },
+  { id: "al_anular", etiqueta: "Al anular un efecto rival" },
+  { id: "al_equipar_arma", etiqueta: "Al equipar un Arma" },
+  { id: "al_activar_escenario", etiqueta: "Al activar un Escenario" },
+  { id: "al_invocar_token", etiqueta: "Al invocar un Token" },
+  { id: "al_graduar", etiqueta: "Al ser desterrado (Graduados)" },
+];
+
+/** Excepciones de reacción del catálogo v19 (ver `resolverReacciones` en el motor). */
+export const ACTIVADORES_DE_REACCION = [
+  "al_robar",
+  "al_descartar",
+  "al_recibir_dano_directo",
+  "al_curar_pv",
+  "al_ganar_viewers",
+  "al_anular",
+  "al_equipar_arma",
+  "al_activar_escenario",
+  "al_invocar_token",
 ];
 
 /** A quién toca un efecto. */
@@ -53,8 +80,18 @@ const MENSAJE_ATACANTE = "«El VTuber que lo ataca» solo sirve en habilidades �
 export const ALCANCES_ELEGIDOS = ["propio_elegido", "rival_elegido"];
 const CONTINUOS = new Set(["aura_ataque", "aura_defensa", "aura_salud", "inmunidad"]);
 
-/** A quién se puede desviar un ataque rival (`redirigir_ataque`): siempre a uno de tus VTubers. */
-export const ALCANCES_DE_REDIRECCION = ["propio", "propio_elegido", "propio_aleatorio", "otro_propio_aleatorio"];
+/**
+ * A quién se puede desviar un ataque rival (`redirigir_ataque`): a uno de tus VTubers (glosario H-55)
+ * o a otro VTuber del lado del atacante (catálogo v19, RDR-0181/0182). Nunca al atacante.
+ */
+export const ALCANCES_DE_REDIRECCION = [
+  "propio",
+  "propio_elegido",
+  "propio_aleatorio",
+  "otro_propio_aleatorio",
+  "rival_elegido",
+  "rival_aleatorio",
+];
 
 /**
  * Opciones de los campos de lista que piden algunos efectos (además de `alcance`). El formulario
@@ -299,7 +336,7 @@ function validarEfecto(crudo, i) {
         return { error: { ruta: `${ruta}.alcance`, mensaje: "Un efecto continuo no puede pedir que el jugador elija." } };
       }
       if (tipo.id === "redirigir_ataque" && !ALCANCES_DE_REDIRECCION.includes(v)) {
-        return { error: { ruta: `${ruta}.alcance`, mensaje: "El ataque solo se desvía a uno de tus VTubers." } };
+        return { error: { ruta: `${ruta}.alcance`, mensaje: "El ataque se desvía a un VTuber (tuyo o del rival), de a uno." } };
       }
       limpio.alcance = v;
     } else if (campo === "faccion" && v !== undefined && v !== null && v !== "") {
@@ -609,7 +646,7 @@ export const MAX_FACCIONES = 2;
  * inicio del turno de su dueño y como aura (`continua`): un Escenario no ataca, no recibe daño ni va al
  * Hiatus por combate, así que con otro activador la habilidad nunca se dispararía.
  */
-export const ACTIVADORES_DE_ESCENARIO = ["al_entrar", "continua", "inicio_turno"];
+export const ACTIVADORES_DE_ESCENARIO = ["al_entrar", "continua", "inicio_turno", "al_final_turno"];
 
 /**
  * Efectos y alcances que necesitan un VTuber que los cause (la «fuente»). Un Canje o un Escenario se
@@ -637,7 +674,7 @@ export function motivoEfectoSinFuente(ef) {
 /** Por qué una habilidad del catálogo no funcionaría en un Escenario, o `null` si funciona. */
 export function motivoHabilidadDeEscenario(h) {
   if (!ACTIVADORES_DE_ESCENARIO.includes(h?.activador)) {
-    return "Un Escenario solo dispara habilidades «Al entrar», «Al inicio de tu turno» o «Siempre».";
+    return "Un Escenario solo dispara habilidades «Al entrar», «Al inicio de tu turno», «Al final del turno» o «Siempre».";
   }
   if (h?.requisito?.tipo !== "indie") {
     return "Un Escenario no tiene facción: sus habilidades tienen que ser Indie.";

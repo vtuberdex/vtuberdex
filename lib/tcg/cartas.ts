@@ -520,6 +520,17 @@ const ACTIVADOR_TEXTO: Record<Habilidad["activador"], string> = {
   al_atacar: "Al atacar",
   al_recibir_dano: "Al recibir daño",
   al_ser_atacado: "Al ser atacado",
+  al_final_turno: "Al final del turno",
+  al_robar: "Al robar carta",
+  al_descartar: "Al descartar carta",
+  al_recibir_dano_directo: "Al recibir daño directo (PV)",
+  al_curar_pv: "Al curar PV",
+  al_ganar_viewers: "Al ganar Viewers",
+  al_anular: "Al anular un efecto rival",
+  al_equipar_arma: "Al equipar un Arma",
+  al_activar_escenario: "Al activar un Escenario",
+  al_invocar_token: "Al invocar un Token",
+  al_graduar: "Al ser desterrado (Graduados)",
 };
 
 /** Largo máximo del texto escrito a mano en el mantenedor (cabe en la caja de la carta). */

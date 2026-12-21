@@ -126,7 +126,7 @@ export function FilaEfecto({
                 (!sinFuente || !ALCANCES_CON_FUENTE.has(a.id)) &&
                 // «El VTuber que lo ataca» solo existe en una habilidad de combate.
                 (a.id !== "atacante" || (!sinFuente && !sinContinuos && !CONTINUO.has(efecto.tipo))) &&
-                // Un ataque solo se desvía a uno de tus VTubers.
+                // Un ataque se desvía a un VTuber de a uno (tuyo o del lado del atacante).
                 (efecto.tipo !== "redirigir_ataque" || ALCANCES_DE_REDIRECCION.includes(a.id)),
             ).map((a) => (
               <option key={a.id} value={a.id}>
