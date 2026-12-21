@@ -139,6 +139,82 @@ describe("Escenario que da stats a una facción", () => {
   });
 });
 
+describe("Escenario asociado a una facción (Ritcher, 2026-12-21)", () => {
+  // «El Escenario puede ser para todas las cartas o a una facción en específico»: la facción es del
+  // propio Escenario, y sus efectos solo tocan a tus VTubers de esa facción.
+  const deFaccion = (codigo: string, faccion: string | undefined, efectos: Efecto[], habilidades: Habilidad[] = []) =>
+    carta(codigo, { tipo: "escenario", salud: 0, ataque: 0, defensa: 0, efectos, habilidades, faccionEscenario: faccion });
+
+  it("sus auras solo tocan a tus VTubers de esa facción (sin elegir facción en el efecto)", () => {
+    const e = partida();
+    const aliado = enMesa(e, 0, carta("ALIADO", { facciones: ["hololive"], salud: 3, defensa: 1 }));
+    const otro = enMesa(e, 0, carta("OTRO", { facciones: ["nijisanji"], salud: 3, defensa: 1 }));
+    const tras = jugar(
+      e,
+      0,
+      deFaccion("SEDE", "hololive", [], [
+        hab(
+          [
+            { tipo: "aura_ataque", n: 2, alcance: "todos_propios" },
+            { tipo: "aura_defensa", n: 1, alcance: "todos_propios" },
+          ],
+          "continua",
+        ),
+      ]),
+    );
+    expect(ataqueEfectivo(tras, aliado)).toBe(4);
+    expect(ataqueEfectivo(tras, otro)).toBe(2);
+    expect(mesa(tras, 0, aliado).defensa).toBe(2);
+    expect(mesa(tras, 0, otro).defensa).toBe(1);
+  });
+
+  it("sus efectos al jugarlo y sus habilidades «Al entrar» también", () => {
+    const e = partida();
+    const aliado = enMesa(e, 0, carta("ALIADO", { facciones: ["hololive"], salud: 3 }));
+    const otro = enMesa(e, 0, carta("OTRO", { facciones: ["nijisanji"], salud: 3 }));
+    const tras = jugar(
+      e,
+      0,
+      deFaccion("SEDE", "hololive", [{ tipo: "salud", n: 2, alcance: "todos_propios" }], [hab([{ tipo: "ataque", n: 1, alcance: "todos_propios" }])]),
+    );
+    expect(mesa(tras, 0, aliado)).toMatchObject({ salud: 5, ataque: 3 });
+    expect(mesa(tras, 0, otro)).toMatchObject({ salud: 3, ataque: 2 });
+  });
+
+  it("al elegir, solo ofrece tus VTubers de esa facción", () => {
+    const e = partida();
+    const aliado = enMesa(e, 0, carta("ALIADO", { facciones: ["hololive"] }));
+    enMesa(e, 0, carta("OTRO", { facciones: ["nijisanji"] }));
+    const tras = jugar(e, 0, deFaccion("SEDE", "hololive", [{ tipo: "curar", n: 1, alcance: "propio_elegido" }]));
+    const el = eleccionActual(tras);
+    expect(el?.cartas?.map((c) => c.uid) ?? [aliado]).toEqual([aliado]);
+  });
+
+  it("sin facción es para todas, como siempre", () => {
+    const e = partida();
+    const a = enMesa(e, 0, carta("A", { facciones: ["hololive"] }));
+    const b = enMesa(e, 0, carta("B2", { facciones: ["nijisanji"] }));
+    const tras = jugar(e, 0, deFaccion("PLAZA", undefined, [], [hab([{ tipo: "aura_ataque", n: 1, alcance: "todos_propios" }], "continua")]));
+    expect(ataqueEfectivo(tras, a)).toBe(3);
+    expect(ataqueEfectivo(tras, b)).toBe(3);
+  });
+
+  it("lo que hace a los rivales no se filtra", () => {
+    const e = partida();
+    const rivalUid = enMesa(e, 1, carta("R", { facciones: ["nijisanji"], salud: 3, defensa: 0 }));
+    const tras = jugar(e, 0, deFaccion("SEDE", "hololive", [{ tipo: "danar", n: 1, alcance: "todos_rivales" }]));
+    expect(mesa(tras, 1, rivalUid).salud).toBe(2);
+  });
+
+  it("el mantenedor acepta un Escenario para todas o para una sola facción", () => {
+    const base = { tipo: "escenario", nombre: "Sede", rareza: "rara", coste: 2, efectos: [{ tipo: "robar", n: 1 }] };
+    expect(validarCartaCreada(base).ok).toBe(true);
+    const una = validarCartaCreada({ ...base, facciones: ["hololive"] });
+    expect(una.ok && una.carta.facciones).toEqual(["hololive"]);
+    expect(validarCartaCreada({ ...base, facciones: ["hololive", "nijisanji"] }).ok).toBe(false);
+  });
+});
+
 describe("Contra-efecto desde la mano", () => {
   const roba2 = () => carta("ROBA2", { habilidades: [hab([{ tipo: "robar", n: 2 }])] });
 

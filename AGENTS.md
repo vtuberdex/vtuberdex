@@ -388,6 +388,12 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   cambios), efecto `bono_faccion` (stats `todos`/sueltos/pares, facción obligatoria, continuo; `auraPara` lo suma con
   las auras) y requisito `insignia` (`Jugador.insignia` desde `mazoDesdeGuardado` → `crearPartida({ insignias })`;
   se cumple con esa carta en tu mesa). No queda nada fuera. Detalle en `docs/tcg-catalogo.md`.
+- **Escenario para todas o para una facción** (Ritcher vía mad, 2026-12-21). Un Escenario creado guarda 0 o 1 facción
+  en `facciones` (`validarCartaSinEncuadre`, servidor y `conFacciones` del juego). `cartaDeCartaCreada` la pasa a
+  `DefCarta.faccionEscenario` (y una línea en la carta); el motor la lleva como `soloFaccion` en el contexto
+  (`soloFaccionDe`) y en `aurasDe`: tus VTubers que no son de esa facción no reciben sus auras, efectos ni opciones
+  al elegir (`objetivosDeAlcance`, `llenarOpciones`). Rivales y efectos al jugador no se filtran. Sin facción: igual
+  que antes.
 - **Carta ampliada y descarga en PNG** (mad, 2026-12-21: «descarga de la carta en formato png con letra nítida y que al
   seleccionar la carta se agrande para ver el efecto. No en partida sino que en selección»). En `/game/mazo` tocar una carta
   (catálogo, apoyo, insignia o la lista del mazo) abre `CartaAmpliada` (`components/game/carta-ampliada.tsx`): el lienzo a la

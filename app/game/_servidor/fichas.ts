@@ -213,7 +213,7 @@ async function capasDe(
   }
 }
 
-/** Una carta creada como la manda `armasParaJuego`: en los VTubers, las facciones solo como slugs. */
+/** Una carta creada como la manda `armasParaJuego`: en los VTubers y Escenarios, las facciones solo como slugs. */
 type CartaCreadaGuardada = Omit<CartaCreada, "facciones"> & { facciones?: string[] };
 
 /**
@@ -235,13 +235,13 @@ export async function cargarApoyoTcg(): Promise<ApoyoTcg> {
 }
 
 /**
- * Las facciones de los VTubers creados, completas como las de una ficha (`FichaTcg["facciones"]`):
+ * Las facciones de los VTubers creados (y la de los Escenarios de una facción), completas como las de una ficha (`FichaTcg["facciones"]`):
  * nombre, emblema y MADRES. Sin las madres, un VTuber creado de una subfacción no compartiría facción
  * con su madre (la regla de `lib/tcg/facciones.ts`). Una consulta y solo si hay VTubers con facción; si
  * la base falla, quedan con el slug como nombre (la partida sigue).
  */
 async function conFacciones(cartas: CartaCreadaGuardada[]): Promise<CartaCreada[]> {
-  const slugs = [...new Set(cartas.flatMap((c) => (c.tipo === "vtuber" ? (c.facciones ?? []) : [])))];
+  const slugs = [...new Set(cartas.flatMap((c) => (conFaccion(c) ? (c.facciones ?? []) : [])))];
   let completa = (slug: string): FichaTcg["facciones"][number] => ({ slug, label: slug, icono: null });
   if (slugs.length) {
     try {
@@ -268,5 +268,8 @@ async function conFacciones(cartas: CartaCreadaGuardada[]): Promise<CartaCreada[
       console.error(`[game] facciones de las cartas creadas: ${(error as Error).message}`);
     }
   }
-  return cartas.map((c) => ({ ...c, facciones: c.tipo === "vtuber" ? (c.facciones ?? []).map(completa) : [] }));
+  return cartas.map((c) => ({ ...c, facciones: conFaccion(c) ? (c.facciones ?? []).map(completa) : [] }));
 }
+
+/** Llevan facción los VTubers creados y los Escenarios de una facción (Ritcher, 2026-12-21). */
+const conFaccion = (c: CartaCreadaGuardada) => c.tipo === "vtuber" || c.tipo === "escenario";

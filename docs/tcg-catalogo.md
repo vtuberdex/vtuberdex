@@ -122,6 +122,14 @@ Lo prueban `lib/tcg/reacciones.test.ts` y `lib/tcg/efectos-v19.test.ts`:
 | Deck Indie (VTubers libres) | Mazo Indie y requisito Indie (ya existía). |
 | Deck de Facción (2 facciones por VTuber Insignia) | Mazo de Facción: la insignia fija las facciones (ya existía). |
 | Escenario ATK + DEF + Salud / individual / pares, solo a la facción | Nuevo efecto «Bono de Escenario por Facción»: N, los stats (7 opciones) y la facción, obligatoria. |
+| Escenario «Facción asignada en habilidad» | El Escenario mismo tiene facción (ver abajo). |
+
+**Escenario para todas o para una facción** (Ritcher, 2026-12-21: «El Escenario puede ser para todas las cartas o a
+una facción en específico»). En el mantenedor, un Escenario creado tiene «Para qué facción»: «Todas las facciones»
+(lo de siempre) o una. Con una, TODO lo que hace a tus VTubers (efectos al jugarlo, habilidades «Al entrar», «Al
+inicio», «Al final del turno» y «Siempre», también lo que se elige) solo toca a los de esa facción; una subfacción
+cuenta como su madre. Lo que hace al jugador (robar, Viewers, PV) y a los rivales no cambia. Se guarda en la columna
+`facciones` de `tcg_arma` (0 o 1) y llega al motor como `DefCarta.faccionEscenario` → `ContextoEfecto.soloFaccion`.
 
 Nuevo requisito **Insignia** (lo pide STR-0280 «Emote Exclusivo»): la habilidad se activa si la VTuber insignia del
 mazo de Facción de su dueño está en su mesa. La partida conoce la insignia desde el mazo guardado

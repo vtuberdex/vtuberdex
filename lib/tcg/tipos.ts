@@ -347,6 +347,12 @@ export type DefCarta = {
   fondo?: string;
   emblemas?: { faccion: string; icono: string }[];
   /** Nombres de sus facciones para el pie de la carta; una subfacción como «Madre › Hija». */
+  /**
+   * Solo Escenario (Ritcher, 2026-12-21: «el Escenario puede ser para todas las cartas o a una facción en
+   * específico»): slug de la facción a la que se asocia. Con ella, sus efectos solo tocan a TUS VTubers
+   * de esa facción (auras y efectos con alcance propio). Sin ella, a todos, como siempre.
+   */
+  faccionEscenario?: string;
   nombresFaccion?: string[];
   dex?: number;
   /** De dónde salieron los stats (manual, rpg, atributos, arquetipo): se muestra en la carta. */
@@ -511,6 +517,8 @@ export type ContextoEfecto = {
   atacante?: string;
   /** Cómo quedó la carta que acaba de salir de la mesa (Transferencia de Stats). */
   salida?: { def: string; ataque: number; defensa: number };
+  /** Escenario de una facción (`DefCarta.faccionEscenario`): sus efectos solo tocan a tus VTubers de ella. */
+  soloFaccion?: string;
 };
 
 /**

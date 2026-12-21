@@ -487,3 +487,12 @@ test('el fondo propio de una ficha para el juego va aparte del arte y se puede q
   assert.deepEqual(await quitarFondoDeFicha(e, 'luna'), { slug: 'luna', imagen: null });
   assert.equal(await leerFondoDeFicha(e, 'luna'), null);
 });
+
+test('un Escenario se guarda para todas o para una facción (Ritcher, 2026-12-21)', async () => {
+  const e = nuevo();
+  const esc = await crearArma(e, { ...escenarioCreado, facciones: ['hololive'] });
+  assert.deepEqual(esc.facciones, ['hololive']);
+  const todas = await crearArma(e, escenarioCreado);
+  assert.deepEqual(todas.facciones, []);
+  await assert.rejects(crearArma(e, { ...escenarioCreado, facciones: ['hololive', 'nijisanji'] }), (err) => err.status === 400);
+});

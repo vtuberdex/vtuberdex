@@ -115,7 +115,8 @@ export function paraGuardar(b: ArmaTcgBorrador): ArmaTcgBorrador {
     habilidades: t === "hechizo" ? [] : b.habilidades,
     portador: t === "arma" ? b.portador : null,
     portadorNombre: t === "arma" ? b.portadorNombre : null,
-    facciones: t === "vtuber" ? b.facciones : [],
+    // Escenario: 0 (para todas) o 1 facción (Ritcher, 2026-12-21).
+    facciones: t === "vtuber" ? b.facciones : t === "escenario" ? b.facciones.slice(0, 1) : [],
   };
 }
 
@@ -527,6 +528,9 @@ function resumenDe(a: ArmaTcgAdmin, factions: FactionRow[]): string {
     partes.push(nombres.length ? nombres.join(" y ") : "Sin facción");
   } else if (tipo === "arma") {
     partes.push(`+${a.salud}/+${a.ataque}/+${a.defensa}`);
+  } else if (tipo === "escenario") {
+    const nombres = faccionesDeSlugs(a.facciones ?? [], factions).map((f) => f.label);
+    partes.push(nombres.length ? `Solo ${nombres[0]}` : "Todas las facciones");
   }
   if (a.efectos.length) {
     partes.push(`${a.efectos.length} efecto${a.efectos.length === 1 ? "" : "s"}`);
@@ -844,6 +848,32 @@ function EditorArma({
               {faccion(0)}
               {faccion(1)}
             </div>
+          </fieldset>
+        )}
+
+        {tipo === "escenario" && (
+          <fieldset className="space-y-2">
+            <legend className="text-xs uppercase tracking-[0.14em] text-dex-muted">Para qué facción</legend>
+            <p className="text-xs text-dex-muted">
+              Sin facción, el Escenario es para todas las cartas. Con una, sus efectos y habilidades solo tocan a tus
+              VTubers de esa facción (una subfacción cuenta como su madre). Lo que hace al jugador (robar, Viewers, PV) y
+              a los rivales no cambia.
+            </p>
+            <label className="block max-w-sm text-[11px] text-dex-muted">
+              Facción del Escenario
+              <select
+                className={inputClass}
+                value={b.facciones[0] ?? ""}
+                onChange={(ev) => setB({ ...b, facciones: ev.target.value ? [ev.target.value] : [] })}
+              >
+                <option value="">Todas las facciones</option>
+                {factions.map((f) => (
+                  <option key={f.slug} value={f.slug}>
+                    {f.parentLabel ? `${f.parentLabel} › ${f.label}` : f.label}
+                  </option>
+                ))}
+              </select>
+            </label>
           </fieldset>
         )}
 
