@@ -53,6 +53,9 @@ const MENSAJE_ATACANTE = "«El VTuber que lo ataca» solo sirve en habilidades �
 export const ALCANCES_ELEGIDOS = ["propio_elegido", "rival_elegido"];
 const CONTINUOS = new Set(["aura_ataque", "aura_defensa", "aura_salud", "inmunidad"]);
 
+/** A quién se puede desviar un ataque rival (`redirigir_ataque`): siempre a uno de tus VTubers. */
+export const ALCANCES_DE_REDIRECCION = ["propio", "propio_elegido", "propio_aleatorio", "otro_propio_aleatorio"];
+
 /**
  * Opciones de los campos de lista que piden algunos efectos (además de `alcance`). El formulario
  * pinta un menú por cada campo de `campos` que esté aquí.
@@ -214,6 +217,8 @@ export const TIPOS_DE_EFECTO = [
   // Glosario de mad (2026-12-19): «Mirar mano y tomar control» y «Rescate desde el Destierro».
   { id: "invocar_de_mano_rival", etiqueta: "Tomar VTuber de la mano rival (Coste ≤ N)", campos: ["n"], grupo: "Mesa y zonas" },
   { id: "rescatar_desterrada", etiqueta: "Rescatar cartas desterradas", campos: ["n", "destino"], grupo: "Mesa y zonas" },
+  // Glosario H-55 «Redirección»: el ataque rival en curso cambia de blanco a uno de tus VTubers.
+  { id: "redirigir_ataque", etiqueta: "Desviar el ataque rival", campos: ["alcance"], grupo: "Control y turno" },
 ];
 
 /** Efectos continuos: los únicos que van en una habilidad «Siempre» (y solo ahí). */
@@ -292,6 +297,9 @@ function validarEfecto(crudo, i) {
       }
       if (CONTINUOS.has(tipo.id) && ALCANCES_ELEGIDOS.includes(v)) {
         return { error: { ruta: `${ruta}.alcance`, mensaje: "Un efecto continuo no puede pedir que el jugador elija." } };
+      }
+      if (tipo.id === "redirigir_ataque" && !ALCANCES_DE_REDIRECCION.includes(v)) {
+        return { error: { ruta: `${ruta}.alcance`, mensaje: "El ataque solo se desvía a uno de tus VTubers." } };
       }
       limpio.alcance = v;
     } else if (campo === "faccion" && v !== undefined && v !== null && v !== "") {

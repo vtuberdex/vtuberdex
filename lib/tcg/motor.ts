@@ -1561,6 +1561,31 @@ function tomarControl(e: Estado, j: JugadorId, v: VtuberEnMesa, temporal: boolea
   anotar(e, `${nombreJugador(j)}: ${temporal ? "toma prestado" : "roba el control de"} ${defDe(e, v.def).nombre}.`);
 }
 
+/**
+ * El ataque que se está declarando (mientras corren sus «Al atacar» y «Al ser atacado») o el que
+ * espera respuesta o elecciones: lo que `redirigir_ataque` puede desviar. Se cambia en sitio.
+ */
+function golpeEnCurso(e: Estado): { atacante: string; objetivo: string | null } | null {
+  if (e.golpe) {
+    return e.golpe;
+  }
+  return e.pendiente?.tipo === "respuesta" ? e.pendiente : null;
+}
+
+/**
+ * A qué VTubers propios puede ir un ataque desviado: los de `alcance` que no son el blanco actual.
+ * Los «al azar» sortean entre los que sirven (si no, el sorteo podría caer en el mismo blanco).
+ */
+function blancosDeRedireccion(e: Estado, alcance: Alcance, ctx: Contexto, actual: string | null): VtuberEnMesa[] {
+  const mesa = e.jugadores[ctx.jugador].mesa;
+  const sirve = (v: VtuberEnMesa) => v.uid !== actual && mesa.includes(v);
+  if (alcance === "propio_aleatorio" || alcance === "otro_propio_aleatorio") {
+    const v = elegir(e, mesa.filter((x) => sirve(x) && (alcance === "propio_aleatorio" || x.uid !== ctx.fuente)));
+    return v ? [v] : [];
+  }
+  return objetivosDeAlcance(e, alcance, ctx).filter(sirve);
+}
+
 function resolverEfectoNuevo(e: Estado, ef: Efecto, ctx: Contexto, ev: Evento[]) {
   const j = ctx.jugador;
   const r = rival(j);
@@ -1781,6 +1806,22 @@ function resolverEfectoNuevo(e: Estado, ef: Efecto, ctx: Contexto, ev: Evento[])
       }
       break;
     }
+    case "redirigir_ataque": {
+      const golpe = golpeEnCurso(e);
+      if (!golpe || buscarEnMesa(e, golpe.atacante)?.jugador !== r) {
+        aviso("No hay un ataque rival que desviar");
+        break;
+      }
+      const nuevo = blancosDeRedireccion(e, ef.alcance, ctx, golpe.objetivo)[0];
+      if (!nuevo) {
+        aviso("No hay otro VTuber al que desviar el ataque");
+        break;
+      }
+      golpe.objetivo = nuevo.uid;
+      aviso(`Desvía el ataque a ${defDe(e, nuevo.def).nombre}`, nuevo.uid);
+      anotar(e, `El ataque se desvía a ${defDe(e, nuevo.def).nombre}.`);
+      break;
+    }
     case "defensa_temporal": {
       const vence = venceDe(e, j, ef.hasta) as number;
       for (const v of objetivosDeAlcance(e, ef.alcance, ctx)) {
@@ -1869,8 +1910,10 @@ function llenarOpciones(
 ) {
   if (alcanceElegido(ef)) {
     const lado = (ef as { alcance: Alcance }).alcance === "rival_elegido" ? r : j;
+    // Redirección: el blanco actual del ataque no es opción (desviarlo a él no cambia nada).
+    const actual = ef.tipo === "redirigir_ataque" ? golpeEnCurso(e)?.objetivo : undefined;
     const aptas = e.jugadores[lado].mesa
-      .filter((v) => !esInmune(e, v, el.ctx.origen, el.ctx.facciones))
+      .filter((v) => !esInmune(e, v, el.ctx.origen, el.ctx.facciones) && v.uid !== actual)
       .map((v) => ({ uid: v.uid, def: v.def, dueno: v.dueno ?? lado }));
     uno(aptas, lado === j ? "Elige a cuál de tus VTubers le toca el efecto" : "Elige a qué VTuber rival le toca el efecto");
     return;
@@ -2430,6 +2473,14 @@ export function respuestaPorDefecto(e: Estado): Extract<Accion, { tipo: "elegir"
   const ids = (lista: CartaEnJuego[]) => lista.map((c) => c.uid);
   const base = { tipo: "elegir" as const, jugador: el.jugador, id: el.id };
   const k = el.min ?? 0;
+  if (el.efecto.tipo === "redirigir_ataque") {
+    // Desviar el golpe al que mejor lo aguanta (más Salud + Defensa).
+    const aguante = (c: CartaEnJuego) => {
+      const v = buscarEnMesa(e, c.uid)?.v;
+      return v ? v.salud + v.defensa : 0;
+    };
+    return { ...base, uids: ids([...cartas].sort((a, b) => aguante(b) - aguante(a)).slice(0, k)) };
+  }
   if (alcanceElegido(el.efecto)) {
     // Rival: el que más pega. Propio: el que más pega también (buenos efectos al más útil).
     const orden = [...cartas].sort((a, b) => ataqueEfectivo(e, b.uid) - ataqueEfectivo(e, a.uid));
@@ -2638,6 +2689,9 @@ function aplicarAccionBase(original: Estado, accion: Accion): Resultado {
       // Ataque múltiple: queda agotado al gastar su último ataque del turno.
       v.agotado = v.ataquesTurno >= ataquesPorTurno(defV, v);
       ev.push({ tipo: "ataque", jugador: j, atacante: v.uid, objetivo });
+      // Mientras corren «Al atacar» y «Al ser atacado», una Redirección puede cambiar el blanco.
+      const golpe = { atacante: v.uid, objetivo };
+      e.golpe = golpe;
       dispararHabilidades(e, j, v.uid, defV, "al_atacar", ev);
       comprobarMuertes(e, ev);
       // «Al ser atacado» (Reacción de combate): el blanco responde antes del golpe, con el atacante a mano.
@@ -2648,22 +2702,24 @@ function aplicarAccionBase(original: Estado, accion: Accion): Resultado {
         });
         comprobarMuertes(e, ev);
       }
+      delete e.golpe;
+      const destino = golpe.objetivo;
       if (hayElecciones(e)) {
         // «Al atacar» pidió elegir: el ataque espera (ver `continuarTrasElecciones`).
-        e.pendiente = { tipo: "respuesta", atacante: v.uid, objetivo, defensor: rival(j), trasElegir: true };
+        e.pendiente = { tipo: "respuesta", atacante: v.uid, objetivo: destino, defensor: rival(j), trasElegir: true };
         return { estado: e, eventos: ev };
       }
       if (terminada(e) || !buscarEnMesa(e, v.uid)) {
         return { estado: e, eventos: ev };
       }
-      if (objetivo && !buscarEnMesa(e, objetivo)) {
+      if (destino && !buscarEnMesa(e, destino)) {
         anotar(e, "El ataque se corta: el blanco ya no está.");
         return { estado: e, eventos: ev };
       }
       // Se abre la ventana de respuesta solo si el defensor tiene una Clipped que pueda jugar.
-      e.pendiente = { tipo: "respuesta", atacante: v.uid, objetivo, defensor: rival(j) };
+      e.pendiente = { tipo: "respuesta", atacante: v.uid, objetivo: destino, defensor: rival(j) };
       if (!tieneRespuesta(e, rival(j))) {
-        resolverAtaque(e, v.uid, objetivo, ev);
+        resolverAtaque(e, v.uid, destino, ev);
       }
       return { estado: e, eventos: ev };
     }

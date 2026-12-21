@@ -86,9 +86,9 @@ describe("glosario de la planilla", () => {
     }
     const cob = coberturaDelGlosario();
     expect(validas).toBe(cob.combinaciones);
-    expect(cob).toMatchObject({ total: 55, conSoporte: 52, totalCombinaciones: 1485 });
-    // 3 sin soporte: quedan C(52, 2) = 1326 combinaciones.
-    expect(validas).toBe(1326);
+    expect(cob).toMatchObject({ total: 55, conSoporte: 53, totalCombinaciones: 1485 });
+    // 2 sin soporte: quedan C(53, 2) = 1378 combinaciones.
+    expect(validas).toBe(1378);
     expect(dobles).toBeGreaterThan(0);
     expect(dobles).toBeLessThan(validas / 4);
   });

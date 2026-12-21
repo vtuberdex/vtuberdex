@@ -172,8 +172,11 @@ export const GLOSARIO: EntradaGlosario[] = [
     { tipo: "aura_defensa", n: 1, alcance: "todos_propios" },
   )),
   E("H-54", ED, "Escudo / Barrera Temporal", "Escudo", "Otorga Vida temporal que absorbe daño antes de tocar la Vida base.", "Defensor / Support", alEntrar({ tipo: "defensa_temporal", n: 2, hasta: "hasta_tu_turno", alcance: "propio_elegido" })),
-  E("H-55", IC, "Redirección de Objetivo / Daño", "Redirección", "Cambia el objetivo de un ataque o efecto rival a otro objetivo válido.", "Defensor / Support", null, {
-    sinSoporte: "El motor no cambia el blanco de un ataque ya declarado; lo más cercano es dar Provocación antes.",
+  E("H-55", IC, "Redirección de Objetivo / Daño", "Redirección", "Cambia el objetivo de un ataque o efecto rival a otro objetivo válido.", "Defensor / Support", al(
+    "al_ser_atacado",
+    { tipo: "redirigir_ataque", alcance: "propio_elegido" },
+  ), {
+    aproximada: "Desvía ataques (Al ser atacado o con una Clipped en la respuesta); los efectos rivales no cambian de blanco.",
   }),
   E("H-56", MZ, "Sacrificio Preventivo (Escudo de Mesa)", "Sacrificio preventivo", "En lugar de destruir una carta, envía un Token o aliado de menor coste al Hiatus.", "Defensor", null, {
     sinSoporte: "El motor no tiene efectos de reemplazo («en lugar de…»).",

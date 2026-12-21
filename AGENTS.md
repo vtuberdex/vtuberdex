@@ -365,6 +365,10 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   pasar; una por turno (`Jugador.contraTurno`). Las palabras clave de un Canje (Donación…) ocurren igual. En el
   mantenedor, «Crear habilidad» / «Crear las N habilidades base» guardan del glosario sin formulario
   (`habilidadesParaCrear`, `habilidadesBaseQueFaltan`) y las listas de habilidades tienen buscador (`filtrarHabilidades`).
+- **Redirección (glosario H-55, mad 2026-12-20).** Efecto `redirigir_ataque` (alcance solo propio:
+  `ALCANCES_DE_REDIRECCION`). Cambia en sitio el blanco del ataque en curso que da `golpeEnCurso`: `Estado.golpe`
+  mientras la acción `atacar` dispara «Al atacar» y «Al ser atacado» (se borra antes de abrir la respuesta), o el
+  `pendiente` de respuesta (Clipped, o elecciones que dejó el ataque). Nunca al blanco actual. Sin soporte quedan H-52 y H-56.
 
 ## Inscripción, baja y términos: formularios públicos con cola de revisión
 
