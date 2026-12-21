@@ -389,13 +389,18 @@ export function estadosVisibles(e: Estado, v: VtuberEnMesa): string[] {
 /** Ni Sellada ni Parálisis: puede atacar y bloquear. */
 const libreDeEstados = (v: VtuberEnMesa) => !sellado(v) && !paralizado(v);
 
-function aurasDe(e: Estado, j: JugadorId): { fuente: string | null; h: Habilidad }[] {
-  const lista: { fuente: string | null; h: Habilidad }[] = [];
+/**
+ * Habilidades continuas de un jugador. Las de un Escenario de facción traen `soloFaccion`: solo tocan
+ * a sus VTubers de esa facción (`alcanzaAura`).
+ */
+function aurasDe(e: Estado, j: JugadorId): { fuente: string | null; h: Habilidad; soloFaccion?: string }[] {
+  const lista: { fuente: string | null; h: Habilidad; soloFaccion?: string }[] = [];
   const jug = e.jugadores[j];
   if (jug.escenario) {
-    for (const h of defDe(e, jug.escenario.def).habilidades) {
+    const def = defDe(e, jug.escenario.def);
+    for (const h of def.habilidades) {
       if (h.activador === "continua") {
-        lista.push({ fuente: null, h });
+        lista.push({ fuente: null, h, ...(def.faccionEscenario ? { soloFaccion: def.faccionEscenario } : {}) });
       }
     }
   }
@@ -422,8 +427,8 @@ export function esInmune(e: Estado, v: VtuberEnMesa, origen: TipoCarta | undefin
   if (!en) {
     return false;
   }
-  for (const { fuente, h } of aurasDe(e, en.jugador)) {
-    if (!requisitoCumplido(e, en.jugador, h.requisito, fuente)) {
+  for (const { fuente, h, soloFaccion } of aurasDe(e, en.jugador)) {
+    if (!requisitoCumplido(e, en.jugador, h.requisito, fuente) || !deFaccion(e, v, soloFaccion)) {
       continue;
     }
     for (const ef of h.efectos) {
@@ -446,8 +451,8 @@ export function ataqueEfectivo(e: Estado, uid: string): number {
   }
   const { jugador, v } = en;
   let total = v.ataque + v.ataqueTemporal;
-  for (const { fuente, h } of aurasDe(e, jugador)) {
-    if (!requisitoCumplido(e, jugador, h.requisito, fuente)) {
+  for (const { fuente, h, soloFaccion } of aurasDe(e, jugador)) {
+    if (!requisitoCumplido(e, jugador, h.requisito, fuente) || !deFaccion(e, v, soloFaccion)) {
       continue;
     }
     for (const ef of h.efectos) {
@@ -477,6 +482,10 @@ function auraPara(e: Estado, j: JugadorId, ef: Efecto, stat: StatVtuber, fuente:
   return ef.tipo === tipo && aplicaAura(e, j, ef.alcance, fuente, v) && deFaccion(e, v, ef.faccion) ? ef.n : 0;
 }
 
+/** El contexto de un Escenario de facción: sus efectos solo tocan a tus VTubers de esa facción. */
+const soloFaccionDe = (def: DefCarta): { soloFaccion?: string } =>
+  def.tipo === "escenario" && def.faccionEscenario ? { soloFaccion: def.faccionEscenario } : {};
+
 /** Sin facción pedida, cualquiera; con ella, solo quien la tiene en su linaje (subfacción = su madre). */
 const deFaccion = (e: Estado, v: VtuberEnMesa, faccion: string | undefined) =>
   !faccion || defDe(e, v.def).facciones.includes(faccion);
@@ -492,7 +501,10 @@ function sincronizarAuras(e: Estado) {
     const auras = aurasDe(e, j).filter(({ fuente, h }) => requisitoCumplido(e, j, h.requisito, fuente));
     for (const v of e.jugadores[j].mesa) {
       const quiere = { defensa: 0, salud: 0 };
-      for (const { fuente, h } of auras) {
+      for (const { fuente, h, soloFaccion } of auras) {
+        if (!deFaccion(e, v, soloFaccion)) {
+          continue;
+        }
         for (const ef of h.efectos) {
           quiere.defensa += auraPara(e, j, ef, "defensa", fuente, v);
           quiere.salud += auraPara(e, j, ef, "salud", fuente, v);
@@ -864,7 +876,8 @@ type Contexto = ContextoEfecto;
 function objetivosDeAlcance(e: Estado, alcance: Alcance, ctx: Contexto): VtuberEnMesa[] {
   // Los inmunes al tipo (o facción) de la carta que causa el efecto ni siquiera se eligen.
   const libre = (v: VtuberEnMesa) => !esInmune(e, v, ctx.origen, ctx.facciones);
-  const propios = e.jugadores[ctx.jugador].mesa.filter(libre);
+  // Escenario de una facción: de tus VTubers, solo los de esa facción.
+  const propios = e.jugadores[ctx.jugador].mesa.filter((v) => libre(v) && deFaccion(e, v, ctx.soloFaccion));
   const rivales = e.jugadores[rival(ctx.jugador)].mesa.filter(libre);
   switch (alcance) {
     case "propio":
@@ -1096,7 +1109,7 @@ function dispararHabilidades(
       return;
     }
     anotar(e, `${nombreJugador(j)}: ${def.nombre} activa «${h.nombre}».`);
-    const ctx: Contexto = { ...extra, jugador: j, fuente, requisito: h.requisito, origen: def.tipo, facciones: def.facciones };
+    const ctx: Contexto = { ...extra, jugador: j, fuente, requisito: h.requisito, origen: def.tipo, facciones: def.facciones, ...soloFaccionDe(def) };
     if (!abrirContraEfecto(e, ctx, h.efectos)) {
       resolverEfectos(e, h.efectos, ctx, ev);
     }
@@ -1767,7 +1780,7 @@ function jugarCarta(e: Estado, j: JugadorId, accion: Extract<Accion, { tipo: "ju
       ev.push({ tipo: "hiatus", jugador: j, uid: jug.escenario.uid });
     }
     jug.escenario = carta;
-    resolverEfectos(e, def.efectos, { jugador: j, fuente: null, origen: "escenario" }, ev);
+    resolverEfectos(e, def.efectos, { jugador: j, fuente: null, origen: "escenario", ...soloFaccionDe(def) }, ev);
     dispararHabilidades(e, j, null, def, "al_entrar", ev);
     // «Al activar Escenario» reacciona en los dos lados de la mesa.
     marcarReaccion(e, j, "al_activar_escenario");
@@ -2565,6 +2578,7 @@ function llenarOpciones(
     const porCoste = ef.tipo === "destruir_por_coste" || ef.tipo === "desterrar_por_coste" ? ef : null;
     const aptas = e.jugadores[lado].mesa
       .filter((v) => !esInmune(e, v, el.ctx.origen, el.ctx.facciones) && v.uid !== golpe?.objetivo && v.uid !== golpe?.atacante)
+      .filter((v) => lado !== j || deFaccion(e, v, el.ctx.soloFaccion))
       .filter((v) => !porCoste || cumpleCoste(defDe(e, v.def).coste, porCoste))
       .map((v) => ({ uid: v.uid, def: v.def, dueno: v.dueno ?? lado }));
     uno(aptas, lado === j ? "Elige a cuál de tus VTubers le toca el efecto" : "Elige a qué VTuber rival le toca el efecto");

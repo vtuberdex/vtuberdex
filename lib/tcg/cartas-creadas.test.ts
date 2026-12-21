@@ -169,6 +169,23 @@ describe("La carta de cada tipo", () => {
     expect(def.texto).toBe("Roba 1 carta.\nSiempre: Tus VTubers tienen +1 de Ataque.");
   });
 
+  it("Escenario de una facción: lo dice en la carta y guarda la facción para el motor", () => {
+    const def = cartaDeCartaCreada(
+      creada({
+        tipo: "escenario",
+        codigo: "ESC-3",
+        salud: 0,
+        ataque: 0,
+        defensa: 0,
+        efectos: [{ tipo: "curar", n: 1, alcance: "todos_propios" }],
+        habilidades: [],
+        facciones: [{ slug: "hololive", label: "Hololive", icono: null }],
+      }),
+    );
+    expect(def.faccionEscenario).toBe("hololive");
+    expect(def.texto).toMatch(/^Solo para tus VTubers de la facción Hololive.\nCura 1 de Salud a tus VTubers/);
+  });
+
   it("Canje: sus efectos, sus palabras clave y sin objetivo al jugarlo", () => {
     const def = cartaDeCartaCreada(
       creada({

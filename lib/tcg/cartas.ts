@@ -140,8 +140,9 @@ export type ArmaCreada = {
    */
   reemplaza?: string | null;
   /**
-   * Solo VTuber: sus facciones como las de una ficha (nombre, emblema y madres: el servidor del juego
-   * las completa en `cargarApoyoTcg` y el mantenedor con su lista de facciones).
+   * VTuber: sus facciones como las de una ficha (nombre, emblema y madres: el servidor del juego las
+   * completa en `cargarApoyoTcg` y el mantenedor con su lista de facciones). Escenario: 0 o 1, la
+   * facción a la que se asocia (sin ella, para todas).
    */
   facciones?: FichaTcg["facciones"];
 };
@@ -1211,6 +1212,7 @@ const valoresDe = (claves: CartaCreada["claves"]) => {
  * «crear nuevas cartas: VTubers, escenarios y cartas de canjes»):
  *  - Arma: `cartaDeArmaCreada`.
  *  - Escenario: habilidades sin «Indie/Facción» (como las de diseño, `sinRequisito`) y efectos al jugarlo.
+ *    Con una facción (Ritcher, 2026-12-21), sus efectos solo tocan a tus VTubers de esa facción.
  *  - Canje: efectos al resolverse; sin objetivo al jugarlo (los alcances «a tu elección» preguntan solos).
  *  - VTuber: stats impresos tal cual, sus facciones como LINAJE (igual que `cartaDeFicha`, para que una
  *    subfacción comparta con su madre) y sus habilidades. No tiene slug ni dex: no es una ficha del
@@ -1225,10 +1227,19 @@ export function cartaDeCartaCreada(c: CartaCreada): DefCarta {
     ...(c.encuadre ? { encuadre: c.encuadre } : {}),
   };
   if (tipo === "escenario") {
+    const faccion = c.facciones?.[0];
     return apoyo(c.codigo, "escenario", c.nombre, c.coste, c.rareza, {
       ...claves,
       efectos: c.efectos,
       habilidades: c.habilidades.map((h) => ({ ...h, texto: textoDeHabilidad(h, { sinRequisito: true }) })),
+      ...(faccion
+        ? {
+            faccionEscenario: faccion.slug,
+            nombresFaccion: [nombreDeFaccion(faccion)],
+            emblemas: faccion.icono ? [{ faccion: faccion.label, icono: faccion.icono }] : [],
+            textoExtra: `Solo para tus VTubers de la facción ${nombreDeFaccion(faccion)}.`,
+          }
+        : {}),
     });
   }
   if (tipo === "hechizo") {
