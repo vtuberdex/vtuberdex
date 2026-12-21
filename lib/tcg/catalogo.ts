@@ -8,8 +8,10 @@
  * - Si no existe, se agrega al roster (`estado: "roster"`, con el motivo) para hacerlo después.
  * - Mecánicas nuevas: «Efecto en cadena» y «Efecto por reacción» (`mecanicas`).
  *
- * Los datos crudos están en `catalogo-datos.ts`; aquí solo se CLASIFICAN contra el motor y se arma la
- * plantilla (activador + efectos con X = 1) que el mantenedor ofrece en «Partir del catálogo».
+ * Los datos crudos están en `catalogo-datos.ts`; aquí solo se CLASIFICAN contra el motor (qué efecto de
+ * la lista del mantenedor hace cada fila, con X = 1). No se muestra aparte: mad pidió (2026-12-21) que lo
+ * nuevo entrara en la MISMA lista de efectos del formulario, no en un glosario nuevo. Esto queda como la
+ * tabla que los tests recorren para comprobar que cada fila tiene su efecto.
  */
 import { FILAS_V19 } from "./catalogo-datos";
 import type { Activador, Alcance, Efecto, PalabraClave, Requisito } from "./tipos";
@@ -55,9 +57,9 @@ export const EXCEPCIONES_V19: ExcepcionCatalogo[] = [
   { nombre: "Al anular un efecto", activador: "al_anular", nueva: true },
   {
     nombre: "Al finalizar cadena",
-    activador: null,
+    activador: "al_finalizar_cadena",
     nueva: true,
-    nota: "El motor no tiene cadena LIFO: lo que se activa se resuelve en el acto.",
+    nota: "Cadena = la ventana de respuestas (Contra-efecto, o Clipped ante un ataque) hasta que se cierra.",
   },
 ];
 
@@ -83,11 +85,12 @@ const REACCIONES = new Set<Activador>([
   "al_equipar_arma",
   "al_activar_escenario",
   "al_invocar_token",
+  "al_finalizar_cadena",
 ]);
 
 export type ResultadoCatalogo =
   /** El motor ya lo hace: la plantilla son estos efectos (X = 1) con la excepción como activador. */
-  | { estado: "existe"; efectos: Efecto[]; activador?: Activador; requisito?: Requisito; aproximada?: string }
+  | { estado: "existe"; efectos: Efecto[]; activador?: Activador; requisito?: Requisito; aproximada?: string; nuevo?: boolean }
   /** Es una palabra clave del motor (se asigna a la carta, no es una habilidad). */
   | { estado: "clave"; clave: PalabraClave; aproximada?: string }
   /** Es una excepción (cuándo se dispara) o una regla de mazo, no un efecto. */
@@ -139,6 +142,13 @@ const existe = (efectos: Efecto[], extra: { activador?: Activador; requisito?: R
   ...extra,
 });
 const roster = (motivo: string): ResultadoCatalogo => ({ estado: "roster", motivo });
+/** Lo que no existía y se sumó a la lista de efectos del mantenedor (catálogo v19). */
+const nuevo = (efectos: Efecto[], extra: { activador?: Activador; requisito?: Requisito; aproximada?: string } = {}): ResultadoCatalogo => ({
+  estado: "existe",
+  efectos,
+  nuevo: true,
+  ...extra,
+});
 
 const CLAVES: Record<string, PalabraClave> = {
   DEBUT: "debut",
@@ -158,7 +168,6 @@ const CLAVES: Record<string, PalabraClave> = {
   "ATAQUE MULTIPLE": "ataque_multiple",
 };
 
-const SIN_CADENA = "El motor no tiene cadena (respuestas apiladas que se resuelven al revés)";
 
 /** Modificar Salud / Ataque / Defensa (por X turno, permanente o continuo), propio o rival. */
 function stats(f: FilaCatalogo, a: Alcance | null): ResultadoCatalogo {
@@ -167,7 +176,10 @@ function stats(f: FilaCatalogo, a: Alcance | null): ResultadoCatalogo {
   const alc = a ?? "propio_elegido";
   if (modo === "continuo") {
     if (esRival(alc)) {
-      return roster("No hay auras que resten: las auras solo suman a tus VTubers.");
+      return nuevo([{ tipo: "aura_rival", stat, n: 1 }], {
+        activador: "continua",
+        aproximada: alc === "todos_rivales" ? undefined : "El aura resta a todos los VTubers rivales.",
+      });
     }
     const tipo = ({ salud: "aura_salud", ataque: "aura_ataque", defensa: "aura_defensa" } as const)[stat];
     return existe([{ tipo, n: 1, alcance: alcanceContinuo(alc) }], {
@@ -200,9 +212,12 @@ function viewers(f: FilaCatalogo): ResultadoCatalogo {
   const sube = /aumentar/i.test(f.accion);
   const yo = /^yo/i.test(f.alcance);
   const modo = /continuo/i.test(f.accion) ? "continuo" : /permanente/i.test(f.accion) ? "permanente" : "turno";
+  const quien = yo ? "propio" : /ambos/i.test(f.alcance) ? "ambos" : "rival";
+  const ajuste = (sentido: "sube" | "baja") =>
+    nuevo([{ tipo: "ajustar_viewers", n: 1, quien, sentido, modoViewers: modo === "turno" ? "turno" : "permanente" }]);
   if (sube) {
     if (!yo) {
-      return roster("El motor no da Viewers al rival.");
+      return ajuste("sube");
     }
     if (modo === "turno") {
       return existe([{ tipo: "viewers", n: 1 }]);
@@ -210,16 +225,12 @@ function viewers(f: FilaCatalogo): ResultadoCatalogo {
     return existe([{ tipo: "viewers_permanentes", n: 1 }], modo === "continuo" ? { aproximada: "Sube tu tope de Viewers para siempre." } : {});
   }
   if (yo) {
-    return modo === "turno"
-      ? existe([{ tipo: "pagar_viewers", n: 1 }], { aproximada: "Bajar tus Viewers es un coste: «Pagar Viewers»." })
-      : roster("El motor no baja tu tope de Viewers.");
+    return modo === "turno" ? existe([{ tipo: "pagar_viewers", n: 1 }], { aproximada: "Bajar tus Viewers es un coste: «Pagar Viewers»." }) : ajuste("baja");
   }
-  if (/ambos/i.test(f.alcance)) {
-    return roster("El motor no baja los Viewers de los dos a la vez.");
+  if (quien === "ambos") {
+    return ajuste("baja");
   }
-  return modo === "turno"
-    ? existe([{ tipo: "drenar", n: 1 }], { aproximada: "Drenar también te los da a ti." })
-    : roster("El motor no baja el tope de Viewers del rival.");
+  return modo === "turno" ? existe([{ tipo: "drenar", n: 1 }], { aproximada: "Drenar también te los da a ti." }) : ajuste("baja");
 }
 
 /** «Bonificación de Escenario (ATK + DEF) por Facción» y parecidos: auras continuas. */
@@ -264,10 +275,19 @@ const REGLAS: Regla[] = [
     },
   ],
   // --- control por coste ---
-  [/^Bloquear activación\/invocación por coste/, () => roster("No se bloquea por Coste; lo más cercano es «Restringir al rival».")],
-  [/^Destruir \/ enviar a Hiatus por coste/, () => roster("«Enviar al Hiatus (Ataque ≤ N)» filtra por Ataque, no por Coste.")],
-  [/^Enviar a Zona de Graduados por coste/, () => roster("«Desterrar» no filtra por Coste.")],
-  [/^Negar efecto en Cadena según coste/, () => roster(`${SIN_CADENA} ni negación por Coste; lo más cercano es Contra-efecto.`)],
+  [
+    /^Bloquear activación\/invocación por coste/,
+    (_f, a) =>
+      nuevo([{ tipo: "bloquear_por_coste", n: 3, comparador: "menor_igual", lado: esRival(a) ? "rival" : "propio" }], {
+        aproximada: "Bloquea a todas las cartas del jugador con ese Coste, no a una.",
+      }),
+  ],
+  [/^Destruir \/ enviar a Hiatus por coste/, (_f, a) => nuevo([{ tipo: "destruir_por_coste", n: 3, comparador: "menor_igual", alcance: a ?? "rival_elegido" }])],
+  [/^Enviar a Zona de Graduados por coste/, (_f, a) => nuevo([{ tipo: "desterrar_por_coste", n: 3, comparador: "menor_igual", alcance: a ?? "rival_elegido" }])],
+  [
+    /^Negar efecto en Cadena según coste/,
+    () => nuevo([{ tipo: "negar_por_coste", n: 3, comparador: "menor_igual" }], { aproximada: "Se deja preparado: anula el próximo efecto rival con ese Coste." }),
+  ],
   [
     /^Buscar \/ recuperar \/ revivir por coste/,
     (_f, a) =>
@@ -295,8 +315,8 @@ const REGLAS: Regla[] = [
       }),
   ],
   // --- armas legendarias ---
-  [/^Revivir portador/, () => roster("Las Armas no disparan nada al ir al Hiatus (igual que el glosario H-52).")],
-  [/^Protección de cadena/, () => roster(SIN_CADENA + ".")],
+  [/^Revivir portador/, () => nuevo([{ tipo: "revivir_portador" }], { activador: "al_hiatus" })],
+  [/^Protección de cadena/, () => nuevo([{ tipo: "sin_negacion" }], { aproximada: "Protege todos tus efectos este turno, no solo el del Arma." })],
   // --- mano rival ---
   [/^Mirar mano del oponente y descartar/, () => existe([{ tipo: "mirar_mano" }, { tipo: "descartar_rival", n: 1 }], { aproximada: "El rival descarta al azar." })],
   [
@@ -318,22 +338,29 @@ const REGLAS: Regla[] = [
   [/^Trigger al entrar \/ End Phase/, () => ({ estado: "regla", nota: "Excepciones «Al entrar» y «Al final del turno» (nueva) de un Escenario." })],
   // --- devolver y barajar ---
   [/^Devolver VTuber a la mano/, (_f, a) => existe([{ tipo: "devolver", alcance: a ?? "rival_elegido", destino: "mano" }])],
-  [/^Devolver (Arma|Escenario) a la mano/, () => roster("«Devolver» solo mueve VTubers de la mesa.")],
-  [/^Barajar carta de mano/, () => roster("El motor no baraja cartas de la mano en el mazo.")],
+  [/^Devolver Arma a la mano/, (_f, a) => nuevo([{ tipo: "quitar_arma", alcance: a ?? "rival_elegido", destino: "mano" }])],
+  [
+    /^Devolver Escenario a la mano/,
+    (_f, a) => nuevo([{ tipo: "devolver_escenario", lado: esRival(a) ? "rival" : "propio" }], { aproximada: "Cada jugador tiene un Escenario: vuelve ese." }),
+  ],
+  [/^Barajar carta de mano/, (_f, a) => nuevo([{ tipo: "barajar_mano", n: 1, lado: esRival(a) ? "rival" : "propio" }], { aproximada: "Las cartas van al azar." })],
   [/^Barajar carta del campo/, (_f, a) => existe([{ tipo: "devolver", alcance: a ?? "rival_elegido", destino: "barajar" }])],
   // --- buscar ---
   [
     /^Buscar en deck rival y enviar a Hiatus/,
-    (f) => (/azar/i.test(f.alcance) ? existe([{ tipo: "moler", n: 1, lado: "rival" }], { aproximada: "La del tope del mazo rival (que está barajado)." }) : roster("No se busca una carta concreta en el mazo rival.")),
+    (f) =>
+      /azar/i.test(f.alcance)
+        ? existe([{ tipo: "moler", n: 1, lado: "rival" }], { aproximada: "La del tope del mazo rival (que está barajado)." })
+        : nuevo([{ tipo: "buscar_y_enviar", n: 1, lado: "rival", zona: "hiatus" }]),
   ],
-  [/^Buscar en deck rival y enviar a Zona de Graduados/, () => roster("No se destierran cartas del mazo rival.")],
+  [/^Buscar en deck rival y enviar a Zona de Graduados/, () => nuevo([{ tipo: "buscar_y_enviar", n: 1, lado: "rival", zona: "desterrar" }])],
   [
     /^Buscar en tu deck y añadir a tu mano/,
     (f) => (/azar/i.test(f.alcance) ? existe([{ tipo: "robar", n: 1 }], { aproximada: "Robar es tomar una al azar del mazo barajado." }) : existe([{ tipo: "buscar", tipoCarta: "vtuber" }])),
   ],
   [
     /^Buscar en tu deck y enviar a tu Hiatus/,
-    (f) => (/azar/i.test(f.alcance) ? existe([{ tipo: "moler", n: 1, lado: "propio" }]) : roster("No se busca una carta concreta para mandarla al Hiatus.")),
+    (f) => (/azar/i.test(f.alcance) ? existe([{ tipo: "moler", n: 1, lado: "propio" }]) : nuevo([{ tipo: "buscar_y_enviar", n: 1, lado: "propio", zona: "hiatus" }])),
   ],
   // --- redirección ---
   [
@@ -345,9 +372,17 @@ const REGLAS: Regla[] = [
       return existe([{ tipo: "redirigir_ataque", alcance }], { activador: "al_ser_atacado", aproximada: "La planilla dice «Al ataque»: quien desvía reacciona «Al ser atacado»." });
     },
   ],
-  [/^Redireccionar efecto/, () => roster(`${SIN_CADENA}: un efecto no cambia de blanco (solo los ataques).`)],
+  [
+    /^Redireccionar efecto/,
+    (f) => {
+      const origen = /Canje/.test(f.accion) ? "hechizo" : /VTuber \/ Arma/.test(f.accion) ? "campo" : "todos";
+      const rival = /enemigo/i.test(f.accion);
+      const alcance: Alcance = /azar/i.test(f.accion) ? (rival ? "rival_aleatorio" : "propio_aleatorio") : rival ? "rival_elegido" : "propio_elegido";
+      return nuevo([{ tipo: "redirigir_efecto", alcance, origen }], { aproximada: "Se deja preparado: desvía el próximo efecto rival que toque a uno de tus VTubers." });
+    },
+  ],
   // --- excepciones ---
-  [/^Disparador \/ Reacción/, (f) => (POR_EXCEPCION.get(f.excepcion)?.activador ? { estado: "regla", nota: "Excepción (cuándo se dispara), no un efecto." } : roster(`${SIN_CADENA}.`))],
+  [/^Disparador \/ Reacción/, () => ({ estado: "regla", nota: "Excepción (cuándo se dispara), no un efecto." })],
   // --- anulación rápida ---
   [
     /^Anular /,
@@ -364,7 +399,8 @@ const REGLAS: Regla[] = [
   [/^Deck de Facción \(Doble Facción/, () => roster("No hay VTuber Insignia ni mazos de doble facción.")],
   [/^Efecto Facción/, () => ({ estado: "regla", nota: "Es el requisito Facción de la habilidad (≥1 aliado de su facción en mesa)." })],
   [/^Token Suscriptor/, () => existe([{ tipo: "token", n: 1 }], { aproximada: "El token es el Mod del chat 1/1/1." })],
-  [/^Token (Máximo Donador|Moderador)/, () => roster("Solo hay un token (1/1/1): faltan el 2/2/2 y el 3/3/3.")],
+  [/^Token Máximo Donador/, () => nuevo([{ tipo: "invocar_token", n: 1, token: "donador" }])],
+  [/^Token Moderador/, () => nuevo([{ tipo: "invocar_token", n: 1, token: "moderador" }])],
   // --- efectos sueltos ---
   [/^Parálisis/, (_f, a) => existe([{ tipo: "paralizar", n: 1, alcance: a ?? "rival_elegido" }])],
   [/^Carta Sellada/, (_f, a) => existe([{ tipo: "sellar", n: 1, alcance: a ?? "rival_elegido" }])],
@@ -385,57 +421,63 @@ const REGLAS: Regla[] = [
   [/^Mirar \/ Scry/, () => existe([{ tipo: "mirar_tope", n: 3, lado: "propio" }])],
   [/^Reordenar tope/, () => existe([{ tipo: "reordenar_tope", n: 3, lado: "propio" }])],
   [/^Daño directo \/ Quemadura/, () => existe([{ tipo: "danar_jugador", n: 1 }])],
-  [/^Reflejo de daño/, () => roster("No se devuelve el daño recibido.")],
-  [/^Daño dividido/, () => roster("No se reparte un daño entre varios blancos.")],
+  [/^Reflejo de daño/, () => nuevo([{ tipo: "reflejar_dano" }])],
+  [/^Daño dividido/, () => nuevo([{ tipo: "danar_dividido", n: 2 }], { aproximada: "Reparte al azar." })],
   [/^Silencio global/, () => existe([{ tipo: "restringir", que: "habilidades" }], { aproximada: "Sin cadena: impide activar habilidades." })],
   [/^Provocar \/ Taunt/, () => existe([{ tipo: "otorgar_clave", clave: "guardia", duracion: "permanente", alcance: "propio" }])],
-  [/^Desarmar/, () => roster("No se le quita el Arma a un VTuber.")],
+  [/^Desarmar/, () => nuevo([{ tipo: "quitar_arma", alcance: "rival_elegido", destino: "hiatus" }])],
   [/^Descarte dirigido/, () => existe([{ tipo: "mirar_mano" }, { tipo: "descartar_rival", n: 1 }], { aproximada: "El rival descarta al azar, no una elegida." })],
   [/^Moler mazo/, () => existe([{ tipo: "moler", n: 2, lado: "rival" }])],
-  [/^Reembolso \/ Cashback/, () => roster("No se devuelven Viewers gastados.")],
-  [/^Escudo de Burbuja/, () => roster("No hay escudo que anule un golpe entero.")],
+  [/^Reembolso \/ Cashback/, () => nuevo([{ tipo: "reembolso", n: 1 }])],
+  [/^Escudo de Burbuja/, () => nuevo([{ tipo: "escudo", alcance: "propio" }])],
   [/^Intercambio de control/, () => existe([{ tipo: "robar_control", n: 3 }], { aproximada: "Toma un VTuber; los Escenarios no cambian de dueño." })],
   [/^Sacrificio \/ Tributo con bono/, () => existe([{ tipo: "sacrificar" }, { tipo: "ataque", n: 1, alcance: "propio" }])],
   // --- mecánicas de stream ---
-  [/^Hype Meter/, () => roster("No hay contadores en las cartas.")],
-  [/^Modo Lento/, () => roster("No se limita cuántas cartas juega el rival.")],
-  [/^Donación en Cadena/, () => roster(`${SIN_CADENA}.`)],
+  [/^Hype Meter/, () => nuevo([{ tipo: "contador_hype", n: 1 }], { requisito: { tipo: "faccion" } })],
+  [/^Modo Lento/, () => nuevo([{ tipo: "modo_lento", n: 1 }])],
+  [/^Donación en Cadena/, () => existe([{ tipo: "curar_jugador", n: 1 }], { aproximada: "Cura otra vez al curar PV (una vez por turno)." })],
   [/^Superchat Explosivo/, () => existe([{ tipo: "pagar_viewers", n: 1 }, { tipo: "danar", n: 2, alcance: "rival_elegido" }])],
   [/^Raid Coordinado/, () => existe([{ tipo: "invocar", n: 3, origen: "mano" }], { aproximada: "Invoca uno, no varios." })],
-  [/^Subathon/, () => roster("Los efectos no se alargan por Viewers ganados.")],
-  [/^Chat Tóxico/, () => roster("No hay auras que resten a los rivales.")],
+  [/^Subathon/, () => nuevo([{ tipo: "extender_estados", n: 1 }], { aproximada: "Alarga Selladas y Parálisis rivales." })],
+  [/^Chat Tóxico/, () => nuevo([{ tipo: "aura_rival", stat: "ataque", n: 1 }], { activador: "continua", requisito: { tipo: "faccion" } })],
   [/^Emote Exclusivo/, () => roster("No hay VTuber Insignia.")],
   // --- zonas ---
   [/^Rescate desde Zona de Graduados/, () => existe([{ tipo: "rescatar_desterrada", n: 1, destino: "mano" }])],
-  [/^Clonar efecto desde Hiatus/, () => roster("No se copian Canjes del Hiatus.")],
-  [/^Reciclaje de Arma/, () => roster("No se recuperan Armas del Hiatus.")],
+  [/^Clonar efecto desde Hiatus/, () => nuevo([{ tipo: "repetir_canje", luego: "desterrar" }])],
+  [/^Reciclaje de Arma/, () => nuevo([{ tipo: "recuperar_arma" }])],
   [/^Purga de Hiatus rival/, () => existe([{ tipo: "desterrar_hiatus", n: 2 }])],
   [/^Intercambio Hiatus <-> Mano/, () => existe([{ tipo: "reciclar", n: 1, destino: "mano" }], { aproximada: "Recupera del Hiatus sin dejar otra a cambio." })],
-  [/^Sello de Zona/, () => roster("No se bloquean los efectos que salen del Hiatus.")],
+  [/^Sello de Zona/, () => nuevo([{ tipo: "sellar_hiatus", n: 1 }])],
   // --- combate ---
   [/^Doble Golpe/, () => existe([{ tipo: "otorgar_clave", clave: "ataque_multiple", duracion: "turno", alcance: "propio" }])],
-  [/^Golpe Preventivo/, () => roster("En un choque los dos se golpean a la vez: no hay golpe primero.")],
+  [/^Golpe Preventivo/, () => nuevo([{ tipo: "primer_golpe", alcance: "propio" }])],
   [
     /^Contraataque Letal/,
     () => existe([{ tipo: "danar", n: 2, alcance: "atacante" }], { activador: "al_ser_atacado", aproximada: "Golpea antes del choque, no tras sobrevivirlo." }),
   ],
-  [/^Transferencia de Stats/, () => roster("No se pasan los stats a otro VTuber al salir.")],
+  [/^Transferencia de Stats/, () => nuevo([{ tipo: "transferir_stats", alcance: "propio_elegido" }])],
   [/^Duplicar ATK temporal/, () => existe([{ tipo: "ataque_temporal", n: 2, alcance: "propio" }], { aproximada: "Suma X, no duplica." })],
   [/^Igualar Stats/, () => existe([{ tipo: "copiar", origen: "mesa" }], { aproximada: "Copia stats y habilidades del más caro de la mesa." })],
-  [/^Daño perforante a Escenario/, () => roster("Los Escenarios no reciben daño.")],
+  [/^Daño perforante a Escenario/, () => nuevo([{ tipo: "destruir_escenario", lado: "rival" }], { aproximada: "Los Escenarios no tienen Salud: lo manda al Hiatus." })],
   // --- mazo y robo ---
   [/^Robo Condicional por Facción/, () => existe([{ tipo: "robar", n: 1 }], { requisito: { tipo: "faccion" } })],
-  [/^Robo en el turno rival/, () => roster(`Pide la excepción «Al finalizar cadena»: ${SIN_CADENA.toLowerCase()}.`)],
-  [/^Límite de mano extendido/, () => roster("El tope de mano es fijo.")],
+  [/^Robo en el turno rival/, () => existe([{ tipo: "robar", n: 1 }])],
+  [/^Límite de mano extendido/, () => nuevo([{ tipo: "ampliar_mano", n: 1 }], { activador: "continua" })],
   [/^Reclamo de descarte/, () => existe([{ tipo: "reciclar", n: 1, destino: "mano" }], { aproximada: "Recupera una del Hiatus, no la recién descartada." })],
   [/^Bloqueo de robo rival/, () => existe([{ tipo: "restringir", que: "robar" }])],
   // --- economía y cadena ---
-  [/^Generador de Contadores/, () => roster("No hay contadores en las cartas.")],
-  [/^Conversión PV -> Viewers/, () => roster("No se pagan PV como coste.")],
-  [/^Bloqueo de Negación/, () => roster(`${SIN_CADENA}.`)],
-  [/^Reinicio de OPT/, () => roster("No se reinicia «Una vez por turno».")],
-  [/^Copia de Cadena/, () => roster(`${SIN_CADENA}.`)],
-  [/^Adivinar tope/, () => roster("No se adivina el tipo de la carta del tope.")],
+  [/^Generador de Contadores/, () => nuevo([{ tipo: "contador_hype", n: 1 }])],
+  [/^Conversión PV -> Viewers/, () => nuevo([{ tipo: "pv_a_viewers", n: 1 }])],
+  [/^Bloqueo de Negación/, () => nuevo([{ tipo: "sin_negacion" }])],
+  [/^Reinicio de OPT/, () => nuevo([{ tipo: "reiniciar_opt", alcance: "propio_elegido" }])],
+  [/^Copia de Cadena/, () => nuevo([{ tipo: "repetir_canje", luego: "queda" }])],
+  [
+    /^Adivinar tope/,
+    (f) =>
+      nuevo([{ tipo: "adivinar_tope", lado: /Mazo rival \(tope\)\)$/.test(f.accion) ? "rival" : "propio", tipoCarta: "vtuber" }], {
+        aproximada: /propio o rival/.test(f.accion) ? "Elige el mazo en «De qué mazo»." : "Elige el tipo en «Tipo de carta».",
+      }),
+  ],
   // --- robar control ---
   [/^Robar control temporal \(sin restricción/, () => existe([{ tipo: "tomar_prestado", n: 9 }])],
   [/^Robar control temporal \(coste/, () => existe([{ tipo: "tomar_prestado", n: 3 }])],
@@ -480,9 +522,6 @@ export const entradaCatalogo = (id: string) => POR_ID.get(id);
 
 /** Habilidad lista para el formulario (sin `texto`), o null si no es un efecto que el motor haga. */
 export type HabilidadDeCatalogo = { nombre: string; activador: Activador; requisito: Requisito; efectos: Efecto[] };
-
-/** Las categorías de la planilla en orden de aparición, más las dos mecánicas nuevas. */
-export const CATEGORIAS_CATALOGO: string[] = [...new Set(CATALOGO.map((c) => c.categoria))];
 
 /**
  * La plantilla de una entrada: sus efectos (X = 1) con su excepción como activador. Un aura va

@@ -39,6 +39,7 @@ export const ACTIVADORES = [
   { id: "al_activar_escenario", etiqueta: "Al activar un Escenario" },
   { id: "al_invocar_token", etiqueta: "Al invocar un Token" },
   { id: "al_graduar", etiqueta: "Al ser desterrado (Graduados)" },
+  { id: "al_finalizar_cadena", etiqueta: "Al finalizar cadena (respuestas)" },
 ];
 
 /** Excepciones de reacción del catálogo v19 (ver `resolverReacciones` en el motor). */
@@ -52,6 +53,7 @@ export const ACTIVADORES_DE_REACCION = [
   "al_equipar_arma",
   "al_activar_escenario",
   "al_invocar_token",
+  "al_finalizar_cadena",
 ];
 
 /** A quién toca un efecto. */
@@ -78,7 +80,7 @@ const MENSAJE_ATACANTE = "«El VTuber que lo ataca» solo sirve en habilidades �
 
 /** Alcances que preguntan al resolverse: un efecto continuo (aura, inmunidad) no puede usarlos. */
 export const ALCANCES_ELEGIDOS = ["propio_elegido", "rival_elegido"];
-const CONTINUOS = new Set(["aura_ataque", "aura_defensa", "aura_salud", "inmunidad"]);
+const CONTINUOS = new Set(["aura_ataque", "aura_defensa", "aura_salud", "inmunidad", "aura_rival", "ampliar_mano"]);
 
 /**
  * A quién se puede desviar un ataque rival (`redirigir_ataque`): a uno de tus VTubers (glosario H-55)
@@ -176,6 +178,82 @@ export const OPCIONES_DE_CAMPO = {
       { id: "hasta_tu_turno", etiqueta: "Hasta tu próximo turno" },
     ],
   },
+  // --- catálogo v19 de mad (2026-12-21) ---
+  comparador: {
+    etiqueta: "Filtro de Coste",
+    opciones: [
+      { id: "menor_igual", etiqueta: "Coste ≤ N" },
+      { id: "mayor_igual", etiqueta: "Coste ≥ N" },
+      { id: "igual", etiqueta: "Coste = N" },
+    ],
+  },
+  quien: {
+    etiqueta: "A quién",
+    opciones: [
+      { id: "propio", etiqueta: "A ti" },
+      { id: "rival", etiqueta: "Al rival" },
+      { id: "ambos", etiqueta: "A los dos" },
+    ],
+  },
+  sentido: {
+    etiqueta: "Sube o baja",
+    opciones: [
+      { id: "sube", etiqueta: "Sube" },
+      { id: "baja", etiqueta: "Baja" },
+    ],
+  },
+  modoViewers: {
+    etiqueta: "Cuánto dura",
+    opciones: [
+      { id: "turno", etiqueta: "Este turno" },
+      { id: "permanente", etiqueta: "El tope, para siempre" },
+    ],
+  },
+  stat: {
+    etiqueta: "Stat",
+    opciones: [
+      { id: "ataque", etiqueta: "Ataque" },
+      { id: "defensa", etiqueta: "Defensa" },
+      { id: "salud", etiqueta: "Salud" },
+    ],
+  },
+  token: {
+    etiqueta: "Token",
+    opciones: [
+      { id: "suscriptor", etiqueta: "Suscriptor (1/1/1)" },
+      { id: "donador", etiqueta: "Máximo Donador (2/2/2)" },
+      { id: "moderador", etiqueta: "Moderador (3/3/3)" },
+    ],
+  },
+  zona: {
+    etiqueta: "Adónde",
+    opciones: [
+      { id: "hiatus", etiqueta: "Al Hiatus" },
+      { id: "desterrar", etiqueta: "Desterrada (Graduados)" },
+    ],
+  },
+  destinoArma: {
+    etiqueta: "Adónde va el Arma",
+    opciones: [
+      { id: "mano", etiqueta: "A la mano de su dueño" },
+      { id: "hiatus", etiqueta: "Al Hiatus" },
+    ],
+  },
+  origenDesvio: {
+    etiqueta: "Qué efecto desvía",
+    opciones: [
+      { id: "todos", etiqueta: "Cualquiera" },
+      { id: "hechizo", etiqueta: "Un Canje" },
+      { id: "campo", etiqueta: "Un VTuber, Arma o Escenario" },
+    ],
+  },
+  luego: {
+    etiqueta: "Después",
+    opciones: [
+      { id: "queda", etiqueta: "Queda en el Hiatus" },
+      { id: "desterrar", etiqueta: "Se destierra" },
+    ],
+  },
   que: {
     etiqueta: "Qué impide",
     opciones: [
@@ -256,10 +334,50 @@ export const TIPOS_DE_EFECTO = [
   { id: "rescatar_desterrada", etiqueta: "Rescatar cartas desterradas", campos: ["n", "destino"], grupo: "Mesa y zonas" },
   // Glosario H-55 «Redirección»: el ataque rival en curso cambia de blanco a uno de tus VTubers.
   { id: "redirigir_ataque", etiqueta: "Desviar el ataque rival", campos: ["alcance"], grupo: "Control y turno" },
+  // Catálogo v19 de mad (2026-12-21): los efectos que faltaban, en los grupos de siempre y en dos
+  // nuevos («Control por Coste» y «Cadena y reacción», las mecánicas que pidió sumar).
+  { id: "bloquear_por_coste", etiqueta: "Bloquear cartas por Coste", campos: ["n", "comparador", "lado"], grupo: "Control por Coste" },
+  { id: "destruir_por_coste", etiqueta: "Destruir por Coste (al Hiatus)", campos: ["n", "comparador", "alcance"], grupo: "Control por Coste" },
+  { id: "desterrar_por_coste", etiqueta: "Desterrar por Coste (Graduados)", campos: ["n", "comparador", "alcance"], grupo: "Control por Coste" },
+  { id: "negar_por_coste", etiqueta: "Negar efecto rival por Coste", campos: ["n", "comparador"], grupo: "Control por Coste" },
+  { id: "aura_rival", etiqueta: "Aura de −stat a los rivales (continua)", campos: ["stat", "n"], grupo: "Stats y daño" },
+  { id: "danar_dividido", etiqueta: "Daño dividido entre rivales", campos: ["n"], grupo: "Stats y daño" },
+  { id: "escudo", etiqueta: "Escudo de un golpe", campos: ["alcance"], grupo: "Stats y daño" },
+  { id: "primer_golpe", etiqueta: "Golpe preventivo (este turno)", campos: ["alcance"], grupo: "Stats y daño" },
+  { id: "transferir_stats", etiqueta: "Pasar sus mejoras al salir (Baton Pass)", campos: ["alcance"], grupo: "Stats y daño" },
+  { id: "contador_hype", etiqueta: "Contadores de Hype (+1 Ataque c/u)", campos: ["n"], grupo: "Stats y daño" },
+  { id: "ajustar_viewers", etiqueta: "Subir o bajar Viewers (tú, rival o ambos)", campos: ["n", "quien", "sentido", "modoViewers"], grupo: "Viewers" },
+  { id: "reembolso", etiqueta: "Reembolso de Viewers gastados", campos: ["n"], grupo: "Viewers" },
+  { id: "pv_a_viewers", etiqueta: "Pagar PV por Viewers", campos: ["n"], grupo: "Viewers" },
+  { id: "quitar_arma", etiqueta: "Quitar el Arma (a la mano o al Hiatus)", campos: ["alcance", "destinoArma"], grupo: "Mesa y zonas" },
+  { id: "devolver_escenario", etiqueta: "Devolver el Escenario a la mano", campos: ["lado"], grupo: "Mesa y zonas" },
+  { id: "destruir_escenario", etiqueta: "Mandar el Escenario al Hiatus", campos: ["lado"], grupo: "Mesa y zonas" },
+  { id: "invocar_token", etiqueta: "Invocar tokens (Suscriptor, Donador, Moderador)", campos: ["n", "token"], grupo: "Mesa y zonas" },
+  { id: "revivir_portador", etiqueta: "Revivir al portador (Arma al Hiatus)", campos: [], grupo: "Mesa y zonas" },
+  { id: "recuperar_arma", etiqueta: "Recuperar un Arma del Hiatus", campos: [], grupo: "Mesa y zonas" },
+  { id: "sellar_hiatus", etiqueta: "Sellar el Hiatus rival (turnos)", campos: ["n"], grupo: "Mesa y zonas" },
+  { id: "barajar_mano", etiqueta: "Barajar cartas de la mano en el mazo", campos: ["n", "lado"], grupo: "Mano y mazo" },
+  { id: "buscar_y_enviar", etiqueta: "Buscar en un mazo y enviar al Hiatus o desterrar", campos: ["n", "lado", "zona"], grupo: "Mano y mazo" },
+  { id: "adivinar_tope", etiqueta: "Adivinar el tipo del tope y tomarla", campos: ["lado", "tipoCarta"], grupo: "Mano y mazo" },
+  { id: "ampliar_mano", etiqueta: "Tope de mano +N (continua)", campos: ["n"], grupo: "Mano y mazo" },
+  { id: "modo_lento", etiqueta: "Modo lento (el rival juega N cartas)", campos: ["n"], grupo: "Control y turno" },
+  { id: "extender_estados", etiqueta: "Alargar Sellada y Parálisis rivales", campos: ["n"], grupo: "Control y turno" },
+  { id: "reiniciar_opt", etiqueta: "Reiniciar «Una vez por turno»", campos: ["alcance"], grupo: "Control y turno" },
+  { id: "redirigir_efecto", etiqueta: "Desviar el próximo efecto rival", campos: ["alcance", "origenDesvio"], grupo: "Cadena y reacción" },
+  { id: "sin_negacion", etiqueta: "Bloqueo de negación (este turno)", campos: [], grupo: "Cadena y reacción" },
+  { id: "repetir_canje", etiqueta: "Repetir el último Canje del Hiatus (Echo)", campos: ["luego"], grupo: "Cadena y reacción" },
+  { id: "reflejar_dano", etiqueta: "Reflejar el daño directo recibido", campos: [], grupo: "Cadena y reacción" },
 ];
 
+/**
+ * Menús que se guardan con otra clave en el efecto: Copiar y el desvío usan `origen`, quitar el Arma
+ * usa `destino` (con opciones propias de cada uno).
+ */
+export const CLAVE_DE_CAMPO = { origenCopia: "origen", origenDesvio: "origen", destinoArma: "destino" };
+export const claveDeCampo = (campo) => CLAVE_DE_CAMPO[campo] ?? campo;
+
 /** Efectos continuos: los únicos que van en una habilidad «Siempre» (y solo ahí). */
-export const EFECTOS_CONTINUOS = new Set(["aura_ataque", "aura_defensa", "aura_salud", "inmunidad"]);
+export const EFECTOS_CONTINUOS = new Set(["aura_ataque", "aura_defensa", "aura_salud", "inmunidad", "aura_rival", "ampliar_mano"]);
 
 /** Palabras clave que se pueden asignar a un VTuber; `numero` = llevan valor (Raid 2). */
 export const CLAVES_ASIGNABLES = [
@@ -335,7 +453,7 @@ function validarEfecto(crudo, i) {
       if (CONTINUOS.has(tipo.id) && ALCANCES_ELEGIDOS.includes(v)) {
         return { error: { ruta: `${ruta}.alcance`, mensaje: "Un efecto continuo no puede pedir que el jugador elija." } };
       }
-      if (tipo.id === "redirigir_ataque" && !ALCANCES_DE_REDIRECCION.includes(v)) {
+      if ((tipo.id === "redirigir_ataque" || tipo.id === "redirigir_efecto") && !ALCANCES_DE_REDIRECCION.includes(v)) {
         return { error: { ruta: `${ruta}.alcance`, mensaje: "El ataque se desvía a un VTuber (tuyo o del rival), de a uno." } };
       }
       limpio.alcance = v;
@@ -346,7 +464,7 @@ function validarEfecto(crudo, i) {
       limpio.faccion = v;
     } else if (OPCIONES_DE_CAMPO[campo]) {
       // `origenCopia` es el menú de Copiar, pero se guarda como `origen` (lo que lee el motor).
-      const clave = campo === "origenCopia" ? "origen" : campo;
+      const clave = claveDeCampo(campo);
       // Mirar/Reordenar tope se guardaban sin `lado` (siempre el mazo propio): sin él, el propio.
       const valor = crudo[clave] ?? VALOR_POR_DEFECTO[tipo.id]?.[clave];
       if (!OPCIONES_DE_CAMPO[campo].opciones.some((o) => o.id === valor)) {
@@ -654,7 +772,7 @@ export const ACTIVADORES_DE_ESCENARIO = ["al_entrar", "continua", "inicio_turno"
  * no tienen a quién cambiar y la facción de nadie no cuenta aliados. Se rechazan en vez de imprimir una
  * carta que no hace lo que dice.
  */
-export const EFECTOS_CON_FUENTE = new Set(["transformar", "copiar", "bajar_ataque_faccion"]);
+export const EFECTOS_CON_FUENTE = new Set(["transformar", "copiar", "bajar_ataque_faccion", "contador_hype"]);
 export const ALCANCES_CON_FUENTE = new Set(["propio", "otros_propios_faccion"]);
 
 /** Por qué un efecto ya validado no sirve sin fuente (Canje, Escenario), o `null` si sirve. */

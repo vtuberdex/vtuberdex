@@ -346,6 +346,14 @@ const RESTRICCION_TEXTO: Record<string, string> = {
   robar: "robar cartas",
 };
 const turnos = (n: number) => (n === 1 ? "hasta el final de su próximo turno" : `durante ${n} de sus turnos`);
+const COMPARADOR_TEXTO: Record<string, string> = { menor_igual: "o menos", mayor_igual: "o más", igual: "exacto" };
+/** «Coste 3 o menos», «Coste 5 o más», «Coste 2 exacto». */
+const coste = (f: { comparador: string; n: number }) => `Coste ${f.n} ${COMPARADOR_TEXTO[f.comparador]}`;
+/** «del VTuber elegido», «de este VTuber». */
+const deAlcance = (a: string) => {
+  const t = alcanceDe(a).texto;
+  return t.startsWith("el ") ? `del ${t.slice(3)}` : `de ${t}`;
+};
 const cartas = (n: number) => (n === 1 ? "1 carta" : `${n} cartas`);
 
 const alcanceDe = (a: string) => ALCANCE_TEXTO[a] ?? { texto: "este VTuber", plural: false };
@@ -497,6 +505,83 @@ export function textoDeEfecto(ef: Efecto): string {
       return `Mira la mano del rival, elige un VTuber de Coste ${ef.n} o menos y ponlo gratis en tu mesa (al salir, vuelve al Hiatus de su dueño).`;
     case "contra_efecto":
       return "Anula el efecto que el rival está activando.";
+    // --- catálogo v19 de mad (2026-12-21) ---
+    case "bloquear_por_coste":
+      return `${ef.lado === "rival" ? "El rival no puede" : "No puedes"} jugar cartas ni activar habilidades de cartas de ${coste(ef)} hasta el final de ${ef.lado === "rival" ? "su" : "tu"} turno.`;
+    case "destruir_por_coste":
+      return `Manda al Hiatus ${aAlcance(ef.alcance)} si es de ${coste(ef)}.`;
+    case "desterrar_por_coste":
+      return `Destierra ${aAlcance(ef.alcance)} si es de ${coste(ef)}.`;
+    case "negar_por_coste":
+      return `Anula el próximo efecto que active el rival con una carta de ${coste(ef)}.`;
+    case "aura_rival":
+      return `Los VTubers rivales tienen −${ef.n} de ${{ ataque: "Ataque", defensa: "Defensa", salud: "Salud" }[ef.stat]}.`;
+    case "danar_dividido":
+      return `Reparte ${ef.n} de daño, de a 1, entre VTubers rivales al azar.`;
+    case "reflejar_dano":
+      return "El rival pierde los PV que perdiste este turno.";
+    case "escudo":
+      return `${mayus(alcanceDe(ef.alcance).texto)} no recibe el próximo daño.`;
+    case "primer_golpe":
+      return gana(ef.alcance, "Golpe preventivo este turno (pega primero en los choques)");
+    case "transferir_stats":
+      return `Lo que tenía de más en Ataque y Defensa pasa ${aAlcance(ef.alcance)}.`;
+    case "contador_hype":
+      return `Pon ${ef.n} contador${ef.n === 1 ? "" : "es"} de Hype en este VTuber (+1 de Ataque cada uno).`;
+    case "ajustar_viewers": {
+      const quien = { propio: "Tú", rival: "El rival", ambos: "Los dos" }[ef.quien];
+      const verbo = ef.sentido === "sube" ? "gana" : "pierde";
+      const plural = ef.quien === "ambos" ? (ef.sentido === "sube" ? "ganan" : "pierden") : ef.quien === "propio" ? (ef.sentido === "sube" ? "ganas" : "pierdes") : verbo;
+      return ef.modoViewers === "permanente"
+        ? `${quien} ${plural} ${ef.n} de tope de Viewers para siempre.`
+        : `${quien} ${plural} ${ef.n} Viewers este turno.`;
+    }
+    case "reembolso":
+      return `Recuperas hasta ${ef.n} de los Viewers que gastaste este turno.`;
+    case "pv_a_viewers":
+      return `Paga ${ef.n} PV y gana ${ef.n} Viewers.`;
+    case "quitar_arma":
+      return ef.destino === "mano"
+        ? `El Arma ${deAlcance(ef.alcance)} vuelve a la mano de su dueño.`
+        : `El Arma ${deAlcance(ef.alcance)} se va al Hiatus.`;
+    case "devolver_escenario":
+      return `${ef.lado === "rival" ? "El Escenario rival" : "Tu Escenario"} vuelve a la mano de su dueño.`;
+    case "destruir_escenario":
+      return `Manda ${ef.lado === "rival" ? "el Escenario rival" : "tu Escenario"} al Hiatus.`;
+    case "invocar_token": {
+      const t = { suscriptor: "Suscriptor (1/1/1)", donador: "Máximo Donador (2/2/2)", moderador: "Moderador (3/3/3)" }[ef.token];
+      return ef.n === 1 ? `Invoca un token ${t}.` : `Invoca ${ef.n} tokens ${t}.`;
+    }
+    case "revivir_portador":
+      return "Si se va al Hiatus con su portador, el portador vuelve a la mesa.";
+    case "recuperar_arma":
+      return "Devuelve a tu mano el último Arma de tu Hiatus.";
+    case "sellar_hiatus":
+      return `El rival no puede sacar cartas de su Hiatus ${turnos(ef.n)}.`;
+    case "barajar_mano":
+      return `Baraja en el mazo de su dueño ${cartas(ef.n)} al azar de ${ef.lado === "rival" ? "la mano rival" : "tu mano"}.`;
+    case "buscar_y_enviar":
+      return `Elige ${cartas(ef.n)} ${ef.lado === "rival" ? "del mazo rival" : "de tu mazo"} y ${ef.zona === "hiatus" ? "mándalas al Hiatus" : "destiérralas"}; luego se baraja.`;
+    case "adivinar_tope":
+      return `Mira la primera carta ${ef.lado === "rival" ? "del mazo rival" : "de tu mazo"}: si es ${NOMBRE_TIPO_SINGULAR[ef.tipoCarta] ?? "de ese tipo"}, la tomas (un VTuber va a tu mesa).`;
+    case "ampliar_mano":
+      return `Tu tope de mano sube ${ef.n}.`;
+    case "modo_lento":
+      return `En su próximo turno el rival juega como mucho ${cartas(ef.n)}.`;
+    case "extender_estados":
+      return `Las Selladas y Parálisis de los VTubers rivales duran ${ef.n === 1 ? "1 turno" : `${ef.n} turnos`} más.`;
+    case "reiniciar_opt":
+      return `${mayus(alcanceDe(ef.alcance).texto)} puede volver a usar sus habilidades «Una vez por turno».`;
+    case "redirigir_efecto": {
+      const que = { todos: "efecto", hechizo: "Canje", campo: "efecto de VTuber, Arma o Escenario" }[ef.origen];
+      return `El próximo ${que} rival que toque a uno de tus VTubers va ${aAlcance(ef.alcance)} en su lugar.`;
+    }
+    case "sin_negacion":
+      return "Este turno el rival no puede anular tus efectos ni responder con Contra-efecto.";
+    case "repetir_canje":
+      return ef.luego === "desterrar"
+        ? "Repite el último Canje de tu Hiatus y luego destiérralo."
+        : "Repite el último Canje de tu Hiatus.";
     case "redirigir_ataque":
       return `Si el rival te está atacando, el ataque va ${aAlcance(ef.alcance)} en su lugar.`;
     case "rescatar_desterrada": {
@@ -531,6 +616,7 @@ const ACTIVADOR_TEXTO: Record<Habilidad["activador"], string> = {
   al_activar_escenario: "Al activar un Escenario",
   al_invocar_token: "Al invocar un Token",
   al_graduar: "Al ser desterrado (Graduados)",
+  al_finalizar_cadena: "Al finalizar cadena",
 };
 
 /** Largo máximo del texto escrito a mano en el mantenedor (cabe en la caja de la carta). */

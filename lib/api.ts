@@ -452,6 +452,15 @@ export interface HabilidadTcgAdmin {
     clave?: string;
     duracion?: string;
     hasta?: string;
+    /** Catálogo v19 (2026-12-21). */
+    comparador?: string;
+    quien?: string;
+    sentido?: string;
+    modoViewers?: string;
+    stat?: string;
+    token?: string;
+    zona?: string;
+    luego?: string;
   }>;
   /** Cómo se lee el efecto en la carta, escrito a mano; sin él se genera de los efectos. */
   textoPropio?: string;

@@ -51,7 +51,9 @@ export type Activador =
   | "al_activar_escenario"
   | "al_invocar_token"
   /** Al ser desterrado de la mesa («Zona de Graduados»): como «Al ir al Hiatus», tras salir. */
-  | "al_graduar";
+  | "al_graduar"
+  /** Cuando se cierra una cadena de respuestas (una ventana de Contra-efecto o de Clipped). */
+  | "al_finalizar_cadena";
 /** Palabras clave (ver `palabras-clave.ts`, donde está qué hace cada una). */
 export type PalabraClave =
   | "debut"
@@ -98,6 +100,11 @@ export type Alcance =
 export type Origen = "mano" | "mazo" | "hiatus";
 export type Destino = "mano" | "arriba" | "fondo" | "barajar";
 export type Lado = "propio" | "rival";
+/** Filtro por Coste (catálogo v19, «Control por Coste»): ≤ N, ≥ N o = N. */
+export type Comparador = "menor_igual" | "mayor_igual" | "igual";
+export type Quien = "propio" | "rival" | "ambos";
+export type StatVtuber = "ataque" | "defensa" | "salud";
+export type TipoToken = "suscriptor" | "donador" | "moderador";
 /** Contra qué protege una Inmunidad: un tipo de carta o una facción (`faccion` en el efecto). */
 export type Contra = TipoCarta | "faccion";
 /** Qué impide «Restringir» al rival durante su próximo turno. */
@@ -217,6 +224,64 @@ export type Efecto =
    * en «Al ser atacado» o en una Clipped jugada en la ventana de respuesta.
    */
   | { tipo: "redirigir_ataque"; alcance: Alcance }
+  // --- catálogo v19 de mad (2026-12-21): lo que faltaba, sumado a la lista de efectos ---
+  /** El jugador de `lado` no juega cartas ni activa habilidades de cartas con ese Coste (hasta cerrar su turno). */
+  | { tipo: "bloquear_por_coste"; n: number; comparador: Comparador; lado: Lado }
+  | { tipo: "destruir_por_coste"; n: number; comparador: Comparador; alcance: Alcance }
+  | { tipo: "desterrar_por_coste"; n: number; comparador: Comparador; alcance: Alcance }
+  /** Se anula la próxima activación del rival que venga de una carta con ese Coste. */
+  | { tipo: "negar_por_coste"; n: number; comparador: Comparador }
+  /** Continua: −n del stat a todos los VTubers rivales (Chat Tóxico, auras que restan). */
+  | { tipo: "aura_rival"; stat: StatVtuber; n: number }
+  /** n de daño repartido de a 1, al azar, entre los VTubers rivales. */
+  | { tipo: "danar_dividido"; n: number }
+  /** El rival pierde los PV que acabas de perder este turno (Reflejo de daño). */
+  | { tipo: "reflejar_dano" }
+  /** El próximo daño que reciba no le hace nada (Escudo de Burbuja). */
+  | { tipo: "escudo"; alcance: Alcance }
+  /** Este turno golpea primero en los choques: si tumba al otro, no recibe el golpe de vuelta. */
+  | { tipo: "primer_golpe"; alcance: Alcance }
+  /** Al salir de la mesa: lo que tenía de más en Ataque y Defensa pasa a otro VTuber (Baton Pass). */
+  | { tipo: "transferir_stats"; alcance: Alcance }
+  /** n contadores de Hype en la carta: +1 de Ataque cada uno. */
+  | { tipo: "contador_hype"; n: number }
+  /** Sube o baja Viewers (este turno) o el tope (permanente) de quien diga `quien`. */
+  | { tipo: "ajustar_viewers"; n: number; quien: Quien; sentido: "sube" | "baja"; modoViewers: "turno" | "permanente" }
+  /** Recuperas hasta n de los Viewers que gastaste este turno. */
+  | { tipo: "reembolso"; n: number }
+  /** Pagas n PV y ganas n Viewers. */
+  | { tipo: "pv_a_viewers"; n: number }
+  /** El Arma del VTuber vuelve a la mano de su dueño o va al Hiatus (Desarmar). */
+  | { tipo: "quitar_arma"; alcance: Alcance; destino: "mano" | "hiatus" }
+  | { tipo: "devolver_escenario"; lado: Lado }
+  | { tipo: "destruir_escenario"; lado: Lado }
+  /** Tokens Suscriptor 1/1/1, Máximo Donador 2/2/2 o Moderador 3/3/3. */
+  | { tipo: "invocar_token"; n: number; token: TipoToken }
+  /** En un Arma «Al ir al Hiatus»: su portador vuelve del Hiatus a la mesa. */
+  | { tipo: "revivir_portador" }
+  | { tipo: "recuperar_arma" }
+  /** El rival no saca cartas de su Hiatus durante n turnos suyos. */
+  | { tipo: "sellar_hiatus"; n: number }
+  /** n cartas al azar de la mano de `lado` se barajan en su mazo. */
+  | { tipo: "barajar_mano"; n: number; lado: Lado }
+  /** Eliges n cartas del mazo de `lado` y van a su Hiatus o fuera del juego. */
+  | { tipo: "buscar_y_enviar"; n: number; lado: Lado; zona: "hiatus" | "desterrar" }
+  /** Muestra el tope del mazo de `lado`: si es de ese tipo, la tomas (un VTuber, a tu mesa). */
+  | { tipo: "adivinar_tope"; lado: Lado; tipoCarta: TipoCarta }
+  /** Continua: tu tope de mano sube n. */
+  | { tipo: "ampliar_mano"; n: number }
+  /** El rival juega como mucho n cartas en su próximo turno (Modo Lento). */
+  | { tipo: "modo_lento"; n: number }
+  /** Selladas y Parálisis de los VTubers rivales duran n turnos más (Subathon). */
+  | { tipo: "extender_estados"; n: number }
+  /** Sus habilidades «Una vez por turno» se pueden volver a usar. */
+  | { tipo: "reiniciar_opt"; alcance: Alcance }
+  /** El próximo efecto rival de `origen` que toque a un VTuber va al de `alcance`. */
+  | { tipo: "redirigir_efecto"; alcance: Alcance; origen: "todos" | "hechizo" | "campo" }
+  /** Este turno el rival no puede anular ni responder con Contra-efecto a tus efectos. */
+  | { tipo: "sin_negacion" }
+  /** Resuelve otra vez el último Canje de tu Hiatus; después queda o se destierra (Echo / Clonar). */
+  | { tipo: "repetir_canje"; luego: "queda" | "desterrar" }
   /**
    * Interno (no se elige en el mantenedor): la ventana en que el rival puede descartar una carta con
    * Contra-efecto para anular lo que se está activando.
@@ -315,6 +380,12 @@ export type VtuberEnMesa = {
   arma: string | null; // uid del arma unida
   armaDef: string | null;
   habilidadesUsadas: number[]; // índices de «1 vez por turno» ya usadas este turno
+  /** Catálogo v19: el próximo daño no le hace nada (Escudo de Burbuja). */
+  escudo?: boolean;
+  /** Turno en que golpea primero en los choques (Golpe preventivo). */
+  primerGolpe?: number;
+  /** Contadores de Hype (cada uno ya sumó +1 de Ataque). */
+  hype?: number;
   /** Ataques hechos este turno (Ataque múltiple). */
   ataquesTurno?: number;
   /**
@@ -364,6 +435,19 @@ export type Marcas = {
   sinHabilidades: number;
   sinInvocar: number;
   sinRobar: number;
+  // --- catálogo v19 (opcionales: las partidas guardadas antes no las traen) ---
+  /** No juega cartas ni activa habilidades de cartas con ese Coste. */
+  bloqueoCoste?: { comparador: Comparador; n: number };
+  /** Se anula su próxima activación de una carta con ese Coste. */
+  negarCoste?: { comparador: Comparador; n: number };
+  /** Cartas que puede jugar este turno (Modo Lento). */
+  maxJugadas?: number;
+  /** Turnos suyos que le quedan sin sacar cartas del Hiatus. */
+  hiatusSellado?: number;
+  /** Su próximo efecto que toque a un VTuber rival va a este (Redirección de efecto). */
+  desvio?: { hacia: string; origen: "todos" | "hechizo" | "campo" };
+  /** Turno en que sus efectos no se pueden anular. */
+  blindado?: number;
 };
 
 export type Jugador = {
@@ -387,6 +471,8 @@ export type Jugador = {
   /** Fuera del juego (Desterrar): solo vuelven con «Rescate desde el Destierro» (`rescatar_desterrada`). */
   desterradas?: CartaEnJuego[];
   marcas?: Marcas;
+  /** Último daño directo a sus PV (Reflejo de daño). */
+  ultimoDano?: { n: number; turno: number };
 };
 
 export type Pendiente =
@@ -413,6 +499,8 @@ export type ContextoEfecto = {
   facciones?: string[];
   /** El VTuber rival del combate («Al ser atacado», o «Al recibir daño» de un choque): alcance `atacante`. */
   atacante?: string;
+  /** Cómo quedó la carta que acaba de salir de la mesa (Transferencia de Stats). */
+  salida?: { def: string; ataque: number; defensa: number };
 };
 
 /**
@@ -495,6 +583,8 @@ export type Estado = {
   reacciones?: { jugador: JugadorId; activador: Activador }[];
   /** «Al final del turno» ya se disparó en este cierre (el cierre puede esperar elecciones). */
   finalDisparado?: boolean;
+  /** Hay una ventana de respuestas abierta (Contra-efecto o Clipped): al cerrarse, «Al finalizar cadena». */
+  cadenaAbierta?: boolean;
 };
 
 export type Accion =

@@ -9,6 +9,7 @@ import {
   ALCANCES,
   ALCANCES_CON_FUENTE,
   ALCANCES_DE_REDIRECCION,
+  claveDeCampo,
   ALCANCES_ELEGIDOS,
   EFECTOS_CON_FUENTE,
   OPCIONES_DE_CAMPO,
@@ -127,7 +128,7 @@ export function FilaEfecto({
                 // «El VTuber que lo ataca» solo existe en una habilidad de combate.
                 (a.id !== "atacante" || (!sinFuente && !sinContinuos && !CONTINUO.has(efecto.tipo))) &&
                 // Un ataque se desvía a un VTuber de a uno (tuyo o del lado del atacante).
-                (efecto.tipo !== "redirigir_ataque" || ALCANCES_DE_REDIRECCION.includes(a.id)),
+                ((efecto.tipo !== "redirigir_ataque" && efecto.tipo !== "redirigir_efecto") || ALCANCES_DE_REDIRECCION.includes(a.id)),
             ).map((a) => (
               <option key={a.id} value={a.id}>
                 {a.etiqueta}
@@ -140,7 +141,7 @@ export function FilaEfecto({
         .filter((c): c is keyof typeof OPCIONES_DE_CAMPO => c in OPCIONES_DE_CAMPO)
         .map((campo) => {
           const info = OPCIONES_DE_CAMPO[campo];
-          const clave = campo === "origenCopia" ? "origen" : campo;
+          const clave = claveDeCampo(campo);
           return (
             <label key={campo} className="min-w-[10rem] flex-1 text-[11px] text-dex-muted">
               {info.etiqueta}
