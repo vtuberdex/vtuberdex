@@ -379,6 +379,14 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   por habilidad (`habilidadesUsadas`). «Al ir al Hiatus» y «Al ser desterrado» pasan por `dispararAlSalir` (Anular y
   Contra-efecto ya los alcanzan). Redirección acepta también `rival_elegido`/`rival_aleatorio` (nunca el atacante).
   Mantenedor: «Partir del catálogo v19» (`components/admin/tcg-catalogo.tsx`). Detalle en `docs/tcg-catalogo.md`.
+- **Carta ampliada y descarga en PNG** (mad, 2026-12-21: «descarga de la carta en formato png con letra nítida y que al
+  seleccionar la carta se agrande para ver el efecto. No en partida sino que en selección»). En `/game/mazo` tocar una carta
+  (catálogo, apoyo, insignia o la lista del mazo) abre `CartaAmpliada` (`components/game/carta-ampliada.tsx`): el lienzo a la
+  resolución de la pantalla (2× o 3×), texto en grande, glosario de palabras clave y las acciones (añadir, quitar, elegir
+  insignia). Para armar rápido cada miniatura lleva su «+». «Descargar PNG» usa `exportar-carta.ts`: el MISMO `dibujarCarta`
+  a `ESCALA_PNG` = 4 (1440×2016), tras esperar todas las imágenes y `document.fonts.ready`; el texto es vectorial, por eso
+  sale nítido. Las miniaturas del constructor pasaron de 0.5 a 1 (a 0.5 se veían borrosas en pantallas 2×). En partida sigue
+  el inspector de `juego-tcg.tsx` (stats vivos).
 
 ## Inscripción, baja y términos: formularios públicos con cola de revisión
 
