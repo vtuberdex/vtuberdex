@@ -4,7 +4,7 @@
  * el borrador del formulario, qué efecto nace al cambiar de tipo y el texto que se imprimirá en la carta.
  * El texto sale de `textoDeHabilidad` de `lib/tcg/cartas.ts`: el MISMO que verá la partida.
  */
-import { ALCANCES_DE_REDIRECCION, OPCIONES_DE_CAMPO, TIPOS_DE_EFECTO } from "@/shared/tcg-habilidades.mjs";
+import { ALCANCES_DE_REDIRECCION, OPCIONES_DE_CAMPO, TIPOS_DE_EFECTO, claveDeCampo } from "@/shared/tcg-habilidades.mjs";
 import type { HabilidadTcgAdmin } from "@/lib/api";
 import { textoDeHabilidad, type AsignacionTcg, type StatsManuales } from "@/lib/tcg/cartas";
 import {
@@ -15,7 +15,6 @@ import {
   habilidadesDeCombinacion,
   type HabilidadDeGlosario,
 } from "@/lib/tcg/glosario";
-import { entradaCatalogo, plantillaDeCatalogo } from "@/lib/tcg/catalogo";
 import type { Habilidad } from "@/lib/tcg/tipos";
 
 export type EfectoBorrador = HabilidadTcgAdmin["efectos"][number];
@@ -53,6 +52,14 @@ const ALCANCE_INICIAL: Record<string, string> = {
   destruir: "rival_aleatorio",
   aura_ataque: "otros_propios_faccion",
   redirigir_ataque: "propio_elegido",
+  redirigir_efecto: "propio_elegido",
+  destruir_por_coste: "rival_elegido",
+  desterrar_por_coste: "rival_elegido",
+  escudo: "propio_elegido",
+  primer_golpe: "propio",
+  transferir_stats: "propio_elegido",
+  quitar_arma: "rival_elegido",
+  reiniciar_opt: "propio_elegido",
   aura_defensa: "todos_propios",
   aura_salud: "todos_propios",
   enviar_al_hiatus: "rival_aleatorio",
@@ -101,13 +108,13 @@ export function efectoDeTipo(tipo: string, previo?: EfectoBorrador): EfectoBorra
       efecto.maxAtaque = previo?.maxAtaque ?? previo?.n ?? 3;
     } else if (campo === "alcance") {
       efecto.alcance = previo?.alcance ?? ALCANCE_INICIAL[tipo] ?? "propio";
-      if (tipo === "redirigir_ataque" && !ALCANCES_DE_REDIRECCION.includes(efecto.alcance)) {
+      if ((tipo === "redirigir_ataque" || tipo === "redirigir_efecto") && !ALCANCES_DE_REDIRECCION.includes(efecto.alcance)) {
         // Un ataque se desvía a un VTuber de a uno.
         efecto.alcance = "propio_elegido";
       }
     } else if (campo in OPCIONES_DE_CAMPO) {
       const info = OPCIONES_DE_CAMPO[campo as keyof typeof OPCIONES_DE_CAMPO];
-      const clave = (campo === "origenCopia" ? "origen" : campo) as keyof EfectoBorrador;
+      const clave = claveDeCampo(campo) as keyof EfectoBorrador;
       const valido = (v: unknown) => info.opciones.some((o) => o.id === v);
       const previoValor = previo?.[clave];
       // Mirar u ordenar el tope empieza en el mazo propio (Moler, en el rival).
@@ -271,22 +278,4 @@ export function filtrarHabilidades<T extends { id: number; nombre: string }>(
     return lista;
   }
   return lista.filter((h) => marcadas.includes(h.id) || limpio(`${h.nombre} ${textoDe(h)}`).includes(q));
-}
-
-/**
- * «Partir del catálogo v19» (mad, 2026-12-21): la plantilla de una entrada del catálogo en el
- * formulario, con la nota de lo que cambia si no es exacta. null = no es un efecto que el motor haga
- * (palabra clave, regla de mazo, excepción o roster).
- */
-export function borradorDesdeCatalogo(id: string): { borrador: Borrador; aproximada?: string } | null {
-  const c = entradaCatalogo(id);
-  const h = c ? plantillaDeCatalogo(c) : null;
-  if (!c || !h) {
-    return null;
-  }
-  const aproximada = c.resultado.estado === "existe" ? c.resultado.aproximada : undefined;
-  return {
-    borrador: { ...BORRADOR_VACIO, nombre: h.nombre, activador: h.activador, requisito: h.requisito, efectos: h.efectos as EfectoBorrador[] },
-    ...(aproximada ? { aproximada } : {}),
-  };
 }

@@ -1,7 +1,10 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
 import { describe, expect, it } from "vitest";
 
-import { validarHabilidad } from "@/shared/tcg-habilidades.mjs";
+import { EFECTOS_CONTINUOS, TIPOS_DE_EFECTO, validarHabilidad } from "@/shared/tcg-habilidades.mjs";
+
+import { textoDeEfecto } from "@/lib/tcg/cartas";
+import type { Efecto } from "@/lib/tcg/tipos";
 
 import {
   BORRADOR_VACIO,
@@ -135,5 +138,25 @@ describe("crear habilidades desde el glosario", () => {
     expect(filtrarHabilidades(lista, "paralisis", [3]).map((h) => h.id)).toEqual([2, 3]);
     expect(filtrarHabilidades(lista, "defensa", [], (h) => (h.id === 3 ? "+2 de Defensa" : "")).map((h) => h.id)).toEqual([3]);
     expect(filtrarHabilidades(lista, "  ")).toHaveLength(3);
+  });
+});
+
+describe("lista de efectos (catálogo v19 sumado al desplegable)", () => {
+  it("cada efecto de la lista nace válido con sus valores por defecto y se lee en la carta", () => {
+    for (const t of TIPOS_DE_EFECTO) {
+      const ef = efectoDeTipo(t.id);
+      const activador = EFECTOS_CONTINUOS.has(t.id) ? "continua" : "al_entrar";
+      const r = validarHabilidad({ nombre: "X", activador, requisito: { tipo: "indie" }, efectos: [ef] });
+      expect(r.ok ? "ok" : `${t.id}: ${JSON.stringify(r.errores)}`).toBe("ok");
+      expect(textoDeEfecto(ef as Efecto).length).toBeGreaterThan(5);
+    }
+  });
+
+  it("los nuevos van en los grupos de siempre y en dos nuevos: Control por Coste y Cadena y reacción", () => {
+    const grupos = new Set(TIPOS_DE_EFECTO.map((t) => ("grupo" in t ? t.grupo : "Básicos")));
+    expect(grupos.has("Control por Coste")).toBe(true);
+    expect(grupos.has("Cadena y reacción")).toBe(true);
+    // 57 que ya estaban (sin cambios) más los 31 del catálogo v19.
+    expect(TIPOS_DE_EFECTO.length).toBe(88);
   });
 });
