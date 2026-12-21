@@ -1,7 +1,14 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
 import { describe, expect, it } from "vitest";
 
-import { EFECTOS_CONTINUOS, TIPOS_DE_EFECTO, validarHabilidad } from "@/shared/tcg-habilidades.mjs";
+import {
+  ACTIVADORES,
+  EFECTOS_CONTINUOS,
+  GRUPOS_DE_ACTIVADOR,
+  motivoHabilidadDeEscenario,
+  TIPOS_DE_EFECTO,
+  validarHabilidad,
+} from "@/shared/tcg-habilidades.mjs";
 
 import { textoDeEfecto } from "@/lib/tcg/cartas";
 import type { Efecto } from "@/lib/tcg/tipos";
@@ -18,6 +25,9 @@ import {
   usosPorHabilidad,
   vistaPrevia,
 } from "./tcg-formulario";
+
+/** El bono de Escenario por Facción no tiene facción por defecto: el mantenedor obliga a elegirla. */
+const conFaccionObligatoria = <T extends { tipo: string }>(ef: T) => (ef.tipo === "bono_faccion" ? { ...ef, faccion: "abyssal" } : ef);
 
 describe("formulario de habilidades TCG", () => {
   it("el borrador vacío ya es una habilidad válida salvo por el nombre", () => {
@@ -40,10 +50,11 @@ describe("formulario de habilidades TCG", () => {
     const { EFECTOS_CONTINUOS, TIPOS_DE_EFECTO } = await import("@/shared/tcg-habilidades.mjs");
     for (const t of TIPOS_DE_EFECTO) {
       const activador = EFECTOS_CONTINUOS.has(t.id) ? "continua" : "al_entrar";
-      const r = validarHabilidad({ ...BORRADOR_VACIO, nombre: "x", activador, efectos: [efectoDeTipo(t.id)] });
+      const ef = conFaccionObligatoria(efectoDeTipo(t.id));
+      const r = validarHabilidad({ ...BORRADOR_VACIO, nombre: "x", activador, efectos: [ef] });
       expect(r.ok, t.id).toBe(true);
       // Y su texto de carta se genera (ningún efecto queda sin redactar).
-      expect(vistaPrevia({ ...BORRADOR_VACIO, nombre: "x", activador, efectos: [efectoDeTipo(t.id)] }), t.id).toMatch(/\.$/);
+      expect(vistaPrevia({ ...BORRADOR_VACIO, nombre: "x", activador, efectos: [ef] }), t.id).toMatch(/\.$/);
     }
   });
 
@@ -144,7 +155,7 @@ describe("crear habilidades desde el glosario", () => {
 describe("lista de efectos (catálogo v19 sumado al desplegable)", () => {
   it("cada efecto de la lista nace válido con sus valores por defecto y se lee en la carta", () => {
     for (const t of TIPOS_DE_EFECTO) {
-      const ef = efectoDeTipo(t.id);
+      const ef = conFaccionObligatoria(efectoDeTipo(t.id));
       const activador = EFECTOS_CONTINUOS.has(t.id) ? "continua" : "al_entrar";
       const r = validarHabilidad({ nombre: "X", activador, requisito: { tipo: "indie" }, efectos: [ef] });
       expect(r.ok ? "ok" : `${t.id}: ${JSON.stringify(r.errores)}`).toBe("ok");
@@ -152,11 +163,43 @@ describe("lista de efectos (catálogo v19 sumado al desplegable)", () => {
     }
   });
 
-  it("los nuevos van en los grupos de siempre y en dos nuevos: Control por Coste y Cadena y reacción", () => {
+  it("los nuevos van en los grupos de siempre y en grupos nuevos: Control por Coste, Cadena y reacción, Escenarios por Facción", () => {
     const grupos = new Set(TIPOS_DE_EFECTO.map((t) => ("grupo" in t ? t.grupo : "Básicos")));
     expect(grupos.has("Control por Coste")).toBe(true);
     expect(grupos.has("Cadena y reacción")).toBe(true);
-    // 57 que ya estaban (sin cambios) más los 31 del catálogo v19.
-    expect(TIPOS_DE_EFECTO.length).toBe(88);
+    expect(grupos.has("Escenarios por Facción")).toBe(true);
+    // 57 que ya estaban (sin cambios), 31 del catálogo v19 y el bono de Escenario por Facción.
+    expect(TIPOS_DE_EFECTO.length).toBe(89);
+  });
+
+  it("el bono de Escenario por Facción pide la facción", () => {
+    const sin = validarHabilidad({ nombre: "X", activador: "continua", requisito: { tipo: "indie" }, efectos: [efectoDeTipo("bono_faccion")] });
+    expect(sin.ok).toBe(false);
+    expect(efectoDeTipo("bono_faccion")).toEqual({ tipo: "bono_faccion", n: 1, stats: "todos" });
+    const ef: Efecto = { tipo: "bono_faccion", n: 1, stats: "ataque_salud", faccion: "abyssal" };
+    expect(textoDeEfecto(ef)).toBe("Tus VTubers de la facción abyssal tienen +1 de Ataque y Salud.");
+  });
+
+  it("«Se activa» va agrupado como la hoja Excepciones_Reglas: Base, Nuevas (v15) y Del motor", () => {
+    expect(GRUPOS_DE_ACTIVADOR).toEqual(["Base", "Nuevas (v15)", "Del motor"]);
+    expect(ACTIVADORES.every((a) => GRUPOS_DE_ACTIVADOR.includes(a.grupo))).toBe(true);
+    expect(ACTIVADORES.filter((a) => a.grupo === "Nuevas (v15)").map((a) => a.id)).toEqual([
+      "al_robar",
+      "al_descartar",
+      "al_curar_pv",
+      "al_ganar_viewers",
+      "al_anular",
+      "al_equipar_arma",
+      "al_activar_escenario",
+      "al_invocar_token",
+      "al_finalizar_cadena",
+    ]);
+  });
+
+  it("acepta el requisito Insignia (y un Escenario también puede llevarlo)", () => {
+    const h = { nombre: "Emote", activador: "al_entrar", requisito: { tipo: "insignia" }, efectos: [{ tipo: "robar", n: 1 }] };
+    expect(validarHabilidad(h).ok).toBe(true);
+    expect(motivoHabilidadDeEscenario(h)).toBeNull();
+    expect(motivoHabilidadDeEscenario({ ...h, requisito: { tipo: "faccion" } })).not.toBeNull();
   });
 });

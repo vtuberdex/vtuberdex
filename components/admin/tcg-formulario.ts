@@ -22,7 +22,7 @@ export type EfectoBorrador = HabilidadTcgAdmin["efectos"][number];
 export type Borrador = {
   nombre: string;
   activador: string;
-  requisito: { tipo: "indie" } | { tipo: "faccion" };
+  requisito: { tipo: "indie" } | { tipo: "faccion" } | { tipo: "insignia" };
   efectos: EfectoBorrador[];
   /** Redacción propia del efecto en la carta (vacío = la generada). */
   textoPropio: string;
