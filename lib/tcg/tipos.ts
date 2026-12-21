@@ -30,7 +30,28 @@ export type Activador =
    * Cuando un VTuber rival lo elige como blanco de un ataque, antes del golpe (glosario de mad,
    * 2026-12-19, «Reacción de combate»): el atacante es el alcance `atacante`.
    */
-  | "al_ser_atacado";
+  | "al_ser_atacado"
+  // --- excepciones del catálogo v19 de mad (2026-12-21) ---
+  /** Al terminar el turno de su controlador (End Phase). También en Escenarios. */
+  | "al_final_turno"
+  /**
+   * Reacciones: se disparan DESPUÉS de resolverse el evento (al cerrar la acción), una vez por turno
+   * por habilidad, en los VTubers del jugador al que le pasó (ver `REACCIONES` en el motor).
+   */
+  | "al_robar"
+  | "al_descartar"
+  /** Al perder PV (daño directo al jugador). */
+  | "al_recibir_dano_directo"
+  | "al_curar_pv"
+  | "al_ganar_viewers"
+  /** Cuando su controlador anula un efecto rival (Anular o Contra-efecto). */
+  | "al_anular"
+  | "al_equipar_arma"
+  /** Cuando cualquiera de los dos activa (juega) un Escenario. */
+  | "al_activar_escenario"
+  | "al_invocar_token"
+  /** Al ser desterrado de la mesa («Zona de Graduados»): como «Al ir al Hiatus», tras salir. */
+  | "al_graduar";
 /** Palabras clave (ver `palabras-clave.ts`, donde está qué hace cada una). */
 export type PalabraClave =
   | "debut"
@@ -467,6 +488,13 @@ export type Estado = {
    * ventana de respuesta): lo lee y lo cambia `redirigir_ataque`. Vacío fuera de ese momento.
    */
   golpe?: { atacante: string; objetivo: string | null };
+  /**
+   * Reacciones pendientes de la acción en curso (catálogo v19): quién y qué pasó. `aplicarAccion` las
+   * dispara al cerrar la acción y las borra; nunca queda en un estado guardado.
+   */
+  reacciones?: { jugador: JugadorId; activador: Activador }[];
+  /** «Al final del turno» ya se disparó en este cierre (el cierre puede esperar elecciones). */
+  finalDisparado?: boolean;
 };
 
 export type Accion =

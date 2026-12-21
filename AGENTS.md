@@ -369,6 +369,16 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   `ALCANCES_DE_REDIRECCION`). Cambia en sitio el blanco del ataque en curso que da `golpeEnCurso`: `Estado.golpe`
   mientras la acción `atacar` dispara «Al atacar» y «Al ser atacado» (se borra antes de abrir la respuesta), o el
   `pendiente` de respuesta (Clipped, o elecciones que dejó el ataque). Nunca al blanco actual. Sin soporte quedan H-52 y H-56.
+- **Catálogo v19 de efectos** (mad, 2026-12-21). `lib/tcg/catalogo-datos.ts` (309 filas tal cual) y
+  `lib/tcg/catalogo.ts` (clasificación: `existe` con plantilla, `clave`, `regla` o `roster` con motivo; reglas de mad: lo
+  que existe no se cambia, solo gana la excepción; lo nuevo va al roster). Excepciones nuevas como activadores:
+  `al_final_turno` (en `finDeTurno`, también Escenarios; `Estado.finalDisparado` evita repetirlo si el cierre espera
+  elecciones), `al_graduar` (desterrar) y las REACCIONES (`al_robar`, `al_descartar`, `al_recibir_dano_directo`,
+  `al_curar_pv`, `al_ganar_viewers`, `al_anular`, `al_equipar_arma`, `al_activar_escenario`, `al_invocar_token`):
+  `marcarReaccion` las anota en `Estado.reacciones` y `aplicarAccion` las dispara al cerrar la acción, una vez por turno
+  por habilidad (`habilidadesUsadas`). «Al ir al Hiatus» y «Al ser desterrado» pasan por `dispararAlSalir` (Anular y
+  Contra-efecto ya los alcanzan). Redirección acepta también `rival_elegido`/`rival_aleatorio` (nunca el atacante).
+  Mantenedor: «Partir del catálogo v19» (`components/admin/tcg-catalogo.tsx`). Detalle en `docs/tcg-catalogo.md`.
 
 ## Inscripción, baja y términos: formularios públicos con cola de revisión
 
