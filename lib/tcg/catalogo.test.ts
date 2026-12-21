@@ -2,7 +2,7 @@
 /** Catálogo TCG v19 de mad (2026-12-21): datos completos y clasificación contra el motor. */
 import { describe, expect, it } from "vitest";
 
-import { ACTIVADORES, validarHabilidad } from "@/shared/tcg-habilidades.mjs";
+import { ACTIVADORES, TIPOS_DE_EFECTO, validarHabilidad } from "@/shared/tcg-habilidades.mjs";
 
 import {
   CATALOGO,
@@ -25,24 +25,22 @@ describe("catálogo v19", () => {
     }
   });
 
-  it("las 20 excepciones: 19 tienen activador en el motor y cada una está en el formulario", () => {
+  it("las 20 excepciones tienen activador en el motor y cada una está en el formulario", () => {
     expect(EXCEPCIONES_V19).toHaveLength(20);
     const ids = new Set(ACTIVADORES.map((a) => a.id));
     for (const x of EXCEPCIONES_V19) {
-      if (x.activador) {
-        expect(ids.has(x.activador)).toBe(true);
-      }
+      expect(x.activador && ids.has(x.activador) ? "ok" : x.nombre).toBe("ok");
     }
-    expect(EXCEPCIONES_V19.filter((x) => !x.activador).map((x) => x.nombre)).toEqual(["Al finalizar cadena"]);
     // Todas las excepciones que usa la planilla están en la tabla.
     const nombres = new Set(EXCEPCIONES_V19.map((x) => x.nombre));
     expect(FILAS_V19.filter((f) => !nombres.has(f.excepcion)).map((f) => f.id)).toEqual([]);
   });
 
-  it("todo queda clasificado: existe, palabra clave, regla o roster con su motivo", () => {
+  it("todo queda en la lista de efectos: solo dos reglas de mazo (Insignia) quedan fuera", () => {
     const r = resumenCatalogo();
     expect(r.existe + r.claves + r.reglas + r.roster).toBe(309);
-    expect(r).toMatchObject({ total: 309, claves: 23, reglas: 21, roster: 107, existe: 158 });
+    expect(r).toMatchObject({ total: 309, claves: 23, reglas: 22, roster: 2, existe: 262, excepcionesConSoporte: 20 });
+    expect(CATALOGO.filter((c) => c.resultado.estado === "roster").map((c) => c.id)).toEqual(["DCK-0247", "STR-0280"]);
     for (const c of CATALOGO) {
       if (c.resultado.estado === "roster") {
         expect(c.resultado.motivo).not.toMatch(/Sin clasificar/);
@@ -64,7 +62,7 @@ describe("catálogo v19", () => {
       const r = validarHabilidad(h);
       expect(r.ok ? "ok" : `${c.id}: ${JSON.stringify(r.errores)}`).toBe("ok");
     }
-    expect(plantillas).toBe(158);
+    expect(plantillas).toBe(262);
   });
 
   it("lo que ya existe no cambia: la excepción de la planilla pasa a ser el activador", () => {
@@ -79,11 +77,22 @@ describe("catálogo v19", () => {
     expect(entradaCatalogo("KEY-0216")?.resultado).toEqual({ estado: "clave", clave: "guardia" });
   });
 
-  it("lo nuevo va al roster con el motivo", () => {
-    expect(entradaCatalogo("CST-0020")?.resultado.estado).toBe("roster");
-    expect(entradaCatalogo("RDR-0183")?.resultado.estado).toBe("roster");
-    const token = entradaCatalogo("TKN-0250")?.resultado;
-    expect(token?.estado === "roster" ? token.motivo : "").toMatch(/2\/2\/2/);
+  it("lo que no existía entra como efecto nuevo de la lista, y cada tipo está en el desplegable", () => {
+    expect(plantillaDeCatalogo(entradaCatalogo("CST-0020")!)?.efectos[0]).toMatchObject({ tipo: "bloquear_por_coste", lado: "propio" });
+    expect(plantillaDeCatalogo(entradaCatalogo("RDR-0183")!)?.efectos[0]).toMatchObject({ tipo: "redirigir_efecto", alcance: "propio_elegido" });
+    expect(plantillaDeCatalogo(entradaCatalogo("TKN-0250")!)?.efectos[0]).toEqual({ tipo: "invocar_token", n: 1, token: "donador" });
+    expect(plantillaDeCatalogo(entradaCatalogo("DCK-0295")!)).toMatchObject({ activador: "al_finalizar_cadena" });
+    const enLista = new Set(TIPOS_DE_EFECTO.map((t) => t.id));
+    const nuevos = new Set<string>();
+    for (const c of CATALOGO) {
+      for (const ef of plantillaDeCatalogo(c)?.efectos ?? []) {
+        expect(enLista.has(ef.tipo) ? "ok" : `${c.id}: ${ef.tipo}`).toBe("ok");
+        if (c.resultado.estado === "existe" && c.resultado.nuevo) {
+          nuevos.add(ef.tipo);
+        }
+      }
+    }
+    expect(nuevos.size).toBeGreaterThanOrEqual(29);
   });
 
   it("marca las mecánicas nuevas y se puede filtrar por ellas", () => {

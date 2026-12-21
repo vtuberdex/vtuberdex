@@ -12,14 +12,12 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { ACTIVADORES, EFECTOS_DE_COSTE, MAX_EFECTOS, MAX_TEXTO_PROPIO } from "@/shared/tcg-habilidades.mjs";
 import { ApiError, api, type ArmaTcgAdmin, type AsignacionTcgAdmin, type HabilidadTcgAdmin } from "@/lib/api";
-import type { HabilidadDeCatalogo } from "@/lib/tcg/catalogo";
 import type { HabilidadDeGlosario } from "@/lib/tcg/glosario";
 import type { FactionRow } from "@/lib/types";
 
 import { ArmasTcg } from "./tcg-armas";
 import { AsignacionesTcg } from "./tcg-asignaciones";
 import { FilaEfecto } from "./tcg-fila-efecto";
-import { SelectorCatalogo } from "./tcg-catalogo";
 import { SelectorGlosario } from "./tcg-glosario";
 import {
   BORRADOR_VACIO,
@@ -96,7 +94,7 @@ export function TcgHabilidadesManager({
    * Guarda en el catálogo habilidades del glosario tal cual (una, las dos de una combinación o todas
    * las base que faltan), una tras otra. Si una falla, avisa y deja las ya creadas.
    */
-  const crearDelGlosario = async (lista: (HabilidadDeGlosario | HabilidadDeCatalogo)[]) => {
+  const crearDelGlosario = async (lista: HabilidadDeGlosario[]) => {
     setOcupado(true);
     let creadas = 0;
     try {
@@ -163,14 +161,6 @@ export function TcgHabilidadesManager({
         </p>
         <div className="mb-4 space-y-2">
           <SelectorGlosario
-            onUsar={(b) => {
-              setEditando("nueva");
-              setBorrador(b);
-            }}
-            onCrear={crearDelGlosario}
-            ocupado={ocupado}
-          />
-          <SelectorCatalogo
             onUsar={(b) => {
               setEditando("nueva");
               setBorrador(b);
