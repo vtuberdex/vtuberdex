@@ -388,6 +388,11 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   cambios), efecto `bono_faccion` (stats `todos`/sueltos/pares, facción obligatoria, continuo; `auraPara` lo suma con
   las auras) y requisito `insignia` (`Jugador.insignia` desde `mazoDesdeGuardado` → `crearPartida({ insignias })`;
   se cumple con esa carta en tu mesa). No queda nada fuera. Detalle en `docs/tcg-catalogo.md`.
+- **Mirar la mano rival y Viewers del rival** (Ritcher vía mad, 2026-12-22: «he activado esa habilidad y no pasa nada»).
+  `mirar_mano` es una elección en modo `ver` (`PIDEN_ELECCION`): la mano rival boca arriba para quien mira, hasta que
+  cierra con «Listo» (`SelectorEleccion`); `vistaDe` se la tapa al rival y `cartaVisible` deja ampliarlas. Antes solo
+  flotaba un aviso con 5 nombres. `ajustar_viewers` «este turno» sobre quien no está en su turno se guarda para su
+  próximo turno (`drenaje` o `Marcas.extraViewers`), porque sus Viewers se rellenan al empezarlo; Drenar avisa al rival.
 - **Escenario para todas o para una facción** (Ritcher vía mad, 2026-12-21). Un Escenario creado guarda 0 o 1 facción
   en `facciones` (`validarCartaSinEncuadre`, servidor y `conFacciones` del juego). `cartaDeCartaCreada` la pasa a
   `DefCarta.faccionEscenario` (y una línea en la carta); el motor la lleva como `soloFaccion` en el contexto
