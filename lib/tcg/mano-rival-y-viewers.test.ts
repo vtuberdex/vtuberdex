@@ -8,6 +8,9 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { validarHabilidad } from "@/shared/tcg-habilidades.mjs";
+
+import { textoDeEfecto } from "./cartas";
 import { accionesLegales, aplicarAccion, crearPartida, eleccionActual, marcasDe } from "./motor";
 import { vistaDe } from "./vista";
 import type { Accion, DefCarta, Efecto, Estado, Habilidad } from "./tipos";
@@ -80,6 +83,27 @@ describe("mirar la mano rival", () => {
     e = hacer(e, { tipo: "jugar", jugador: 0, uid: "hx" });
     const usar = accionesLegales(e, 0).find((a) => a.tipo === "habilidad") as Accion;
     expect(eleccionActual(hacer(e, usar))).toBeNull();
+  });
+});
+
+describe("robar cartas de la mano rival", () => {
+  it("ve la mano rival, elige y se las lleva a la suya (pasan a ser suyas)", () => {
+    const e = activar([{ tipo: "robar_mano_rival", n: 2 }]);
+    const el = eleccionActual(e);
+    expect(el).toMatchObject({ jugador: 0, min: 2, max: 2 });
+    expect(vistaDe(e, 0).elecciones?.[0].cartas?.every((c) => c.def === "B")).toBe(true);
+    const manoRival = e.jugadores[1].mano.length;
+    const mia = e.jugadores[0].mano.length;
+    const uids = (el?.cartas ?? []).slice(0, 2).map((c) => c.uid);
+    const tras = hacer(e, { tipo: "elegir", jugador: 0, id: el?.id as number, uids });
+    expect(tras.jugadores[1].mano).toHaveLength(manoRival - 2);
+    expect(tras.jugadores[0].mano).toHaveLength(mia + 2);
+    expect(tras.jugadores[0].mano.filter((c) => uids.includes(c.uid)).every((c) => c.dueno === 0)).toBe(true);
+  });
+
+  it("se valida en el mantenedor y se lee en la carta", () => {
+    expect(validarHabilidad({ nombre: "Atraco", activador: "al_entrar", requisito: { tipo: "indie" }, efectos: [{ tipo: "robar_mano_rival", n: 1 }] }).ok).toBe(true);
+    expect(textoDeEfecto({ tipo: "robar_mano_rival", n: 1 })).toBe("Mira la mano del rival y llévate 1 carta a tu elección a tu mano.");
   });
 });
 

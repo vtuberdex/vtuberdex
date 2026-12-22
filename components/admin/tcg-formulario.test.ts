@@ -168,8 +168,9 @@ describe("lista de efectos (catálogo v19 sumado al desplegable)", () => {
     expect(grupos.has("Control por Coste")).toBe(true);
     expect(grupos.has("Cadena y reacción")).toBe(true);
     expect(grupos.has("Escenarios por Facción")).toBe(true);
-    // 57 que ya estaban (sin cambios), 31 del catálogo v19 y el bono de Escenario por Facción.
-    expect(TIPOS_DE_EFECTO.length).toBe(89);
+    // 57 que ya estaban (sin cambios), 31 del catálogo v19, el bono de Escenario por Facción y
+    // «Robar cartas de la mano rival» (Ritcher, 2026-12-22).
+    expect(TIPOS_DE_EFECTO.length).toBe(90);
   });
 
   it("el bono de Escenario por Facción pide la facción", () => {

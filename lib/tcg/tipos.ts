@@ -218,6 +218,8 @@ export type Efecto =
   // --- glosario de mad (2026-12-19) ---
   /** Mira la mano rival y pone en TU mesa un VTuber de ella de Coste ≤ n (sigue siendo de su dueño). */
   | { tipo: "invocar_de_mano_rival"; n: number }
+  /** Mira la mano rival y se lleva N cartas a la suya (pasan a ser suyas). Ritcher, 2026-12-22. */
+  | { tipo: "robar_mano_rival"; n: number }
   /** Rescata n cartas tuyas desterradas hacia `destino` (mano o mazo). */
   | { tipo: "rescatar_desterrada"; n: number; destino: Destino }
   /**

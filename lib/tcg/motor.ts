@@ -2539,6 +2539,7 @@ const PIDEN_ELECCION = new Set<Efecto["tipo"]>([
   "rescatar_desterrada",
   "buscar_y_enviar",
   "mirar_mano",
+  "robar_mano_rival",
 ]);
 
 /** Hay elecciones sin responder (la partida espera la acción `elegir`). */
@@ -2735,6 +2736,16 @@ function llenarOpciones(
         return d.tipo === "vtuber" && d.coste <= ef.n;
       });
       uno(aptas, "Elige qué VTuber de la mano rival pasa a tu mesa");
+      break;
+    }
+    case "robar_mano_rival": {
+      // Ve la mano rival boca arriba y elige cuáles se lleva (Ritcher, 2026-12-22: «robar cartas al
+      // oponente»).
+      const mano = e.jugadores[r].mano;
+      const k = Math.min(ef.n, mano.length);
+      el.cartas = [...mano];
+      el.min = el.max = k;
+      el.texto = `Elige ${plural(k, "carta", "cartas")} de la mano rival para llevártelas`;
       break;
     }
     case "mirar_mano": {
@@ -3044,6 +3055,23 @@ function aplicarEleccion(e: Estado, el: Eleccion, uids: string[], fondo: string[
       if (carta.dueno !== j) {
         v.dueno = carta.dueno;
       }
+      return true;
+    }
+    case "robar_mano_rival": {
+      const tomadas: string[] = [];
+      for (const c of elegidas) {
+        const carta = sacar(e.jugadores[r].mano, c);
+        if (carta) {
+          // Pasa a ser suya: al jugarla o descartarla va a su Hiatus.
+          jug.mano.push({ ...carta, dueno: j });
+          tomadas.push(nombreDe(e, carta));
+        }
+      }
+      aviso(tomadas.length ? `Roba de la mano rival: ${tomadas.join(", ")}` : "La mano rival está vacía");
+      if (tomadas.length) {
+        aviso(`−${tomadas.length} ${tomadas.length === 1 ? "carta" : "cartas"} de la mano`, undefined, r);
+      }
+      anotar(e, `${nombreJugador(j)} roba de la mano rival: ${tomadas.join(", ") || "nada"}.`);
       return true;
     }
     case "mirar_mano": {

@@ -393,6 +393,8 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   cierra con «Listo» (`SelectorEleccion`); `vistaDe` se la tapa al rival y `cartaVisible` deja ampliarlas. Antes solo
   flotaba un aviso con 5 nombres. `ajustar_viewers` «este turno» sobre quien no está en su turno se guarda para su
   próximo turno (`drenaje` o `Marcas.extraViewers`), porque sus Viewers se rellenan al empezarlo; Drenar avisa al rival.
+  Efecto nuevo `robar_mano_rival` (mad dijo «si», 2026-12-22): elección con la mano rival boca arriba; las N elegidas pasan
+  a la mano de quien roba con `dueno` propio.
 - **Escenario para todas o para una facción** (Ritcher vía mad, 2026-12-21). Un Escenario creado guarda 0 o 1 facción
   en `facciones` (`validarCartaSinEncuadre`, servidor y `conFacciones` del juego). `cartaDeCartaCreada` la pasa a
   `DefCarta.faccionEscenario` (y una línea en la carta); el motor la lleva como `soloFaccion` en el contexto
