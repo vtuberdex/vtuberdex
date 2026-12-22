@@ -351,6 +351,8 @@ export const TIPOS_DE_EFECTO = [
   { id: "defensa_temporal", etiqueta: "+Defensa por un tiempo", campos: ["n", "hasta", "alcance"], grupo: "Stats y daño" },
   // Glosario de mad (2026-12-19): «Mirar mano y tomar control» y «Rescate desde el Destierro».
   { id: "invocar_de_mano_rival", etiqueta: "Tomar VTuber de la mano rival (Coste ≤ N)", campos: ["n"], grupo: "Mesa y zonas" },
+  // Ritcher (2026-12-22): «robar cartas al oponente». Ve su mano y se lleva N a la propia.
+  { id: "robar_mano_rival", etiqueta: "Robar cartas de la mano rival", campos: ["n"], grupo: "Mano y mazo" },
   { id: "rescatar_desterrada", etiqueta: "Rescatar cartas desterradas", campos: ["n", "destino"], grupo: "Mesa y zonas" },
   // Glosario H-55 «Redirección»: el ataque rival en curso cambia de blanco a uno de tus VTubers.
   { id: "redirigir_ataque", etiqueta: "Desviar el ataque rival", campos: ["alcance"], grupo: "Control y turno" },

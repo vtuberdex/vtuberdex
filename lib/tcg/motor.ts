@@ -146,6 +146,7 @@ export function marcasVisibles(jug: Jugador): string[] {
     m.impuesto ? `Impuesto +${m.impuesto}` : "",
     m.descuento ? `Descuento −${m.descuento}` : "",
     m.drenaje ? `Drenado −${m.drenaje}` : "",
+    m.extraViewers ? `Viewers +${m.extraViewers}` : "",
     m.anular ? "Anulará su próximo efecto" : "",
     m.cegado ? "Ceguera" : "",
     m.bloqueoCoste ? `Bloqueado: ${textoCoste(m.bloqueoCoste)}` : "",
@@ -1376,6 +1377,12 @@ function iniciarTurno(e: Estado, j: JugadorId, ev: Evento[]) {
     jug.turnosJugados === 1 ? e.reglas.viewersIniciales : jug.contadorViewers + 1;
   jug.viewers = jug.contadorViewers;
   const m = marcasDe(jug);
+  if (m.extraViewers) {
+    // «Subir Viewers este turno» que le llegó fuera de su turno: lo recibe ahora.
+    jug.viewers += m.extraViewers;
+    ev.push({ tipo: "aviso", jugador: j, texto: `+${m.extraViewers} Viewers` });
+    delete m.extraViewers;
+  }
   if (m.drenaje) {
     // Drenar: el rival le quitó Viewers para este turno.
     const quita = Math.min(jug.viewers, m.drenaje);
@@ -1973,13 +1980,6 @@ function resolverEfectoNuevo(e: Estado, ef: Efecto, ctx: Contexto, ev: Evento[])
       aviso(`Moler: ${molidas.length} al Hiatus`, undefined, quien);
       break;
     }
-    case "mirar_mano": {
-      const mano = e.jugadores[r].mano;
-      const nombres = mano.slice(0, 5).map((c) => nombreDe(e, c));
-      aviso(mano.length ? `Mano rival: ${nombres.join(", ")}${mano.length > 5 ? "…" : ""}` : "Mano rival vacía");
-      anotar(e, `${nombreJugador(j)} mira la mano rival: ${nombres.join(", ") || "vacía"}.`);
-      break;
-    }
     // --- mesa y zonas ---
     case "token": {
       for (let i = 0; i < ef.n && hayHueco(e, j); i++) {
@@ -2093,6 +2093,8 @@ function resolverEfectoNuevo(e: Estado, ef: Efecto, ctx: Contexto, ev: Evento[])
       jug.viewers += ef.n;
       marcarReaccion(e, j, "al_ganar_viewers");
       aviso(`Drena ${ef.n} Viewers`);
+      // Que el rival vea lo que pierde: se le descuenta al empezar su turno.
+      aviso(`−${ef.n} Viewers en su próximo turno`, undefined, r);
       break;
     // --- control y turno ---
     case "anular":
@@ -2253,6 +2255,18 @@ function resolverEfectoNuevo(e: Estado, ef: Efecto, ctx: Contexto, ev: Evento[])
         const p = e.jugadores[q];
         if (ef.modoViewers === "permanente") {
           p.contadorViewers = Math.max(1, p.contadorViewers + signo * ef.n);
+        }
+        if (ef.modoViewers === "turno" && q !== e.activo) {
+          // Fuera de su turno sus Viewers se rellenan al empezar el suyo: se lo guardamos para entonces
+          // (antes se perdía y el efecto no hacía nada; Ritcher, 2026-12-22).
+          const m = marcasDe(p);
+          if (signo > 0) {
+            m.extraViewers = (m.extraViewers ?? 0) + ef.n;
+          } else {
+            m.drenaje += ef.n;
+          }
+          aviso(`${signo > 0 ? "+" : "−"}${ef.n} Viewers en su próximo turno`, undefined, q);
+          continue;
         }
         p.viewers = Math.max(0, p.viewers + signo * ef.n);
         if (signo > 0) {
@@ -2524,6 +2538,8 @@ const PIDEN_ELECCION = new Set<Efecto["tipo"]>([
   "invocar_de_mano_rival",
   "rescatar_desterrada",
   "buscar_y_enviar",
+  "mirar_mano",
+  "robar_mano_rival",
 ]);
 
 /** Hay elecciones sin responder (la partida espera la acción `elegir`). */
@@ -2722,6 +2738,25 @@ function llenarOpciones(
       uno(aptas, "Elige qué VTuber de la mano rival pasa a tu mesa");
       break;
     }
+    case "robar_mano_rival": {
+      // Ve la mano rival boca arriba y elige cuáles se lleva (Ritcher, 2026-12-22: «robar cartas al
+      // oponente»).
+      const mano = e.jugadores[r].mano;
+      const k = Math.min(ef.n, mano.length);
+      el.cartas = [...mano];
+      el.min = el.max = k;
+      el.texto = `Elige ${plural(k, "carta", "cartas")} de la mano rival para llevártelas`;
+      break;
+    }
+    case "mirar_mano": {
+      // Antes solo flotaba un texto con 5 nombres un segundo y parecía que no pasaba nada (Ritcher,
+      // 2026-12-22): ahora se ven las cartas de la mano rival hasta que el jugador cierra.
+      el.modo = "ver";
+      el.cartas = [...e.jugadores[r].mano];
+      el.min = el.max = 0;
+      el.texto = el.cartas.length ? "La mano del rival" : "La mano del rival está vacía";
+      break;
+    }
     case "contra_efecto": {
       // Quien elige es el rival de quien activa: `jug` es él.
       el.cartas = cartasDeContra(e, j);
@@ -2746,6 +2781,10 @@ function llenarOpciones(
 /** No hay nada que decidir: ninguna opción, o hay que tomarlas todas (o una sola que ordenar). */
 function sinDecision(el: Eleccion): boolean {
   const n = el.cartas?.length ?? 0;
+  if (el.modo === "ver") {
+    // Mirar: se muestra aunque no haya nada que marcar; solo una mano vacía no espera.
+    return n === 0;
+  }
   if (el.modo === "ordenar") {
     return el.alFondo ? n === 0 : n <= 1;
   }
@@ -3016,6 +3055,28 @@ function aplicarEleccion(e: Estado, el: Eleccion, uids: string[], fondo: string[
       if (carta.dueno !== j) {
         v.dueno = carta.dueno;
       }
+      return true;
+    }
+    case "robar_mano_rival": {
+      const tomadas: string[] = [];
+      for (const c of elegidas) {
+        const carta = sacar(e.jugadores[r].mano, c);
+        if (carta) {
+          // Pasa a ser suya: al jugarla o descartarla va a su Hiatus.
+          jug.mano.push({ ...carta, dueno: j });
+          tomadas.push(nombreDe(e, carta));
+        }
+      }
+      aviso(tomadas.length ? `Roba de la mano rival: ${tomadas.join(", ")}` : "La mano rival está vacía");
+      if (tomadas.length) {
+        aviso(`−${tomadas.length} ${tomadas.length === 1 ? "carta" : "cartas"} de la mano`, undefined, r);
+      }
+      anotar(e, `${nombreJugador(j)} roba de la mano rival: ${tomadas.join(", ") || "nada"}.`);
+      return true;
+    }
+    case "mirar_mano": {
+      const nombres = opciones.map((c) => nombreDe(e, c));
+      anotar(e, `${nombreJugador(j)} mira la mano rival: ${nombres.join(", ") || "vacía"}.`);
       return true;
     }
     case "contra_efecto": {

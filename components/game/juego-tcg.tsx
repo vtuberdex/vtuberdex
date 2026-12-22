@@ -231,11 +231,15 @@ function InspectorCarta({ def, estado, uid, cerrar }: { def: DefCarta; estado: E
 
 /** Una carta que el jugador puede ver (todo menos la mano del rival), con su definición. */
 function cartaVisible(estado: Estado | null, uid: string | null) {
-  if (!estado || !uid || estado.jugadores[1].mano.some((c) => c.uid === uid)) {
+  if (!estado || !uid) {
     return null;
   }
-  // Lo que estás eligiendo (cartas de un mazo, por ejemplo) también se puede ampliar.
+  // Lo que estás eligiendo (cartas de un mazo, o la mano rival que te deja mirar un efecto) también
+  // se puede ampliar. El resto de la mano rival, no.
   const eligiendo = estado.elecciones?.[0]?.jugador === 0 ? (estado.elecciones[0].cartas ?? []) : [];
+  if (!eligiendo.some((c) => c.uid === uid) && estado.jugadores[1].mano.some((c) => c.uid === uid)) {
+    return null;
+  }
   const todas = [
     ...eligiendo,
     ...estado.jugadores.flatMap((p) => [...p.mano, ...p.hiatus, ...(p.escenario ? [p.escenario] : [])]),

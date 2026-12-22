@@ -504,6 +504,8 @@ export function textoDeEfecto(ef: Efecto): string {
       return gana(ef.alcance, `+${ef.n} de Defensa${DURACION_TEXTO[ef.hasta]}`);
     case "invocar_de_mano_rival":
       return `Mira la mano del rival, elige un VTuber de Coste ${ef.n} o menos y ponlo gratis en tu mesa (al salir, vuelve al Hiatus de su dueño).`;
+    case "robar_mano_rival":
+      return `Mira la mano del rival y llévate ${ef.n === 1 ? "1 carta a tu elección" : `${ef.n} cartas a tu elección`} a tu mano.`;
     case "contra_efecto":
       return "Anula el efecto que el rival está activando.";
     // --- catálogo v19 de mad (2026-12-21) ---
