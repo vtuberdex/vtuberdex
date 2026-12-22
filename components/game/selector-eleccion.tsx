@@ -2,7 +2,7 @@
 "use client";
 /**
  * Ventana para responder una elección del motor (`Eleccion`): qué cartas descartar, buscar, invocar
- * o copiar, y en qué orden dejar el tope de un mazo (Ritcher Code, 2026-12-17: «debe ser a elección
+ * o copiar, en qué orden dejar el tope de un mazo, o solo mirar (la mano rival) (Ritcher Code, 2026-12-17: «debe ser a elección
  * del jugador»). Pinta las cartas con el mismo lienzo que la mesa (`dibujarCarta`) y responde con
  * la acción `elegir`; el motor valida la respuesta.
  */
@@ -49,6 +49,8 @@ type Props = {
 /** Marca entre `min` y `max` cartas (descartar, buscar, invocar, copiar, sacrificar…). */
 function Marcar({ estado, eleccion, responder, inspeccionar }: Props) {
   const [marcadas, setMarcadas] = useState<string[]>([]);
+  // Mirar (la mano rival): las cartas se ven, no se marcan, y se cierra con «Listo».
+  const soloVer = eleccion.modo === "ver";
   const min = eleccion.min ?? 0;
   const max = eleccion.max ?? 0;
   const cartas = eleccion.cartas ?? [];
@@ -64,8 +66,8 @@ function Marcar({ estado, eleccion, responder, inspeccionar }: Props) {
             <div key={c.uid} className="flex flex-col items-center gap-1">
               <button
                 type="button"
-                onClick={() => alternar(c.uid)}
-                aria-pressed={marcada}
+                onClick={() => (soloVer ? inspeccionar(c.uid) : alternar(c.uid))}
+                aria-pressed={soloVer ? undefined : marcada}
                 className={`rounded-xl p-1 transition active:scale-95 ${marcada ? "bg-[#4ff0c8]/25 shadow-[0_0_0_3px_#4ff0c8]" : "hover:bg-white/10"}`}
               >
                 <MiniCarta estado={estado} carta={c} />
@@ -84,7 +86,7 @@ function Marcar({ estado, eleccion, responder, inspeccionar }: Props) {
         className="min-h-11 rounded-full bg-[#4ff0c8] px-6 font-bold text-[#120b24] transition hover:bg-[#8ff6dc] active:scale-95 disabled:opacity-40"
       >
         {/* Con mínimo 0 (Contra-efecto) no marcar nada es una respuesta: dejarlo pasar. */}
-        {min === 0 && marcadas.length === 0 ? "Dejar pasar" : `Confirmar (${marcadas.length}/${max})`}
+        {soloVer ? "Listo" : min === 0 && marcadas.length === 0 ? "Dejar pasar" : `Confirmar (${marcadas.length}/${max})`}
       </button>
     </>
   );

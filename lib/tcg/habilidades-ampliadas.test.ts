@@ -220,7 +220,7 @@ describe("mano y mazo", () => {
     expect(r.estado.jugadores[1].mazo.length).toBe(e.jugadores[1].mazo.length - 3);
   });
 
-  it("Reciclar devuelve del Hiatus las que elige el jugador al mazo o a la mano; Mirar mano lo avisa", () => {
+  it("Reciclar devuelve del Hiatus las que elige el jugador al mazo o a la mano; Mirar mano la muestra", () => {
     const e = partida();
     e.jugadores[0].hiatus.push({ uid: "x1", def: "B", dueno: 0 }, { uid: "x2", def: "B", dueno: 0 });
     let r = jugarCanje(e, [{ tipo: "reciclar", n: 1, destino: "arriba" }]);
@@ -231,7 +231,12 @@ describe("mano y mazo", () => {
     expect(r.estado.jugadores[0].hiatus.some((c) => c.uid === "x2")).toBe(true);
     r = jugarCanje(e, [{ tipo: "reciclar", n: 2, destino: "mano" }, { tipo: "mirar_mano" }]);
     expect(r.estado.jugadores[0].mano.some((c) => c.uid === "x1")).toBe(true);
-    expect(r.eventos.some((ev) => ev.tipo === "aviso" && ev.texto.startsWith("Mano rival: B"))).toBe(true);
+    // Mirar mano (Ritcher, 2026-12-22): abre la mano rival boca arriba hasta que el jugador cierra.
+    const vista = r.estado.elecciones?.[0];
+    expect(vista).toMatchObject({ jugador: 0, modo: "ver", min: 0, max: 0 });
+    expect(vista?.cartas?.map((c) => c.uid)).toEqual(r.estado.jugadores[1].mano.map((c) => c.uid));
+    r = elegir(r.estado, []);
+    expect(r.estado.elecciones ?? []).toEqual([]);
   });
 });
 

@@ -462,6 +462,8 @@ export type Marcas = {
   desvio?: { hacia: string; origen: "todos" | "hechizo" | "campo" };
   /** Turno en que sus efectos no se pueden anular. */
   blindado?: number;
+  /** Empieza su próximo turno con N Viewers más (subir Viewers «este turno» fuera de su turno). */
+  extraViewers?: number;
 };
 
 export type Jugador = {
@@ -535,8 +537,11 @@ export type Eleccion = {
   /** Lo que queda de la habilidad: se resuelve después de elegir. */
   resto: Efecto[];
   preparada?: boolean;
-  /** elegir: marcar entre `min` y `max` cartas. ordenar: dejar todas en el orden que quiera. */
-  modo?: "elegir" | "ordenar";
+  /**
+   * elegir: marcar entre `min` y `max` cartas. ordenar: dejar todas en el orden que quiera. ver: solo
+   * mirarlas (Mirar la mano rival) y cerrar.
+   */
+  modo?: "elegir" | "ordenar" | "ver";
   texto?: string;
   cartas?: CartaEnJuego[];
   min?: number;
