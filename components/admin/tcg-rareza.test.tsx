@@ -5,21 +5,38 @@ import { describe, expect, it, vi } from "vitest";
 
 import { SelectorRareza } from "@/components/admin/tcg-asignaciones";
 import { cartaDeBorrador, rarezaDeBorrador, VACIA_POR_TIPO } from "@/components/admin/tcg-armas";
+import { MARCOS } from "@/components/game/dibujar-carta";
+import { RAREZAS } from "@/shared/tcg-habilidades.mjs";
 
 describe("SelectorRareza", () => {
-  it("muestra la del Coste y cambia a la elegida (o vuelve al Coste)", () => {
+  it("es una lista desplegable: muestra la del Coste y cambia a la elegida (o vuelve al Coste)", () => {
     const onCambio = vi.fn();
     render(<SelectorRareza rareza={null} delCoste="rara" onCambio={onCambio} />);
-    expect(screen.getByRole("button", { name: "Desde el Coste (Rara)" })).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(screen.getByRole("button", { name: "Legendaria" }));
+    const lista = screen.getByRole("combobox", { name: "Rareza de la carta" });
+    expect(screen.getByRole("option", { name: "Desde el Coste (Rara)" })).toHaveProperty("selected", true);
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "Desde el Coste (Rara)",
+      "Común",
+      "Rara",
+      "Épica",
+      "Legendaria",
+    ]);
+    fireEvent.change(lista, { target: { value: "legendaria" } });
     expect(onCambio).toHaveBeenLastCalledWith("legendaria");
-    fireEvent.click(screen.getByRole("button", { name: "Desde el Coste (Rara)" }));
+    fireEvent.change(lista, { target: { value: "" } });
     expect(onCambio).toHaveBeenLastCalledWith(null);
   });
 
   it("avisa lo que arrastra la Legendaria", () => {
     render(<SelectorRareza rareza="legendaria" delCoste="normal" onCambio={() => {}} />);
     expect(screen.getByText(/Insignia/)).toBeInTheDocument();
+  });
+});
+
+describe("la carta dice Común, Rara, Épica y Legendaria", () => {
+  it("en el mantenedor y en el marco impreso", () => {
+    expect(RAREZAS.map((r) => r.etiqueta)).toEqual(["Común", "Rara", "Épica", "Legendaria"]);
+    expect(Object.values(MARCOS).map((m) => m.nombre)).toEqual(["Común", "Rara", "Épica", "Legendaria"]);
   });
 });
 

@@ -9,7 +9,7 @@
  *
  * También vale para las cartas de apoyo (clave `sup-h1`, ver `claveDeApoyo`): palabras clave en
  * todas, habilidades en Escenarios y Armas (los Canjes no disparan habilidades).
- * «Rareza» (solo VTubers, encima de las habilidades) convierte la carta en Normal, Rara, Épica o
+ * «Rareza» (solo VTubers, encima de las habilidades) convierte la carta en Común, Rara, Épica o
  * Legendaria sin tocar el Coste; «Desde el Coste» vuelve a la de siempre (`rarezaDe`).
  * «Coste y stats» fija a mano el Coste (y la Salud, el Ataque y la Defensa de VTubers y Armas) sobre
  * los generados; avisa si pasan el presupuesto o los topes de su Coste (`avisosDeBalance`), sin bloquear.
@@ -536,8 +536,8 @@ function resumenDeStats(s: StatsTcgAdmin): string {
 }
 
 /**
- * Convierte la carta de un VTuber en Normal, Rara, Épica o Legendaria (mad, 2026-12-23). «Desde el
- * Coste» la deja como siempre. La Legendaria arrastra sus reglas de siempre: 1 copia por mazo y su
+ * Lista desplegable que convierte la carta de un VTuber en Común, Rara, Épica o Legendaria (mad,
+ * 2026-12-23: la rareza que salió sola se corrige a mano). «Desde el Coste» la deja como siempre. La Legendaria arrastra sus reglas de siempre: 1 copia por mazo y su
  * Insignia (arma que solo ella porta).
  */
 export function SelectorRareza({
@@ -545,27 +545,22 @@ export function SelectorRareza({
   delCoste,
   onCambio,
 }: Readonly<{ rareza: Rareza | null; delCoste: Rareza | null; onCambio: (r: Rareza | null) => void }>) {
-  const clase = (activo: boolean) =>
-    `rounded-lg border px-3 py-1 text-xs ${activo ? "border-dex-accent text-dex-ink" : "border-dex-line text-dex-muted"}`;
   return (
     <fieldset className="space-y-2">
       <legend className="text-xs uppercase tracking-[0.14em] text-dex-muted">Rareza</legend>
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Rareza de la carta">
-        <button type="button" aria-pressed={rareza === null} className={clase(rareza === null)} onClick={() => onCambio(null)}>
-          Desde el Coste{delCoste ? ` (${RAREZA_TEXTO[delCoste] ?? delCoste})` : ""}
-        </button>
+      <select
+        className={`${inputClass} max-w-xs`}
+        aria-label="Rareza de la carta"
+        value={rareza ?? ""}
+        onChange={(ev) => onCambio((ev.target.value || null) as Rareza | null)}
+      >
+        <option value="">Desde el Coste{delCoste ? ` (${RAREZA_TEXTO[delCoste] ?? delCoste})` : ""}</option>
         {RAREZAS.map((r) => (
-          <button
-            key={r.id}
-            type="button"
-            aria-pressed={rareza === r.id}
-            className={clase(rareza === r.id)}
-            onClick={() => onCambio(r.id as Rareza)}
-          >
+          <option key={r.id} value={r.id}>
             {r.etiqueta}
-          </button>
+          </option>
         ))}
-      </div>
+      </select>
       {rareza === "legendaria" && (
         <p className="text-xs text-dex-muted">Legendaria: menos copias por mazo (hoy 1) y trae su Insignia, un arma que solo este VTuber porta.</p>
       )}

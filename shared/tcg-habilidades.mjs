@@ -695,7 +695,7 @@ export function validarAsignacion(crudo) {
 
 /** Rarezas de carta (la de un VTuber sale de su Coste; la de un Arma creada se elige). */
 export const RAREZAS = [
-  { id: "normal", etiqueta: "Normal" },
+  { id: "normal", etiqueta: "Común" },
   { id: "rara", etiqueta: "Rara" },
   { id: "epica", etiqueta: "Épica" },
   { id: "legendaria", etiqueta: "Legendaria" },
