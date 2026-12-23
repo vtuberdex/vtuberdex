@@ -9,6 +9,8 @@
  *
  * También vale para las cartas de apoyo (clave `sup-h1`, ver `claveDeApoyo`): palabras clave en
  * todas, habilidades en Escenarios y Armas (los Canjes no disparan habilidades).
+ * «Rareza» (solo VTubers, encima de las habilidades) convierte la carta en Normal, Rara, Épica o
+ * Legendaria sin tocar el Coste; «Desde el Coste» vuelve a la de siempre (`rarezaDe`).
  * «Coste y stats» fija a mano el Coste (y la Salud, el Ataque y la Defensa de VTubers y Armas) sobre
  * los generados; avisa si pasan el presupuesto o los topes de su Coste (`avisosDeBalance`), sin bloquear.
  * Al lado se dibuja la carta tal como quedará, y se avisa si una habilidad pide una facción que el
@@ -16,7 +18,7 @@
  */
 import { useEffect, useMemo, useState } from "react";
 
-import { CLAVES_ASIGNABLES, LIMITES_DE_STATS, MAX_HABILIDADES_POR_CARTA } from "@/shared/tcg-habilidades.mjs";
+import { CLAVES_ASIGNABLES, LIMITES_DE_STATS, MAX_HABILIDADES_POR_CARTA, RAREZAS } from "@/shared/tcg-habilidades.mjs";
 import { ApiError, api, type AsignacionTcgAdmin, type HabilidadTcgAdmin, type StatsTcgAdmin } from "@/lib/api";
 import {
   avisosDeBalance,
@@ -27,7 +29,7 @@ import {
   type AsignacionTcg,
   type FichaTcg,
 } from "@/lib/tcg/cartas";
-import type { DefCarta } from "@/lib/tcg/tipos";
+import type { DefCarta, Rareza } from "@/lib/tcg/tipos";
 import type { VtuberCard } from "@/lib/types";
 
 import { CartaPrevia } from "./tcg-carta-previa";
@@ -41,6 +43,8 @@ type Elegida = { slug: string; nombre: string; dex: number | null; apoyo?: DefCa
 
 const APOYO_POR_CLAVE = new Map(CARTAS_DE_APOYO.map((c) => [claveDeApoyo(c.codigo), c]));
 const TIPO_APOYO: Record<string, string> = { arma: "Arma", escenario: "Escenario", hechizo: "Canje" };
+/** Etiqueta impresa de cada rareza (la misma que la carta). */
+const RAREZA_TEXTO: Record<string, string> = Object.fromEntries(RAREZAS.map((r) => [r.id, r.etiqueta]));
 const sinTildes = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 function elegidaDeAsignacion(a: AsignacionTcgAdmin): Elegida {
@@ -122,6 +126,7 @@ export function AsignacionesTcg({
                   Palabras clave:{" "}
                   {a.claves === null ? "generada" : a.claves.length ? a.claves.map(nombreDeClave).join(" · ") : "ninguna"}
                 </p>
+                {a.rareza && <p className="text-xs text-dex-ink/80">Rareza a mano: {RAREZA_TEXTO[a.rareza] ?? a.rareza}</p>}
                 {a.stats && <p className="text-xs text-dex-ink/80">Stats a mano: {resumenDeStats(a.stats)}</p>}
               </div>
               <button type="button" className={ghostButton} onClick={() => setElegida(e)}>
@@ -236,6 +241,8 @@ function EditorAsignacion({
   const [ids, setIds] = useState<number[] | null>(actual?.habilidades ?? null);
   const [claves, setClaves] = useState<Clave[] | null>(actual?.claves ?? null);
   const [stats, setStats] = useState<StatsTcgAdmin | null>(actual?.stats ?? null);
+  /** `null` = la rareza sale del Coste. Solo en VTubers: las cartas de apoyo la tienen fija. */
+  const [rareza, setRareza] = useState<Rareza | null>(actual?.rareza ?? null);
   const [ocupado, setOcupado] = useState(false);
   /** La ficha como la ve el juego; `null` mientras llega o si no hay vista previa (Express local, sin personaje). */
   const [fichaTcg, setFichaTcg] = useState<FichaTcg | null>(null);
@@ -267,7 +274,7 @@ function EditorAsignacion({
     };
   }, [apoyo, ficha.slug, token]);
 
-  const resuelta = asignacionResuelta(usaHabilidades ? ids : null, claves, habilidades, stats);
+  const resuelta = asignacionResuelta(usaHabilidades ? ids : null, claves, habilidades, stats, apoyo ? null : rareza);
   const cartaCon = (a: AsignacionTcg): DefCarta | null =>
     apoyo
       ? (cartasDeApoyo({ asignaciones: { [ficha.slug]: a } }).find((c) => c.codigo === apoyo.codigo) ?? null)
@@ -277,6 +284,8 @@ function EditorAsignacion({
   const previa = cartaCon(resuelta);
   /** La misma carta con los stats generados: de ahí salen los números con los que arranca «A mano». */
   const sinStats = cartaCon({ ...resuelta, stats: null });
+  /** La rareza que tendría sin fijarla a mano (sale del Coste, el fijado o el generado). */
+  const rarezaDelCoste = apoyo ? null : (cartaCon({ ...resuelta, rareza: null })?.rareza ?? null);
   const avisos = stats && previa ? avisosDeBalance(previa) : [];
   const pasarAMano = () => {
     if (stats) {
@@ -290,7 +299,7 @@ function EditorAsignacion({
   const ajenasMarcadas = habilidades.filter((h) => ids?.includes(h.id) && ajena(h));
 
   const enviar = async (
-    cuerpo: { habilidades: number[] | null; claves: Clave[] | null; stats: StatsTcgAdmin | null },
+    cuerpo: { habilidades: number[] | null; claves: Clave[] | null; stats: StatsTcgAdmin | null; rareza: Rareza | null },
     aviso: string,
   ) => {
     setOcupado(true);
@@ -319,6 +328,10 @@ function EditorAsignacion({
           {ficha.nombre}
           {apoyo ? <span className="font-normal text-dex-muted"> ({TIPO_APOYO[apoyo.tipo]})</span> : null}
         </h3>
+
+        {!apoyo && (
+          <SelectorRareza rareza={rareza} delCoste={rarezaDelCoste} onCambio={setRareza} />
+        )}
 
         {usaHabilidades ? (
           <fieldset className="space-y-2">
@@ -436,7 +449,8 @@ function EditorAsignacion({
           {stats !== null && (
             <p className="text-xs text-dex-muted">
               Un campo vacío sigue saliendo generado.
-              {!apoyo && " Cambiar el Coste cambia la rareza (sale del Coste), pero no vuelve a repartir los stats."}
+              {!apoyo &&
+                ` Cambiar el Coste${rareza ? "" : " cambia la rareza (sale del Coste), pero"} no vuelve a repartir los stats.`}
             </p>
           )}
           {avisos.length > 0 && (
@@ -465,7 +479,12 @@ function EditorAsignacion({
             disabled={ocupado}
             onClick={() =>
               void enviar(
-                { habilidades: usaHabilidades ? ids : null, claves, stats: stats && Object.keys(stats).length ? stats : null },
+                {
+                  habilidades: usaHabilidades ? ids : null,
+                  claves,
+                  stats: stats && Object.keys(stats).length ? stats : null,
+                  rareza: apoyo ? null : rareza,
+                },
                 `Carta de ${ficha.nombre} guardada.`,
               )
             }
@@ -478,7 +497,10 @@ function EditorAsignacion({
               className={ghostButton}
               disabled={ocupado}
               onClick={() =>
-                void enviar({ habilidades: null, claves: null, stats: null }, `${ficha.nombre} vuelve a la carta generada.`)
+                void enviar(
+                  { habilidades: null, claves: null, stats: null, rareza: null },
+                  `${ficha.nombre} vuelve a la carta generada.`,
+                )
               }
             >
               Volver a la generada
@@ -511,6 +533,44 @@ function resumenDeStats(s: StatsTcgAdmin): string {
     partes.push([s.salud, s.ataque, s.defensa].map((v) => v ?? "–").join("/"));
   }
   return partes.filter(Boolean).join(" · ");
+}
+
+/**
+ * Convierte la carta de un VTuber en Normal, Rara, Épica o Legendaria (mad, 2026-12-23). «Desde el
+ * Coste» la deja como siempre. La Legendaria arrastra sus reglas de siempre: 1 copia por mazo y su
+ * Insignia (arma que solo ella porta).
+ */
+export function SelectorRareza({
+  rareza,
+  delCoste,
+  onCambio,
+}: Readonly<{ rareza: Rareza | null; delCoste: Rareza | null; onCambio: (r: Rareza | null) => void }>) {
+  const clase = (activo: boolean) =>
+    `rounded-lg border px-3 py-1 text-xs ${activo ? "border-dex-accent text-dex-ink" : "border-dex-line text-dex-muted"}`;
+  return (
+    <fieldset className="space-y-2">
+      <legend className="text-xs uppercase tracking-[0.14em] text-dex-muted">Rareza</legend>
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Rareza de la carta">
+        <button type="button" aria-pressed={rareza === null} className={clase(rareza === null)} onClick={() => onCambio(null)}>
+          Desde el Coste{delCoste ? ` (${RAREZA_TEXTO[delCoste] ?? delCoste})` : ""}
+        </button>
+        {RAREZAS.map((r) => (
+          <button
+            key={r.id}
+            type="button"
+            aria-pressed={rareza === r.id}
+            className={clase(rareza === r.id)}
+            onClick={() => onCambio(r.id as Rareza)}
+          >
+            {r.etiqueta}
+          </button>
+        ))}
+      </div>
+      {rareza === "legendaria" && (
+        <p className="text-xs text-dex-muted">Legendaria: menos copias por mazo (hoy 1) y trae su Insignia, un arma que solo este VTuber porta.</p>
+      )}
+    </fieldset>
+  );
 }
 
 function Modo({

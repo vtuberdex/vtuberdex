@@ -201,6 +201,16 @@ describe("habilidades asignadas desde el mantenedor", () => {
     }
   });
 
+  it("la rareza fijada a mano manda y no cambia el Coste; sin ella sale del Coste", () => {
+    const base = cartaDeFicha(ficha("alguien"));
+    for (const rareza of ["normal", "rara", "epica", "legendaria"] as const) {
+      const carta = cartaDeFicha(ficha("alguien", { tcg: { habilidades: null, claves: null, rareza } }));
+      expect(carta.rareza).toBe(rareza);
+      expect(carta.coste).toBe(base.coste);
+    }
+    expect(cartaDeFicha(ficha("alguien", { tcg: { habilidades: null, claves: null, rareza: null } })).rareza).toBe(base.rareza);
+  });
+
   it("listas vacías dejan la carta sin habilidad ni palabra clave", () => {
     const carta = cartaDeFicha(ficha("alguien", { tcg: { habilidades: [], claves: [] } }));
     expect(carta.habilidades).toEqual([]);

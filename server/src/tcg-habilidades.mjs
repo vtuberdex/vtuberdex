@@ -99,6 +99,8 @@ const DDL = `
 const COLUMNAS_NUEVAS = [
   "ALTER TABLE tcg_habilidad ADD COLUMN texto_propio TEXT",
   "ALTER TABLE tcg_asignacion ADD COLUMN stats TEXT",
+  // Rareza fijada a mano (2026-12-23): `normal`, `rara`, `epica` o `legendaria`; NULL = la del Coste.
+  "ALTER TABLE tcg_asignacion ADD COLUMN rareza TEXT",
   // Cartas creadas de cualquier tipo (2026-12-17): las filas de antes son Armas.
   "ALTER TABLE tcg_arma ADD COLUMN tipo TEXT NOT NULL DEFAULT 'arma'",
   // VTuber: slugs de sus facciones (JSON). Escenario (2026-12-21): 0 o 1, la facción a la que se asocia.
@@ -174,6 +176,7 @@ const filaAAsignacion = (f) => ({
   habilidades: json(f.habilidades, null),
   claves: json(f.claves, null),
   stats: json(f.stats, null),
+  rareza: f.rareza ? String(f.rareza) : null,
   actualizado: String(f.actualizado),
 });
 
@@ -333,8 +336,8 @@ async function exigirHabilidades(e, ids, tipo = null) {
 }
 
 /**
- * Fija lo que lleva la carta de un VTuber o de apoyo. Con `habilidades`, `claves` y `stats` en `null` la
- * asignación sobra (la carta vuelve a ser la generada) y se borra la fila.
+ * Fija lo que lleva la carta de un VTuber o de apoyo. Con `habilidades`, `claves`, `stats` y `rareza` en
+ * `null` la asignación sobra (la carta vuelve a ser la generada) y se borra la fila.
  */
 export async function asignarACarta(ejecutor, slug, cuerpo, autor = null, ahora = new Date()) {
   if (!esSlugDeFicha(slug)) {
@@ -343,18 +346,18 @@ export async function asignarACarta(ejecutor, slug, cuerpo, autor = null, ahora 
   const r = validarAsignacion(cuerpo);
   exigirValida(r);
   const e = await conTablas(ejecutor);
-  const { habilidades, claves, stats } = r.asignacion;
+  const { habilidades, claves, stats, rareza } = r.asignacion;
   await exigirHabilidades(e, habilidades);
-  if (habilidades === null && claves === null && stats === null) {
+  if (habilidades === null && claves === null && stats === null && rareza === null) {
     await e.execute("DELETE FROM tcg_asignacion WHERE slug = ?", [slug]);
     return null;
   }
   const comoJson = (v) => (v === null ? null : JSON.stringify(v));
   await e.execute(
-    `INSERT INTO tcg_asignacion (slug, habilidades, claves, stats, actualizado, autor) VALUES (?, ?, ?, ?, ?, ?)
+    `INSERT INTO tcg_asignacion (slug, habilidades, claves, stats, rareza, actualizado, autor) VALUES (?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (slug) DO UPDATE SET habilidades = excluded.habilidades, claves = excluded.claves,
-       stats = excluded.stats, actualizado = excluded.actualizado, autor = excluded.autor`,
-    [slug, comoJson(habilidades), comoJson(claves), comoJson(stats), ahora.toISOString(), autor],
+       stats = excluded.stats, rareza = excluded.rareza, actualizado = excluded.actualizado, autor = excluded.autor`,
+    [slug, comoJson(habilidades), comoJson(claves), comoJson(stats), rareza, ahora.toISOString(), autor],
   );
   const { rows } = await e.execute("SELECT * FROM tcg_asignacion WHERE slug = ?", [slug]);
   return filaAAsignacion(rows[0]);
@@ -364,7 +367,7 @@ export async function asignarACarta(ejecutor, slug, cuerpo, autor = null, ahora 
  * Lo que el JUEGO necesita de una página de fichas: por slug, las habilidades ya resueltas (objetos
  * completos, en orden) y las palabras clave. DOS consultas para toda la página, nunca una por carta.
  * Los datos guardados se revalidan: una fila corrupta se ignora en vez de romper la partida.
- * @returns {Promise<Map<string, { habilidades: object[] | null, claves: { id: string, n?: number }[] | null, stats: Record<string, number> | null }>>}
+ * @returns {Promise<Map<string, { habilidades: object[] | null, claves: { id: string, n?: number }[] | null, stats: Record<string, number> | null, rareza: string | null }>>}
  */
 export async function asignacionesParaJuego(ejecutor, slugs) {
   const unicos = [...new Set(slugs)].filter(esSlugDeFicha);
@@ -389,6 +392,7 @@ export async function asignacionesParaJuego(ejecutor, slugs) {
       habilidades: v.asignacion.habilidades?.map((id) => porId.get(id)).filter(Boolean) ?? null,
       claves: v.asignacion.claves,
       stats: v.asignacion.stats,
+      rareza: v.asignacion.rareza,
     });
   }
   return salida;

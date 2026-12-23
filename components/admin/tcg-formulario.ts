@@ -15,7 +15,7 @@ import {
   habilidadesDeCombinacion,
   type HabilidadDeGlosario,
 } from "@/lib/tcg/glosario";
-import type { Habilidad } from "@/lib/tcg/tipos";
+import type { Habilidad, Rareza } from "@/lib/tcg/tipos";
 
 export type EfectoBorrador = HabilidadTcgAdmin["efectos"][number];
 
@@ -158,6 +158,7 @@ export function asignacionResuelta(
   claves: { id: string; n?: number }[] | null,
   habilidades: HabilidadTcgAdmin[],
   stats: StatsManuales | null = null,
+  rareza: Rareza | null = null,
 ): AsignacionTcg {
   const porId = new Map(habilidades.map((h) => [h.id, h]));
   return {
@@ -170,6 +171,7 @@ export function asignacionResuelta(
             .map((h) => borradorDe(h) as unknown as Omit<Habilidad, "texto">),
     claves: claves as AsignacionTcg["claves"],
     stats: stats ? statsValidos(stats) : null,
+    rareza,
   };
 }
 
