@@ -1307,7 +1307,7 @@ export const CARTAS_DE_APOYO: DefCarta[] = cartasDeApoyo();
 /**
  * Arma legendaria (mad, 2026-12-16): «solo puede ser portada por un VTuber específico». Cada VTuber
  * Legendario trae la suya, con su nombre, y solo él la puede equipar (`portador`). Las Armas Épicas,
- * Raras y Normales las porta cualquiera. Mejor que las comunes de su Coste, porque solo sirve con uno.
+ * Raras y Comunes las porta cualquiera. Mejor que las comunes de su Coste, porque solo sirve con uno.
  */
 export function armaLegendariaDe(vtuber: DefCarta): DefCarta | null {
   if (vtuber.tipo !== "vtuber" || vtuber.rareza !== "legendaria" || !vtuber.slug) {

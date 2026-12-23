@@ -8,7 +8,7 @@
  * clave en negrita (solo el nombre: la explicación va en la ayuda) y la habilidad; pie con tipo,
  * facción, código y rareza.
  *
- * Marco por rareza (decidido por mad, propuestas del design system): Normal = 05 Grimorio Arcano,
+ * Marco por rareza (decidido por mad, propuestas del design system): Común (id `normal`) = 05 Grimorio Arcano,
  * Rara = 07 Aurora Glass, Épica = 04 Neón Stream, Legendaria = 01 Prisma Holo. Los colores salen
  * de esas propuestas; el fondo del arte se tiñe con el color de la ficha (regla 8 del repo).
  */
@@ -38,7 +38,7 @@ type Marco = {
 
 export const MARCOS: Record<Rareza, Marco> = {
   normal: {
-    nombre: "Normal",
+    nombre: "Común",
     fondo: ["#211a14", "#15110d"],
     borde: ["#f0d08f", "#9a6b2c", "#e7c27a", "#7a5220"],
     tinta: "#f3e8d2",

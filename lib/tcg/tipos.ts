@@ -361,7 +361,7 @@ export type DefCarta = {
   origenStats?: string;
   /**
    * Arma legendaria: solo la puede portar el VTuber de esta ficha (slug). Las armas Épicas, Raras y
-   * Normales no lo llevan: las porta cualquiera (mad, 2026-12-16).
+   * Comunes no lo llevan: las porta cualquiera (mad, 2026-12-16).
    */
   portador?: string;
   /** Nombre del portador, para la carta («Solo para Fulana»). */
