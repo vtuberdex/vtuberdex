@@ -12,7 +12,7 @@ import { HABILIDADES_DE_MATRIZ } from "./habilidades-matriz";
 
 /**
  * La asignación con la que se arma la carta: si el mantenedor no le puso habilidades, las de la
- * matriz (sus palabras clave y stats a mano se respetan). Sin nada en ninguna, `null`, y la carta
+ * matriz (sus palabras clave, stats y rareza a mano se respetan). Sin nada en ninguna, `null`, y la carta
  * sale generada como siempre.
  */
 export function asignacionConMatriz(slug: string, asignada: AsignacionTcg | null): AsignacionTcg | null {
@@ -28,5 +28,6 @@ export function asignacionConMatriz(slug: string, asignada: AsignacionTcg | null
     habilidades: matriz.map((h) => ({ ...h, requisito: { ...h.requisito }, efectos: h.efectos.map((ef) => ({ ...ef })) })),
     claves: asignada?.claves ?? null,
     stats: asignada?.stats ?? null,
+    rareza: asignada?.rareza ?? null,
   };
 }

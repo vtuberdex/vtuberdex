@@ -81,11 +81,22 @@ describe("validarCartaCreada (shared)", () => {
   });
 
   it("VTuber: la rareza sale del Coste, Salud ≥ 1 y hasta 2 facciones", () => {
-    const r = validarCartaCreada({ tipo: "vtuber", nombre: "Neo", rareza: "normal", coste: 8, salud: 5, ataque: 4, defensa: 3, facciones: ["a"] });
+    const r = validarCartaCreada({ tipo: "vtuber", nombre: "Neo", rareza: "", coste: 8, salud: 5, ataque: 4, defensa: 3, facciones: ["a"] });
     expect(r.ok && r.carta).toMatchObject({ rareza: "legendaria", facciones: ["a"], efectos: [], portador: null });
     expect(validarCartaCreada({ tipo: "vtuber", nombre: "Neo", coste: 2, salud: 0, ataque: 1, defensa: 1 }).ok).toBe(false);
     expect(validarCartaCreada({ tipo: "vtuber", nombre: "Neo", coste: 2, salud: 2, ataque: 1, defensa: 1, facciones: ["a", "b", "c"] }).ok).toBe(false);
     expect(validarCartaCreada({ tipo: "vtuber", nombre: "Neo", coste: 2, salud: 2, ataque: 1, defensa: 1, facciones: ["a", "a"] }).ok).toBe(false);
+  });
+
+  it("VTuber: la rareza fijada a mano manda sobre la del Coste; una inventada no pasa", () => {
+    const base = { tipo: "vtuber", nombre: "Neo", coste: 2, salud: 2, ataque: 1, defensa: 1 };
+    for (const rareza of ["normal", "rara", "epica", "legendaria"]) {
+      const r = validarCartaCreada({ ...base, rareza });
+      expect(r.ok && r.carta.rareza).toBe(rareza);
+    }
+    const sinRareza = validarCartaCreada(base);
+    expect(sinRareza.ok && sinRareza.carta.rareza).toBe("normal");
+    expect(validarCartaCreada({ ...base, rareza: "mitica" }).ok).toBe(false);
   });
 
   it("la rareza por Coste es la misma regla que `rarezaDe` (duplicada a propósito en shared/)", () => {

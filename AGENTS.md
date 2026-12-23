@@ -102,7 +102,7 @@ Turso. Si añades tests, actualiza **los dos** archivos.
 - **Remotos (específico de esta sesión)**: en este entorno `vtuberdex` usa HTTPS y funciona. Los remotos `vtuberdex-*` deben usar HTTPS con `GITHUB_TOKEN`; SSH falla con publickey aquí.
 - **Rama principal: `main`** en vtuberdex y en los demás repositorios. `master` no existe en origin.
 - **Pushes**: el push directo falla y los cambios entran solo por PR.
-- **Tiempos medidos**: `npm test` tarda unos 50 a 70 s (175 ficheros y 1757 tests de vitest, más los del server); `npm run lint` es rápido. En `vtuberdex-minecraft`, `./gradlew build --rerun-tasks` tarda unos 10 a 14 s y ejecuta 45 tests en 12 XML bajo `build/test-results/test`; con las tareas UP-TO-DATE tarda unos 1 a 2 s.
+- **Tiempos medidos**: `npm test` tarda unos 50 a 70 s (185 ficheros y 1882 tests de vitest, más los del server); `npm run lint` es rápido. En `vtuberdex-minecraft`, `./gradlew build --rerun-tasks` tarda unos 10 a 14 s y ejecuta 45 tests en 12 XML bajo `build/test-results/test`; con las tareas UP-TO-DATE tarda unos 1 a 2 s.
 
 ## Publicación de cambios (regla operativa)
 

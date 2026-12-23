@@ -177,6 +177,25 @@ test('una tabla tcg_asignacion anterior recibe la columna stats al abrirse', asy
   assert.deepEqual(a.stats, { ataque: 3 });
 });
 
+// --- Rareza a mano ---------------------------------------------------------------------------
+
+test('la rareza fijada a mano se guarda, llega al juego, se valida y sola basta para la fila', async () => {
+  const e = nuevo();
+  const a = await asignarACarta(e, 'mad-koding', { habilidades: null, claves: null, stats: null, rareza: 'legendaria' });
+  assert.equal(a.rareza, 'legendaria');
+  assert.equal((await asignacionesParaJuego(e, ['mad-koding'])).get('mad-koding').rareza, 'legendaria');
+  await assert.rejects(asignarACarta(e, 'mad-koding', { habilidades: null, claves: null, rareza: 'mitica' }), (err) => err.status === 400);
+  // Sin rareza (ni nada más) la fila sobra y se borra: la carta vuelve a sacarla del Coste.
+  assert.equal(await asignarACarta(e, 'mad-koding', { habilidades: null, claves: null, stats: null, rareza: null }), null);
+});
+
+test('una tabla tcg_asignacion anterior recibe la columna rareza al abrirse', async () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec(`CREATE TABLE tcg_asignacion (slug TEXT PRIMARY KEY, habilidades TEXT, claves TEXT, actualizado TEXT NOT NULL, autor TEXT)`);
+  const a = await asignarACarta(ejecutorSqlite(db), 'mad-koding', { habilidades: null, claves: null, rareza: 'epica' });
+  assert.equal(a.rareza, 'epica');
+});
+
 // --- Armas creadas ---------------------------------------------------------------------------
 
 const microfono = {

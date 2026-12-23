@@ -479,6 +479,8 @@ export interface AsignacionTcgAdmin {
   habilidades: number[] | null;
   claves: Array<{ id: string; n?: number }> | null;
   stats?: StatsTcgAdmin | null;
+  /** Rareza fijada a mano (solo VTubers); `null` o ausente = la que sale del Coste. */
+  rareza?: "normal" | "rara" | "epica" | "legendaria" | null;
   actualizado: string;
 }
 
@@ -524,8 +526,13 @@ export interface ArmaTcgAdmin {
   actualizado: string;
 }
 
-/** Lo que manda el formulario. `tipo` solo cuenta al crear: al editar, el servidor usa el guardado. */
-export type ArmaTcgBorrador = Omit<ArmaTcgAdmin, "id" | "codigo" | "imagen" | "actualizado">;
+/**
+ * Lo que manda el formulario. `tipo` solo cuenta al crear: al editar, el servidor usa el guardado.
+ * `rareza` vacía (solo VTubers) = la que sale del Coste.
+ */
+export type ArmaTcgBorrador = Omit<ArmaTcgAdmin, "id" | "codigo" | "imagen" | "actualizado" | "rareza"> & {
+  rareza: ArmaTcgAdmin["rareza"] | "";
+};
 export type CartaTcgAdmin = ArmaTcgAdmin;
 
 export interface ResumenRechazos {
@@ -1076,7 +1083,7 @@ export const api = {
     });
   },
   /** Con `habilidades`, `claves` y `stats` en `null` la carta vuelve a ser la generada. */
-  asignarTcg(token: string, slug: string, asignacion: Pick<AsignacionTcgAdmin, "habilidades" | "claves" | "stats">) {
+  asignarTcg(token: string, slug: string, asignacion: Pick<AsignacionTcgAdmin, "habilidades" | "claves" | "stats" | "rareza">) {
     return request<{ asignacion: AsignacionTcgAdmin | null }>(
       `/api/admin/tcg/asignaciones/${encodeURIComponent(slug)}`,
       { method: "PUT", headers: bearer(token), body: JSON.stringify(asignacion) },

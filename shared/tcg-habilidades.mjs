@@ -672,7 +672,9 @@ function validarStats(crudo, errores) {
  *  - `habilidades`: ids (en orden) o `null` = usar la habilidad generada automáticamente.
  *  - `claves`: `[{ id, n? }]` o `null` = usar la palabra clave generada. `[]` = sin palabras clave.
  *  - `stats`: `{ coste?, salud?, ataque?, defensa? }` o `null` = los generados (ver `validarStats`).
- * @returns {{ ok: true, asignacion: { habilidades: number[] | null, claves: { id: string, n?: number }[] | null, stats: Record<string, number> | null } } | { ok: false, errores: { ruta: string, mensaje: string }[] }}
+ *  - `rareza`: `normal`, `rara`, `epica` o `legendaria` fijada a mano (mad, 2026-12-23: «convertir una
+ *    carta de vtuber en común, rara, épica y legendaria»), o `null` = la que sale del Coste.
+ * @returns {{ ok: true, asignacion: { habilidades: number[] | null, claves: { id: string, n?: number }[] | null, stats: Record<string, number> | null, rareza: string | null } } | { ok: false, errores: { ruta: string, mensaje: string }[] }}
  */
 export function validarAsignacion(crudo) {
   const errores = [];
@@ -681,10 +683,14 @@ export function validarAsignacion(crudo) {
     a.habilidades === null || a.habilidades === undefined ? null : validarIdsDeHabilidad(a.habilidades, errores);
   const claves = a.claves === null || a.claves === undefined ? null : validarClaves(a.claves, errores);
   const stats = validarStats(a.stats, errores);
+  const rareza = a.rareza === null || a.rareza === undefined || a.rareza === "" ? null : a.rareza;
+  if (rareza !== null && !RAREZA_IDS.has(rareza)) {
+    errores.push({ ruta: "rareza", mensaje: "Rareza no válida." });
+  }
   if (errores.length) {
     return { ok: false, errores };
   }
-  return { ok: true, asignacion: { habilidades, claves, stats } };
+  return { ok: true, asignacion: { habilidades, claves, stats, rareza } };
 }
 
 /** Rarezas de carta (la de un VTuber sale de su Coste; la de un Arma creada se elige). */
@@ -890,7 +896,8 @@ function validarFacciones(crudas, errores) {
  * clientes de antes no lo mandaban).
  *  - Arma: `validarArma`.
  *  - VTuber: nombre, Coste, Salud ≥ 1, Ataque, Defensa, habilidades (ids), palabras clave y facciones
- *    (slugs). La rareza no se elige: sale del Coste, como en las del catálogo (`rarezaDeCoste`).
+ *    (slugs). La rareza sale del Coste, como en las del catálogo (`rarezaDeCoste`), salvo que se fije a
+ *    mano (`normal`, `rara`, `epica` o `legendaria`; mad, 2026-12-23). Vacía o ausente = la del Coste.
  *  - Escenario: nombre, rareza, Coste, habilidades (ids; el servidor comprueba que sirvan en un
  *    Escenario con `motivoHabilidadDeEscenario`) y efectos al jugarlo. Al menos una de las dos cosas.
  *  - Canje: nombre, rareza, Coste, hasta `MAX_EFECTOS` efectos y palabras clave (Clipped, Donación…), al menos
@@ -964,7 +971,11 @@ function validarCartaSinEncuadre(crudo) {
   }
   let rareza = c.rareza;
   if (tipo === "vtuber") {
-    rareza = rarezaDeCoste(entero(c.coste, min, max) ? c.coste : 0);
+    if (rareza === null || rareza === undefined || rareza === "") {
+      rareza = rarezaDeCoste(entero(c.coste, min, max) ? c.coste : 0);
+    } else if (!RAREZA_IDS.has(rareza)) {
+      errores.push({ ruta: "rareza", mensaje: "Rareza no válida." });
+    }
   } else if (!RAREZA_IDS.has(rareza)) {
     errores.push({ ruta: "rareza", mensaje: "Elige la rareza." });
   }

@@ -8,7 +8,8 @@
  * mazos, en los mazos al azar (IA y salas) y la IA sabe jugarla. El tipo se elige al crearla y no cambia
  * (el código depende de él y los mazos guardados lo usan).
  *
- *  - VTuber: Coste, Salud, Ataque y Defensa impresos (la rareza sale del Coste, como en el catálogo),
+ *  - VTuber: Coste, Salud, Ataque y Defensa impresos (la rareza sale del Coste, como en el catálogo, o
+ *    se fija a mano: mad, 2026-12-23),
  *    hasta 2 facciones, habilidades del catálogo y palabras clave.
  *  - Arma: bonus de Salud/Ataque/Defensa al equiparla, efectos al equiparla («Este VTuber» = quien la
  *    porta), habilidades que usa quien la porta y portador opcional (las legendarias «de» alguien).
@@ -55,7 +56,7 @@ import {
   type FichaTcg,
 } from "@/lib/tcg/cartas";
 import { madresDe } from "@/lib/tcg/facciones";
-import type { DefCarta, Efecto, Habilidad, Rareza } from "@/lib/tcg/tipos";
+import type { DefCarta, Efecto, Habilidad } from "@/lib/tcg/tipos";
 import type { FactionRow, VtuberCard } from "@/lib/types";
 
 import { ControlesDeEncuadre } from "./encuadre-dibujo";
@@ -90,7 +91,7 @@ export const ARMA_VACIA: ArmaTcgBorrador = {
 /** Con qué nace cada tipo: lo mínimo para que la vista previa ya muestre una carta jugable. */
 export const VACIA_POR_TIPO: Record<TipoCartaCreada, ArmaTcgBorrador> = {
   arma: ARMA_VACIA,
-  vtuber: { ...ARMA_VACIA, tipo: "vtuber", rareza: "normal", coste: 3, salud: 3, ataque: 3, defensa: 2 },
+  vtuber: { ...ARMA_VACIA, tipo: "vtuber", rareza: "", coste: 3, salud: 3, ataque: 3, defensa: 2 },
   escenario: { ...ARMA_VACIA, tipo: "escenario", ataque: 0, efectos: [{ tipo: "robar", n: 1 }] },
   hechizo: { ...ARMA_VACIA, tipo: "hechizo", ataque: 0, efectos: [{ tipo: "danar", n: 2, alcance: "rival_elegido" }] },
 };
@@ -120,10 +121,17 @@ export function paraGuardar(b: ArmaTcgBorrador): ArmaTcgBorrador {
   };
 }
 
+/**
+ * Rareza del borrador de un VTuber: vacía («Desde el Coste») si la guardada es la que da su Coste. Antes
+ * de poder fijarla a mano todas eran así, y guardarla vacía la deja seguir al Coste si este cambia.
+ */
+export const rarezaDeBorrador = (a: Pick<ArmaTcgAdmin, "tipo" | "rareza" | "coste">): ArmaTcgBorrador["rareza"] =>
+  tipoDe(a) === "vtuber" && a.rareza === rarezaDe(a.coste, null) ? "" : a.rareza;
+
 const borradorDeArma = (a: ArmaTcgAdmin): ArmaTcgBorrador => ({
   tipo: tipoDe(a),
   nombre: a.nombre,
-  rareza: a.rareza,
+  rareza: rarezaDeBorrador(a),
   coste: a.coste,
   salud: a.salud,
   ataque: a.ataque,
@@ -234,8 +242,8 @@ export function cartaDeBorrador(
       tipo,
       codigo,
       nombre: b.nombre.trim() || `${TIPO_TEXTO[tipo] ?? "Carta"} sin nombre`,
-      // La de un VTuber sale del Coste (como el servidor, `validarCartaCreada`).
-      rareza: tipo === "vtuber" ? rarezaDe(Number.isFinite(b.coste) ? b.coste : 0, null) : (b.rareza as Rareza),
+      // Vacía (solo VTubers) = la que sale del Coste (como el servidor, `validarCartaCreada`).
+      rareza: b.rareza || rarezaDe(Number.isFinite(b.coste) ? b.coste : 0, null),
       facciones: faccionesDeSlugs(limpio.facciones, factions),
       efectos: limpio.efectos as Efecto[],
       habilidades: limpio.habilidades
@@ -608,7 +616,7 @@ function EditorArma({
   /** Al cambiar de tipo (solo en una carta nueva) se conserva lo común: nombre, Coste y rareza. */
   const cambiarTipo = (nuevo: TipoCartaCreada) => {
     const base = VACIA_POR_TIPO[nuevo];
-    setB({ ...base, nombre: b.nombre, coste: b.coste, rareza: nuevo === "vtuber" ? base.rareza : b.rareza, claves: b.claves });
+    setB({ ...base, nombre: b.nombre, coste: b.coste, rareza: nuevo === "vtuber" ? base.rareza : b.rareza || base.rareza, claves: b.claves });
   };
 
   const ponerArte = async (obtener: () => Promise<Blob>) => {
@@ -784,10 +792,20 @@ function EditorArma({
           </Field>
           {tipo === "vtuber" ? (
             <Field label="Rareza">
-              <p className="py-2 text-sm text-dex-ink">
-                {previa ? (RAREZA_TEXTO[previa.rareza] ?? previa.rareza) : "…"}{" "}
-                <span className="text-xs text-dex-muted">(sale del Coste, como en el catálogo)</span>
-              </p>
+              <select
+                className={inputClass}
+                value={b.rareza}
+                onChange={(ev) => setB({ ...b, rareza: ev.target.value as ArmaTcgBorrador["rareza"] })}
+              >
+                <option value="">
+                  Desde el Coste ({RAREZA_TEXTO[rarezaDe(Number.isFinite(b.coste) ? b.coste : 0, null)]})
+                </option>
+                {RAREZAS.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.etiqueta}
+                  </option>
+                ))}
+              </select>
             </Field>
           ) : (
             <Field label="Rareza">

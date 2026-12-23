@@ -103,6 +103,11 @@ export type AsignacionTcg = {
   claves: { id: PalabraClave; n?: number }[] | null;
   /** `null` o ausente = Coste y stats generados. */
   stats?: StatsManuales | null;
+  /**
+   * Rareza fijada a mano en una carta de VTuber (mad, 2026-12-23); `null` o ausente = la que sale del
+   * Coste (`rarezaDe`). Las cartas de apoyo la ignoran.
+   */
+  rareza?: Rareza | null;
 };
 
 /**
@@ -182,7 +187,10 @@ export const ARQUETIPOS = [
   { id: "canon", nombre: "Cañón de cristal", pesos: [0.7, 1.8, 0.5] },
 ] as const;
 
-/** Rareza = solo estética (propuesta): sale del Coste; una premium nunca baja de Épica. */
+/**
+ * Rareza = solo estética (propuesta): sale del Coste; una premium nunca baja de Épica. La fijada a mano
+ * en el mantenedor (`AsignacionTcg.rareza`) manda sobre esta.
+ */
 export function rarezaDe(coste: number, premium: string | null): Rareza {
   const base: Rareza = coste >= 8 ? "legendaria" : coste >= 6 ? "epica" : coste >= 4 ? "rara" : "normal";
   if (premium && !/^[1-5]$/.test(premium) && (base === "normal" || base === "rara")) {
@@ -818,7 +826,7 @@ export function cartaDeFicha(ficha: FichaTcg): DefCarta {
     tipo: "vtuber",
     nombre: ficha.nombre,
     coste,
-    rareza: rarezaDe(coste, ficha.premium),
+    rareza: ficha.tcg?.rareza ?? rarezaDe(coste, ficha.premium),
     salud,
     ataque,
     defensa,
