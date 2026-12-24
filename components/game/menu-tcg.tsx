@@ -8,6 +8,7 @@
  * validarlo todo). `?sala=CÓDIGO` en la URL abre el menú con el código puesto.
  */
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import { cartasDeApoyo, type ApoyoTcg, type FichaTcg } from "@/lib/tcg/cartas";
@@ -22,7 +23,8 @@ import { CLAVE_TUTORIAL } from "@/lib/tcg/tutorial";
 import type { DefCarta } from "@/lib/tcg/tipos";
 
 import { adelantarMesa } from "./adelantar-mesa";
-import { pedirCuenta, useCuentaTcg } from "./cuenta-tcg";
+import { CLAVE_SALA, pedirCuenta, useCuentaTcg } from "./cuenta-tcg";
+import { AccesoDraft } from "./draft-tcg";
 import { Partida, type MazoPropio, type Online } from "./juego-tcg";
 import { AvisoDeGuerra, GuerraTcg } from "./guerra-tcg";
 import { CartelJefe } from "./jefe-tcg";
@@ -30,7 +32,6 @@ import { MetasTcg } from "./metas-tcg";
 
 type Modo = { tipo: "menu" } | { tipo: "aprender" } | { tipo: "ia"; mazo: MazoPropio | null; clave: number; nivel: NivelIa; rapida: boolean } | { tipo: "online"; online: Online };
 
-export const CLAVE_SALA = "vtd-tcg-sala";
 const CLAVE_NIVEL = "tcg-nivel";
 const CLAVE_RAPIDA = "tcg-rapida";
 
@@ -76,9 +77,10 @@ export function JuegoTcg({
   apoyo?: ApoyoTcg;
 }) {
   const apoyos = useMemo(() => cartasDeApoyo(apoyo), [apoyo]);
+  const router = useRouter();
   const [modo, setModo] = useState<Modo>({ tipo: "menu" });
   const cuentaTcg = useCuentaTcg();
-  const { cuenta, coleccion, sobres, progreso, temporada, cierre, titulos, jefe, guerra, finDeGuerra, refrescar } = cuentaTcg;
+  const { cuenta, coleccion, sobres, progreso, temporada, cierre, titulos, jefe, guerra, finDeGuerra, draft, refrescar } = cuentaTcg;
   // Lo que un invitado tenga guardado en el navegador no se juega: solo cuentan las cartas de una colección.
   const mazo = cuenta ? (cuentaTcg.abierto?.mazo ?? null) : null;
   const [codigo, setCodigo] = useState("");
@@ -201,6 +203,13 @@ export function JuegoTcg({
   }
   if (modo.tipo === "online") {
     const contraIa = modo.online.ia;
+    const volverAlDraft = {
+      texto: "Volver al draft",
+      hacer: () => {
+        sessionStorage.removeItem(CLAVE_SALA);
+        router.push("/game/draft");
+      },
+    };
     const otra = (n: NivelIa) => {
       if (ocupado) {
         return;
@@ -223,7 +232,7 @@ export function JuegoTcg({
         online={modo.online}
         alSalir={salir}
         jugador={cuenta?.nombre}
-        {...(contraIa ? { otra: () => otra(contraIa.nivel), subir: contraIa.jefe ? undefined : subirDesde(contraIa.nivel, otra) } : {})}
+        {...(contraIa?.draft ? { subir: volverAlDraft } : contraIa ? { otra: () => otra(contraIa.nivel), subir: contraIa.jefe ? undefined : subirDesde(contraIa.nivel, otra) } : {})}
       />
     );
   }
@@ -342,6 +351,7 @@ export function JuegoTcg({
             </label>
           </div>
           {jefe ? <CartelJefe jefe={jefe} bloqueado={bloqueado} retar={() => void accion(() => retarAlJefe(jefe.carta))} /> : null}
+          {draft ? <AccesoDraft draft={draft} /> : null}
           {guerra ? <GuerraTcg inicial={guerra} /> : null}
 
           {finDeGuerra ? <AvisoDeGuerra fin={finDeGuerra} /> : null}

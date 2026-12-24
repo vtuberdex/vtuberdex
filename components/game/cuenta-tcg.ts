@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { Coleccion } from "@/lib/tcg/coleccion";
+import type { DraftEnMenu } from "@/app/game/_servidor/draft";
 import type { FinDeGuerra, GuerraDeLaSemana } from "@/app/game/_servidor/guerra";
 import type { JefeDeLaSemana } from "@/app/game/_servidor/jefe";
 import type { Cierre, EnTemporada } from "@/app/game/_servidor/temporadas";
@@ -21,8 +22,11 @@ export type CuentaTcg = { nombre: string; slug: string };
 /** Lo que responde `/api/game/cuenta`; un invitado solo trae `cuenta: null`. */
 /** Un título que acaba de conseguir fuera de un duelo. */
 export type TituloNuevo = { titulo: string; sobre: boolean };
-export type RespuestaDeCuenta = { cuenta: CuentaTcg | null; mazos: MazoRemoto[]; coleccion?: Coleccion; sobres?: string[]; progreso?: Progreso; temporada?: EnTemporada; cierre?: Cierre; logros?: TituloNuevo[]; jefe?: JefeDeLaSemana | null; guerra?: GuerraDeLaSemana | null; finDeGuerra?: FinDeGuerra; tutorial?: boolean };
+export type RespuestaDeCuenta = { cuenta: CuentaTcg | null; mazos: MazoRemoto[]; coleccion?: Coleccion; sobres?: string[]; progreso?: Progreso; temporada?: EnTemporada; cierre?: Cierre; logros?: TituloNuevo[]; jefe?: JefeDeLaSemana | null; guerra?: GuerraDeLaSemana | null; finDeGuerra?: FinDeGuerra; draft?: DraftEnMenu; tutorial?: boolean };
 type Guardado = "si" | "guardando" | "error";
+
+/** Dónde guarda la pestaña la partida online en curso, para volver a ella al recargar. */
+export const CLAVE_SALA = "vtd-tcg-sala";
 
 const ESPERA_GUARDAR_MS = 800;
 
@@ -86,6 +90,7 @@ export function useCuentaTcg() {
   const [titulos, setTitulos] = useState<TituloNuevo[]>([]);
   const [jefe, setJefe] = useState<JefeDeLaSemana | null>(null);
   const [guerra, setGuerra] = useState<GuerraDeLaSemana | null>(null);
+  const [draft, setDraft] = useState<DraftEnMenu | null>(null);
   const [finDeGuerra, setFinDeGuerra] = useState<FinDeGuerra | null>(null);
   /** Mazo que hay que mostrar; cambia al cargar o al pasar a otro, no con cada edición. `null` = cargando. */
   const [abierto, setAbierto] = useState<{ mazo: MazoGuardado | null } | null>(null);
@@ -187,6 +192,7 @@ export function useCuentaTcg() {
         setJefe(r.jefe ?? null);
         setGuerra(r.guerra ?? null);
         setFinDeGuerra(r.finDeGuerra ?? null);
+        setDraft(r.draft ?? null);
         const q = reconciliar(local(), leerVinculo(localStorage.getItem(CLAVE_VINCULO)), r.mazos, r.coleccion);
         abrir(q.mazo, q.id);
         if (q.subir && q.mazo) {
@@ -272,6 +278,7 @@ export function useCuentaTcg() {
     setJefe(null);
     setGuerra(null);
     setFinDeGuerra(null);
+    setDraft(null);
     setTutorial(false);
     abrir(null, null);
   }, [abrir, subir]);
@@ -290,8 +297,9 @@ export function useCuentaTcg() {
       setJefe(r.jefe ?? null);
       setGuerra(r.guerra ?? null);
       setFinDeGuerra((f) => r.finDeGuerra ?? f);
+      setDraft(r.draft ?? null);
     }
   }, []);
 
-  return { cuenta, mazos, coleccion, sobres, progreso, temporada, cierre, titulos, jefe, guerra, finDeGuerra, tutorial, refrescar, abierto, activo, guardado, error, guardar, elegir, nuevo, borrar, salir };
+  return { cuenta, mazos, coleccion, sobres, progreso, temporada, cierre, titulos, jefe, guerra, finDeGuerra, draft, tutorial, refrescar, abierto, activo, guardado, error, guardar, elegir, nuevo, borrar, salir };
 }

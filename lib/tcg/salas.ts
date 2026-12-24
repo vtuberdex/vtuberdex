@@ -80,6 +80,8 @@ type Sala = {
   practica: NivelIa | null;
   /** Contra el jefe de la semana. */
   jefe: Jefe | null;
+  /** Duelo de una serie de draft: el día de ese draft. */
+  draft: string | null;
   /** Cuenta del juego de cada uno (`null` = invitado): nadie se empareja consigo mismo. */
   cuentas: [string | null, string | null];
   /** Hash de la red de cada uno en el Duelo Aleatorio (`null` = no se sabe). */
@@ -181,6 +183,7 @@ export function crearSala(
     ia: false,
     practica: null,
     jefe: null,
+    draft: null,
     cuentas: [cuenta, null],
     redes: [red, null],
     abandono: false,
@@ -476,12 +479,12 @@ export function sentarIa(codigo: string, mazo: MazoDeSala, ahora = Date.now(), s
 export function crearDueloIa(
   mazo: MazoDeSala,
   mazoIa: MazoDeSala,
-  { cuenta, nivel, rapida = false, jefe = null }: { cuenta: string; nivel: NivelIa; rapida?: boolean; jefe?: Jefe | null },
+  { cuenta, nivel, rapida = false, jefe = null, draft = null }: { cuenta: string; nivel: NivelIa; rapida?: boolean; jefe?: Jefe | null; draft?: string | null },
   ahora = Date.now(),
   semilla?: number,
 ): Entrada {
   const entrada = crearSala(mazo, ahora, { azar: true, cuenta, rapida });
-  Object.assign(sala(entrada.codigo), { practica: nivel, jefe });
+  Object.assign(sala(entrada.codigo), { practica: nivel, jefe, draft });
   sentarIa(entrada.codigo, mazoIa, ahora, semilla);
   return entrada;
 }
@@ -567,6 +570,8 @@ export type PartidaDeSala = {
   turnos: number;
   /** El jefe de la semana, si era contra él. */
   jefe?: Jefe;
+  /** El día del draft, si era de una serie. */
+  draft?: string;
 } & Actuacion;
 
 /**
@@ -574,6 +579,9 @@ export type PartidaDeSala = {
  * rendirse sería la forma rápida de cumplir misiones.
  */
 const cuentaLaPartida = (s: Sala) => s.azar && s.estado?.fase === "fin" && !(s.abandono && s.estado.turno < TURNOS_PARA_PREMIO);
+
+/** Con qué se identifica el duelo de una sala en lo que se anota: su código se puede repetir. */
+export const dueloDeSala = (codigo: string) => sala(codigo).tokens[0];
 
 /** Lo que falta anotar de un Duelo Aleatorio terminado, por cada jugador con cuenta. */
 export function partidasPorAnotar(codigo: string): PartidaDeSala[] {
@@ -585,7 +593,7 @@ export function partidasPorAnotar(codigo: string): PartidaDeSala[] {
   return ([0, 1] as const).flatMap((jugador) => {
     const cuenta = s.cuentas[jugador];
     const resultado = e.ganador === null ? "empate" : e.ganador === jugador ? "victoria" : "derrota";
-    return cuenta ? [{ jugador, cuenta, duelo: s.tokens[0], resultado, ia: s.ia ? RIVAL_IA[s.practica ?? "normal"] : 0, turnos: e.turno, ...(s.jefe ? { jefe: s.jefe } : {}), ...s.actuaciones[jugador] }] : [];
+    return cuenta ? [{ jugador, cuenta, duelo: s.tokens[0], resultado, ia: s.ia ? RIVAL_IA[s.practica ?? "normal"] : 0, turnos: e.turno, ...(s.jefe ? { jefe: s.jefe } : {}), ...(s.draft ? { draft: s.draft } : {}), ...s.actuaciones[jugador] }] : [];
   });
 }
 
@@ -711,7 +719,7 @@ export function exportarSala(codigo: string): { codigo: string; version: number;
   if (!s || s.guardada === s.version) {
     return null;
   }
-  const { mazo, tokens, estado, version, eventos, conocidas, faltas, azar, ia, practica, jefe, cuentas, redes, abandono, premio, rapida, retador, actuaciones, logros } = s;
+  const { mazo, tokens, estado, version, eventos, conocidas, faltas, azar, ia, practica, jefe, draft, cuentas, redes, abandono, premio, rapida, retador, actuaciones, logros } = s;
   return {
     codigo: s.codigo,
     version,
@@ -729,6 +737,7 @@ export function exportarSala(codigo: string): { codigo: string; version: number;
       ia,
       practica,
       jefe,
+      draft,
       cuentas,
       redes,
       abandono,
@@ -768,7 +777,7 @@ export function importarSala(datos: string, ahora = Date.now()): boolean {
   }
   const { codigo, tokens, mazo, estado, version, eventos, conocidas, faltas } = g;
   // Las salas guardadas antes del Duelo Aleatorio y de sus premios no traen estos.
-  const { azar = false, ia = false, practica = null, jefe = null, cuentas = [null, null], abandono = false, premio = null } = g;
+  const { azar = false, ia = false, practica = null, jefe = null, draft = null, cuentas = [null, null], abandono = false, premio = null } = g;
   const { logros = null, rapida = false, retador = null, redes = [null, null] } = g;
   // A una que ya venía a medias le puede faltar lo que se cuenta desde hace poco: eso, desde aquí.
   const actuaciones = [0, 1].map((j) => ({ ...actuacionVacia(), ...g.actuaciones?.[j] })) as [Actuacion, Actuacion];
@@ -785,6 +794,7 @@ export function importarSala(datos: string, ahora = Date.now()): boolean {
     ia,
     practica,
     jefe,
+    draft,
     cuentas,
     redes,
     abandono,

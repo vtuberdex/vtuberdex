@@ -11,8 +11,8 @@ import { useEffect, useState } from "react";
 import type { Reto } from "@/lib/tcg/salas";
 import type { DefCarta } from "@/lib/tcg/tipos";
 
-import { pedirCuenta, useCuentaTcg } from "./cuenta-tcg";
-import { CLAVE_SALA, postJson } from "./menu-tcg";
+import { CLAVE_SALA, pedirCuenta, useCuentaTcg } from "./cuenta-tcg";
+import { postJson } from "./menu-tcg";
 import { Dorso, MiniCarta } from "./mini-carta";
 import "./reto-tcg.css";
 

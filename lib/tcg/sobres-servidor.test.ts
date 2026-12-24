@@ -57,6 +57,7 @@ import { GET as verCuenta } from "@/app/api/game/cuenta/route";
 import { GET as verColeccion } from "@/app/api/game/coleccion/route";
 import { POST as duelo } from "@/app/api/game/duelo/route";
 import { POST as contraIa } from "@/app/api/game/ia/route";
+import { GET as verDraft, POST as usarDraft } from "@/app/api/game/draft/route";
 import { POST as elegirFaccion } from "@/app/api/game/guerra/route";
 import { GET as verAlbum, POST as taller } from "@/app/api/game/album/route";
 import { GET as verClasificacion } from "@/app/api/game/clasificacion/route";
@@ -88,6 +89,7 @@ const pedir = (method: string, cookie = "", cuerpo?: unknown, token = "") =>
     headers: { "content-type": "application/json", host: "localhost", "x-real-ip": `10.0.${++turno >> 8}.${turno % 256}`, cookie, "x-sala-token": token },
     ...(method === "GET" ? {} : { body: JSON.stringify(cuerpo ?? {}) }),
   });
+const draft = (r: Request) => (r.method === "GET" ? verDraft(r) : usarDraft(r));
 const json = async (r: Response | Promise<Response>) => (await r).json();
 
 async function cuentaDe(id: number) {
@@ -409,6 +411,67 @@ describe("guerra de facciones", () => {
     expect((await cambiarPerfil(pedir("POST", ana.cookie, { marco: "alba" }))).status).toBe(200);
     expect((await perfil()).marco.slug).toBe("alba");
     expect((await cambiarPerfil(pedir("POST", ana.cookie, { marco: "bruma" }))).status).toBe(403);
+  });
+});
+
+describe("draft", () => {
+  const salas = () => (globalThis as unknown as { __vtdSalas: { salas: Map<string, { version: number; estado: Estado }> } }).__vtdSalas.salas;
+  const armado = async (cookie: string) => {
+    let d = await json(draft(pedir("GET", cookie)));
+    while (d.opciones.length) {
+      d = await json(draft(pedir("POST", cookie, { paso: d.paso, codigo: d.opciones[0].codigo })));
+    }
+    return d;
+  };
+  const jugar = async (cookie: string, ganador: 0 | 1 | null) => {
+    const { codigo, token } = await json(draft(pedir("POST", cookie, { jugar: true })));
+    const s = salas().get(codigo)!;
+    s.estado = { ...s.estado, fase: "fin", ganador };
+    s.version += 1;
+    return (await json(preguntar(pedir("GET", "", undefined, token), { params: Promise.resolve({ codigo }) }))) as VistaDeSala;
+  };
+
+  test("se elige una de tres, un doble toque no elige dos y las cartas no entran en la colección", async () => {
+    const ana = await cuentaDe(1005);
+    const { coleccion } = await json(verCuenta(pedir("GET", ana.cookie)));
+    const d = await json(draft(pedir("GET", ana.cookie)));
+    expect(d).toMatchObject({ paso: 0, total: 12, elegidas: [], terminado: false });
+    const elegir = () => draft(pedir("POST", ana.cookie, { paso: 0, codigo: d.opciones[1].codigo }));
+    expect((await json(elegir())).elegidas).toEqual([d.opciones[1]]);
+    expect((await json(elegir())).paso).toBe(1);
+    // Una que no se le ofreció no entra, ni se juega a medio armar.
+    expect((await json(draft(pedir("POST", ana.cookie, { paso: 1, codigo: d.opciones[1].codigo })))).paso).toBe(1);
+    expect((await draft(pedir("POST", ana.cookie, { jugar: true }))).status).toBe(409);
+    expect((await armado(ana.cookie)).elegidas).toHaveLength(12);
+    expect((await json(verCuenta(pedir("GET", ana.cookie)))).coleccion).toEqual(coleccion);
+    expect((await draft(pedir("GET"))).status).toBe(401);
+  });
+
+  test("tres victorias cierran la serie con su premio, y ya no se juega más hoy", async () => {
+    const ana = await cuentaDe(1005);
+    await armado(ana.cookie);
+    await jugar(ana.cookie, 0);
+    expect(await json(draft(pedir("GET", ana.cookie)))).toMatchObject({ victorias: 1, derrotas: 0 });
+    // Un empate no cuenta.
+    await jugar(ana.cookie, null);
+    await jugar(ana.cookie, 0);
+    const ultima = await jugar(ana.cookie, 0);
+    expect(ultima.logros).toContainEqual({ tipo: "sobre", texto: "Draft con 3 victorias (2 sobres)" });
+    expect((await json(verCuenta(pedir("GET", ana.cookie)))).draft).toMatchObject({ victorias: 3, derrotas: 0, terminado: true });
+    expect((await draft(pedir("POST", ana.cookie, { jugar: true }))).status).toBe(409);
+  });
+
+  test("dejar un duelo a medias cuenta como derrota, y lo ganado se cobra igual", async () => {
+    const ana = await cuentaDe(1005);
+    await armado(ana.cookie);
+    await jugar(ana.cookie, 0);
+    await jugar(ana.cookie, 0);
+    const antes = (await json(verCuenta(pedir("GET", ana.cookie)))).sobres.length;
+    for (let i = 0; i < 2; i++) {
+      expect((await draft(pedir("POST", ana.cookie, { jugar: true }))).status).toBe(200);
+    }
+    expect(await json(draft(pedir("GET", ana.cookie)))).toMatchObject({ victorias: 2, derrotas: 2, terminado: true });
+    expect((await json(verCuenta(pedir("GET", ana.cookie)))).sobres).toHaveLength(antes + 1);
   });
 });
 

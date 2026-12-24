@@ -6,6 +6,7 @@
  * La sesión va en una cookie `HttpOnly` (no en `localStorage`, que lee cualquier script de la página) y
  * `SameSite=Lax`; además toda escritura comprueba el origen.
  */
+import { redDeLaPeticion } from "@/lib/anti-scraping.mjs";
 import { correoDeJuego, enviarCorreo } from "@/lib/correo.mjs";
 import { esCorreoBienFormado } from "@/lib/correo-formato.mjs";
 import { dbConDiario } from "@/lib/diario.mjs";
@@ -32,11 +33,14 @@ import { anularToken, consumirToken, crearToken, envioPermitido } from "@/server
 
 import { albumDe, fabricar, reciclar } from "./album";
 import { abrirSobreDe, cartasDeLaColeccion, catalogo, coleccionDe } from "./coleccion";
+import { draftDeHoy, draftParaMenu, elegirCarta, empezarDuelo } from "./draft";
 import { cerrarGuerras, guerraParaMenu, llevarMarco, unirse } from "./guerra";
 import { jefeParaMenu } from "./jefe";
 import { cobrarLogros, llevarTitulo } from "./logros";
+import { puedeCrearSala, respuestaDeError } from "./mazos";
 import { perfilDe } from "./perfil";
 import { progresoDeCuenta } from "./progreso";
+import { guardarSala, podarSalas } from "./salas-guardadas";
 import { cerrarTemporadas, clasificacionPara, enTemporada, historiaDe } from "./temporadas";
 
 const COOKIE = "vtd_tcg";
@@ -187,6 +191,7 @@ export function verCuenta(request: Request): Promise<Response> {
       tutorial: await tutorialPendiente(yo.cuenta),
       jefe: await jefeParaMenu(yo.cuenta),
       guerra: await guerraParaMenu(yo),
+      draft: await draftParaMenu(yo.cuenta),
       ...(cierre ? { cierre } : {}),
       ...(finDeGuerra ? { finDeGuerra } : {}),
       ...(logros.length ? { logros } : {}),
@@ -307,6 +312,30 @@ export function verPerfil(request: Request): Promise<Response> {
       return fallo(404, "sin_perfil", "Ese VTuber todavía no juega.");
     }
     return responder({ nombre: cartas.get(clave)?.def.nombre, slug, propio: cuenta === yo.cuenta, perfil: await perfilDe(cuenta) });
+  });
+}
+
+/** El draft de hoy: verlo, elegir una carta (`{ paso, codigo }`) o empezar un duelo de la serie (`{ jugar: true }`). */
+export function jugarDraft(request: Request): Promise<Response> {
+  return atender(request, async (cuerpo) => {
+    const yo = await quienEs(request);
+    if (!yo) {
+      return SIN_SESION();
+    }
+    if (cuerpo.jugar !== true) {
+      return responder(typeof cuerpo.codigo === "string" ? await elegirCarta(yo.cuenta, { paso: Number(cuerpo.paso), codigo: cuerpo.codigo }) : await draftDeHoy(yo.cuenta));
+    }
+    if (!puedeCrearSala(redDeLaPeticion(request.headers))) {
+      return fallo(429, "demasiadas_salas", "Empezaste muchas partidas seguidas. Espera un rato.");
+    }
+    try {
+      const entrada = await empezarDuelo(yo.cuenta);
+      await podarSalas();
+      await guardarSala(entrada.codigo);
+      return responder(entrada);
+    } catch (error) {
+      return respuestaDeError(error);
+    }
   });
 }
 

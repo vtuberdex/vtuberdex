@@ -91,6 +91,7 @@ describe("entrar", () => {
       // El catálogo de esta prueba está vacío: no hay a quién poner ni facciones que luchen.
       jefe: null,
       guerra: null,
+      draft: { paso: 0, total: 12, victorias: 0, derrotas: 0, terminado: false },
     });
   });
 
