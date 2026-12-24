@@ -96,6 +96,12 @@ async function compensarRetiradas(cuenta: string, guardada: Record<string, numbe
   }
 }
 
+/** Las claves de esos VTubers (`v:<id>`), para anotar qué cartas se jugaron. */
+export async function clavesDe(slugs: string[]): Promise<string[]> {
+  const { claveDe } = await catalogo();
+  return slugs.flatMap((slug) => claveDe.get(slug) ?? []);
+}
+
 async function crearInicial(yo: Yo) {
   // Recién leído: quien acaba de inscribirse tiene que encontrar su propia carta.
   const { cartas, claveDe } = await catalogo({ fresco: true });

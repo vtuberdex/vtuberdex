@@ -52,6 +52,7 @@ type VistaSala = {
   rivalUnido: boolean;
   rivalIa: boolean;
   premio?: Premio;
+  logros?: string[] | null;
   error?: string;
   detail?: string;
 };
@@ -340,6 +341,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
   const [rivalConectado, setRivalConectado] = useState(true);
   const [rivalIa, setRivalIa] = useState(false);
   const [premio, setPremio] = useState<Premio>();
+  const [logros, setLogros] = useState<string[]>([]);
   const [reloj, setReloj] = useState<{ mio: boolean; vence: number } | null>(null);
   const [salaPerdida, setSalaPerdida] = useState(false);
   const [saliendo, setSaliendo] = useState(false);
@@ -392,7 +394,8 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
     // Una respuesta vieja que llega tarde (de antes del final) no borra el premio.
     if (v.version >= version.current) {
       setPremio(v.premio);
-      premioPendiente.current = v.premio === "pendiente";
+      setLogros(v.logros ?? []);
+      premioPendiente.current = v.premio === "pendiente" || v.logros === null;
     }
     const vence = v.reloj ? Date.now() + v.reloj.restanteMs : 0;
     // El viaje por la red mueve la hora unos milisegundos en cada respuesta: solo se cambia si es otro reloj.
@@ -871,6 +874,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
               revancha={online ? undefined : nueva}
               salir={alSalir}
               premio={premio}
+              logros={logros}
             />
           ) : null}
 

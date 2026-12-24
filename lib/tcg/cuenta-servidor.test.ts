@@ -84,6 +84,7 @@ describe("entrar", () => {
       mazos: [],
       coleccion: { vtubers: {}, apoyo: {} },
       sobres: [],
+      progreso: expect.objectContaining({ primeraVictoria: false, racha: { dias: 0, hoy: false } }),
     });
   });
 

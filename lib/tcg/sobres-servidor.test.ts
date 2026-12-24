@@ -193,15 +193,30 @@ describe("ganar el Duelo Aleatorio", () => {
     return { a, b, rendirse, mirar };
   }
 
-  test("da un sobre a quien gana aunque ya haya cerrado la página, y uno solo", async () => {
+  test("da su sobre a quien gana aunque ya haya cerrado la página, más el de la primera victoria del día, una sola vez", async () => {
     const [ana, beto] = [await cuentaDe(1005), await cuentaDe(1006)];
     const d = await ganado(ana.cookie, beto.cookie);
     await d.rendirse();
-    expect((await json(verCuenta(pedir("GET", ana.cookie)))).sobres).toHaveLength(1);
-    expect((await d.mirar(d.a.token)).premio).toBe("dado");
-    expect((await d.mirar(d.b.token)).premio).toBeUndefined();
-    expect((await json(verCuenta(pedir("GET", ana.cookie)))).sobres).toHaveLength(1);
+    expect((await json(verCuenta(pedir("GET", ana.cookie)))).sobres).toHaveLength(2);
+    expect(await d.mirar(d.a.token)).toMatchObject({ premio: "dado", logros: ["Primera victoria del día"] });
+    const deBeto = await d.mirar(d.b.token);
+    expect([deBeto.premio, deBeto.logros]).toEqual([undefined, []]);
+    const cuenta = await json(verCuenta(pedir("GET", ana.cookie)));
+    expect(cuenta.sobres).toHaveLength(2);
+    expect(cuenta.progreso).toMatchObject({ primeraVictoria: true, racha: { dias: 1, hoy: true } });
     expect((await json(verCuenta(pedir("GET", beto.cookie)))).sobres).toHaveLength(0);
+  });
+
+  test("la segunda victoria del día da el sobre del duelo, sin repetir el de la primera", async () => {
+    const [ana, beto] = [await cuentaDe(1005), await cuentaDe(1006)];
+    await (await ganado(ana.cookie, beto.cookie)).rendirse();
+    __vaciarSalas();
+    const d = await ganado(ana.cookie, beto.cookie);
+    await d.rendirse();
+    expect((await d.mirar(d.a.token)).logros?.includes("Primera victoria del día")).toBe(false);
+    const { progreso } = await json(verCuenta(pedir("GET", ana.cookie)));
+    // Si hoy toca «Juega 2 duelos», ya la cumplió.
+    expect(progreso.misiones.filter((m: { id: string; hecho: number }) => m.id === "duelos" && m.hecho !== 2)).toEqual([]);
   });
 
   test("si la base falla al terminar, el premio queda pendiente y llega después", async () => {
@@ -210,10 +225,10 @@ describe("ganar el Duelo Aleatorio", () => {
     const d = await ganado(ana.cookie, beto.cookie);
     h.falla = true;
     await d.rendirse();
-    expect((await d.mirar(d.a.token)).premio).toBe("pendiente");
+    expect(await d.mirar(d.a.token)).toMatchObject({ premio: "pendiente", logros: null });
     h.falla = false;
-    expect((await d.mirar(d.a.token)).premio).toBe("dado");
-    expect((await json(verCuenta(pedir("GET", ana.cookie)))).sobres).toHaveLength(1);
+    expect(await d.mirar(d.a.token)).toMatchObject({ premio: "dado", logros: ["Primera victoria del día"] });
+    expect((await json(verCuenta(pedir("GET", ana.cookie)))).sobres).toHaveLength(2);
     vi.restoreAllMocks();
   });
 });
