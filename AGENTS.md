@@ -335,6 +335,10 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
 - **Jefe de la semana** (`lib/tcg/jefe.ts`, `app/game/_servidor/jefe.ts`, `jefe-tcg.tsx`): una Legendaria distinta cada lunes, sorteada con la fecha (sin
   tabla ni proceso programado), con 40 PV (`Reglas.pvJefe`, siempre el jugador 1) y un mazo de su facción que juega la IA difícil. Se entra por
   `/api/game/ia` con `jefe: true`. Vencerlo da tres sobres una vez por semana (`jefe:<lunes>:n`); repetirlo, lo de cualquier victoria.
+- **Draft** (`/game/draft`, `lib/tcg/draft.ts`, `app/game/_servidor/draft.ts`, `server/src/tcg-draft.mjs`): uno al día. Doce veces, una carta de tres; con ellas y
+  apoyo se arma un mazo de 40 y se juega una serie contra la IA hasta 3 victorias o 2 derrotas. Las cartas son prestadas: es la única excepción a jugar
+  solo con lo propio. Las opciones salen de la cuenta y el día, sin guardarlas. Cada duelo se anota como derrota al empezar y pasa a victoria al ganar:
+  así cerrar la página no lo borra.
 - **Guerra de facciones** (`lib/tcg/guerra.ts`, `app/game/_servidor/guerra.ts`, `server/src/tcg-guerra.mjs`, `guerra-tcg.tsx`): cada lunes luchan dos facciones
   madre, sorteadas con la fecha. El bando (`tcg_bando`) se elige una vez por semana y cuentan los fans desde ese día; suman los 5 mejores de cada uno, para que
   no gane la que más gente eligió. Al volver tras el domingo se cierra: quien ganó y aportó 60 fans se lleva el marco (`marco:<facción>` en `tcg_logro`),

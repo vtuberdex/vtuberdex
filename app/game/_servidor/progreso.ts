@@ -10,6 +10,7 @@ import { anotarPartida, cartasJugadas, diasJugados, partidasDesde } from "@/serv
 import { darSobre, origenesPorDar } from "@/server/src/tcg-sobres.mjs";
 
 import { catalogo, clavesDe } from "./coleccion";
+import { cerrarDuelo } from "./draft";
 import { cobrarLogros } from "./logros";
 import { hoyEnElJuego, historiaDe } from "./temporadas";
 
@@ -22,7 +23,7 @@ export async function progresoDeCuenta(cuenta: string, hoy = hoyEnElJuego()): Pr
 }
 
 /** Anota la partida y da los sobres de las metas que cumplió. Devuelve lo que consiguió. Repetirla no da nada dos veces. */
-export async function anotarYPremiar({ cuenta, duelo, resultado, ia, turnos, conteo, slugs, apoyos, jefe }: PartidaDeSala): Promise<Logro[]> {
+export async function anotarYPremiar({ cuenta, duelo, resultado, ia, turnos, conteo, slugs, apoyos, jefe, draft }: PartidaDeSala): Promise<Logro[]> {
   const e = await ejecutorDeSolicitudes();
   const dia = hoyEnElJuego();
   const claves = await clavesDe(slugs);
@@ -50,6 +51,7 @@ export async function anotarYPremiar({ cuenta, duelo, resultado, ia, turnos, con
   return [
     ...fansGanados(antes, await historiaDe(cuenta), temporadaDe(dia)),
     ...sobres,
+    ...(draft ? await cerrarDuelo({ cuenta, dia: draft, duelo, resultado }) : []),
     ...titulos,
     ...(await maestriasRecien(cuenta, claves, resultado === "victoria")),
   ];

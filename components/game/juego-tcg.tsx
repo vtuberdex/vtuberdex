@@ -47,9 +47,9 @@ const CLAVE_TIPS = "tcg-tips";
 export type MazoPropio = { defs: DefCarta[]; codigos: string[]; insignia?: string };
 /**
  * Partida online: la sala y el token de quien juega. `azar` = Duelo Aleatorio (sin código que compartir); `ia` = la
- * eligió contra la IA, que con cuenta también se juega en el servidor para que pueda dar premios (`jefe`: la carta del de esta semana).
+ * eligió contra la IA, que con cuenta también se juega en el servidor para que pueda dar premios (`jefe`: la carta del de esta semana; `draft`: un duelo de la serie).
  */
-export type Online = { codigo: string; token: string; azar?: boolean; ia?: { nivel: NivelIa; rapida: boolean; jefe?: DefCarta } };
+export type Online = { codigo: string; token: string; azar?: boolean; ia?: { nivel: NivelIa; rapida: boolean; jefe?: DefCarta; draft?: true } };
 
 /** Respuesta de la sala (ver `lib/tcg/salas.ts`). */
 type VistaSala = {
@@ -945,7 +945,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir, nivel = "
                     }
                   : undefined
               }
-              subir={estado.ganador === 0 || aprender ? subir : undefined}
+              subir={estado.ganador === 0 || aprender || online?.ia?.draft ? subir : undefined}
             />
           ) : null}
 
