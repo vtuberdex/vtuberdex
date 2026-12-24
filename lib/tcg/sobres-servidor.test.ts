@@ -50,11 +50,13 @@ vi.mock("@/lib/solicitudes.mjs", () => ({
 import { GET as verCuenta } from "@/app/api/game/cuenta/route";
 import { GET as verColeccion } from "@/app/api/game/coleccion/route";
 import { POST as duelo } from "@/app/api/game/duelo/route";
+import { GET as verPerfil } from "@/app/api/game/perfil/route";
 import { POST as crear } from "@/app/api/game/salas/route";
 import { DELETE as dejar, GET as preguntar } from "@/app/api/game/salas/[codigo]/route";
 import { POST as abrir } from "@/app/api/game/sobres/route";
 import { ejecutorSqlite } from "@/server/src/solicitudes.mjs";
-import { abrirSesionDeJuego } from "@/server/src/tcg-cuentas.mjs";
+import { abrirSesionDeJuego, guardarMazoDeCuenta } from "@/server/src/tcg-cuentas.mjs";
+import { anotarPartida } from "@/server/src/tcg-partidas.mjs";
 import { darSobre } from "@/server/src/tcg-sobres.mjs";
 
 import { problemasDelMazo, totalDe, type MazoGuardado } from "./mazo-guardado";
@@ -198,7 +200,7 @@ describe("ganar el Duelo Aleatorio", () => {
     const d = await ganado(ana.cookie, beto.cookie);
     await d.rendirse();
     expect((await json(verCuenta(pedir("GET", ana.cookie)))).sobres).toHaveLength(2);
-    expect(await d.mirar(d.a.token)).toMatchObject({ premio: "dado", logros: ["Primera victoria del día"] });
+    expect(await d.mirar(d.a.token)).toMatchObject({ premio: "dado", logros: [{ tipo: "sobre", texto: "Primera victoria del día" }] });
     const deBeto = await d.mirar(d.b.token);
     expect([deBeto.premio, deBeto.logros]).toEqual([undefined, []]);
     const cuenta = await json(verCuenta(pedir("GET", ana.cookie)));
@@ -213,7 +215,7 @@ describe("ganar el Duelo Aleatorio", () => {
     __vaciarSalas();
     const d = await ganado(ana.cookie, beto.cookie);
     await d.rendirse();
-    expect((await d.mirar(d.a.token)).logros?.includes("Primera victoria del día")).toBe(false);
+    expect((await d.mirar(d.a.token)).logros?.some((l) => l.texto === "Primera victoria del día")).toBe(false);
     const { progreso } = await json(verCuenta(pedir("GET", ana.cookie)));
     // Si hoy toca «Juega 2 duelos», ya la cumplió.
     expect(progreso.misiones.filter((m: { id: string; hecho: number }) => m.id === "duelos" && m.hecho !== 2)).toEqual([]);
@@ -227,9 +229,41 @@ describe("ganar el Duelo Aleatorio", () => {
     await d.rendirse();
     expect(await d.mirar(d.a.token)).toMatchObject({ premio: "pendiente", logros: null });
     h.falla = false;
-    expect(await d.mirar(d.a.token)).toMatchObject({ premio: "dado", logros: ["Primera victoria del día"] });
+    expect(await d.mirar(d.a.token)).toMatchObject({ premio: "dado", logros: [{ tipo: "sobre", texto: "Primera victoria del día" }] });
     expect((await json(verCuenta(pedir("GET", ana.cookie)))).sobres).toHaveLength(2);
     vi.restoreAllMocks();
+  });
+});
+
+describe("perfil de jugador", () => {
+  const perfil = (cookie: string, de = "") =>
+    verPerfil(new Request(`http://localhost/api/game/perfil${de && `?de=${de}`}`, { headers: { host: "localhost", cookie } }));
+  const jugada = (cuenta: string, duelo: string, resultado: string, cartas: string[], ahora: number) =>
+    anotarPartida(h.e, { duelo, cuenta, dia: "2026-12-24", resultado, ia: true, turnos: 20, conteo: {}, cartas, ahora });
+
+  test("cuenta la marca, la maestría y cómo le va a tu carta con los demás", async () => {
+    const [ana, beto] = [await cuentaDe(1005), await cuentaDe(1006)];
+    await jugada(ana.cuenta, "d1", "derrota", ["v:1010"], 1);
+    await jugada(ana.cuenta, "d2", "victoria", ["v:1010", "v:1011", "v:9999"], 2);
+    await jugada(beto.cuenta, "d3", "victoria", ["v:1005"], 3);
+    await darSobre(h.e, { cuenta: beto.cuenta, origen: "duelo:x", tope: 9 });
+    await guardarMazoDeCuenta(h.e, { cuenta: beto.cuenta, datos: JSON.stringify({ vtubers: { "v-5": 2 }, apoyo: {} }) });
+    await jugada(beto.cuenta, "d4", "derrota", ["v:1005", "v:1006"], 4);
+
+    const r = await json(perfil(ana.cookie));
+    expect(r).toMatchObject({ slug: "v-5", propio: true });
+    expect(r.perfil).toMatchObject({ victorias: 1, derrotas: 1, empates: 0, rachas: { actual: 1, mejor: 1 }, ultimas: ["derrota", "victoria"] });
+    // La que ya no está en el juego (v:9999) no sale.
+    expect(r.perfil.cartas.map((c: { carta: { slug: string }; puntos: number }) => [c.carta.slug, c.puntos])).toEqual([["v-10", 3], ["v-11", 2]]);
+    expect(r.perfil.propias).toMatchObject([{ carta: { slug: "v-5" }, mazos: 1, partidas: 2, victorias: 1, sobres: 0 }]);
+  });
+
+  test("otro jugador lo ve por su slug; sin cuenta no, y quien no juega no tiene", async () => {
+    const [ana, beto] = [await cuentaDe(1005), await cuentaDe(1006)];
+    await jugada(beto.cuenta, "d3", "victoria", [], 3);
+    expect(await json(perfil(ana.cookie, "v-6"))).toMatchObject({ nombre: "V6", propio: false, perfil: { victorias: 1 } });
+    expect((await perfil(ana.cookie, "v-7")).status).toBe(404);
+    expect((await perfil("", "v-6")).status).toBe(401);
   });
 });
 

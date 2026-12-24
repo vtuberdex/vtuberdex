@@ -17,6 +17,7 @@ import { decidirAccion } from "@/lib/tcg/ia";
 import { accionesLegales, aplicarAccion, buscarEnMesa, cartasConVod, costeEfectivo, crearPartida, defDe, eleccionActual, habilidadesDe, motivoParaNoJugar } from "@/lib/tcg/motor";
 import { explicacionesEnMesa, PALABRAS_CLAVE } from "@/lib/tcg/palabras-clave";
 import { NOMBRE_TIPO, type Accion, type DefCarta, type Estado, type Evento, type JugadorId } from "@/lib/tcg/tipos";
+import type { Logro } from "@/lib/tcg/misiones";
 import type { Premio } from "@/lib/tcg/salas";
 import { textoPara } from "@/lib/tcg/vista";
 
@@ -52,7 +53,7 @@ type VistaSala = {
   rivalUnido: boolean;
   rivalIa: boolean;
   premio?: Premio;
-  logros?: string[] | null;
+  logros?: Logro[] | null;
   error?: string;
   detail?: string;
 };
@@ -341,7 +342,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
   const [rivalConectado, setRivalConectado] = useState(true);
   const [rivalIa, setRivalIa] = useState(false);
   const [premio, setPremio] = useState<Premio>();
-  const [logros, setLogros] = useState<string[]>([]);
+  const [logros, setLogros] = useState<Logro[]>([]);
   const [reloj, setReloj] = useState<{ mio: boolean; vence: number } | null>(null);
   const [salaPerdida, setSalaPerdida] = useState(false);
   const [saliendo, setSaliendo] = useState(false);

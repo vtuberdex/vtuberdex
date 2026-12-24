@@ -146,7 +146,10 @@ export function JuegoTcg({
               {cuenta ? (
                 <>
                   <span className="min-w-0 truncate">
-                    Juegas como <strong className="text-[#f3efff]">{cuenta.nombre}</strong>
+                    Juegas como{" "}
+                    <Link href="/game/perfil" className="font-bold text-[#f3efff] underline decoration-[#4ff0c8] decoration-2 underline-offset-4 hover:text-[#4ff0c8]">
+                      {cuenta.nombre}
+                    </Link>
                   </span>
                   <button type="button" onClick={() => void cuentaTcg.salir()} className="shrink-0 underline hover:text-white">
                     Salir

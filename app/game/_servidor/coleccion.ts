@@ -24,7 +24,7 @@ type Catalogo = { cartas: Map<string, { def: DefCarta; ficha?: FichaTcg }>; clav
 const CATALOGO_MS = 5 * 60_000;
 const memoria = globalThis as unknown as { __vtdTcgCatalogo?: { hasta: number; datos: Promise<Catalogo> } };
 
-async function catalogo({ fresco = false } = {}): Promise<Catalogo> {
+export async function catalogo({ fresco = false } = {}): Promise<Catalogo> {
   const previo = memoria.__vtdTcgCatalogo;
   if (previo && !fresco && Date.now() < previo.hasta) {
     const datos = await previo.datos;

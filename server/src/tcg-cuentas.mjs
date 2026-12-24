@@ -136,3 +136,27 @@ export async function borrarMazoDeCuenta(ejecutor, { cuenta, id }) {
   const r = await e.execute("DELETE FROM tcg_mazo WHERE id = ? AND cuenta = ?", [id, cuenta]);
   return Number(r.rowsAffected) > 0;
 }
+
+/** La cuenta a la que pertenece una ficha, o `null` si su dueño nunca entró al juego. */
+export async function cuentaDeFicha(ejecutor, id) {
+  const e = await conTablas(ejecutor);
+  const { rows } = await e.execute("SELECT cuenta FROM tcg_cuenta_ficha WHERE vtuber_id = ?", [id]);
+  return rows[0] ? String(rows[0].cuenta) : null;
+}
+
+/** Ids de las fichas de una cuenta. */
+export async function fichasDeCuenta(ejecutor, cuenta) {
+  const e = await conTablas(ejecutor);
+  const { rows } = await e.execute("SELECT vtuber_id FROM tcg_cuenta_ficha WHERE cuenta = ? ORDER BY creado, vtuber_id", [cuenta]);
+  return rows.map((r) => Number(r.vtuber_id));
+}
+
+/** Cuántos mazos de OTROS llevan ese VTuber (los mazos guardan el slug). */
+export async function mazosAjenosCon(ejecutor, { slug, cuenta }) {
+  const e = await conTablas(ejecutor);
+  const { rows } = await e.execute(
+    "SELECT COUNT(*) AS n FROM tcg_mazo WHERE cuenta != ? AND EXISTS (SELECT 1 FROM json_each(datos, '$.vtubers') WHERE key = ?)",
+    [cuenta, slug],
+  );
+  return Number(rows[0].n);
+}

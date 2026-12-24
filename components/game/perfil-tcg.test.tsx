@@ -1,0 +1,62 @@
+// Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+vi.mock("./mini-carta", () => ({ MiniCarta: () => null }));
+
+import { PerfilTcg } from "./perfil-tcg";
+
+let respuesta: Response;
+const pedido = vi.fn();
+beforeEach(() => {
+  pedido.mockReset();
+  vi.stubGlobal("fetch", async (url: string) => {
+    pedido(url);
+    return respuesta;
+  });
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const carta = { codigo: "luna", nombre: "Luna" };
+const perfil = {
+  victorias: 2,
+  derrotas: 1,
+  empates: 0,
+  rachas: { actual: 2, mejor: 2 },
+  ultimas: ["derrota", "victoria", "victoria"],
+  cartas: [{ carta, partidas: 10, victorias: 6, puntos: 16, nivel: 2, siguiente: 40 }],
+  propias: [{ carta, jugadores: 1, sobres: 4, mazos: 0, partidas: 3, victorias: 1 }],
+};
+
+test("enseña la marca, la carta propia con los demás y la maestría", async () => {
+  respuesta = Response.json({ nombre: "Luna", slug: "luna", propio: true, perfil });
+  render(<PerfilTcg />);
+  expect(await screen.findByRole("heading", { name: "Luna" })).toBeTruthy();
+  expect(screen.getByText(/victorias en 3 duelos/)).toBeTruthy();
+  expect(screen.getByRole("list", { name: /Últimos 3 duelos/ }).children).toHaveLength(3);
+  expect(screen.getByText(/jugador más la tiene/)).toBeTruthy();
+  expect(screen.getByRole("img", { name: "Maestría 2 de 5" })).toBeTruthy();
+  expect(screen.getByText("24 puntos para otra")).toBeTruthy();
+});
+
+test("el de otro se pide por su slug; sin sesión invita a entrar", async () => {
+  respuesta = Response.json({ detail: "Tu sesión terminó." }, { status: 401 });
+  render(<PerfilTcg slug="mar" />);
+  expect(await screen.findByRole("link", { name: "Entrar con mi ficha" })).toBeTruthy();
+  expect(pedido).toHaveBeenCalledWith("/api/game/perfil?de=mar");
+});
+
+test("quien no ha jugado ve qué va a encontrar aquí", async () => {
+  respuesta = Response.json({
+    nombre: "Mar",
+    slug: "mar",
+    propio: true,
+    perfil: { ...perfil, victorias: 0, derrotas: 0, ultimas: [], cartas: [], propias: [{ ...perfil.propias[0], jugadores: 0 }] },
+  });
+  render(<PerfilTcg />);
+  expect(await screen.findByText(/Aún no termina ningún Duelo Aleatorio/)).toBeTruthy();
+  expect(screen.getByText(/Todavía no la tiene nadie más/)).toBeTruthy();
+});

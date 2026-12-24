@@ -1,12 +1,15 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
 /** Misiones, racha y evento de una cuenta: las reglas están en `lib/tcg/misiones.ts`, las partidas en `tcg_partida`. */
 import { ejecutorDeSolicitudes } from "@/lib/solicitudes.mjs";
-import { diaDe, lunesDe, premiosDe, progresoDe, type PartidaAnotada, type Progreso } from "@/lib/tcg/misiones";
+import { nivelRecien, type Uso } from "@/lib/tcg/maestria";
+import { diaDe, lunesDe, premiosDe, progresoDe, type Logro, type PartidaAnotada, type Progreso } from "@/lib/tcg/misiones";
 import type { PartidaDeSala } from "@/lib/tcg/salas";
-import { anotarPartida, diasJugados, partidasDesde } from "@/server/src/tcg-partidas.mjs";
+import { anotarPartida, cartasJugadas, diasJugados, partidasDesde } from "@/server/src/tcg-partidas.mjs";
 import { darSobre, origenesPorDar } from "@/server/src/tcg-sobres.mjs";
 
-import { clavesDe } from "./coleccion";
+import { catalogo, clavesDe } from "./coleccion";
+
+const MAESTRIAS_A_LA_VEZ = 3;
 
 export async function progresoDeCuenta(cuenta: string, hoy = diaDe(Date.now())): Promise<Progreso> {
   const e = await ejecutorDeSolicitudes();
@@ -14,11 +17,12 @@ export async function progresoDeCuenta(cuenta: string, hoy = diaDe(Date.now())):
   return progresoDe(partidas, await diasJugados(e, cuenta), hoy);
 }
 
-/** Anota la partida y da los sobres de las metas que cumplió. Devuelve esas metas. Repetirla no da nada dos veces. */
-export async function anotarYPremiar({ cuenta, duelo, resultado, ia, turnos, conteo, slugs }: PartidaDeSala): Promise<string[]> {
+/** Anota la partida y da los sobres de las metas que cumplió. Devuelve lo que consiguió. Repetirla no da nada dos veces. */
+export async function anotarYPremiar({ cuenta, duelo, resultado, ia, turnos, conteo, slugs }: PartidaDeSala): Promise<Logro[]> {
   const e = await ejecutorDeSolicitudes();
   const dia = diaDe(Date.now());
-  await anotarPartida(e, { duelo, cuenta, dia, resultado, ia, turnos, conteo, cartas: await clavesDe(slugs) });
+  const claves = await clavesDe(slugs);
+  await anotarPartida(e, { duelo, cuenta, dia, resultado, ia, turnos, conteo, cartas: claves });
   const premios = premiosDe(await progresoDeCuenta(cuenta, dia), dia);
   const nuevos = (await origenesPorDar(
     e,
@@ -30,8 +34,24 @@ export async function anotarYPremiar({ cuenta, duelo, resultado, ia, turnos, con
   }
   // El evento da varios sobres por la misma meta: se cuenta una vez, con cuántos son.
   const textos = premios.filter((p) => nuevos.includes(p.origen)).map((p) => p.texto);
-  return [...new Set(textos)].map((t) => {
+  const sobres = [...new Set(textos)].map((t): Logro => {
     const n = textos.filter((x) => x === t).length;
-    return n > 1 ? `${t} (${n} sobres)` : t;
+    return { tipo: "sobre", texto: n > 1 ? `${t} (${n} sobres)` : t };
   });
+  return [...sobres, ...(await maestriasRecien(cuenta, claves, resultado === "victoria"))];
+}
+
+/** Los niveles de maestría que subió con esta partida, los más altos primero. Con unos pocos basta para celebrarlo. */
+async function maestriasRecien(cuenta: string, claves: string[], gano: boolean): Promise<Logro[]> {
+  const usos = (await cartasJugadas(await ejecutorDeSolicitudes(), cuenta)) as (Uso & { carta: string })[];
+  const { cartas } = await catalogo();
+  return usos
+    .flatMap((u) => {
+      const nivel = claves.includes(u.carta) ? nivelRecien(u, gano) : null;
+      const nombre = cartas.get(u.carta)?.def.nombre;
+      return nivel && nombre ? [{ nivel, nombre }] : [];
+    })
+    .sort((a, b) => b.nivel - a.nivel)
+    .slice(0, MAESTRIAS_A_LA_VEZ)
+    .map(({ nivel, nombre }) => ({ tipo: "maestria", texto: `${nombre}, maestría ${nivel}` }));
 }

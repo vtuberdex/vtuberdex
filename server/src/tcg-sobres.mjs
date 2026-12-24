@@ -126,3 +126,14 @@ export async function abrirSobre(ejecutor, { cuenta, id, sortear, ahora = Date.n
   // Se vuelve a leer: si dos aperturas se cruzaron, vale lo que escribió la primera.
   return { cartas: JSON.parse(String((await leer()).cartas)), tengo: await coleccionDeCuenta(e, cuenta) };
 }
+
+/** Sobres AJENOS en los que salió la carta, y cuántos jugadores más la tienen (también por su mazo inicial). */
+export async function difusionDeCarta(ejecutor, { carta, cuenta }) {
+  const e = await conTablas(ejecutor);
+  const { rows } = await e.execute(
+    `SELECT SUM(origen != '${INICIAL}') AS sobres, COUNT(DISTINCT cuenta) AS jugadores FROM tcg_sobre
+     WHERE cuenta != ? AND abierto IS NOT NULL AND EXISTS (SELECT 1 FROM json_each(cartas) WHERE value = ?)`,
+    [cuenta, carta],
+  );
+  return { sobres: Number(rows[0].sobres ?? 0), jugadores: Number(rows[0].jugadores) };
+}
