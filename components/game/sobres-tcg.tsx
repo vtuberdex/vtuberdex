@@ -23,6 +23,7 @@ import { centroDe, crearEfectos, type Efectos, type Punto, sacudir } from "./efe
 import { Dorso, MiniCarta } from "./mini-carta";
 import { SinCuenta } from "./sin-cuenta";
 import { conectarSonido, detenerCierre, sonar } from "./sonidos";
+import { BotonCartel } from "./ver-cartel";
 import "./sobres-tcg.css";
 
 type Salida = { carta: DefCarta; copias: number; nueva: boolean };
@@ -320,6 +321,7 @@ function Naipe({
 export function SobresTcg() {
   /** `undefined` = cargando, `null` = invitado. */
   const [sobres, setSobres] = useState<string[] | null>();
+  const [jugador, setJugador] = useState("");
   const [fase, setFase] = useState<Fase>("cerrado");
   const [salidas, setSalidas] = useState<Salida[]>([]);
   const [vueltas, setVueltas] = useState<boolean[]>([]);
@@ -347,7 +349,12 @@ export function SobresTcg() {
       efectos.current = crearEfectos(lienzo.current);
     }
     pedirCuenta<RespuestaDeCuenta>("GET", "/api/game/cuenta")
-      .then((r) => vivo.current && setSobres(r.cuenta ? (r.sobres ?? []) : null))
+      .then((r) => {
+        if (vivo.current) {
+          setJugador(r.cuenta?.nombre ?? "");
+          setSobres(r.cuenta ? (r.sobres ?? []) : null);
+        }
+      })
       .catch((e: Error) => vivo.current && setError(e.message));
     return () => {
       vivo.current = false;
@@ -674,6 +681,7 @@ export function SobresTcg() {
   }
   const faltan = vueltas.filter((v) => !v).length;
   const quedan = sobres?.length ?? 0;
+  const legendaria = salidas.find((s) => s.carta.rareza === "legendaria")?.carta;
   const luz = RAREZA[ORDEN[nivel]].color;
   return (
     <main className="sbr-escena" data-fase={fase} data-estelar={estelar !== null} style={{ "--luz": luz } as CSSProperties}>
@@ -716,6 +724,12 @@ export function SobresTcg() {
                     <button type="button" className="sbr-boton sbr-principal" onClick={otro}>
                       Abrir otro sobre
                     </button>
+                  ) : null}
+                  {legendaria ? (
+                    <BotonCartel
+                      className="sbr-boton"
+                      cartel={{ titulo: "¡Legendaria!", jugador, detalle: `${legendaria.nombre} salió en su sobre`, cartas: [legendaria], colores: ["#ffd27a", "#ff9d4d", "#4ff0c8"] }}
+                    />
                   ) : null}
                   <Link href="/game/mazo" className={`sbr-boton ${quedan ? "" : "sbr-principal"}`}>
                     Armar mazo

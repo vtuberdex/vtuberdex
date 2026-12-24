@@ -189,11 +189,11 @@ export function JuegoTcg({
             void buscarDuelo();
           },
         };
-    return <Partida fichas={fichas} apoyos={apoyos} mazoPropio={null} online={null} alSalir={salir} nivel="facil" subir={duelo} aprender={cobrarTutorial} />;
+    return <Partida fichas={fichas} apoyos={apoyos} mazoPropio={null} online={null} alSalir={salir} jugador={cuenta?.nombre} nivel="facil" subir={duelo} aprender={cobrarTutorial} />;
   }
   if (modo.tipo === "ia") {
     const subir = subirDesde(modo.nivel, (n) => setModo({ ...modo, nivel: n, clave: claveNueva() }));
-    return <Partida key={modo.clave} fichas={fichas} apoyos={apoyos} mazoPropio={modo.mazo} online={null} alSalir={salir} nivel={modo.nivel} subir={subir} rapida={modo.rapida} />;
+    return <Partida key={modo.clave} fichas={fichas} apoyos={apoyos} mazoPropio={modo.mazo} online={null} alSalir={salir} jugador={cuenta?.nombre} nivel={modo.nivel} subir={subir} rapida={modo.rapida} />;
   }
   if (modo.tipo === "online") {
     const contraIa = modo.online.ia;
@@ -218,6 +218,7 @@ export function JuegoTcg({
         mazoPropio={null}
         online={modo.online}
         alSalir={salir}
+        jugador={cuenta?.nombre}
         {...(contraIa ? { otra: () => otra(contraIa.nivel), subir: subirDesde(contraIa.nivel, otra) } : {})}
       />
     );
