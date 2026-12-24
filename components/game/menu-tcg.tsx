@@ -16,6 +16,7 @@ import { mazoDesdeGuardado, problemasDelMazo, totalDe, type MazoGuardado } from 
 import { fetchConSesion } from "@/lib/sesion-cliente";
 import { NIVELES_IA, type NivelIa } from "@/lib/tcg/niveles-ia";
 import { REGLAS_POR_DEFECTO } from "@/lib/tcg/reglas";
+import type { Logro } from "@/lib/tcg/misiones";
 import { DIVISIONES, FANS, mesDe, nivelDeDivision } from "@/lib/tcg/temporadas";
 import { CLAVE_TUTORIAL } from "@/lib/tcg/tutorial";
 import type { DefCarta } from "@/lib/tcg/tipos";
@@ -25,11 +26,20 @@ import { pedirCuenta, useCuentaTcg } from "./cuenta-tcg";
 import { Partida, type MazoPropio, type Online } from "./juego-tcg";
 import { MetasTcg } from "./metas-tcg";
 
-type Modo = { tipo: "menu" } | { tipo: "ia"; mazo: MazoPropio | null; clave: number; nivel: NivelIa; rapida: boolean } | { tipo: "online"; online: Online };
+type Modo = { tipo: "menu" } | { tipo: "aprender" } | { tipo: "ia"; mazo: MazoPropio | null; clave: number; nivel: NivelIa; rapida: boolean } | { tipo: "online"; online: Online };
 
 export const CLAVE_SALA = "vtd-tcg-sala";
 const CLAVE_NIVEL = "tcg-nivel";
 const CLAVE_RAPIDA = "tcg-rapida";
+
+/** Los VTubers que hacen falta para los mazos de la primera partida (`partidaDeTutorial`). */
+const FICHAS_PARA_APRENDER = 14;
+
+/** Avisa que terminó la primera partida; a un invitado, o si falla la red, no le llega ningún sobre. */
+async function cobrarTutorial(): Promise<Logro[]> {
+  const r = await pedirCuenta<{ nuevo: boolean }>("POST", "/api/game/tutorial").catch(() => null);
+  return r?.nuevo ? [{ tipo: "sobre", texto: "Tu primera partida" }] : [];
+}
 
 async function cargarMazoPropio(m: MazoGuardado, apoyos: DefCarta[]): Promise<MazoPropio> {
   const { fichas } = await pedirCuenta<{ fichas: FichaTcg[] }>("GET", "/api/game/coleccion");
@@ -77,12 +87,18 @@ export function JuegoTcg({
 
   const [nivel, setNivel] = useState<NivelIa>("normal");
   const [rapida, setRapida] = useState(false);
+  const [yaAprendio, setYaAprendio] = useState(true);
   useEffect(() => {
     // Quien no ha jugado nunca empieza en Fácil; después manda lo último que eligió.
     const guardado = NIVELES_IA.find((n) => n.id === localStorage.getItem(CLAVE_NIVEL))?.id;
     setNivel(guardado ?? (localStorage.getItem(CLAVE_TUTORIAL) ? "normal" : "facil"));
     setRapida(localStorage.getItem(CLAVE_RAPIDA) === "si");
   }, []);
+  useEffect(() => {
+    if (modo.tipo === "menu") {
+      setYaAprendio(localStorage.getItem(CLAVE_TUTORIAL) !== null);
+    }
+  }, [modo]);
   const elegirNivel = (n: NivelIa) => {
     localStorage.setItem(CLAVE_NIVEL, n);
     setNivel(n);
@@ -139,8 +155,8 @@ export function JuegoTcg({
   };
 
   const jugarContraIa = async (n: NivelIa, conRapida: boolean) => {
-    // La primera partida va en el navegador, con sus explicaciones. Las de un invitado, todas: no hay dónde guardar premios.
-    if (cuenta && localStorage.getItem(CLAVE_TUTORIAL)) {
+    // Un invitado juega en su navegador: no tiene dónde guardar premios.
+    if (cuenta) {
       entrarOnline({ ...(await postJson("/api/game/ia", { mazo: mazoListo, nivel: n, rapida: conRapida })), azar: true, ia: { nivel: n, rapida: conRapida } });
       return;
     }
@@ -161,6 +177,20 @@ export function JuegoTcg({
     );
   };
 
+  const buscarDuelo = () => accion(async () => entrarOnline({ ...(await postJson("/api/game/duelo", { mazo: mazoListo })), azar: true }));
+
+  if (modo.tipo === "aprender") {
+    const duelo = bloqueado
+      ? undefined
+      : {
+          texto: "Duelo Aleatorio",
+          hacer: () => {
+            salir();
+            void buscarDuelo();
+          },
+        };
+    return <Partida fichas={fichas} apoyos={apoyos} mazoPropio={null} online={null} alSalir={salir} nivel="facil" subir={duelo} aprender={cobrarTutorial} />;
+  }
   if (modo.tipo === "ia") {
     const subir = subirDesde(modo.nivel, (n) => setModo({ ...modo, nivel: n, clave: claveNueva() }));
     return <Partida key={modo.clave} fichas={fichas} apoyos={apoyos} mazoPropio={modo.mazo} online={null} alSalir={salir} nivel={modo.nivel} subir={subir} rapida={modo.rapida} />;
@@ -244,10 +274,23 @@ export function JuegoTcg({
             </p>
           ) : null}
 
+          {!cargando && fichas.length >= FICHAS_PARA_APRENDER && (cuenta ? cuentaTcg.tutorial : !yaAprendio) ? (
+            <button
+              type="button"
+              onClick={() => setModo({ tipo: "aprender" })}
+              className="flex min-h-16 items-center justify-between gap-4 rounded-2xl px-5 py-3 text-left shadow-[inset_0_0_0_1.5px_#ffd27a,0_0_30px_rgba(255,210,122,0.18)] transition hover:bg-[#ffd27a]/10 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+            >
+              <span>
+                <span className="block text-lg font-bold text-[#ffe2a6]">Tu primera partida</span>
+                <span className="block text-sm text-[#c9bdf5]">{cuenta ? "Un duelo corto para aprender, y un sobre" : "Un duelo corto para aprender"}</span>
+              </span>
+              <span className="shrink-0 rounded-full bg-[#ffd27a] px-4 py-1.5 text-sm font-bold text-[#120b24]">Empezar</span>
+            </button>
+          ) : null}
           <button
             type="button"
             disabled={bloqueado}
-            onClick={() => void accion(async () => entrarOnline({ ...(await postJson("/api/game/duelo", { mazo: mazoListo })), azar: true }))}
+            onClick={() => void buscarDuelo()}
             className="group relative flex min-h-20 flex-col items-center justify-center overflow-hidden rounded-2xl bg-[radial-gradient(circle_at_30%_20%,#b8ffeb,#4ff0c8_45%,#1a9e82)] text-[#120b24] shadow-[0_0_40px_rgba(79,240,200,0.35)] transition hover:-translate-y-0.5 hover:shadow-[0_0_56px_rgba(79,240,200,0.55)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white disabled:opacity-50"
           >
             <span className="text-xl font-bold">{ocupado ? "Preparando la mesa…" : "Duelo Aleatorio"}</span>

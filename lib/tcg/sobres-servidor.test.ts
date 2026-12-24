@@ -56,6 +56,7 @@ import { GET as verClasificacion } from "@/app/api/game/clasificacion/route";
 import { GET as verPerfil } from "@/app/api/game/perfil/route";
 import { POST as crear } from "@/app/api/game/salas/route";
 import { DELETE as dejar, GET as preguntar } from "@/app/api/game/salas/[codigo]/route";
+import { POST as terminarTutorial } from "@/app/api/game/tutorial/route";
 import { POST as abrir } from "@/app/api/game/sobres/route";
 import { hoyEnElJuego } from "@/app/game/_servidor/temporadas";
 import { ejecutorSqlite } from "@/server/src/solicitudes.mjs";
@@ -103,6 +104,17 @@ describe("mazo inicial", () => {
     expect(r.coleccion).toEqual({ vtubers: mazo.vtubers, apoyo: mazo.apoyo });
     expect(r.sobres).toEqual([]);
     expect(await json(verCuenta(pedir("GET", cookie)))).toEqual(r);
+  });
+
+  test("la primera partida da un sobre una sola vez, y a un invitado ninguno", async () => {
+    const { cookie } = await cuentaDe(1005);
+    expect((await json(verCuenta(pedir("GET", cookie)))).tutorial).toBe(true);
+    expect(await json(terminarTutorial(pedir("POST", cookie)))).toEqual({ nuevo: true });
+    expect(await json(terminarTutorial(pedir("POST", cookie)))).toEqual({ nuevo: false });
+    const r = await json(verCuenta(pedir("GET", cookie)));
+    expect(r.sobres).toHaveLength(1);
+    expect(r.tutorial).toBe(false);
+    expect((await terminarTutorial(pedir("POST"))).status).toBe(401);
   });
 
   test("el constructor recibe solo tus cartas, y un invitado ninguna", async () => {

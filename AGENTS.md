@@ -295,12 +295,16 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   jugada por consulta: lo que se gane ahí no se puede falsificar.
 - **Jugar contra la IA** (`POST /api/game/ia`, `crearDueloIa`; mad, 2026-12-24): con cuenta también va en el servidor y premia como un Duelo Aleatorio,
   con el mismo tope de sobres al día. En Fácil solo cuenta el sobre de la primera victoria. Sin reloj: nadie espera. Un invitado juega en su
-  navegador, sin premio, igual que la primera partida de cualquiera (lleva el tutorial). `tcg_partida.ia`: 0 persona, 1 normal, 2 fácil, 3 difícil.
+  navegador, sin premio. `tcg_partida.ia`: 0 persona, 1 normal, 2 fácil, 3 difícil.
 - **Reto por enlace** (`/game/reto/:codigo`, `retoDe`): la sala con un amigo, con el nombre de quien reta en el título para la vista previa. No se
   puede aceptar mientras quien reta no tenga la página abierta (al pasar a WhatsApp deja de sondear): le correría el reloj sin verlo.
 - **Niveles de la IA** (`lib/tcg/niveles-ia.ts`): Fácil (la primera partida), Normal (`ia.ts`, también la del Duelo Aleatorio) y Difícil (prueba
   cada jugada en una copia rebarajada, hasta 45 ms en el navegador y 12 en el servidor). Medido: la fácil gana 18 de cada 100 a la normal; la difícil, 75. **Partida rápida**
   (`REGLAS_RAPIDAS`): 20 PV y 3 Viewers, contra la IA y en retos; mediana de 23 turnos contra 32. El Duelo Aleatorio es siempre normal.
+- **Tutorial** (`lib/tcg/tutorial.ts`, `mano-guia.tsx`): el botón «Tu primera partida» del menú abre un duelo corto contra la IA fácil con mazos
+  preparados (`partidaDeTutorial`, `REGLAS_TUTORIAL`; mediana de 9 turnos, medido con la IA) y los pasos salen cuando tocan. La mano enseña cada arrastre
+  con una jugada legal de ese momento (`arrastreDe`). Terminarlo da UN sobre por cuenta (`tutorial:1`), se gane o no: se juega en el navegador y no
+  se puede comprobar, así que no debe dar nada que se repita.
 - **Cuenta** (`server/src/tcg-cuentas.mjs`, HTTP en `app/game/_servidor/cuenta.ts`, pantalla `/game/entrar`): SOLO VTubers inscritos (mad,
   2026-12-24); el resto juega como invitado. Código al correo de la ficha (propósito `juego`, 1 h, un uso; el correo lleva botón y código porque
   se lee en el teléfono y se juega en el ordenador) → cookie `vtd_tcg` de 90 días. La cuenta cuelga de la FICHA (`tcg_cuenta_ficha`), no del

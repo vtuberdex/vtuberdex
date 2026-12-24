@@ -86,6 +86,7 @@ describe("entrar", () => {
       sobres: [],
       progreso: expect.objectContaining({ primeraVictoria: false, racha: { dias: 0, hoy: false } }),
       temporada: { temporada: expect.stringMatching(/^\d{4}-\d\d$/), fans: 0, puesto: null },
+      tutorial: true,
     });
   });
 

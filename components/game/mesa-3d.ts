@@ -1436,6 +1436,12 @@ export class MesaTres {
     return this.proyectarPunto(o.grupo.position.x, o.grupo.position.y, o.grupo.position.z);
   }
 
+  /** Punto de pantalla del medio de la mesa de un jugador: ahí se suelta una carta (0) o un ataque directo (1). */
+  proyectarLado(j: 0 | 1): { x: number; y: number } {
+    const p = j === 0 ? new THREE.Vector3(0, 0, this.zonas.mesa[0]) : this.puntoDeJugador(1);
+    return this.proyectarPunto(p.x, p.y, p.z);
+  }
+
   proyectarPunto(x: number, y: number, z: number): { x: number; y: number } {
     const v = new THREE.Vector3(x, y, z).project(this.camara);
     const r = this.renderer.domElement.getBoundingClientRect();
