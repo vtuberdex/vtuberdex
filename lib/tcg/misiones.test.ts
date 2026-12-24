@@ -29,15 +29,15 @@ describe("misiones y evento", () => {
     const vistas = new Set<string>();
     for (let i = 0; i < 60; i++) {
       const dia = sumarDias(HOY, i);
-      const ids = misionesDe(dia).map((m) => m.id);
+      const ids = misionesDe(dia).map((m) => m.metrica);
       expect(new Set(ids).size).toBe(MISIONES_POR_DIA);
-      expect(misionesDe(dia).map((m) => m.id)).toEqual(ids);
+      expect(misionesDe(dia).map((m) => m.metrica)).toEqual(ids);
       ids.forEach((id) => vistas.add(id));
     }
     expect(vistas.size).toBe(7);
   });
   test("el evento cambia cada semana", () => {
-    expect(eventoDe("2026-12-21").id).not.toBe(eventoDe("2026-12-28").id);
+    expect(eventoDe("2026-12-21").metrica).not.toBe(eventoDe("2026-12-28").metrica);
   });
   test("solo cuentan las partidas de hoy para el día y las de la semana para el evento", () => {
     const p = progresoDe([partida("2026-12-20", "victoria", TODO), partida("2026-12-23", "victoria", { ...TODO, dano: 5 })], [], HOY);
@@ -46,6 +46,21 @@ describe("misiones y evento", () => {
     const evento = eventoDe("2026-12-21");
     expect(p.evento.hecho).toBe(evento.metrica === "victorias" ? 1 : evento.metrica === "dano" ? 5 : evento.meta);
     expect(p.evento.diasRestantes).toBe(4);
+  });
+});
+
+describe("lo puesto en el mantenedor", () => {
+  const evento = { nombre: "Semana de Nio", metrica: "dano", meta: 40, sobres: 3 } as const;
+  test("manda sobre lo de siempre, y el texto sale de la meta", () => {
+    const misiones = [{ metrica: "victorias", meta: 1 }, { metrica: "dano", meta: 10 }, { metrica: "cartas", meta: 5 }] as const;
+    const p = progresoDe([partida(HOY, "victoria", { dano: 45, cartas: 5 })], [HOY], HOY, { evento, misiones: [...misiones] });
+    expect(p.misiones.map((m) => m.texto).sort()).toEqual(["Gana 1 duelo", "Juega 5 cartas", "Quita 10 PV a tus rivales"]);
+    expect(p.evento).toMatchObject({ nombre: "Semana de Nio", texto: "Quita 40 PV a tus rivales", hecho: 40, sobres: 3 });
+    expect(premiosDe(p, HOY).filter((x) => x.origen.startsWith("evento:"))).toHaveLength(3);
+  });
+  test("solo cambia lo que se puso", () => {
+    const p = progresoDe([], [], HOY, { evento, misiones: null });
+    expect(p.misiones).toEqual(progresoDe([], [], HOY).misiones);
   });
 });
 

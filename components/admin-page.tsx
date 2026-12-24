@@ -71,6 +71,10 @@ const SolicitudesManager = dynamic(
   { loading: cargando },
 );
 
+const JuegoTcgAdmin = dynamic(
+  () => import("@/components/admin/tcg-juego").then((m) => m.JuegoTcgAdmin),
+  { loading: cargando },
+);
 const TcgHabilidadesManager = dynamic(
   () =>
     import("@/components/admin/tcg-habilidades-manager").then(
@@ -89,6 +93,7 @@ type Section =
   | "solicitudes"
   | "estadisticas"
   | "tcg"
+  | "juego"
   | "dados";
 type View =
   | { kind: "none" }
@@ -537,6 +542,7 @@ const SECTIONS: ReadonlyArray<{ id: Section; label: string }> = [
   { id: "solicitudes", label: "Solicitudes" },
   { id: "estadisticas", label: "Estadísticas" },
   { id: "tcg", label: "Habilidades TCG" },
+  { id: "juego", label: "Juego TCG" },
   { id: "dados", label: "Dados" },
 ];
 
@@ -548,7 +554,7 @@ function PestanasDelMantenedor({
     <div
       role="tablist"
       aria-label="Secciones del mantenedor"
-      className="mb-6 flex gap-1 border-b border-dex-line"
+      className="mb-6 flex gap-1 overflow-x-auto border-b border-dex-line [&>button]:shrink-0"
     >
       {SECTIONS.map((item) => (
         <button
@@ -695,6 +701,11 @@ function PanelesDeSeccion({
             notify={notify}
           />
         )}
+      </div>
+
+      {/* Lo que se mueve cada semana en /game: eventos y misiones. */}
+      <div role="tabpanel" id="section-juego" aria-labelledby="section-tab-juego" hidden={section !== "juego"}>
+        {token && section === "juego" && <JuegoTcgAdmin token={token} notify={notify} />}
       </div>
 
       {/* Dados se monta solo con la pestaña abierta: su escena es un canvas WebGL y no puede convivir con otro. */}

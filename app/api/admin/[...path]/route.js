@@ -113,6 +113,10 @@ import {
   subirFondoDeFichaRuta,
   subirImagenArmaRuta,
   balanceTcgRuta,
+  metasTcgRuta,
+  ponerEventoRuta,
+  ponerMisionesRuta,
+  quitarEventoRuta,
 } from "./tcg-rutas.js";
 
 export const dynamic = "force-dynamic";
@@ -716,6 +720,7 @@ const GET_FIJAS = new Map([
   ["misiones/reclamos", () => reclamosDeMisionesRuta()],
   ["tcg", () => listarTcgRuta()],
   ["tcg/balance", (request) => balanceTcgRuta(request)],
+  ["tcg/metas", () => metasTcgRuta()],
 ]);
 
 /** Rutas GET con parámetros, después de las fijas. */
@@ -815,6 +820,12 @@ export async function PUT(request, context) {
   if (coincide(partes, ["tcg", "fondo", "*"])) {
     return subirFondoDeFichaRuta(request, partes[2], usuario);
   }
+  if (coincide(partes, ["tcg", "metas", "evento", "*"])) {
+    return ponerEventoRuta(request, partes[3], usuario);
+  }
+  if (coincide(partes, ["tcg", "metas", "misiones"])) {
+    return ponerMisionesRuta(request, usuario);
+  }
   return noSoportada(partes);
 }
 
@@ -912,6 +923,9 @@ export async function DELETE(request, context) {
   }
   if (coincide(partes, ["tcg", "fondo", "*"])) {
     return quitarFondoDeFichaRuta(partes[2]);
+  }
+  if (coincide(partes, ["tcg", "metas", "evento", "*"])) {
+    return quitarEventoRuta(partes[3]);
   }
   return noSoportada(partes);
 }

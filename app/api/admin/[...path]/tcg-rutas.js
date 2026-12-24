@@ -28,6 +28,8 @@ import {
 
 import { balanceTcg } from "../../../../server/src/tcg-balance.mjs";
 
+import { metasParaAdmin, ponerEvento, ponerMisiones, quitarEvento } from "../../../../server/src/tcg-metas.mjs";
+
 import { cargarFichasTcg } from "../../../game/_servidor/fichas";
 
 import { respuestaInterna } from "./respuestas.js";
@@ -75,6 +77,24 @@ export const listarTcgRuta = () =>
 /** `GET /api/admin/tcg/balance?dias=30` — cuánto se juega y gana cada carta; `dias=0` = desde siempre. */
 export const balanceTcgRuta = (request) =>
   responder(async (e) => balanceTcg(e, await dbConDiario(), { dias: new URL(request.url).searchParams.get("dias") ?? undefined }), "balance");
+
+/** `GET /api/admin/tcg/metas` — eventos de la semana preparados y misiones diarias. */
+export const metasTcgRuta = () => responder((e) => metasParaAdmin(e), "metas");
+
+/** `PUT /api/admin/tcg/metas/evento/:semana` */
+export async function ponerEventoRuta(request, semana, usuario) {
+  const cuerpo = await request.json().catch(() => null);
+  return responder((e) => ponerEvento(e, semana, cuerpo, usuario.username), "poner evento");
+}
+
+/** `DELETE /api/admin/tcg/metas/evento/:semana` */
+export const quitarEventoRuta = (semana) => responder((e) => quitarEvento(e, semana), "quitar evento");
+
+/** `PUT /api/admin/tcg/metas/misiones` */
+export async function ponerMisionesRuta(request, usuario) {
+  const cuerpo = await request.json().catch(() => null);
+  return responder((e) => ponerMisiones(e, cuerpo, usuario.username), "poner misiones");
+}
 
 /** `POST /api/admin/tcg/habilidades` */
 export async function crearHabilidadRuta(request, usuario) {
