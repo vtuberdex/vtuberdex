@@ -97,12 +97,12 @@ sudo ln -sfn /srv/vtuberdex/releases/<anterior> /var/www/vtuberdex.com && sudo s
 
 ## Que los correos lleguen
 
-`node scripts/correo-dns.mjs` revisa el DNS. En un correo del 2026-12-20 Gmail dio por buenos SPF, DKIM y DMARC. Lo flojo era
-el nombre del servidor: se presenta como `vmi3636846`, que no es un nombre completo, y su nombre inverso es el genérico del
+`node scripts/correo-dns.mjs` revisa el DNS. El 2026-12-24 SPF, DKIM (2048 bits) y DMARC estaban bien, y Gmail los daba por buenos en
+un correo real. Faltaban tres cosas: el MX, los informes de DMARC y el nombre del servidor. Este se presenta como `vmi3636846`, que no es un nombre completo, y su nombre inverso es el genérico del
 proveedor. Gmail [exige](https://support.google.com/mail/answer/81126) que el nombre inverso exista y vuelva a la misma IP;
 Outlook desconfía de los genéricos.
 
-Pasos, en este orden (la IP que envía es la que está en el SPF como `ip4:`):
+Pasos, en este orden (la IP que envía es 45.66.137.102, la del SPF):
 
 1. **Cloudflare > DNS**: registro A `mail` a la IP que envía, en «Solo DNS» (nube gris). Con la nube naranja apunta a Cloudflare y
    el nombre inverso no coincide.
@@ -116,9 +116,10 @@ Pasos, en este orden (la IP que envía es la que está en el SPF como `ip4:`):
    ```
 
 4. **Recibir respuestas, rebotes e informes**: Cloudflare > Email Routing, dar de alta el dominio y reenviar `no-responder@` y
-   `dmarc@` a tu correo. Cloudflare pedirá su SPF: **añade `include:_spf.mx.cloudflare.net` dentro del registro que ya existe**,
-   antes del `-all`. Con dos registros `v=spf1` no vale ninguno.
-5. **Informes**: en el TXT `_dmarc`, añade `rua=mailto:dmarc@vtuberdex.com`. Ahí se ve quién rechaza los correos.
+   `dmarc@` a tu correo. Cloudflare pedirá su SPF: **edita el registro que ya existe, no crees otro** (con dos
+   `v=spf1` no vale ninguno). Tiene que quedar `v=spf1 ip4:45.66.137.102 include:_spf.mx.cloudflare.net ~all`.
+5. **Informes**: el TXT `_dmarc` queda `v=DMARC1; p=quarantine; adkim=s; aspf=s; rua=mailto:dmarc@vtuberdex.com`. Ahí se ve quién
+   rechaza los correos.
 6. **Outlook y Hotmail**: busca rechazos con `sudo grep -E 'S3140|S3150|5\.7\.' /var/log/exim4/mainlog*`. Con S3140 o S3150 la IP está
    bloqueada en Outlook.com y Hotmail: se pide el desbloqueo en <https://olcsupport.office.com>. Con 5.7.511 el bloqueo es de
    Microsoft 365 (correos de empresas): <https://sender.office.com>.
