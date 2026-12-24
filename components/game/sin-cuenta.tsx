@@ -10,7 +10,7 @@ export function SinCuenta({ titulo, error }: Readonly<{ titulo: string; error?: 
         <h1 className="font-[family-name:var(--font-knewave)] text-3xl">{titulo}</h1>
         <p className="text-[#c9bdf5]">
           Los VTubers inscritos empiezan con un mazo de 40 cartas, la suya incluida, y ganan un sobre en cada Duelo Aleatorio que
-          ganan. Entra con el correo de tu ficha.
+          ganan. Entra con tu ficha.
         </p>
         {error ? (
           <p role="alert" className="rounded-xl bg-[#ff5c8a]/15 p-3 text-sm text-[#ffc2d3]">

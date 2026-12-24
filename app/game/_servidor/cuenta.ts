@@ -49,11 +49,14 @@ const cookie = (request: Request, valor: string, segundos: number) => {
   return { "set-cookie": `${COOKIE}=${valor}; Path=/; Max-Age=${segundos}; HttpOnly; SameSite=Lax${seguro ? "; Secure" : ""}` };
 };
 
+/** La cookie que deja dentro a quien ya demostró quién es (con el código del correo o con Twitch). */
+export const cookieDeSesion = (request: Request, token: string) => cookie(request, token, VIDA_SESION_JUEGO_MS / 1000)["set-cookie"];
+
 const tokenDe = (request: Request) => new RegExp(`(?:^|;\\s*)${COOKIE}=([\\w-]+)`).exec(request.headers.get("cookie") ?? "")?.[1] ?? null;
 
 const mapas = globalThis as unknown as { __vtdTcgPedir?: Map<string, number[]>; __vtdTcgEntrar?: Map<string, number[]> };
 const pedidosAgotados = limitePorRed((mapas.__vtdTcgPedir ??= new Map()));
-const entradasAgotadas = limitePorRed((mapas.__vtdTcgEntrar ??= new Map()));
+export const entradasAgotadas = limitePorRed((mapas.__vtdTcgEntrar ??= new Map()));
 const DEMASIADOS = () => fallo(429, "demasiados_intentos", "Demasiados intentos desde esta red. Espera unos minutos.");
 
 /** Envuelve una ruta: origen permitido, cuerpo JSON y 503 si falla la base. */
@@ -135,7 +138,7 @@ export function entrar(request: Request): Promise<Response> {
       return fallo(410, "codigo_invalido", "Ese código caducó, ya se usó o está mal escrito. Pide otro.");
     }
     const { token } = await abrirSesionDeJuego(e, { fichas: fichas.map((f) => f.id), email: dueno.email });
-    return responder({ ok: true }, 200, cookie(request, token, VIDA_SESION_JUEGO_MS / 1000));
+    return responder({ ok: true }, 200, { "set-cookie": cookieDeSesion(request, token) });
   });
 }
 
