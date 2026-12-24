@@ -335,6 +335,10 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
 - **Jefe de la semana** (`lib/tcg/jefe.ts`, `app/game/_servidor/jefe.ts`, `jefe-tcg.tsx`): una Legendaria distinta cada lunes, sorteada con la fecha (sin
   tabla ni proceso programado), con 40 PV (`Reglas.pvJefe`, siempre el jugador 1) y un mazo de su facción que juega la IA difícil. Se entra por
   `/api/game/ia` con `jefe: true`. Vencerlo da tres sobres una vez por semana (`jefe:<lunes>:n`); repetirlo, lo de cualquier victoria.
+- **Guerra de facciones** (`lib/tcg/guerra.ts`, `app/game/_servidor/guerra.ts`, `server/src/tcg-guerra.mjs`, `guerra-tcg.tsx`): cada lunes luchan dos facciones
+  madre, sorteadas con la fecha. El bando (`tcg_bando`) se elige una vez por semana y cuentan los fans desde ese día; suman los 5 mejores de cada uno, para que
+  no gane la que más gente eligió. Al volver tras el domingo se cierra: quien ganó y aportó 60 fans se lleva el marco (`marco:<facción>` en `tcg_logro`),
+  que rodea su carta en el perfil y el podio (`marco-tcg.tsx`).
 - **Taller** (`lib/tcg/taller.ts`, `reciclar`/`fabricar` en `app/game/_servidor/album.ts`, `moverEnTaller` en `server/src/tcg-sobres.mjs`,
   `taller-tcg.tsx`): reciclar copias da brillos y con brillos se fabrica la carta que falta, desde su bolsillo del álbum. `tcg_taller` es un libro
   de movimientos (copias y brillos con signo): la colección es sobres abiertos + movimientos. Siempre quedan una copia y las que usa algún mazo. La

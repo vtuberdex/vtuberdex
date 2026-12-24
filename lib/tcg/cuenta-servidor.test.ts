@@ -88,8 +88,9 @@ describe("entrar", () => {
       progreso: expect.objectContaining({ primeraVictoria: false, racha: { dias: 0, hoy: false } }),
       temporada: { temporada: expect.stringMatching(/^\d{4}-\d\d$/), fans: 0, puesto: null },
       tutorial: true,
-      // El catálogo de esta prueba está vacío: no hay a quién poner.
+      // El catálogo de esta prueba está vacío: no hay a quién poner ni facciones que luchen.
       jefe: null,
+      guerra: null,
     });
   });
 

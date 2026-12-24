@@ -81,3 +81,5 @@
 .cla-tabla th i { margin-left: 10px; }
 .cla i { font-size: 13px; font-style: normal; font-weight: 400; color: #ffd27a; }
 @media (max-width: 560px) { .cla-tabla th i { display: block; margin-left: 0; } }
+.cla-carta .mar { z-index: 0; }
+.cla-tabla .mar-emblema { width: 26px; margin-right: 8px; vertical-align: middle; }

@@ -30,7 +30,7 @@ export async function anotarLogro(ejecutor, { cuenta, logro, ahora = Date.now() 
   return Number(r.rowsAffected) > 0;
 }
 
-/** Sus logros: id → cuándo lo consiguió (ms). */
+/** Sus logros, y también sus guerras cerradas (`guerra:<lunes>`) y sus marcos (`marco:<facción>`): id → cuándo lo consiguió (ms). */
 export async function logrosDe(ejecutor, cuenta) {
   const e = await conTablas(ejecutor);
   const { rows } = await e.execute("SELECT logro, fecha FROM tcg_logro WHERE cuenta = ?", [cuenta]);
@@ -52,8 +52,9 @@ export async function adornos(ejecutor) {
   return new Map(rows.map((r) => [String(r.cuenta), fila(r)]));
 }
 
-/** Se pone o se quita (`null`) el título. Que sea suyo lo comprueba quien llama. */
-export async function ponerTitulo(ejecutor, { cuenta, titulo }) {
+/** Se pone o se quita (`null`) el título o el marco; el que no se nombra queda como estaba. Que sea suyo lo comprueba quien llama. */
+export async function ponerAdorno(ejecutor, { cuenta, ...cambio }) {
   const e = await conTablas(ejecutor);
-  await e.execute("INSERT INTO tcg_adorno (cuenta, titulo) VALUES (?, ?) ON CONFLICT (cuenta) DO UPDATE SET titulo = excluded.titulo", [cuenta, titulo]);
+  const { titulo, marco } = { ...(await adornoDe(e, cuenta)), ...cambio };
+  await e.execute("INSERT OR REPLACE INTO tcg_adorno (cuenta, titulo, marco) VALUES (?, ?, ?)", [cuenta, titulo, marco]);
 }

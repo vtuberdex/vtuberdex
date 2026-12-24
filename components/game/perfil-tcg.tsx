@@ -13,6 +13,7 @@ import { CartaAmpliada } from "./carta-ampliada";
 import { type ErrorDeCuenta, pedirCuenta } from "./cuenta-tcg";
 import { Estrellas } from "./estrellas";
 import { LogrosTcg } from "./logros-tcg";
+import { ConMarco } from "./marco-tcg";
 import { MiniCarta } from "./mini-carta";
 import { SinCuenta } from "./sin-cuenta";
 import "./perfil-tcg.css";
@@ -113,12 +114,12 @@ export function PerfilTcg({ slug }: { slug?: string }) {
   const [error, setError] = useState<string | null>(null);
   const [ampliada, setAmpliada] = useState<DefCarta | null>(null);
   const [copiado, setCopiado] = useState(false);
-  const llevar = (titulo: string | null) => {
-    const poner = (t: string | null) => setDatos((d) => d && { ...d, perfil: { ...d.perfil, titulo: t } });
-    const antes = datos?.perfil.titulo ?? null;
-    poner(titulo);
-    pedirCuenta("POST", "/api/game/perfil", { titulo }).catch((e: ErrorDeCuenta) => {
-      poner(antes);
+  /** Se ve puesto al momento; si el servidor dice que no, vuelve a lo de antes. */
+  const ponerse = (cambio: Partial<Perfil>, cuerpo: { titulo: string | null } | { marco: string | null }) => {
+    const antes = datos;
+    setDatos((d) => d && { ...d, perfil: { ...d.perfil, ...cambio } });
+    pedirCuenta("POST", "/api/game/perfil", cuerpo).catch((e: ErrorDeCuenta) => {
+      setDatos(antes);
       setError(e.message);
     });
   };
@@ -166,7 +167,9 @@ export function PerfilTcg({ slug }: { slug?: string }) {
           <section className="prf-portada">
             {perfil.propias[0] ? (
               <div className="prf-foco">
-                <Carta def={perfil.propias[0].carta} ver={setAmpliada} />
+                <ConMarco faccion={perfil.marco}>
+                  <Carta def={perfil.propias[0].carta} ver={setAmpliada} />
+                </ConMarco>
               </div>
             ) : null}
             <div className="prf-resumen">
@@ -195,7 +198,39 @@ export function PerfilTcg({ slug }: { slug?: string }) {
             </section>
           ))}
 
-          <LogrosTcg logros={perfil.logros} puesto={perfil.titulo} llevar={datos.propio ? llevar : undefined} />
+          <LogrosTcg logros={perfil.logros} puesto={perfil.titulo} llevar={datos.propio ? (titulo) => ponerse({ titulo }, { titulo }) : undefined} />
+
+          {perfil.marcos.length ? (
+            <section className="prf-marcos">
+              <h2>Marcos ganados</h2>
+              <p>{datos.propio ? "De las guerras de facciones que ganaste. Toca uno para ponérselo a tu carta." : "De las guerras de facciones que ganó."}</p>
+              <ul>
+                {perfil.marcos.map((f) => {
+                  const puesto = f.slug === perfil.marco?.slug;
+                  const muestra = (
+                    <ConMarco faccion={f}>
+                      <span className="prf-muestra" />
+                    </ConMarco>
+                  );
+                  return (
+                    <li key={f.slug}>
+                      {datos.propio ? (
+                        <button type="button" aria-pressed={puesto} onClick={() => ponerse({ marco: puesto ? null : f }, { marco: puesto ? null : f.slug })}>
+                          {muestra}
+                          {f.nombre}
+                        </button>
+                      ) : (
+                        <div>
+                          {muestra}
+                          {f.nombre}
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ) : null}
 
           {perfil.cartas.length ? (
             <section className="prf-maestria">
