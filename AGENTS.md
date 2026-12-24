@@ -536,13 +536,28 @@ pestaña «Solicitudes» en el mantenedor. **Nada se publica solo**: cada envío
   falla responde 400/409/410 y antes no dejaba rastro (solo los 503 se imprimían), así que nadie sabía dónde se atascaba la gente.
   `lib/solicitudes.mjs` (`responderRegistrando`) apunta todo 4xx/503 de los formularios públicos: **formulario, código, status y ruta del
   campo** (`socials.0.url`). **Nunca** correo, contenido, red ni mensaje (puede citar lo escrito); se poda a los 30 días y no lanza jamás.
-  Se ve en el mantenedor, «Envíos rechazados (últimos 7 días)» (`GET /api/admin/solicitudes/rechazos?dias=`, Next y Express). Si añades
-  un formulario público, estrénalo con `responderRegistrando`.
+  Se ve en el mantenedor, «Embudo de la inscripción y envíos rechazados» (`GET /api/admin/solicitudes/rechazos?dias=`, Next y Express).
+  Si añades un formulario público, estrénalo con `responderRegistrando`.
+- **Embudo de la inscripción** (`server/src/embudo-inscripcion.mjs`, tabla `embudo_inscripcion`): lo que el registro de rechazos no ve
+  porque nunca llega al servidor (una foto que el teléfono no convierte, la red cortada, qué falta al pulsar «Siguiente», un error de
+  JavaScript) y hasta qué paso llega la gente, por familia de navegador. El formulario avisa con `components/solicitudes/embudo.ts`
+  (una vez por pestaña; respeta DNT/GPC) a `POST /api/inscripciones/evento` (204 siempre, tope global por minuto). **Son contadores por
+  día, no un registro**: sin fila por persona, hora, red, identificador ni texto; todo valor pasa por listas cerradas (`limpiarEvento`) y se
+  poda a los 30 días. Un campo nuevo del formulario va también en `CAMPOS` y un código de fallo nuevo en `CODIGO_DE_FALLO`, o se descarta
+  en silencio (hay tests que lo comprueban).
 - **El fallo se cuenta en palabras** (`motivoDeError` en `lib/api.ts`): el cliente prefiere el `detail` del servidor; si solo llega un
   `error` lo traduce con su tabla (`origen_no_permitido`, `demasiados_correos`…, un código desconocido va dentro de una frase, nunca a
   pelo); si `fetch` falla (sin red) o la respuesta no es JSON (la página de error del proxy) también se convierte en `ApiError` con el
   motivo, porque antes lanzaba un error suelto y el formulario lo tapaba con su aviso genérico: varios fallos distintos parecían uno.
   Al añadir un código de error nuevo que ve la persona, añádelo a `EXPLICACIONES`.
+
+- **Prueba de punta a punta de la inscripción** (`npm run build && npm run e2e:inscripcion`, corre en el CI; aquí o en otra máquina sin Chrome,
+  `E2E_NAVEGADOR=/ruta/al/chromium`): se inscribe de verdad por cuatro caminos (código tecleado, botón del correo en otra pestaña, lienzo
+  sin WebP como Safari, conexión lenta) y revisa cola, rechazos y embudo. Usa `playwright-core` (sin descargar navegadores). Un campo
+  obligatorio nuevo se añade también a `PERFIL`/`GUSTOS` del script. No es Safari: un iPhone real se prueba a mano.
+- **El formulario se ve antes de funcionar**: con mala señal el JavaScript tarda segundos, y lo escrito (o autocompletado) antes no llegaba a
+  React: al enviar decía «está vacío» y borraba el campo. Los campos del paso 1 llevan la `ref` de `useEscritoAntesDeCargar` y el botón de
+  `BotoneraPasos` no se puede pulsar hasta que la página responde.
 
 ## Correo saliente, verificación de solicitudes y acceso por enlace mágico
 

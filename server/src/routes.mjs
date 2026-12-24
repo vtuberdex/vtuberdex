@@ -55,7 +55,7 @@ import {
 } from "./imagenes-solicitud.mjs";
 import { listarConCorreo } from "./correo-fichas.mjs";
 import { estadisticasDelMantenedor } from "./estadisticas-admin.mjs";
-import { resumenDeRechazos } from "./rechazos.mjs";
+import { resumenDeFormularios } from "./embudo-inscripcion.mjs";
 import {
   TcgError,
   asignarACarta,
@@ -596,7 +596,7 @@ function rutasDeSolicitudes({ router, db, imageRoot, solicitudes, requireAdmin }
   router.get("/admin/solicitudes/rechazos", requireAdmin, async (req, res) => {
     const dias = Math.min(30, Math.max(1, Number(req.query.dias) || 7));
     try {
-      res.json(await resumenDeRechazos(solicitudes, { dias }));
+      res.json(await resumenDeFormularios(solicitudes, { dias }));
     } catch (error) {
       responderErrorInterno(res, error, "solicitudes_no_disponibles", 503);
     }
