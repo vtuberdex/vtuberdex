@@ -21,6 +21,7 @@ import type { Logro } from "@/lib/tcg/misiones";
 import type { Premio } from "@/lib/tcg/salas";
 import { textoPara } from "@/lib/tcg/vista";
 
+import { importarMesa } from "./adelantar-mesa";
 import { ALTO, ANCHO, dibujarCarta } from "./dibujar-carta";
 import { siguientePaso, ultimaJugadaRival } from "@/lib/tcg/guia";
 import { asegurarManoJugable, avanzarTutorial, CLAVE_TUTORIAL, pasoTutorial } from "@/lib/tcg/tutorial";
@@ -528,7 +529,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
       return;
     }
     let cancelado = false;
-    import("./mesa-3d")
+    importarMesa()
       .then(({ MesaTres }) => {
         if (cancelado || !contenedor.current) {
           return;

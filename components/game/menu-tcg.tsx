@@ -17,6 +17,7 @@ import { fetchConSesion } from "@/lib/sesion-cliente";
 import { REGLAS_POR_DEFECTO } from "@/lib/tcg/reglas";
 import type { DefCarta } from "@/lib/tcg/tipos";
 
+import { adelantarMesa } from "./adelantar-mesa";
 import { pedirCuenta, useCuentaTcg } from "./cuenta-tcg";
 import { Partida, type MazoPropio, type Online } from "./juego-tcg";
 import { MetasTcg } from "./metas-tcg";
@@ -63,6 +64,8 @@ export function JuegoTcg({
   const [codigo, setCodigo] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => adelantarMesa(), []);
 
   useEffect(() => {
     const sala = new URLSearchParams(window.location.search).get("sala");
