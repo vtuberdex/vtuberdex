@@ -24,7 +24,7 @@ export type Jefe = { lunes: string; nombre: string };
 export type Candidata = { id: number; def: DefCarta };
 
 /** Cada una saca un número con la semana y gana la menor: si una ficha se da de baja, el jefe no cambia salvo que sea ella. */
-const porSorteo = (semilla: string) => (a: Candidata, b: Candidata) => huella(`${semilla}:${a.id}`) - huella(`${semilla}:${b.id}`) || a.id - b.id;
+export const porSorteo = (semilla: string) => (a: Candidata, b: Candidata) => huella(`${semilla}:${a.id}`) - huella(`${semilla}:${b.id}`) || a.id - b.id;
 
 export const jefeDe = (lunes: string, vtubers: Candidata[]): Candidata | undefined => vtubers.filter((v) => v.def.rareza === "legendaria").sort(porSorteo(lunes))[0];
 

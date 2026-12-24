@@ -75,6 +75,7 @@ import {
 } from "./tcg-habilidades.mjs";
 import { balanceTcg } from "./tcg-balance.mjs";
 import { cerrarCodigo, crearCodigo, listarCodigos } from "./tcg-codigos.mjs";
+import { destacadasParaAdmin, ponerDestacada } from "./tcg-destacada.mjs";
 import { metasParaAdmin, ponerEvento, ponerMisiones, quitarEvento } from "./tcg-metas.mjs";
 import { prepararModificacion } from "./modificacion.mjs";
 import {
@@ -537,6 +538,8 @@ function rutasDeSolicitudes({ router, db, imageRoot, solicitudes, requireAdmin }
   router.get("/admin/tcg/codigos", requireAdmin, tcg(() => listarCodigos(solicitudes)));
   router.post("/admin/tcg/codigos", requireAdmin, tcg((req) => crearCodigo(solicitudes, db, req.body, req.user.username)));
   router.delete("/admin/tcg/codigos/:codigo", requireAdmin, tcg((req) => cerrarCodigo(solicitudes, req.params.codigo)));
+  router.get("/admin/tcg/destacadas", requireAdmin, tcg(() => destacadasParaAdmin(solicitudes, db)));
+  router.put("/admin/tcg/destacadas/:semana", requireAdmin, tcg((req) => ponerDestacada(solicitudes, db, req.params.semana, req.body, req.user.username)));
   router.get("/admin/tcg/metas", requireAdmin, tcg(() => metasParaAdmin(solicitudes)));
   router.put("/admin/tcg/metas/evento/:semana", requireAdmin, tcg((req) => ponerEvento(solicitudes, req.params.semana, req.body, req.user.username)));
   router.delete("/admin/tcg/metas/evento/:semana", requireAdmin, tcg((req) => quitarEvento(solicitudes, req.params.semana)));

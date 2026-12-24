@@ -16,10 +16,10 @@ import { MAX_NOMBRE_DE_EVENTO, MAX_SOBRES_POR_EVENTO, maximoDeMeta, METRICAS, MI
 import { Field, ghostButton, inputClass, primaryButton } from "./ui";
 
 type Notify = (tipo: "ok" | "error", texto: string) => void;
-const SEMANAS_A_LA_VISTA = 8;
+export const SEMANAS_A_LA_VISTA = 8;
 
 const corto = new Intl.DateTimeFormat("es-CL", { day: "numeric", month: "short", timeZone: "UTC" });
-const fecha = (dia: string) => corto.format(Date.parse(`${dia}T00:00:00Z`));
+export const fecha = (dia: string) => corto.format(Date.parse(`${dia}T00:00:00Z`));
 const sobres = (n: number) => (n === 1 ? "1 sobre" : `${n} sobres`);
 const partidas = (m: Meta) => {
   const n = partidasDeMeta(m.metrica, m.meta);

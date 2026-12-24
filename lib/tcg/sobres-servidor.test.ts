@@ -70,6 +70,7 @@ import { POST as abrir } from "@/app/api/game/sobres/route";
 import { hoyEnElJuego } from "@/app/game/_servidor/temporadas";
 import { ejecutorSqlite } from "@/server/src/solicitudes.mjs";
 import { abrirSesionDeJuego, borrarMazoDeCuenta, guardarMazoDeCuenta } from "@/server/src/tcg-cuentas.mjs";
+import { ponerDestacada } from "@/server/src/tcg-destacada.mjs";
 import { elegirBando } from "@/server/src/tcg-guerra.mjs";
 import { anotarPartida } from "@/server/src/tcg-partidas.mjs";
 import { darSobre, moverEnTaller } from "@/server/src/tcg-sobres.mjs";
@@ -554,6 +555,17 @@ describe("la Copa", () => {
     hora(60 * 24 * 2);
     expect(await ver(ana.cookie)).toMatchObject({ id: "2027-01-02", fase: "inscripcion", apuntado: false });
   });
+});
+
+test("la carta destacada es la del mantenedor y, sin ella, una al azar que no es el jefe", async () => {
+  const ana = await cuentaDe(1005);
+  const ver = async () => await json(verCuenta(pedir("GET", ana.cookie)));
+  const { destacada, jefe } = await ver();
+  expect(destacada.slug).toMatch(/^v-/);
+  expect(destacada.slug).not.toBe(jefe.carta.slug);
+  const db = { prepare: () => ({ get: () => ({ id: 1007, slug: "v-7", name: "V7" }) }) };
+  await ponerDestacada(h.e as never, db, lunesDe(hoyEnElJuego()), { slug: "v-7" }, "mad");
+  expect((await ver()).destacada.slug).toBe("v-7");
 });
 
 describe("jefe de la semana", () => {

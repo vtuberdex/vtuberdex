@@ -29,6 +29,7 @@ import {
 import { balanceTcg } from "../../../../server/src/tcg-balance.mjs";
 
 import { cerrarCodigo, crearCodigo, listarCodigos } from "../../../../server/src/tcg-codigos.mjs";
+import { destacadasParaAdmin, ponerDestacada } from "../../../../server/src/tcg-destacada.mjs";
 import { metasParaAdmin, ponerEvento, ponerMisiones, quitarEvento } from "../../../../server/src/tcg-metas.mjs";
 
 import { cargarFichasTcg } from "../../../game/_servidor/fichas";
@@ -108,6 +109,15 @@ export async function crearCodigoRuta(request, usuario) {
 
 /** `DELETE /api/admin/tcg/codigos/:codigo` — deja de valer; lo canjeado se queda. */
 export const cerrarCodigoRuta = (codigo) => responder((e) => cerrarCodigo(e, codigo), "cerrar codigo");
+
+/** `GET /api/admin/tcg/destacadas` — la carta destacada de cada semana. */
+export const destacadasTcgRuta = () => responder(async (e) => destacadasParaAdmin(e, await dbConDiario()), "destacadas");
+
+/** `PUT /api/admin/tcg/destacadas/:semana` — `{ slug }`, o `null` para que salga al azar. */
+export async function ponerDestacadaRuta(request, semana, usuario) {
+  const cuerpo = await request.json().catch(() => null);
+  return responder(async (e) => ponerDestacada(e, await dbConDiario(), semana, cuerpo, usuario.username), "poner destacada");
+}
 
 /** `POST /api/admin/tcg/habilidades` */
 export async function crearHabilidadRuta(request, usuario) {

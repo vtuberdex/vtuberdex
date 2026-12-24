@@ -14,7 +14,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 
-import { CARTAS_POR_SOBRE, PROBABILIDADES, SOBRES_SIN_LEGENDARIA } from "@/lib/tcg/coleccion";
+import { CARTAS_POR_SOBRE, PARTE_DESTACADA, PROBABILIDADES, SOBRES_SIN_LEGENDARIA } from "@/lib/tcg/coleccion";
 import type { DefCarta, Rareza } from "@/lib/tcg/tipos";
 
 import { animar, espera, sinMovimiento } from "./animar";
@@ -88,7 +88,8 @@ function Sobre({
   nivel,
   alRasgar,
   alCaer,
-}: Readonly<{ abrir: () => void; fase: Fase; nivel: number; alRasgar: (sobre: HTMLElement, p: number) => void; alCaer: (sobre: HTMLElement) => void }>) {
+  destacada,
+}: Readonly<{ destacada: DefCarta | null; abrir: () => void; fase: Fase; nivel: number; alRasgar: (sobre: HTMLElement, p: number) => void; alCaer: (sobre: HTMLElement) => void }>) {
   const ref = useRef<HTMLDivElement>(null);
   const p = useRef(0);
   const arrastre = useRef<{ x: number; p: number } | null>(null);
@@ -194,7 +195,7 @@ function Sobre({
         <div className="sbr-aura" aria-hidden="true" />
         <div className="sbr-haz" aria-hidden="true" />
         <div className="sbr-cuerpo">
-          <Papel />
+          <Papel destacada={destacada} />
           <svg className="sbr-grietas" viewBox="0 0 300 440" aria-hidden="true">
             {GRIETAS.map((d) => (
               <path key={d} d={d} pathLength={1} />
@@ -203,10 +204,10 @@ function Sobre({
         </div>
         <div className="sbr-rendija" aria-hidden="true" />
         <div className="sbr-tira sbr-suelta">
-          <Papel />
+          <Papel destacada={destacada} />
         </div>
         <div className="sbr-tira sbr-unida">
-          <Papel />
+          <Papel destacada={destacada} />
         </div>
       </div>
       {/* Oculto pero en su sitio: si se quitara, el sobre daría un salto al empezar a abrirse. */}
@@ -227,7 +228,8 @@ function Naipe({
   foco,
   descubrir,
   ver,
-}: Readonly<{ salida: Salida; i: number; vuelta: boolean; foco: boolean; descubrir: (i: number) => void; ver: () => void }>) {
+  destacada,
+}: Readonly<{ destacada: boolean; salida: Salida; i: number; vuelta: boolean; foco: boolean; descubrir: (i: number) => void; ver: () => void }>) {
   const { carta, copias, nueva } = salida;
   const { nombre, color } = RAREZA[carta.rareza];
   return (
@@ -252,6 +254,7 @@ function Naipe({
           <>
             <strong>{nombre}</strong>
             <span>{nueva ? "Nueva" : `Tienes ${copias}`}</span>
+            {destacada ? <span className="sbr-destacada">Destacada</span> : null}
           </>
         ) : null}
       </p>
@@ -277,6 +280,7 @@ export function SobresTcg() {
   /** `undefined` = cargando, `null` = invitado. */
   const [sobres, setSobres] = useState<string[] | null>();
   const [jugador, setJugador] = useState("");
+  const [destacada, setDestacada] = useState<DefCarta | null>(null);
   const [fase, setFase] = useState<Fase>("cerrado");
   const [salidas, setSalidas] = useState<Salida[]>([]);
   const [vueltas, setVueltas] = useState<boolean[]>([]);
@@ -310,6 +314,7 @@ export function SobresTcg() {
       .then((r) => {
         if (vivo.current) {
           setJugador(r.cuenta?.nombre ?? "");
+          setDestacada(r.destacada ?? null);
           setSobres(r.cuenta ? (r.sobres ?? []) : null);
         }
       })
@@ -692,6 +697,7 @@ export function SobresTcg() {
                   foco={estelar === i}
                   descubrir={(n) => void descubrir(n)}
                   ver={() => setAmpliada(s.carta)}
+                  destacada={s.carta.codigo === destacada?.codigo}
                 />
               ))}
             </ul>
@@ -721,7 +727,7 @@ export function SobresTcg() {
             </div>
           </>
         ) : quedan || fase !== "cerrado" ? (
-          <Sobre key={ronda} abrir={() => void abrir()} fase={fase} nivel={nivel} alRasgar={alRasgar} alCaer={alCaer} />
+          <Sobre key={ronda} abrir={() => void abrir()} fase={fase} nivel={nivel} alRasgar={alRasgar} alCaer={alCaer} destacada={destacada} />
         ) : (
           <div className="sbr-vacio">
             <h1>No te quedan sobres</h1>
@@ -743,7 +749,8 @@ export function SobresTcg() {
         <p>
           {CARTAS_POR_SOBRE} cartas distintas, al menos una Rara o mejor. Cada carta es{" "}
           {ORDEN.map((r) => `${RAREZA[r].nombre} (${Math.round(PROBABILIDADES[r] * 100)} %)`).join(", ")}. Si pasas {SOBRES_SIN_LEGENDARIA}{" "}
-          sobres seguidos sin una Legendaria, el siguiente la trae seguro. No salen cartas de las que ya tengas todas las copias que
+          sobres seguidos sin una Legendaria, el siguiente la trae seguro.
+          {destacada ? ` Esta semana, cada carta ${RAREZA[destacada.rareza].nombre} es ${destacada.nombre} una de cada ${1 / PARTE_DESTACADA} veces.` : ""} No salen cartas de las que ya tengas todas las copias que
           caben en un mazo.
         </p>
       </details>

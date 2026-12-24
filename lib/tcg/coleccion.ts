@@ -14,6 +14,8 @@ import type { DefCarta, Rareza } from "./tipos";
 export type Coleccion = Pick<MazoGuardado, "vtubers" | "apoyo">;
 
 export const CARTAS_POR_SOBRE = 5;
+/** Si una carta del sobre es de la rareza de la destacada de la semana, con esta probabilidad es ella. No cambia la de cada rareza. */
+export const PARTE_DESTACADA = 0.25;
 /** Probabilidad de cada carta del sobre. Aparte: una Rara o mejor garantizada, y la Legendaria segura. */
 export const PROBABILIDADES: Readonly<Record<Rareza, number>> = { normal: 0.6, rara: 0.28, epica: 0.1, legendaria: 0.02 };
 /** Tras este número de sobres seguidos sin Legendaria, el siguiente trae una. */
@@ -35,11 +37,14 @@ export function sortearSobre({
   catalogo,
   tengo,
   legendariaSegura,
+  destacada,
   azar,
 }: {
   catalogo: CartaSorteable[];
   tengo: Record<string, number>;
   legendariaSegura: boolean;
+  /** La clave de la carta de la semana, que sale más dentro de su rareza. */
+  destacada?: string;
   azar: () => number;
 }): string[] {
   const salen: CartaSorteable[] = [];
@@ -52,6 +57,11 @@ export function sortearSobre({
       const libres = caben.filter(
         (c) => c.rareza === r && !salen.includes(c) && (!c.portador || tengo[c.portador] || salen.some((s) => s.clave === c.portador)),
       );
+      const estrella = libres.find((c) => c.clave === destacada);
+      if (estrella && azar() < PARTE_DESTACADA) {
+        salen.push(estrella);
+        return;
+      }
       const deSuClase = libres.filter((c) => c.vtuber === vtuber);
       const lista = deSuClase.length ? deSuClase : libres;
       if (lista.length) {
