@@ -102,7 +102,7 @@ Turso. Si añades tests, actualiza **los dos** archivos.
 - **Remotos (específico de esta sesión)**: en este entorno `vtuberdex` usa HTTPS y funciona. Los remotos `vtuberdex-*` deben usar HTTPS con `GITHUB_TOKEN`; SSH falla con publickey aquí.
 - **Rama principal: `main`** en vtuberdex y en los demás repositorios. `master` no existe en origin.
 - **Pushes**: el push directo falla y los cambios entran solo por PR.
-- **Tiempos medidos**: `npm test` tarda unos 50 a 70 s (185 ficheros y 1883 tests de vitest, más los del server); `npm run lint` es rápido. En `vtuberdex-minecraft`, `./gradlew build --rerun-tasks` tarda unos 10 a 14 s y ejecuta 45 tests en 12 XML bajo `build/test-results/test`; con las tareas UP-TO-DATE tarda unos 1 a 2 s.
+- **Tiempos medidos**: `npm test` tarda unos 50 a 70 s (185 ficheros y 1896 tests de vitest, más los del server); `npm run lint` es rápido. En `vtuberdex-minecraft`, `./gradlew build --rerun-tasks` tarda unos 10 a 14 s y ejecuta 45 tests en 12 XML bajo `build/test-results/test`; con las tareas UP-TO-DATE tarda unos 1 a 2 s.
 
 ## Publicación de cambios (regla operativa)
 
@@ -553,6 +553,11 @@ WHERE usado = 0 AND expira > ahora` es el cerrojo), 24 h para solicitudes y 15 m
   borrador por correo; se borra al enviar y a los 60 días sin cambios (se purga al guardar otro). **Antes de verificar el correo no se guarda
   nada** en el servidor: nombre y correo del paso 1 viven en memoria; si hay un borrador, manda sobre lo recién escrito. El borrador está en la
   cláusula 4.10 de los términos. Si la sesión caduca, el envío devuelve 410 y el formulario vuelve al paso 1 (el borrador sigue guardado).
+- **El enlace del correo abre OTRA pestaña, sin lo escrito en el paso 1** (auditoría 2026-12-24): el nombre artístico también se pide en
+  el paso 3; antes se llegaba al 5 sin nombre, el servidor lo rechazaba y no había dónde escribirlo. Un borrador se retoma en el primer
+  paso incompleto y un rechazo del servidor lleva al paso del campo (`pasoDelCampo`). Todo campo del paso 1 que se añada tiene que poder
+  completarse después del 2. Una recarga sigue donde estaba (`inscripcion-en-curso.ts`, `sessionStorage`) y un correo que no salió no
+  cuenta para los topes (`anularToken`).
 - **La baja es de DOS pasos y no pide ficha ni «cómo comprobamos»** (`baja-form.tsx`): 1) correo + motivo (+ términos) → se envía
   el token; 2) la persona **pega el código** en la misma página (o pulsa el botón del correo, que va a `/verificar`) y se confirma
   por `POST /api/verificar`. La ficha SALE DEL CORREO: `fichasDelTitular` busca las inscripciones APROBADAS con ese correo

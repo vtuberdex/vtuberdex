@@ -16,6 +16,8 @@ export const fichasEn: { [K in keyof typeof fichasEs]: string } = {
   "ins.falta.ir": "Go to field",
   "ins.falta.redes": "Each network needs its platform and a full link",
   "ins.falta.idiomas": "Pick at least one language",
+  "ins.falta.idiomasMax": "Pick at most 6 languages",
+  "ins.yaTengoCodigo": "I already have a code",
   "ficha.paso": "Step {n} of {total} · {titulo}",
   "ficha.volver": "← Back",
   "ficha.siguiente": "Next →",
@@ -129,6 +131,7 @@ export const fichasEn: { [K in keyof typeof fichasEs]: string } = {
   "img.error.navegador": "Your browser cannot prepare the image. Try another one.",
   "img.error.subida": "The image could not be uploaded: {detalle}",
   "img.error.caducada": "The saved image expired. Choose it again.",
+  "img.error.vista": "We could not show the image right now, but it is still saved.",
   "ins.personajeAyudaA": "Fields marked with ",
   "ins.personajeAyudaB":
     " are required. All of this is published on your card if the maintainer approves it.",

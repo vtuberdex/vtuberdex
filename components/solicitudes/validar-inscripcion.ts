@@ -38,14 +38,23 @@ export interface EstadoInscripcion {
   acepta: boolean;
 }
 
+/** La MISMA regla que `urlHttp` del servidor: `new URL` a secas admitía espacios y el envío rebotaba al final. */
 export const esEnlaceHttp = (valor: string): boolean => {
-  try {
-    const url = new URL(valor.trim());
-    return url.protocol === 'http:' || url.protocol === 'https:';
-  } catch {
-    return false;
-  }
+  const enlace = valor.trim();
+  return /^https?:\/\/\S+$/i.test(enlace) && URL.canParse(enlace);
 };
+
+/**
+ * Completa con `https://` un enlace escrito sin él (`twitch.tv/luna`), que es como lo escribe casi todo el mundo en
+ * el teléfono. Lo que no parece un dominio (`@luna`, un correo, otro esquema) queda igual y se marca como falta.
+ */
+export const completarEnlace = (valor: string): string => {
+  const enlace = valor.trim();
+  return /^(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[/?#]\S*)?$/i.test(enlace) ? `https://${enlace}` : enlace;
+};
+
+/** Tope de idiomas del servidor (`inscripcionSchema`). */
+const MAX_IDIOMAS = 6;
 
 const lleno = (valor: string) => valor.trim().length > 0;
 
@@ -103,7 +112,7 @@ const faltaDelCodigo = (codigo: string): Falta[] => {
  */
 const motivoDeLasRedes = (socials: EstadoInscripcion['socials']): Motivo | null => {
   const escritas = socials.filter((r) => lleno(r.platform) || lleno(r.url));
-  const completas = escritas.filter((r) => lleno(r.platform) && esEnlaceHttp(r.url));
+  const completas = escritas.filter((r) => lleno(r.platform) && esEnlaceHttp(completarEnlace(r.url)));
   if (completas.length > 0 && completas.length === escritas.length) {
     return null;
   }
@@ -113,6 +122,15 @@ const motivoDeLasRedes = (socials: EstadoInscripcion['socials']): Motivo | null 
 /** Una falta «vacío» si el texto no tiene nada. */
 const siVacio = (valor: string, campo: string, etiqueta: string): Falta[] =>
   lleno(valor) ? [] : [{ campo, etiqueta, motivo: 'vacio' }];
+
+const faltaDeLosIdiomas = (languages: string[]): Falta[] => {
+  if (languages.length === 0) {
+    return [{ campo: 'languages', etiqueta: 'ficha.leyendaIdiomas', motivo: 'vacio' }];
+  }
+  return languages.length > MAX_IDIOMAS
+    ? [{ campo: 'languages', etiqueta: 'ficha.leyendaIdiomas', motivo: 'invalido', detalle: 'ins.falta.idiomasMax' }]
+    : [];
+};
 
 /** Una falta con su motivo, o ninguna si el motivo es `null`. */
 const siMotivo = (motivo: Motivo | null, campo: string, etiqueta: string): Falta[] =>
@@ -126,9 +144,9 @@ const FALTAS_POR_PASO: Record<PasoInscripcion, (e: EstadoInscripcion) => Falta[]
   ],
   2: (e) => faltaDelCodigo(e.codigo),
   3: (e) => [
-    ...(e.languages.length === 0
-      ? [{ campo: 'languages', etiqueta: 'ficha.leyendaIdiomas', motivo: 'vacio' as const }]
-      : []),
+    // El nombre se pide en el paso 1, pero quien llega por el enlace del correo abre OTRA pestaña sin él.
+    ...siVacio(e.name, 'name', 'ins.nombreArtistico'),
+    ...faltaDeLosIdiomas(e.languages),
     ...siMotivo(motivoDeLasRedes(e.socials), 'socials', 'ins.redes'),
   ],
   4: (e) => [
@@ -145,4 +163,20 @@ const FALTAS_POR_PASO: Record<PasoInscripcion, (e: EstadoInscripcion) => Falta[]
 
 export function faltasDelPaso(paso: PasoInscripcion, e: EstadoInscripcion): Falta[] {
   return FALTAS_POR_PASO[paso](e);
+}
+
+/** El paso (3 a 5) donde se corrige un campo que rechazó el servidor (`socials.0.url`), o `null` si no es de la ficha. */
+export function pasoDelCampo(ruta: string): 3 | 4 | 5 | null {
+  const campo = ruta.split('.')[0];
+  if (['name', 'languages', 'socials', 'phrase', 'themeColor'].includes(campo)) {
+    return 3;
+  }
+  if (['imageId', 'logoId', 'cardText', 'country', 'zodiac'].includes(campo)) {
+    return 4;
+  }
+  const delPerfil = CAMPOS_PERFIL.find((c) => c.clave === campo);
+  if (!delPerfil) {
+    return null;
+  }
+  return delPerfil.paso === 2 ? 4 : 5;
 }

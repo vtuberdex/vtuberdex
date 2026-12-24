@@ -19,6 +19,8 @@ export const fichasEs = {
   "ins.falta.ir": "Ir al campo",
   "ins.falta.redes": "Cada red necesita su plataforma y un enlace completo",
   "ins.falta.idiomas": "Elige al menos un idioma",
+  "ins.falta.idiomasMax": "Elige como máximo 6 idiomas",
+  "ins.yaTengoCodigo": "Ya tengo un código",
   "ficha.paso": "Paso {n} de {total} · {titulo}",
   "ficha.volver": "← Volver",
   "ficha.siguiente": "Siguiente →",
@@ -132,6 +134,7 @@ export const fichasEs = {
   "img.error.navegador": "Tu navegador no puede preparar la imagen. Prueba con otro.",
   "img.error.subida": "No se pudo subir la imagen: {detalle}",
   "img.error.caducada": "La imagen guardada caducó. Vuelve a elegirla.",
+  "img.error.vista": "No pudimos mostrar la imagen ahora, pero sigue guardada.",
   "ins.personajeAyudaA": "Los campos con ",
   "ins.personajeAyudaB":
     " son obligatorios. Todo esto se publica en tu ficha si el mantenedor la aprueba.",

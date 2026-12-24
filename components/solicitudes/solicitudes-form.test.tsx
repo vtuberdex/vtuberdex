@@ -42,7 +42,10 @@ beforeEach(() => {
     new Blob(["webp"], { type: "image/webp" }),
   );
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  window.sessionStorage.clear();
+});
 
 const CAMPOS_PASO_2: Array<[RegExp, string]> = [
   [/^estatura/i, "1,60 m"],
@@ -400,6 +403,92 @@ describe("InscripcionForm", () => {
     );
   });
 
+  it("con el enlace del correo (otra pestaña) se pide el nombre en el paso 3 y la inscripción sale", async () => {
+    window.history.replaceState(null, "", `/inscripcion#t=${CODIGO_INSCRIPCION}`);
+    vi.spyOn(api, "verificarCodigoDeInscripcion").mockResolvedValue({
+      ok: true,
+      sesion: "SESION".repeat(8),
+      borrador: null,
+    });
+    const enviar = vi
+      .spyOn(api, "enviarInscripcion")
+      .mockResolvedValue({ ok: true, estado: "pendiente" });
+    render(<InscripcionForm />);
+    await userEvent.click(
+      await screen.findByRole("button", { name: /confirmar el código/i }),
+    );
+    // El nombre se escribió en la otra pestaña: aquí falta, y se dice ANTES de rellenar el resto.
+    await llenarPaso3();
+    expect(screen.getByTestId("inscripcion-faltas")).toHaveTextContent(
+      /nombre artístico/i,
+    );
+    await userEvent.type(screen.getByLabelText(/nombre artístico/i), "Luna");
+    await userEvent.click(screen.getByRole("button", { name: /siguiente/i }));
+    await llenarPaso4();
+    await llenarPaso5();
+    await userEvent.click(
+      screen.getByRole("checkbox", { name: /he leído y acepto/i }),
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: /enviar inscripción/i }),
+    );
+    await waitFor(() => expect(enviar).toHaveBeenCalledOnce());
+    expect(enviar.mock.calls[0][0]).toMatchObject({ name: "Luna" });
+  });
+
+  it("si el servidor rechaza un campo de otro paso, lleva a ese paso con el motivo", async () => {
+    vi.spyOn(api, "enviarInscripcion").mockRejectedValue(
+      new ApiError("La imagen ya no está disponible: vuelve a subirla.", 400, [
+        { path: "logoId", message: "vuelve a subir la imagen" },
+      ]),
+    );
+    render(<InscripcionForm />);
+    await llegarAlPaso5();
+    await llenarPaso5();
+    await userEvent.click(
+      screen.getByRole("checkbox", { name: /he leído y acepto/i }),
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: /enviar inscripción/i }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /vuelve a subirla/i,
+    );
+    expect(screen.getByTestId("inscripcion-paso")).toHaveTextContent(
+      /paso 4 de 5/i,
+    );
+  });
+
+  it("si la pestaña se recarga, sigue donde estaba sin pedir otro código", async () => {
+    const primera = render(<InscripcionForm />);
+    await llenarPaso1();
+    await screen.findByLabelText(/código del correo/i);
+    primera.unmount();
+    // Recarga esperando el código (el teléfono descartó la pestaña al ir al correo).
+    const segunda = render(<InscripcionForm />);
+    expect(await screen.findByText("luna@example.com")).toBeInTheDocument();
+    await llenarPaso2();
+    await userEvent.type(await screen.findByLabelText(/^frase/i), "Hola");
+    segunda.unmount();
+    // Recarga a mitad de la ficha.
+    render(<InscripcionForm />);
+    expect(await screen.findByLabelText(/^frase/i)).toHaveValue("Hola");
+    expect(screen.getByLabelText(/nombre artístico/i)).toHaveValue("Luna");
+    expect(api.pedirCodigoDeInscripcion).toHaveBeenCalledOnce();
+  });
+
+  it("quien ya tiene un código puede escribirlo sin pedir otro", async () => {
+    const pedir = vi.spyOn(api, "pedirCodigoDeInscripcion");
+    render(<InscripcionForm />);
+    await userEvent.click(
+      screen.getByRole("button", { name: /ya tengo un código/i }),
+    );
+    expect(
+      await screen.findByLabelText(/código del correo/i),
+    ).toBeInTheDocument();
+    expect(pedir).not.toHaveBeenCalled();
+  });
+
   describe("borrador", () => {
     it("guarda solo lo escrito, con la sesión, en cuanto se deja de teclear (desde el paso 3)", async () => {
       const guardar = vi
@@ -477,6 +566,22 @@ describe("InscripcionForm", () => {
       );
       expect(screen.getByLabelText("Enlace 1")).toHaveValue(
         "https://twitch.tv/luna",
+      );
+    });
+
+    it("un borrador sin nombre (los que dejó el enlace del correo) no borra el recién escrito ni salta lo que falta", async () => {
+      render(<InscripcionForm />);
+      await llenarPaso1();
+      await llenarPaso2({
+        actualizado: "2026-10-05T18:30:00.000Z",
+        datos: { name: "", languages: ["es"], socials: [], paso: 5 },
+      });
+      // Faltan las redes: se retoma en el paso 3, no en el 5.
+      expect(await screen.findByLabelText(/nombre artístico/i)).toHaveValue(
+        "Luna",
+      );
+      expect(screen.getByTestId("inscripcion-paso")).toHaveTextContent(
+        /paso 3 de 5/i,
       );
     });
 

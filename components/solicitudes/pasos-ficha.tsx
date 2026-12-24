@@ -21,6 +21,7 @@ import type { Clave } from "@/lib/i18n/mensajes";
 
 import { ApiError } from "@/lib/api";
 import type { Opcion } from "@/components/solicitudes/use-opciones-ficha";
+import { completarEnlace } from "@/components/solicitudes/validar-inscripcion";
 import {
   CAMPOS_PERFIL,
   SIGNOS,
@@ -53,9 +54,11 @@ const ANILLO_ERROR = "rounded-lg ring-1 ring-rose-400/70 ring-offset-4 ring-offs
 export const perfilVacio = (): Perfil =>
   Object.fromEntries(CAMPOS_PERFIL.map((c) => [c.clave, ""])) as Perfil;
 
-/** Las redes con algo escrito (las filas en blanco no se envían). */
+/** Las redes con algo escrito (las filas en blanco no se envían), con el enlace ya completo. */
 export const redesEscritas = (socials: Red[]) =>
-  socials.filter((r) => r.platform.trim() || r.url.trim());
+  socials
+    .filter((r) => r.platform.trim() || r.url.trim())
+    .map((r) => ({ ...r, url: completarEnlace(r.url) }));
 
 /**
  * El enlace del correo trae el código en el fragmento: abre el formulario en el paso 2 con el código puesto
@@ -494,6 +497,12 @@ export function EditorRedes({
               maxLength={500}
               value={red.url}
               onChange={(e) => cambiarRed(indice, { url: e.target.value })}
+              onBlur={(e) => {
+                const url = completarEnlace(e.target.value);
+                if (url !== red.url) {
+                  cambiarRed(indice, { url });
+                }
+              }}
             />
             <button
               type="button"
