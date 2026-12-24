@@ -22,9 +22,10 @@ export async function POST(request: Request, { params }: Ctx) {
     }
     const desde = Number(cuerpo?.desde) || 0;
     await recuperarSala(codigo);
-    const vista = actuarEnSala(codigo, request.headers.get("x-sala-token") ?? "", accion, desde);
+    const token = request.headers.get("x-sala-token") ?? "";
+    const vista = actuarEnSala(codigo, token, accion, desde);
     await guardarSala(codigo);
-    return Response.json(await conPremio(codigo, vista), { headers: { "cache-control": "no-store" } });
+    return Response.json(await conPremio(codigo, vista, token), { headers: { "cache-control": "no-store" } });
   } catch (error) {
     return respuestaDeError(error);
   }

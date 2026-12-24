@@ -17,6 +17,7 @@ import {
   CARTAS_DE_APOYO,
   claveDeApoyo,
   filasJugables,
+  GRADOS_FUERA_DEL_JUEGO,
   type ApoyoTcg,
   type AsignacionTcg,
   type CartaCreada,
@@ -26,7 +27,8 @@ import { madresDe } from "@/lib/tcg/facciones";
 import { urlDelLibro } from "@/lib/variante-libro.mjs";
 import { mapaDeMadres } from "@/shared/facciones-madre.mjs";
 import type { Encuadre } from "@/lib/types";
-import { filasDeFacciones, searchVtubers } from "@/server/src/search.mjs";
+import { fichasConGrado, filasDeFacciones, searchVtubers } from "@/server/src/search.mjs";
+import { normalizeText } from "@/server/src/text.mjs";
 import { armasParaJuego, artesParaJuego, asignacionesParaJuego, fondosParaJuego } from "@/server/src/tcg-habilidades.mjs";
 
 type Item = {
@@ -206,6 +208,16 @@ async function capasDe(
   }
 }
 
+/** Las fichas de grado 1 y Black Label, leídas al momento: el grado puede cambiar después de repartir la carta. */
+export async function fichasRetiradas(): Promise<{ ids: Set<number>; slugs: Set<string>; nombres: Set<string> }> {
+  const filas = fichasConGrado(await dbConDiario({ ttlMs: 2000 }), GRADOS_FUERA_DEL_JUEGO) as { id: number; slug: string; name: string }[];
+  return {
+    ids: new Set(filas.map((f) => f.id)),
+    slugs: new Set(filas.map((f) => f.slug)),
+    nombres: new Set(filas.map((f) => normalizeText(f.name))),
+  };
+}
+
 /** Una carta creada como la manda `armasParaJuego`: en los VTubers y Escenarios, las facciones solo como slugs. */
 type CartaCreadaGuardada = Omit<CartaCreada, "facciones"> & { facciones?: string[] };
 
@@ -223,7 +235,10 @@ export async function cargarApoyoTcg(): Promise<ApoyoTcg> {
   } catch (error) {
     console.error(`[game] sin cartas creadas del mantenedor: ${(error as Error).message}`);
   }
-  const armas = await conFacciones(guardadas);
+  const { slugs, nombres } = await fichasRetiradas();
+  // Tampoco entran por la puerta de atrás: ni el Arma que solo porta una de ellas ni su VTuber creado a mano.
+  const jugables = guardadas.filter((c) => !(c.portador && slugs.has(c.portador)) && !(c.tipo === "vtuber" && nombres.has(normalizeText(c.nombre))));
+  const armas = await conFacciones(jugables);
   return { asignaciones: Object.fromEntries(mapa) as Record<string, AsignacionTcg>, armas };
 }
 

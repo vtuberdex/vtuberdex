@@ -1,7 +1,7 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
 "use client";
 
-import { useEffect, useRef, type CSSProperties } from "react";
+import { useEffect, useId, useRef, type CSSProperties } from "react";
 import Link from "next/link";
 import { SOBRES_POR_DIA } from "@/lib/tcg/coleccion";
 import type { Premio } from "@/lib/tcg/salas";
@@ -15,6 +15,8 @@ type Props = Pick<Estado, "ganador" | "turno"> & {
   salir: () => void;
   /** Duelo Aleatorio ganado: qué pasó con el sobre. */
   premio?: Premio;
+  /** Metas cumplidas con este duelo (misiones, racha, evento), cada una con su sobre. */
+  logros?: string[];
 };
 
 const TEXTO_PREMIO: Record<Premio, string> = {
@@ -25,22 +27,27 @@ const TEXTO_PREMIO: Record<Premio, string> = {
   corta: "Tu rival abandonó demasiado pronto: este duelo no da sobre.",
 };
 
+function SobreSvg({ ancho }: { ancho: number }) {
+  const id = useId();
+  return (
+    <svg viewBox="0 0 60 84" width={ancho} aria-hidden="true">
+      <path d="M3 5l4-3 4 3 4-3 4 3 4-3 4 3 4-3 4 3 4-3 4 3 4-3 4 3 4-3 2 3V80l-2 2-4-3-4 3-4-3-4 3-4-3-4 3-4-3-4 3-4-3-4 3-4-3-4 3-4-3-4 3-2-2Z" fill={`url(#${id})`} stroke="#ffeaa7" strokeWidth="1.5"/>
+      <path d="M3 13H57M3 72H57" stroke="#ffeaa7" opacity=".6"/>
+      <path d={estrella} fill="#fff6cb" transform="translate(30 42) scale(1.25)"/>
+      <defs>
+        <linearGradient id={id} x2="1" y2="1">
+          <stop stopColor="#4ff0c8"/><stop offset=".45" stopColor="#6b3fa0"/><stop offset="1" stopColor="#ff5c8a"/>
+        </linearGradient>
+      </defs>
+    </svg>
+  );
+}
+
 /** El sobre cae sobre la cinta del resultado; con los demás casos solo se explica por qué no hay. */
 function PremioDelDuelo({ premio }: { premio: Premio }) {
   return (
     <div className="vtd-premio" data-premio={premio} role="status">
-      {premio === "dado" && (
-        <svg viewBox="0 0 60 84" width="44" aria-hidden="true">
-          <path d="M3 5l4-3 4 3 4-3 4 3 4-3 4 3 4-3 4 3 4-3 4 3 4-3 4 3 4-3 2 3V80l-2 2-4-3-4 3-4-3-4 3-4-3-4 3-4-3-4 3-4-3-4 3-4-3-4 3-4-3-4 3-2-2Z" fill="url(#vtd-sobre)" stroke="#ffeaa7" strokeWidth="1.5"/>
-          <path d="M3 13H57M3 72H57" stroke="#ffeaa7" opacity=".6"/>
-          <path d={estrella} fill="#fff6cb" transform="translate(30 42) scale(1.25)"/>
-          <defs>
-            <linearGradient id="vtd-sobre" x2="1" y2="1">
-              <stop stopColor="#4ff0c8"/><stop offset=".45" stopColor="#6b3fa0"/><stop offset="1" stopColor="#ff5c8a"/>
-            </linearGradient>
-          </defs>
-        </svg>
-      )}
+      {premio === "dado" && <SobreSvg ancho={44}/>}
       <p>{TEXTO_PREMIO[premio]}</p>
     </div>
   );
@@ -187,7 +194,7 @@ function Particulas({ resultado }: { resultado: Resultado }) {
 }
 
 /** Cierre de partida local y en sala. El diálogo mantiene el foco fuera de la mesa. */
-export function FinalTcg({ ganador, turno, motivo, revancha, salir, premio }: Props) {
+export function FinalTcg({ ganador, turno, motivo, revancha, salir, premio, logros = [] }: Props) {
   const dialogo = useRef<HTMLDialogElement>(null);
   const resultado = ganador === 0 ? "victoria" : ganador === 1 ? "derrota" : "empate";
   useEffect(() => {
@@ -205,8 +212,13 @@ export function FinalTcg({ ganador, turno, motivo, revancha, salir, premio }: Pr
         <div className="vtd-cinta">Fin del directo <span>✦</span> Turno {turno}</div>
         {motivo && <p className="vtd-motivo">{motivo}</p>}
         {premio && <PremioDelDuelo premio={premio}/>}
+        {logros.length > 0 && (
+          <ul className="vtd-logros" aria-label="Más sobres ganados">
+            {logros.map((l, i) => <li key={l} style={{"--i": i} as CSSProperties}><SobreSvg ancho={20}/>{l}</li>)}
+          </ul>
+        )}
         <div className="vtd-acciones">
-          {premio === "dado" && <Link href="/game/sobres" onClick={salir}>Abrir sobre</Link>}
+          {(premio === "dado" || logros.length > 0) && <Link href="/game/sobres" onClick={salir}>{logros.length > 0 ? "Abrir sobres" : "Abrir sobre"}</Link>}
           {premio === "invitado" && <Link href="/game/entrar" onClick={salir}>Entrar con mi ficha</Link>}
           {revancha && <button type="button" onClick={revancha}>Revancha</button>}
           <button type="button" onClick={salir}>Volver al menú</button>

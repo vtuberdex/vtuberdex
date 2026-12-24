@@ -33,6 +33,12 @@ test("el tope es de 24 horas y no le quita su sobre a un duelo ya premiado", asy
   assert.equal((await sobresDeCuenta(e, "ana")).length, 4);
 });
 
+test("el tope es por clase de premio: una compensación no gasta los sobres de los duelos", async () => {
+  assert.equal(await dar("retirada:v:1", { tope: 1 }), "dado");
+  assert.equal(await dar("duelo:a", { tope: 1 }), "dado");
+  assert.equal(await dar("duelo:b", { tope: 1 }), "tope");
+});
+
 test("abrir un sobre suma sus cartas; abrirlo otra vez devuelve las mismas sin sumar", async () => {
   await dar("a");
   const [id] = await sobresDeCuenta(e, "ana");

@@ -18,6 +18,7 @@
  */
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 
+import { actuacionVacia, contar, type Actuacion } from "./conteo";
 import { decidirAccion } from "./ia";
 import { aplicarAccion, crearPartida, eleccionActual, hayElecciones, respuestaPorDefecto } from "./motor";
 import type { Accion, DefCarta, Estado, Evento, JugadorId } from "./tipos";
@@ -78,6 +79,10 @@ type Sala = {
   abandono: boolean;
   /** Qué pasó con el sobre de quien ganó (`null` = aún no se le da, o no le toca). */
   premio: "dado" | "tope" | null;
+  /** Lo que lleva hecho cada uno, para sus misiones y su perfil. */
+  actuaciones: [Actuacion, Actuacion];
+  /** Metas que cada uno cumplió con esta partida y le dieron un sobre; `null` = la partida aún no se anotó. */
+  logros: [string[], string[]] | null;
   creada: number;
   /** Cuándo cambió la partida por última vez (el ritmo de la IA). */
   movida: number;
@@ -156,6 +161,8 @@ export function crearSala(
     cuentas: [cuenta, null],
     abandono: false,
     premio: null,
+    actuaciones: [actuacionVacia(), actuacionVacia()],
+    logros: null,
     creada: ahora,
     movida: ahora,
     reloj: null,
@@ -200,6 +207,7 @@ function anotar(s: Sala, eventos: Evento[], ahora: number) {
   s.tocada = ahora;
   s.movida = ahora;
   if (s.estado) {
+    contar(s.actuaciones, s.estado, eventos);
     for (const j of [0, 1] as const) {
       for (const codigo of Object.keys(vistaDe(s.estado, j).defs)) {
         s.conocidas[j][codigo] ??= s.version;
@@ -456,6 +464,53 @@ export function fijarPremio(codigo: string, premio: "dado" | "tope") {
   }
 }
 
+// --- registro de la partida ---------------------------------------------------------------------
+
+export type PartidaDeSala = {
+  jugador: JugadorId;
+  cuenta: string;
+  duelo: string;
+  resultado: "victoria" | "derrota" | "empate";
+  ia: boolean;
+  turnos: number;
+} & Actuacion;
+
+/**
+ * Un duelo que acabó por abandono en los primeros turnos no cuenta para nadie, igual que no da sobre: si no,
+ * rendirse sería la forma rápida de cumplir misiones.
+ */
+const cuentaLaPartida = (s: Sala) => s.azar && s.estado?.fase === "fin" && !(s.abandono && s.estado.turno < TURNOS_PARA_PREMIO);
+
+/** Lo que falta anotar de un Duelo Aleatorio terminado, por cada jugador con cuenta. */
+export function partidasPorAnotar(codigo: string): PartidaDeSala[] {
+  const s = almacen.salas.get(normalizarCodigo(codigo));
+  const e = s?.estado;
+  if (!s || !e || s.logros || !cuentaLaPartida(s)) {
+    return [];
+  }
+  return ([0, 1] as const).flatMap((jugador) => {
+    const cuenta = s.cuentas[jugador];
+    const resultado = e.ganador === null ? "empate" : e.ganador === jugador ? "victoria" : "derrota";
+    return cuenta ? [{ jugador, cuenta, duelo: s.tokens[0], resultado, ia: s.ia, turnos: e.turno, ...s.actuaciones[jugador] }] : [];
+  });
+}
+
+export function fijarLogros(codigo: string, logros: [string[], string[]]) {
+  const s = almacen.salas.get(normalizarCodigo(codigo));
+  if (s) {
+    s.logros = logros;
+    s.guardada = Math.min(s.guardada, s.version - 1);
+  }
+}
+
+/** `null` = la partida cuenta y aún no se anotó (el cliente vuelve a preguntar); sin valor = no cuenta para él. */
+const logrosDe = (s: Sala, j: JugadorId) => (s.cuentas[j] && cuentaLaPartida(s) ? (s.logros?.[j] ?? null) : undefined);
+
+export const logrosDeSala = (codigo: string, token: string) => {
+  const s = sala(codigo);
+  return logrosDe(s, jugadorDe(s, token));
+};
+
 export type VistaDeSala = {
   codigo: string;
   version: number;
@@ -471,6 +526,8 @@ export type VistaDeSala = {
   rivalUnido: boolean;
   rivalIa: boolean;
   premio?: Premio;
+  /** Metas cumplidas con esta partida, cada una con su sobre. `null` = aún no se anota. */
+  logros?: string[] | null;
   /** Tiempo para decidir: `mio` = le toca a quien pregunta. null sin partida en curso. */
   reloj: { mio: boolean; restanteMs: number } | null;
 };
@@ -481,6 +538,7 @@ const conectado = (s: Sala, j: JugadorId, ahora: number) =>
 function vista(s: Sala, j: JugadorId, desde: number, ahora: number): VistaDeSala {
   const otro: JugadorId = j === 0 ? 1 : 0;
   const premio = premioDe(s);
+  const logros = logrosDe(s, j);
   const comun = {
     codigo: s.codigo,
     version: s.version,
@@ -488,6 +546,7 @@ function vista(s: Sala, j: JugadorId, desde: number, ahora: number): VistaDeSala
     rivalConectado: conectado(s, otro, ahora),
     rivalIa: s.ia && otro === 1,
     ...(s.estado?.ganador === j && premio ? { premio } : {}),
+    ...(logros === undefined ? {} : { logros }),
     reloj: s.reloj ? { mio: deciden(s.estado).includes(j), restanteMs: Math.max(0, s.reloj.vence - ahora) } : null,
   };
   if (!s.estado) {
@@ -555,7 +614,7 @@ export function exportarSala(codigo: string): { codigo: string; version: number;
   if (!s || s.guardada === s.version) {
     return null;
   }
-  const { mazo, tokens, estado, version, eventos, conocidas, faltas, azar, ia, cuentas, abandono, premio } = s;
+  const { mazo, tokens, estado, version, eventos, conocidas, faltas, azar, ia, cuentas, abandono, premio, actuaciones, logros } = s;
   return {
     codigo: s.codigo,
     version,
@@ -574,6 +633,8 @@ export function exportarSala(codigo: string): { codigo: string; version: number;
       cuentas,
       abandono,
       premio,
+      actuaciones,
+      logros,
     }),
   };
 }
@@ -606,6 +667,8 @@ export function importarSala(datos: string, ahora = Date.now()): boolean {
   const { codigo, tokens, mazo, estado, version, eventos, conocidas, faltas } = g;
   // Las salas guardadas antes del Duelo Aleatorio y de sus premios no traen estos.
   const { azar = false, ia = false, cuentas = [null, null], abandono = false, premio = null } = g;
+  // Una que ya venía a medias se cuenta desde aquí.
+  const { actuaciones = [actuacionVacia(), actuacionVacia()], logros = null } = g;
   const s: Sala = {
     codigo,
     tokens,
@@ -620,6 +683,8 @@ export function importarSala(datos: string, ahora = Date.now()): boolean {
     cuentas,
     abandono,
     premio,
+    actuaciones,
+    logros,
     creada: ahora,
     movida: ahora,
     reloj: null,

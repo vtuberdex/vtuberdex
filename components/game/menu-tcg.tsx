@@ -19,6 +19,7 @@ import type { DefCarta } from "@/lib/tcg/tipos";
 
 import { pedirCuenta, useCuentaTcg } from "./cuenta-tcg";
 import { Partida, type MazoPropio, type Online } from "./juego-tcg";
+import { MetasTcg } from "./metas-tcg";
 
 type Modo = { tipo: "menu" } | { tipo: "ia"; mazo: MazoPropio | null; clave: number } | { tipo: "online"; online: Online };
 
@@ -56,7 +57,7 @@ export function JuegoTcg({
   const apoyos = useMemo(() => cartasDeApoyo(apoyo), [apoyo]);
   const [modo, setModo] = useState<Modo>({ tipo: "menu" });
   const cuentaTcg = useCuentaTcg();
-  const { cuenta, coleccion, sobres, refrescar } = cuentaTcg;
+  const { cuenta, coleccion, sobres, progreso, refrescar } = cuentaTcg;
   // Lo que un invitado tenga guardado en el navegador no se juega: solo cuentan las cartas de una colección.
   const mazo = cuenta ? (cuentaTcg.abierto?.mazo ?? null) : null;
   const [codigo, setCodigo] = useState("");
@@ -124,19 +125,22 @@ export function JuegoTcg({
     <main className="fixed inset-0 overflow-y-auto bg-[#120b24] text-[#f3efff]">
       <style>{ESTILOS_MENU}</style>
       <Escenario />
-      <div className="relative mx-auto grid min-h-full max-w-5xl items-center gap-8 p-6 md:grid-cols-[1.1fr_1fr] md:gap-12">
-        <header className="flex flex-col items-center gap-6 text-center md:items-start md:text-left">
-          <Abanico />
+      <div className="relative mx-auto grid min-h-full max-w-5xl items-center gap-8 p-6 md:grid-cols-[1.1fr_1fr] md:gap-x-12">
+        <header className={`flex items-center ${progreso ? "gap-2 md:self-end" : "flex-col gap-6 text-center md:items-start md:text-left"}`}>
+          {/* Con las misiones debajo, el abanico se encoge para que todo quepa sin desplazarse. */}
+          <div className={progreso ? "[zoom:.6]" : undefined}>
+            <Abanico />
+          </div>
           <div>
-            <h1 className="font-[family-name:var(--font-knewave)] text-5xl leading-[0.95] text-[#f3efff] [text-shadow:0_0_40px_rgba(255,92,138,.35)] sm:text-6xl">
+            <h1 className={`font-[family-name:var(--font-knewave)] ${progreso ? "text-4xl sm:text-5xl" : "text-5xl"} leading-[0.95] text-[#f3efff] [text-shadow:0_0_40px_rgba(255,92,138,.35)] ${progreso ? "" : "sm:text-6xl"}`}>
               VTuberDex
               <span className="block text-[#4ff0c8] [text-shadow:0_0_40px_rgba(79,240,200,.4)]">TCG</span>
             </h1>
-            <p className="mt-3 max-w-xs text-[15px] text-[#c9bdf5]">Arma tu mesa, gasta tus Viewers y gana el directo.</p>
+            {progreso ? null : <p className="mt-3 max-w-xs text-[15px] text-[#c9bdf5]">Arma tu mesa, gasta tus Viewers y gana el directo.</p>}
           </div>
         </header>
 
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-4 md:col-start-2 md:row-span-2 md:row-start-1">
           {cuentaTcg.abierto ? (
             <p className="flex items-center justify-between gap-3 text-sm text-[#c9bdf5]">
               {cuenta ? (
@@ -281,6 +285,12 @@ export function JuegoTcg({
             Volver al VTuberDex
           </Link>
         </div>
+
+        {progreso ? (
+          <div className="flex justify-center self-start md:justify-start">
+            <MetasTcg progreso={progreso} />
+          </div>
+        ) : null}
       </div>
     </main>
   );

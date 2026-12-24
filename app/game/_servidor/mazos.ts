@@ -27,6 +27,11 @@ export async function mazoParaSala(red: string | null, mazoCrudo: unknown, yo: {
     }
     // Sin gastar el cupo anti-scraping: son sus cartas.
     const r = await cargarFichasTcg(null, { tipo: "slugs", slugs: Object.keys(mazo.vtubers) });
+    const retiradas = Object.keys(mazo.vtubers).length - r.fichas.length;
+    if (retiradas > 0) {
+      const cuantas = retiradas === 1 ? "1 VTuber que ya no está" : `${retiradas} VTubers que ya no están`;
+      throw new ErrorDeSala("mazo_invalido", 400, `Este mazo tiene ${cuantas} en el juego. Ábrelo en Armar mazo y complétalo con otras cartas.`);
+    }
     const nombres = new Map([...r.fichas.map((f) => [f.slug, f.nombre] as const), ...apoyos.map((c) => [c.codigo, c.nombre] as const)]);
     const sinTener = problemaDeColeccion(mazo, await coleccionDe(yo), (clave) => nombres.get(clave));
     if (sinTener) {

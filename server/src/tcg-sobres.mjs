@@ -31,16 +31,34 @@ const DIA_MS = 24 * 60 * 60 * 1000;
 
 const conTablas = preparadorDeTablas(DDL);
 
-/** Da un sobre cerrado, si no llegó a `tope` en las últimas 24 h. Repetir el mismo `origen` no da otro. */
+/**
+ * Da un sobre cerrado, si no llegó a `tope` en las últimas 24 h con otros de su clase (lo que va antes de `:` en
+ * `origen`: `duelo`, `retirada`…). Repetir el mismo `origen` no da otro.
+ */
 export async function darSobre(ejecutor, { cuenta, origen, tope, ahora = Date.now() }) {
   const e = await conTablas(ejecutor);
   await e.execute(
     `INSERT OR IGNORE INTO tcg_sobre (id, cuenta, origen, creado) SELECT ?, ?, ?, ?
-     WHERE (SELECT COUNT(*) FROM tcg_sobre WHERE cuenta = ? AND origen != '${INICIAL}' AND creado > ?) < ?`,
-    [crypto.randomUUID(), cuenta, origen, ahora, cuenta, ahora - DIA_MS, tope],
+     WHERE (SELECT COUNT(*) FROM tcg_sobre WHERE cuenta = ? AND origen != '${INICIAL}' AND creado > ?
+       AND substr(origen, 1, instr(origen, ':')) = substr(?, 1, instr(?, ':'))) < ?`,
+    [crypto.randomUUID(), cuenta, origen, ahora, cuenta, ahora - DIA_MS, origen, origen, tope],
   );
   const { rows } = await e.execute("SELECT 1 AS hay FROM tcg_sobre WHERE cuenta = ? AND origen = ?", [cuenta, origen]);
   return rows.length ? "dado" : "tope";
+}
+
+/** De esos orígenes, los que aún no dieron su sobre a la cuenta. */
+export async function origenesPorDar(ejecutor, cuenta, origenes) {
+  if (!origenes.length) {
+    return [];
+  }
+  const e = await conTablas(ejecutor);
+  const { rows } = await e.execute(`SELECT origen FROM tcg_sobre WHERE cuenta = ? AND origen IN (${origenes.map(() => "?").join(",")})`, [
+    cuenta,
+    ...origenes,
+  ]);
+  const dados = new Set(rows.map((r) => String(r.origen)));
+  return origenes.filter((o) => !dados.has(o));
 }
 
 /** Las cartas del mazo inicial (con repetidas). `false` si la cuenta ya lo tenía. */

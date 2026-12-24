@@ -41,6 +41,12 @@ describe("cierre del directo", () => {
     expect(salir).toHaveBeenCalledOnce();
   });
 
+  it("las metas cumplidas se enseñan y llevan a los sobres, también al perder", () => {
+    render(<FinalTcg ganador={1} turno={14} motivo={null} salir={vi.fn()} logros={["Misiones de hoy completas"]}/>);
+    expect(screen.getByText("Misiones de hoy completas")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Abrir sobres" })).toBeTruthy();
+  });
+
   it.each([
     ["dado", "Ganaste un sobre", "Abrir sobre"],
     ["invitado", /Con tu ficha/, "Entrar con mi ficha"],

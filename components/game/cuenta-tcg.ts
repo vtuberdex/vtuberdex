@@ -10,12 +10,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { Coleccion } from "@/lib/tcg/coleccion";
+import type { Progreso } from "@/lib/tcg/misiones";
 import { CLAVE_MAZO, leerMazo, mazoVacio, type MazoGuardado } from "@/lib/tcg/mazo-guardado";
 import { CLAVE_VINCULO, leerVinculo, reconciliar, type MazoRemoto } from "@/lib/tcg/mazos-cuenta";
 
 export type CuentaTcg = { nombre: string; slug: string };
 /** Lo que responde `/api/game/cuenta`; un invitado solo trae `cuenta: null`. */
-export type RespuestaDeCuenta = { cuenta: CuentaTcg | null; mazos: MazoRemoto[]; coleccion?: Coleccion; sobres?: string[] };
+export type RespuestaDeCuenta = { cuenta: CuentaTcg | null; mazos: MazoRemoto[]; coleccion?: Coleccion; sobres?: string[]; progreso?: Progreso };
 type Guardado = "si" | "guardando" | "error";
 
 const ESPERA_GUARDAR_MS = 800;
@@ -70,6 +71,8 @@ export function useCuentaTcg() {
   const [coleccion, setColeccion] = useState<Coleccion | null>(null);
   /** Ids de los sobres sin abrir. */
   const [sobres, setSobres] = useState<string[]>([]);
+  /** Misiones, racha y evento (`null` = invitado). */
+  const [progreso, setProgreso] = useState<Progreso | null>(null);
   /** Mazo que hay que mostrar; cambia al cargar o al pasar a otro, no con cada edición. `null` = cargando. */
   const [abierto, setAbierto] = useState<{ mazo: MazoGuardado | null } | null>(null);
   const [activo, setActivo] = useState<string | null>(null);
@@ -162,6 +165,7 @@ export function useCuentaTcg() {
         setMazos(r.mazos);
         setColeccion(r.coleccion ?? null);
         setSobres(r.sobres ?? []);
+        setProgreso(r.progreso ?? null);
         const q = reconciliar(local(), leerVinculo(localStorage.getItem(CLAVE_VINCULO)), r.mazos, r.coleccion);
         abrir(q.mazo, q.id);
         if (q.subir && q.mazo) {
@@ -240,17 +244,19 @@ export function useCuentaTcg() {
     setMazos([]);
     setColeccion(null);
     setSobres([]);
+    setProgreso(null);
     abrir(null, null);
   }, [abrir, subir]);
 
-  /** Vuelve a pedir la colección y los sobres: un duelo pudo dar uno. Si falla se queda lo que había. */
+  /** Vuelve a pedir la colección, los sobres y las misiones: un duelo pudo cambiarlos. Si falla se queda lo que había. */
   const refrescar = useCallback(async () => {
     const r = await pedirCuenta<RespuestaDeCuenta>("GET", "/api/game/cuenta").catch(() => null);
     if (r?.cuenta) {
       setColeccion(r.coleccion ?? null);
       setSobres(r.sobres ?? []);
+      setProgreso(r.progreso ?? null);
     }
   }, []);
 
-  return { cuenta, mazos, coleccion, sobres, refrescar, abierto, activo, guardado, error, guardar, elegir, nuevo, borrar, salir };
+  return { cuenta, mazos, coleccion, sobres, progreso, refrescar, abierto, activo, guardado, error, guardar, elegir, nuevo, borrar, salir };
 }

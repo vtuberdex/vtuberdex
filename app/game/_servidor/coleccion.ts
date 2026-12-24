@@ -11,9 +11,9 @@ import { cartaDeFicha, cartasDeApoyo, type ApoyoTcg, type FichaTcg } from "@/lib
 import { armarInicial, SOBRES_SIN_LEGENDARIA, sortearSobre, type CartaSorteable, type Coleccion } from "@/lib/tcg/coleccion";
 import type { DefCarta } from "@/lib/tcg/tipos";
 import { guardarMazoDeCuenta } from "@/server/src/tcg-cuentas.mjs";
-import { abrirSobre, coleccionDeCuenta, darInicial } from "@/server/src/tcg-sobres.mjs";
+import { abrirSobre, coleccionDeCuenta, darInicial, darSobre } from "@/server/src/tcg-sobres.mjs";
 
-import { cargarApoyoTcg, cargarFichasTcg } from "./fichas";
+import { cargarApoyoTcg, cargarFichasTcg, fichasRetiradas } from "./fichas";
 
 type Yo = { cuenta: string; fichas: number[] };
 
@@ -24,10 +24,15 @@ type Catalogo = { cartas: Map<string, { def: DefCarta; ficha?: FichaTcg }>; clav
 const CATALOGO_MS = 5 * 60_000;
 const memoria = globalThis as unknown as { __vtdTcgCatalogo?: { hasta: number; datos: Promise<Catalogo> } };
 
-function catalogo({ fresco = false } = {}): Promise<Catalogo> {
+async function catalogo({ fresco = false } = {}): Promise<Catalogo> {
   const previo = memoria.__vtdTcgCatalogo;
   if (previo && !fresco && Date.now() < previo.hasta) {
-    return previo.datos;
+    const datos = await previo.datos;
+    // Una ficha que pasa a grado 1 o a Black Label sale del juego ya, no cuando caduque la copia.
+    const { ids } = await fichasRetiradas();
+    if (![...ids].some((id) => datos.cartas.has(`v:${id}`))) {
+      return datos;
+    }
   }
   const datos = montarCatalogo();
   const nuevo = { hasta: Date.now() + CATALOGO_MS, datos };
@@ -68,6 +73,7 @@ export async function coleccionDe(yo: Yo): Promise<Coleccion> {
     await crearInicial(yo);
     guardada = await coleccionDeCuenta(e, yo.cuenta);
   }
+  await compensarRetiradas(yo.cuenta, guardada);
   const { cartas } = await catalogo();
   const coleccion: Coleccion = { vtubers: {}, apoyo: {} };
   for (const [clave, copias] of Object.entries(guardada)) {
@@ -78,6 +84,22 @@ export async function coleccionDe(yo: Yo): Promise<Coleccion> {
     }
   }
   return coleccion;
+}
+
+/** Un sobre por cada carta entregada que salió del juego por su grado: quien la tenía no la pierde a cambio de nada. */
+async function compensarRetiradas(cuenta: string, guardada: Record<string, number>) {
+  const { ids } = await fichasRetiradas();
+  for (const clave of Object.keys(guardada)) {
+    if (clave.startsWith("v:") && ids.has(Number(clave.slice(2)))) {
+      await darSobre(await ejecutorDeSolicitudes(), { cuenta, origen: `retirada:${clave}`, tope: Number.MAX_SAFE_INTEGER });
+    }
+  }
+}
+
+/** Las claves de esos VTubers (`v:<id>`), para anotar qué cartas se jugaron. */
+export async function clavesDe(slugs: string[]): Promise<string[]> {
+  const { claveDe } = await catalogo();
+  return slugs.flatMap((slug) => claveDe.get(slug) ?? []);
 }
 
 async function crearInicial(yo: Yo) {
