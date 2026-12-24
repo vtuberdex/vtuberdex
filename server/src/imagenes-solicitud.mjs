@@ -71,7 +71,7 @@ export const LIMITES = Object.freeze({
   logo: { maxLado: 900, minLado: 64 },
   /** Subidas por correo verificado y por red en 24 h (reemplazar también cuenta). */
   porCorreoDia: 12,
-  porRedDia: 30,
+  porRedDia: 60,
   /** Lo que no llegó a enviarse en un formulario. */
   vidaHuerfanaMs: 24 * 60 * 60 * 1000,
   /**

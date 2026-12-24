@@ -67,9 +67,12 @@ const VIDA_SIN_VERIFICAR_MS = 3 * 24 * 60 * 60 * 1000;
 /**
  * Envíos por red y por día. No es 1 porque las redes móviles y las casas comparten IP (NAT) y
  * bloquearía a gente legítima (ver el razonamiento en `lib/likes.mjs`); frena el abuso casual,
- * no a quien quiera inundar con muchas IP.
+ * no a quien quiera inundar con muchas IP. Era 5 (hasta 2026-12-24): las redes móviles meten a muchas
+ * personas tras la misma IP y la sexta del día no podía inscribirse. Cada inscripción exige ya un correo
+ * verificado. Si se sube, suben con él `POR_RED_Y_DIA` (códigos) y `LIMITES.porRedDia` (dos imágenes por
+ * ficha), o cortan antes que este.
  */
-export const MAX_POR_RED_Y_DIA = 5;
+export const MAX_POR_RED_Y_DIA = 20;
 
 const DDL = `
   CREATE TABLE IF NOT EXISTS solicitud (
@@ -513,6 +516,16 @@ function datosValidados(esquema, entrada, correoVerificado) {
   return parsed.data;
 }
 
+/** ¿Este correo ya tiene una solicitud de este tipo esperando revisión? */
+export async function tieneSolicitudPendiente(ejecutor, { tipo, email }) {
+  const e = await conTablas(ejecutor);
+  const { rows } = await e.execute(
+    "SELECT contacto FROM solicitud WHERE tipo = ? AND estado = 'pendiente' AND contacto IS NOT NULL",
+    [tipo],
+  );
+  return rows.some((fila) => deJson(fila.contacto)?.email === email);
+}
+
 /** Tope de envíos por red y día, y un solo pendiente por correo y tipo. Lanza 429/409. */
 async function comprobarCupos(e, { red, ahora, tipo, email }) {
   const desde = new Date(ahora.getTime() - 24 * 60 * 60 * 1000).toISOString();
@@ -529,11 +542,7 @@ async function comprobarCupos(e, { red, ahora, tipo, email }) {
   }
   // Un mismo correo no puede tener dos solicitudes pendientes del mismo tipo: se reenvía la
   // misma inscripción por impaciencia y llenaría la cola del mantenedor de duplicados.
-  const pendientes = await e.execute(
-    "SELECT contacto FROM solicitud WHERE tipo = ? AND estado = 'pendiente' AND contacto IS NOT NULL",
-    [tipo],
-  );
-  if (pendientes.rows.some((fila) => deJson(fila.contacto)?.email === email)) {
+  if (await tieneSolicitudPendiente(e, { tipo, email })) {
     throw new SolicitudError(
       409,
       "solicitud_pendiente",

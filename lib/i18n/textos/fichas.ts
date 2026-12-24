@@ -97,6 +97,9 @@ export const fichasEs = {
   "ins.recibidaTitulo": "Inscripción recibida.",
   "ins.recibidaTexto":
     " Tu correo está confirmado y la inscripción quedó en espera de revisión: todavía no es una ficha publicada. El mantenedor la revisará y, si la aprueba, se creará tu ficha en borrador (sin plazo garantizado de respuesta).",
+  "ins.pendienteTitulo": "Ya tenemos tu inscripción.",
+  "ins.pendienteTexto":
+    " Hay una inscripción con este correo en espera de revisión, así que no hace falta enviar otra. Cuando la revisen podrás inscribir otra ficha si lo necesitas (sin plazo garantizado de respuesta).",
   "ins.borradorGuardando": "Guardando borrador…",
   "ins.borradorGuardado":
     "Borrador guardado. Puedes cerrar y volver con tu correo.",
@@ -125,10 +128,10 @@ export const fichasEs = {
   "img.subiendo": "Subiendo…",
   "img.lista": "Lista. Así se verá.",
   "img.vista": "Vista previa de {nombre}",
-  "img.requisitosPersonaje": "PNG, JPG, WebP, GIF o AVIF · hasta 15 MB · mínimo 300 px · se ajusta a 720×1008 (recorta lo que sobre por abajo)",
-  "img.requisitosLogo": "PNG, JPG, WebP, GIF o AVIF · hasta 15 MB · mínimo 64 px · se reduce a máximo 900 px por lado, con transparencia",
+  "img.requisitosPersonaje": "PNG, JPG, WebP, GIF o AVIF · hasta 40 MB · mínimo 300 px · se ajusta a 720×1008 (recorta lo que sobre por abajo)",
+  "img.requisitosLogo": "PNG, JPG, WebP, GIF o AVIF · hasta 40 MB · mínimo 64 px · se reduce a máximo 900 px por lado, con transparencia",
   "img.error.tipo": "Ese archivo no es una imagen que podamos leer.",
-  "img.error.peso": "La imagen pesa más de 15 MB.",
+  "img.error.peso": "La imagen pesa más de 40 MB.",
   "img.error.chica": "La imagen es demasiado pequeña.",
   "img.error.grande": "Incluso reducida pesa demasiado. Prueba con una imagen más simple.",
   "img.error.navegador": "Tu navegador no puede preparar la imagen. Prueba con otro.",

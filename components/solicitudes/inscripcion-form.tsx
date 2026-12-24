@@ -244,6 +244,8 @@ export function InscripcionForm() {
   const formulario = useRef<HTMLFormElement>(null);
   const { enviando, error, setError, intentar } = useEnvio();
   const [enviada, setEnviada] = useState(false);
+  /** Este correo ya tenía una inscripción en espera: se dice al confirmar el código, no tras rellenar todo. */
+  const [yaPendiente, setYaPendiente] = useState(false);
   /** Estado del borrador: lo que se le muestra a la persona. */
   const [borrador, setBorrador] = useState<EstadoBorrador | null>(null);
   const [recuperado, setRecuperado] = useState<string | null>(null);
@@ -404,6 +406,11 @@ export function InscripcionForm() {
     if (paso === 2) {
       await intentar(async () => {
         const canje = await api.verificarCodigoDeInscripcion(codigo.trim());
+        if (canje.pendiente) {
+          olvidarEnCurso();
+          setYaPendiente(true);
+          return;
+        }
         setSesion(canje.sesion);
         if (canje.borrador) {
           // Había un borrador de este correo: manda sobre lo recién escrito y se sigue donde se quedó.
@@ -513,6 +520,16 @@ export function InscripcionForm() {
       />
     </Campo>
   );
+
+  if (yaPendiente) {
+    return (
+      <FichaRecibida
+        testId="inscripcion-pendiente"
+        titulo="ins.pendienteTitulo"
+        texto="ins.pendienteTexto"
+      />
+    );
+  }
 
   if (enviada) {
     return (

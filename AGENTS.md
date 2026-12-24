@@ -488,7 +488,8 @@ pestaña «Solicitudes» en el mantenedor. **Nada se publica solo**: cada envío
 - **La ficha de una modificación se escribe a mano** (campo libre) y la gente copia `#486 NOMBRE` del catálogo: `fichaDeLaSolicitud`
   acepta ese formato (el número desempata, nunca manda sobre un nombre que coincide con otra ficha). Antes quedaba atascada con
   `ficha_no_encontrada`.
-- **Antispam**: campo trampa `website`, un solo pendiente por correo y tipo, tope de 5 envíos por red y día.
+- **Antispam**: campo trampa `website`, un solo pendiente por correo y tipo, tope de 20 envíos por red y día (con 30 códigos y 60 imágenes por red, para que
+  esos 20 se puedan completar).
 - **Imágenes subidas desde los formularios** (`server/src/imagenes-solicitud.mjs`, `components/solicitudes/subida-imagen.tsx`,
   `POST/GET /api/{inscripciones,modificaciones}/imagen`). Antes el avatar y el logo eran ENLACES porque un formulario público que recibe
   archivos es una puerta a subir basura; se cambió a subida con estas defensas, TODAS en el servidor:
@@ -504,7 +505,7 @@ pestaña «Solicitudes» en el mantenedor. **Nada se publica solo**: cada envío
   reproducirlo en Chromium: `addInitScript` que cambie `image/webp` por `image/png` en `HTMLCanvasElement.prototype.toBlob`.
   · **Se exige la credencial del formulario** (`x-credencial`: la `sesion` o el `permiso`, MIRADA sin gastarla): sin correo verificado no se
   sube. El correo sale de la credencial y en la tabla solo queda una huella (`huellaDeCorreo`). Una imagen por tipo y correo (subir otra
-  reemplaza), 12 subidas por correo y 30 por red al día. La vista previa solo la ve quien la subió (404 igual si es de otra persona).
+  reemplaza), 12 subidas por correo y 60 por red al día. La vista previa solo la ve quien la subió (404 igual si es de otra persona).
   · **El formulario lleva IDs** (`imageId`/`logoId`), no bytes; `crearSolicitud` comprueba que son de ese correo, del tipo y sin usar.
   Inscripción: obligatorias; modificación: opcionales. El borrador guarda solo el id (`sanearBorrador`); si la imagen caducó, el
   componente lo detecta y pide subirla de nuevo.
@@ -554,7 +555,8 @@ WHERE usado = 0 AND expira > ahora` es el cerrojo), 24 h para solicitudes y 15 m
   paso 2 con el código puesto, `/inscripcion#t=…`) y se canjea por una credencial que vive solo en memoria del navegador: la **`sesion`**
   de la inscripción (24 h, se puede usar muchas veces, se gasta al enviar) y el **`permiso`** de la actualización (2 h, un solo envío).
   El envío final lleva la credencial y **el servidor toma el correo de ella, no del cuerpo** (`crearSolicitud(..., { permiso, propositoPermiso })`):
-  la solicitud nace `pendiente` sin segundo correo. La credencial se MIRA (`correoDelToken`) y se gasta (`consumirToken`) al final, con todo lo
+  la solicitud nace `pendiente` sin segundo correo que confirmar; la inscripción manda un ACUSE (`correoDeInscripcionRecibida`) sin esperar el
+  envío: si falla, la solicitud queda igual. Al canjear el código, `pendiente: true` avisa de que ese correo ya tiene una en espera. La credencial se MIRA (`correoDelToken`) y se gasta (`consumirToken`) al final, con todo lo
   demás validado: un error de validación no quema un formulario largo. Sin credencial, `recibirSolicitud` responde 400 `falta_verificacion`.
   Tope de 1 código/min y 4/día por correo (`envioPermitido`); un código no sirve para otro formulario (propósitos distintos).
   · **Los códigos que se TECLEAN son cortos** (`inscripcion`, `modificacion`, `solicitud`: `XXXX-XXXX-XXXX`, 12 caracteres sin 0/1/O/I/L)

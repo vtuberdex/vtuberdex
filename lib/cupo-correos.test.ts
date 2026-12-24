@@ -6,6 +6,8 @@ import {
   __reiniciarCupoDeCorreos,
   gastarCupoDeCorreo,
 } from "@/lib/cupo-correos.mjs";
+import { LIMITES } from "@/server/src/imagenes-solicitud.mjs";
+import { MAX_POR_RED_Y_DIA } from "@/server/src/solicitudes.mjs";
 
 afterEach(() => __reiniciarCupoDeCorreos());
 const hoy = new Date("2026-11-19T12:00:00Z");
@@ -17,6 +19,12 @@ describe("cupo de correos de los formularios públicos", () => {
     }
     expect(gastarCupoDeCorreo("203.0.113.5", hoy)).toBe(false);
     expect(gastarCupoDeCorreo("198.51.100.7", hoy)).toBe(true);
+  });
+
+  it("los topes por red dejan completar las 20 inscripciones (un código y dos imágenes cada una)", () => {
+    expect(MAX_POR_RED_Y_DIA).toBe(20);
+    expect(POR_RED_Y_DIA).toBeGreaterThan(MAX_POR_RED_Y_DIA);
+    expect(LIMITES.porRedDia).toBeGreaterThan(2 * MAX_POR_RED_Y_DIA);
   });
 
   it("hay un tope global por día y se reinicia al día siguiente", () => {
