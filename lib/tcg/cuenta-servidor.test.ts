@@ -92,6 +92,7 @@ describe("entrar", () => {
       jefe: null,
       guerra: null,
       draft: { paso: 0, total: 12, victorias: 0, derrotas: 0, terminado: false },
+      copa: expect.objectContaining({ apuntado: false, cuantos: 0, tuTurno: false }),
     });
   });
 

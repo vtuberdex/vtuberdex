@@ -24,6 +24,7 @@ import type { DefCarta } from "@/lib/tcg/tipos";
 
 import { adelantarMesa } from "./adelantar-mesa";
 import { CLAVE_SALA, pedirCuenta, useCuentaTcg } from "./cuenta-tcg";
+import { AccesoCopa } from "./copa-tcg";
 import { AccesoDraft } from "./draft-tcg";
 import { Partida, type MazoPropio, type Online } from "./juego-tcg";
 import { AvisoDeGuerra, GuerraTcg } from "./guerra-tcg";
@@ -80,7 +81,7 @@ export function JuegoTcg({
   const router = useRouter();
   const [modo, setModo] = useState<Modo>({ tipo: "menu" });
   const cuentaTcg = useCuentaTcg();
-  const { cuenta, coleccion, sobres, progreso, temporada, cierre, titulos, jefe, guerra, finDeGuerra, draft, refrescar } = cuentaTcg;
+  const { cuenta, coleccion, sobres, progreso, temporada, cierre, titulos, jefe, guerra, finDeGuerra, draft, copa, refrescar } = cuentaTcg;
   // Lo que un invitado tenga guardado en el navegador no se juega: solo cuentan las cartas de una colección.
   const mazo = cuenta ? (cuentaTcg.abierto?.mazo ?? null) : null;
   const [codigo, setCodigo] = useState("");
@@ -203,13 +204,13 @@ export function JuegoTcg({
   }
   if (modo.tipo === "online") {
     const contraIa = modo.online.ia;
-    const volverAlDraft = {
-      texto: "Volver al draft",
+    const volverA = (texto: string, ruta: string) => ({
+      texto,
       hacer: () => {
         sessionStorage.removeItem(CLAVE_SALA);
-        router.push("/game/draft");
+        router.push(ruta);
       },
-    };
+    });
     const otra = (n: NivelIa) => {
       if (ocupado) {
         return;
@@ -232,7 +233,7 @@ export function JuegoTcg({
         online={modo.online}
         alSalir={salir}
         jugador={cuenta?.nombre}
-        {...(contraIa?.draft ? { subir: volverAlDraft } : contraIa ? { otra: () => otra(contraIa.nivel), subir: contraIa.jefe ? undefined : subirDesde(contraIa.nivel, otra) } : {})}
+        {...(modo.online.copa ? { subir: volverA("Ver el cuadro", "/game/copa") } : contraIa?.draft ? { subir: volverA("Volver al draft", "/game/draft") } : contraIa ? { otra: () => otra(contraIa.nivel), subir: contraIa.jefe ? undefined : subirDesde(contraIa.nivel, otra) } : {})}
       />
     );
   }
@@ -351,6 +352,7 @@ export function JuegoTcg({
             </label>
           </div>
           {jefe ? <CartelJefe jefe={jefe} bloqueado={bloqueado} retar={() => void accion(() => retarAlJefe(jefe.carta))} /> : null}
+          {copa ? <AccesoCopa copa={copa} /> : null}
           {draft ? <AccesoDraft draft={draft} /> : null}
           {guerra ? <GuerraTcg inicial={guerra} /> : null}
 
