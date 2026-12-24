@@ -1,0 +1,65 @@
+# Vigía de FUERA: una VPS caída (o sin red, o con el DNS roto) no puede avisar de sí misma. Cada 15 minutos pide la web
+# desde GitHub; si no responde tres veces seguidas abre un issue con la etiqueta `caida` asignado al dueño (GitHub manda
+# el correo), y lo cierra cuando vuelve. Lo de dentro lo mira `scripts/vigilar.mjs`.
+#
+# El repo es PÚBLICO: el issue solo dice que la web no responde, nada de lo que pasa dentro.
+# GitHub puede retrasar los `schedule` en horas de mucha carga y los apaga tras 60 días sin actividad en el repo.
+name: vigia
+
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/vigia.yml"
+
+concurrency:
+  group: vigia-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      issues: write
+    steps:
+      - name: Pedir la web
+        id: web
+        run: |
+          estado=caida
+          for intento in 1 2 3; do
+            if cuerpo="$(curl -sS --fail --max-time 20 -A 'vtuberdex-vigia/1.0' https://vtuberdex.com/api/health)" \
+              && jq -e '.vtubers > 0' <<<"$cuerpo" >/dev/null; then
+              estado=bien
+              break
+            fi
+            echo "intento $intento sin respuesta buena"
+            if [ "$intento" -lt 3 ]; then sleep 45; fi
+          done
+          echo "La web está: $estado" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "estado=$estado" >> "$GITHUB_OUTPUT"
+      - name: Abrir o cerrar el aviso
+        # En un PR solo se prueba que la revisión funciona.
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          DUENO: madkoding
+          ESTADO: ${{ steps.web.outputs.estado }}
+        run: |
+          abierto="$(gh issue list --label caida --state open --json number --jq '.[0].number // empty')"
+          if [ "$ESTADO" = caida ] && [ -z "$abierto" ]; then
+            gh label create caida --color B60205 --description "La web no responde" --force
+            gh issue create --title "La web no responde" --label caida --assignee "$DUENO" \
+              --body "vtuberdex.com no respondió tres veces seguidas desde GitHub. Este aviso se cierra solo cuando vuelva. Qué mirar: docs/operacion.md, «Si la web no responde»."
+          elif [ "$ESTADO" = bien ] && [ -n "$abierto" ]; then
+            gh issue close "$abierto" --comment "La web volvió a responder."
+          fi
+      - name: Marcar la ejecución
+        if: github.event_name == 'pull_request' && steps.web.outputs.estado == 'caida'
+        run: exit 1

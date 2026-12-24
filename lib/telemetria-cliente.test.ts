@@ -179,6 +179,17 @@ describe("iniciarTelemetria", () => {
     t.detener();
   });
 
+  it("el latido lleva lo que esta carga tardó en mostrar las cartas", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "setInterval", "clearTimeout", "clearInterval"] });
+    performance.measure("vtd:cartas", { start: 0, duration: 4200 });
+    const t = iniciarTelemetria();
+    await vi.advanceTimersByTimeAsync(6000);
+    vi.useRealTimers();
+    t.detener();
+    performance.clearMeasures();
+    expect((await cuerpos()).at(-1)).toMatchObject({ esperas: { cartas: 4200 } });
+  });
+
   it("detener() limpia lo que arrancó", () => {
     vi.useFakeTimers();
     const limpiar = vi.spyOn(window, "clearInterval");

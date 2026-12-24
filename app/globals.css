@@ -210,6 +210,28 @@ h6 {
   }
 }
 
+/* Caja del libro del catálogo (components/card-binder.tsx). La proporción la decide el CSS y no el componente: el
+   servidor no sabe el viewport y, al corregirla tras hidratar, la página saltaba 168 px en celular (CLS 0,12). El
+   corte es `BINDER.singleMaxWidth` (640 px, card3d-config.ts): `card-binder-layout.test.ts` vigila que coincidan.
+   Se limita por ALTURA además de por ancho: en un portátil de 1440x900 el libro empujaba la paginación fuera de la
+   pantalla. El mínimo evita cartas ilegibles en una ventana muy baja (ahí manda el scroll). */
+.caja-libro {
+  --proporcion: var(--proporcion-libro);
+  aspect-ratio: var(--proporcion);
+  width: min(
+    100%,
+    max(
+      var(--binder-min-width),
+      calc((100dvh - var(--binder-chrome)) * var(--proporcion))
+    )
+  );
+}
+@media (max-width: 639px) {
+  .caja-libro {
+    --proporcion: var(--proporcion-hoja);
+  }
+}
+
 /* ---------- Pendones de VRTon 2026 (components/vrton-banners.tsx) ----------
    Un pendón real: barra de la que cuelga (con remates), tela con trama y costura, y el borde
    inferior en cola de golondrina. La tela se mece desde la barra, que queda quieta. Paleta de

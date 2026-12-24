@@ -18,10 +18,12 @@ import { REGLAS_RAPIDAS } from "@/lib/tcg/reglas";
 import { accionesLegales, aplicarAccion, buscarEnMesa, cartasConVod, costeEfectivo, crearPartida, defDe, eleccionActual, habilidadesDe, motivoParaNoJugar } from "@/lib/tcg/motor";
 import { explicacionesEnMesa, PALABRAS_CLAVE } from "@/lib/tcg/palabras-clave";
 import { NOMBRE_TIPO, type Accion, type DefCarta, type Estado, type Evento, type JugadorId } from "@/lib/tcg/tipos";
+import { anotarEspera } from "@/lib/anotar-espera";
 import type { Logro } from "@/lib/tcg/misiones";
 import type { Premio } from "@/lib/tcg/salas";
 import { textoPara } from "@/lib/tcg/vista";
 
+import { importarMesa } from "./adelantar-mesa";
 import { ALTO, ANCHO, dibujarCarta } from "./dibujar-carta";
 import { siguientePaso, ultimaJugadaRival } from "@/lib/tcg/guia";
 import { asegurarManoJugable, avanzarTutorial, CLAVE_TUTORIAL, pasoTutorial } from "@/lib/tcg/tutorial";
@@ -549,7 +551,8 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir, nivel = "
       return;
     }
     let cancelado = false;
-    import("./mesa-3d")
+    const inicio = performance.now();
+    importarMesa()
       .then(({ MesaTres }) => {
         if (cancelado || !contenedor.current) {
           return;
@@ -581,6 +584,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir, nivel = "
           if (estadoRef.current) {
             mesa.current.actualizar(estadoRef.current, []);
           }
+          anotarEspera("mesa", inicio);
           if (process.env.NODE_ENV !== "production") {
             // Gancho para las pruebas de navegador (Playwright): estado y posiciones en pantalla.
             (window as unknown as { __tcg?: unknown }).__tcg = {

@@ -20,6 +20,7 @@ import { DIVISIONES, mesDe, nivelDeDivision } from "@/lib/tcg/temporadas";
 import { CLAVE_TUTORIAL } from "@/lib/tcg/tutorial";
 import type { DefCarta } from "@/lib/tcg/tipos";
 
+import { adelantarMesa } from "./adelantar-mesa";
 import { pedirCuenta, useCuentaTcg } from "./cuenta-tcg";
 import { Partida, type MazoPropio, type Online } from "./juego-tcg";
 import { MetasTcg } from "./metas-tcg";
@@ -68,6 +69,8 @@ export function JuegoTcg({
   const [codigo, setCodigo] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => adelantarMesa(), []);
 
   const [nivel, setNivel] = useState<NivelIa>("normal");
   const [rapida, setRapida] = useState(false);

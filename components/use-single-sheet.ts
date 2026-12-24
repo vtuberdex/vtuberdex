@@ -10,15 +10,18 @@
  * cómo se dibujan.
  *
  * Se lee por `matchMedia` en un efecto: el servidor no tiene viewport, así que el
- * primer render (y el HTML) asumen el libro entero y el cliente corrige al montar.
+ * primer render (y el HTML) asumen el libro entero y el cliente corrige al montar. La CAJA del
+ * libro no espera a eso: su proporción la decide el CSS (`.caja-libro` en `globals.css`).
  */
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 
 import { BINDER } from "@/components/card3d-config";
 
 export function useSingleSheet(): boolean {
   const [single, setSingle] = useState(false);
-  useEffect(() => {
+  // `useLayoutEffect` y no `useEffect`: así el modo de una hoja se sabe ANTES de que el catálogo empiece a
+  // bajar imágenes. Con `useEffect` el celular pedía las 8 cartas del libro de escritorio y dibujaba 4.
+  useLayoutEffect(() => {
     if (typeof window === "undefined" || !window.matchMedia) {
       return undefined;
     }

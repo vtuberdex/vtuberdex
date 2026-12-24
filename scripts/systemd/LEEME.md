@@ -23,3 +23,7 @@ Estado en `~/.local/share/vtuberdex-auto/` (`*.desplegado`, `*.fallido`, `<repo>
 
 Al instalar esta versión por primera vez, `mochilas` y `entregas` solo anotan su punto de partida (no publican nada); desde la
 vuelta siguiente se despliega lo NUEVO.
+
+# Respaldo y vigía (VPS)
+
+`vtuberdex-respaldo` (cada 6 h) y `vtuberdex-vigia` (cada 2 min). Instalación, avisos y restauración: `docs/operacion.md`.

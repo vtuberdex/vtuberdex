@@ -6,6 +6,8 @@
  * funda, o que atraviesa la hoja que la tapa. Las matrices son puras, así que se
  * comprueban aquí con números.
  */
+import { readFileSync } from "node:fs";
+
 import { Matrix4 } from "three";
 import { describe, expect, it } from "vitest";
 
@@ -420,5 +422,13 @@ describe("columnas según el ancho disponible", () => {
       { singleSheet: true, columnas: 4 },
     );
     expect(plan.map((p) => p.slot)).toEqual([4, 5, 6, 7]);
+  });
+});
+
+describe("la caja del libro en globals.css", () => {
+  it("pasa a la proporción de una hoja en el mismo ancho que `BINDER.singleMaxWidth`", () => {
+    const css = readFileSync("app/globals.css", "utf8");
+    const corte = /@media \(max-width: (\d+)px\) \{\s*\.caja-libro \{\s*--proporcion: var\(--proporcion-hoja\)/.exec(css);
+    expect(Number(corte?.[1])).toBe(BINDER.singleMaxWidth - 1);
   });
 });
