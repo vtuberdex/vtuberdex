@@ -6,14 +6,19 @@ import {
   __vaciarSalas,
   accionValida,
   actuarEnSala,
+  buscarDuelo,
   crearSala,
   DESCONECTADO_MS,
+  ESPERA_RIVAL_MS,
+  esperaIa,
   exportarSala,
   FALTAS_MAXIMAS,
   importarSala,
   leerSala,
   marcarGuardada,
+  PAUSA_IA_MS,
   salirDeSala,
+  sentarIa,
   TIEMPOS,
   unirseASala,
   type MazoDeSala,
@@ -247,5 +252,95 @@ describe("guardar y recuperar una sala (reinicio del servidor)", () => {
     expect(leerSala(s.codigo, s.activo, 0, 130).version).toBe(v);
     expect(importarSala('{"formato":0}', 0)).toBe(false);
     expect(importarSala("no es json", 0)).toBe(false);
+  });
+});
+
+describe("Duelo Aleatorio", () => {
+  it("empareja a dos personas que buscan a la vez", () => {
+    const a = buscarDuelo(mazo(1), null, 1000);
+    expect(leerSala(a.codigo, a.token, 0, 2000)).toMatchObject({ estado: null, rivalUnido: false });
+    const b = buscarDuelo(mazo(50), null, 2500);
+    expect(b.codigo).toBe(a.codigo);
+    expect(leerSala(a.codigo, a.token, 0, 3000)).toMatchObject({ rivalUnido: true, rivalIa: false });
+    // La sala ya está llena: el tercero espera en otra.
+    expect(buscarDuelo(mazo(90), null, 3000).codigo).not.toBe(a.codigo);
+  });
+
+  it("no empareja con quien cerró la página, ni con una sala de amigos, ni a una cuenta consigo misma", () => {
+    const amigos = crearSala(mazo(1), 1000);
+    const ido = buscarDuelo(mazo(1), "luna", 1000);
+    expect(ido.codigo).not.toBe(amigos.codigo);
+    const sola = buscarDuelo(mazo(1), "luna", 60_000);
+    expect(sola.codigo).not.toBe(ido.codigo);
+    expect(buscarDuelo(mazo(1), "luna", 60_500).codigo).not.toBe(sola.codigo);
+    expect(buscarDuelo(mazo(1), "sol", 60_600).codigo).toBe(sola.codigo);
+  });
+
+  it("quien cancela la búsqueda deja de ser rival de nadie", () => {
+    const a = buscarDuelo(mazo(1), null, 1000);
+    salirDeSala(a.codigo, a.token, 1500);
+    expect(buscarDuelo(mazo(50), null, 1600).codigo).not.toBe(a.codigo);
+  });
+
+  it("sin nadie, la IA se sienta pasado el plazo, y no antes ni si llegó una persona", () => {
+    const a = buscarDuelo(mazo(1), null, 1000);
+    expect(esperaIa(a.codigo, 1000 + ESPERA_RIVAL_MS - 1)).toBe(false);
+    expect(esperaIa(a.codigo, 1000 + ESPERA_RIVAL_MS)).toBe(true);
+    leerSala(a.codigo, a.token, 0, 20_000);
+    const b = buscarDuelo(mazo(50), null, 21_000);
+    sentarIa(a.codigo, mazo(90), 21_100, 7);
+    expect(leerSala(a.codigo, b.token, 0, 21_200)).toMatchObject({ rivalUnido: true, rivalIa: false });
+    // Una sala de amigos nunca recibe a la IA.
+    expect(esperaIa(crearSala(mazo(1), 0).codigo, 10 ** 9)).toBe(false);
+  });
+
+  it("la IA juega sola una partida entera, de a una jugada por consulta, y sobrevive a un reinicio", () => {
+    const a = buscarDuelo(mazo(1), null, 0);
+    sentarIa(a.codigo, mazo(50), 20_000, 7);
+    let ahora = 20_000;
+    let v = leerSala(a.codigo, a.token, 0, ahora);
+    expect(v).toMatchObject({ rivalIa: true, rivalConectado: true });
+    expect(v.estado?.jugadores[1].manoAceptada).toBe(true);
+    expect(v.estado?.jugadores[1].mano.every((c) => c.def === CARTA_OCULTA)).toBe(true);
+    let vistas = 0;
+    for (let i = 0; i < 2000 && v.estado?.fase !== "fin"; i++) {
+      ahora += 1000;
+      if (i === 30) {
+        const copia = exportarSala(a.codigo)!;
+        __vaciarSalas();
+        expect(importarSala(copia.datos, ahora)).toBe(true);
+      }
+      const antes = v.version;
+      v = leerSala(a.codigo, a.token, 0, ahora);
+      vistas = Math.max(vistas, v.version - antes);
+      if (v.reloj?.mio && v.estado) {
+        const e = v.estado;
+        const tipo = e.fase === "mulligan" ? "aceptar_mano" : e.pendiente ? "pasar" : "terminar_turno";
+        v = actuarEnSala(a.codigo, a.token, { tipo, jugador: 0 }, 0, ahora);
+        if (v.estado?.elecciones?.length) {
+          ahora += TIEMPOS.turno + TIEMPOS.respuesta;
+        }
+      }
+    }
+    expect(v.estado).toMatchObject({ fase: "fin", ganador: 1 });
+    // El tiempo agotado del jugador puede sumar otra versión en la misma consulta.
+    expect(vistas).toBeLessThanOrEqual(2);
+  });
+
+  it("la IA no pierde por tiempo ni se puede reclamar su ausencia", () => {
+    const a = buscarDuelo(mazo(1), null, 0);
+    sentarIa(a.codigo, mazo(50), 20_000, 7);
+    actuarEnSala(a.codigo, a.token, { tipo: "aceptar_mano", jugador: 0 }, 0, 20_100);
+    let v = leerSala(a.codigo, a.token, 0, 20_200);
+    if (v.reloj?.mio) {
+      v = actuarEnSala(a.codigo, a.token, { tipo: "terminar_turno", jugador: 0 }, 0, 20_300);
+    }
+    expect(v.reloj).toBeNull();
+    // Una hora fuera: al volver, la IA sigue donde iba y hace UNA jugada.
+    const antes = v.version;
+    v = leerSala(a.codigo, a.token, 0, 3_600_000);
+    expect(v.version).toBe(antes + 1);
+    expect(v.estado?.fase).toBe("juego");
+    expect(() => actuarEnSala(a.codigo, a.token, { tipo: "reclamar" }, 0, 3_600_000 + PAUSA_IA_MS)).toThrow(/conectado/);
   });
 });

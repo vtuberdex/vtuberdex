@@ -16,6 +16,7 @@ import { PISTAS, type ControlMusica } from "./musica";
 import type { Estado, JugadorId } from "@/lib/tcg/tipos";
 
 export const ESTILOS_HUD = `
+@keyframes buscar{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 @keyframes tcg-acercar{from{opacity:0;transform:scale(.28)}to{opacity:1;transform:scale(1)}}
 @media (min-width: 768px) and (hover: hover) and (pointer: fine){
   .tcg-lectura{display:grid;animation:tcg-acercar 190ms cubic-bezier(.2,.8,.2,1) 150ms both}

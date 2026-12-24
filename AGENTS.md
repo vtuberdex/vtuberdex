@@ -290,6 +290,9 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   uses `barajar` con un mazo): numerados por la lista delataban la mano. El cliente sondea cada 1 s, sin WebSockets, con «sin cambios» y cada
   definición una sola vez, y para al terminar. Reloj sin temporizadores (`vencerReloj`, en cada petición): 90 s por turno, 30 s por respuesta;
   3 veces seguidas sin jugar = pierdes. Salir = `DELETE` = rendirse. Sala inactiva 2 h = se borra.
+- **Duelo Aleatorio** (`POST /api/game/duelo`, `buscarDuelo`): es una sala con `azar`; empareja con quien esté buscando y vivo (preguntó hace
+  menos de 5 s), nunca a una cuenta consigo misma. A los 20 s sin nadie, el sondeo sienta a la IA (`sentarIa`), que juega EN EL SERVIDOR, una
+  jugada por consulta: lo que se gane ahí no se puede falsificar, a diferencia de «Jugar contra la IA» (todo en el navegador, sin premio).
 - **Cuenta** (`server/src/tcg-cuentas.mjs`, HTTP en `app/game/_servidor/cuenta.ts`, pantalla `/game/entrar`): SOLO VTubers inscritos (mad,
   2026-12-24); el resto juega como invitado. Código al correo de la ficha (propósito `juego`, 1 h, un uso; el correo lleva botón y código porque
   se lee en el teléfono y se juega en el ordenador) → cookie `vtd_tcg` de 90 días. La cuenta cuelga de la FICHA (`tcg_cuenta_ficha`), no del
