@@ -2,8 +2,8 @@
 "use client";
 /**
  * Constructor de mazos: catálogo paginado (con búsqueda) + cartas de apoyo a la izquierda, el mazo
- * a la derecha. Se guarda solo en `localStorage` a cada cambio (por slug y código, ver
- * `mazo-guardado.ts`). Las miniaturas son el MISMO dibujo 2D de la mesa (`dibujarCarta`), así la
+ * a la derecha. Se guarda solo a cada cambio (por slug y código, ver `mazo-guardado.ts`): en el
+ * navegador y, con cuenta, también en ella, donde caben varios (`cuenta-tcg.ts`). Las miniaturas son el MISMO dibujo 2D de la mesa (`dibujarCarta`), así la
  * carta que eliges es la que ves al jugar. Sin WebGL: es una página de listas.
  *
  * Al crear un mazo se elige el modo: **Indie** (todo el catálogo) o **Facción** (primero una carta
@@ -25,11 +25,9 @@ import { fetchConSesion } from "@/lib/sesion-cliente";
 import { cartaDeFicha, cartasDeApoyo, type ApoyoTcg, type FichaTcg } from "@/lib/tcg/cartas";
 import { compartenFaccion, linajeDeFicha, nombreDeFaccion } from "@/lib/tcg/facciones";
 import {
-  CLAVE_MAZO,
   creadosFueraDeFaccion,
   fueraDeFaccion,
   legendariasDeMas,
-  leerMazo,
   mazoVacio,
   modoDe,
   problemasDelMazo,
@@ -38,10 +36,12 @@ import {
   totalDe,
   type MazoGuardado,
 } from "@/lib/tcg/mazo-guardado";
+import { MAZOS_POR_CUENTA } from "@/lib/tcg/mazos-cuenta";
 import { copiasPermitidas, REGLAS_POR_DEFECTO } from "@/lib/tcg/reglas";
 import type { DefCarta } from "@/lib/tcg/tipos";
 
 import { CartaAmpliada, type AccionCarta } from "./carta-ampliada";
+import { useCuentaTcg } from "./cuenta-tcg";
 import { ALTO, ANCHO, dibujarCarta } from "./dibujar-carta";
 import { imagenesDeCarta } from "./imagenes";
 
@@ -88,6 +88,8 @@ async function pedirCartas(params: string): Promise<Pagina> {
 }
 
 export function ConstructorMazo() {
+  const cuentaTcg = useCuentaTcg();
+  const [borrando, setBorrando] = useState(false);
   const [mazo, setMazo] = useState<MazoGuardado>(mazoVacio);
   const [cargado, setCargado] = useState(false);
   /** Fichas del mazo guardado ya traídas (hasta entonces no se juzga el filtro de Facción). */
@@ -120,19 +122,30 @@ export function ConstructorMazo() {
     });
   }, []);
 
-  // Carga del mazo guardado y de sus fichas. Sin mazo (o vacío y sin modo) se empieza eligiendo el modo.
+  // Abre el mazo que toca (al cargar o al cambiar de mazo) y trae sus fichas. Sin mazo (o vacío y sin modo)
+  // se empieza eligiendo el modo.
+  const { abierto, guardar } = cuentaTcg;
+  /** Lo último abierto o guardado, para no volver a subir un mazo que nadie tocó. */
+  const conocido = useRef("");
   useEffect(() => {
-    const guardado = leerMazo(localStorage.getItem(CLAVE_MAZO));
-    if (guardado) {
-      setMazo(guardado);
+    if (!abierto) {
+      return;
     }
-    if (!guardado || (!guardado.modo && totalDe(guardado) === 0)) {
-      setEligiendo("modo");
-    }
-    const slugs = guardado ? Object.keys(guardado.vtubers) : [];
-    if (guardado && slugs.length) {
+    let vivo = true;
+    const guardado = abierto.mazo ?? mazoVacio();
+    conocido.current = JSON.stringify(guardado);
+    setMazo(guardado);
+    setAviso(null);
+    setPage(1);
+    setFichasDelMazo(false);
+    setEligiendo(!guardado.modo && totalDe(guardado) === 0 ? "modo" : null);
+    const slugs = Object.keys(guardado.vtubers);
+    if (slugs.length) {
       pedirCartas(`slugs=${encodeURIComponent(slugs.join(","))}`)
         .then((p) => {
+          if (!vivo) {
+            return;
+          }
           recordar(p.fichas);
           // Las que ya no están en el juego (Black Label de VTubers fallecidos, bajas) salen del mazo guardado.
           const { mazo: limpio, quitadas } = sinFichasRetiradas(guardado, p.fichas.map((f) => f.slug));
@@ -142,18 +155,23 @@ export function ConstructorMazo() {
           }
           setFichasDelMazo(true);
         })
-        .catch((e: Error) => setError(e.message));
+        .catch((e: Error) => vivo && setError(e.message));
     } else {
       setFichasDelMazo(true);
     }
     setCargado(true);
-  }, [recordar]);
+    return () => {
+      vivo = false;
+    };
+  }, [abierto, recordar]);
 
   useEffect(() => {
-    if (cargado) {
-      localStorage.setItem(CLAVE_MAZO, JSON.stringify(mazo));
+    const texto = JSON.stringify(mazo);
+    if (cargado && texto !== conocido.current) {
+      conocido.current = texto;
+      guardar(mazo);
     }
-  }, [mazo, cargado]);
+  }, [mazo, cargado, guardar]);
 
   const modo = modoDe(mazo);
   const insignia = mazo.insignia ? conocidas.get(mazo.insignia) : undefined;
@@ -393,6 +411,15 @@ export function ConstructorMazo() {
     </nav>
   );
 
+  // Hasta saber si hay cuenta no se enseña nada que se pueda tocar: se perdería al llegar su mazo.
+  if (!abierto) {
+    return (
+      <main className="grid min-h-screen place-items-center bg-[#05060c] text-slate-300">
+        <p role="status">Abriendo tu mazo…</p>
+      </main>
+    );
+  }
+
   if (eligiendo === "modo") {
     const puedeVolver = Boolean(mazo.modo) || total > 0;
     return (
@@ -548,6 +575,79 @@ export function ConstructorMazo() {
         </section>
 
         <aside className="w-full shrink-0 rounded-2xl border border-white/10 bg-slate-950/80 p-4 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:w-80 lg:overflow-y-auto">
+          {cuentaTcg.cuenta ? (
+            <div className="mb-3 flex flex-col gap-2 border-b border-white/10 pb-3 text-sm">
+              <label htmlFor="mis-mazos" className="text-xs uppercase tracking-widest text-slate-400">
+                Mazos de {cuentaTcg.cuenta.nombre} ({cuentaTcg.mazos.length}/{MAZOS_POR_CUENTA})
+              </label>
+              <select
+                id="mis-mazos"
+                value={cuentaTcg.activo ?? ""}
+                onChange={(e) => void cuentaTcg.elegir(e.target.value)}
+                className="min-h-10 w-full rounded-lg border border-white/15 bg-slate-900 px-2"
+              >
+                {cuentaTcg.activo ? null : <option value="">Mazo nuevo</option>}
+                {cuentaTcg.mazos.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.id === cuentaTcg.activo ? mazo.nombre : m.mazo.nombre}
+                  </option>
+                ))}
+              </select>
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <button
+                  type="button"
+                  disabled={!cuentaTcg.activo || cuentaTcg.mazos.length >= MAZOS_POR_CUENTA}
+                  onClick={() => void cuentaTcg.nuevo()}
+                  className="min-h-8 rounded-full border border-white/20 px-3 hover:bg-slate-800 disabled:opacity-40"
+                >
+                  Nuevo mazo
+                </button>
+                {borrando ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBorrando(false);
+                        void cuentaTcg.borrar();
+                      }}
+                      className="min-h-8 rounded-full bg-rose-400 px-3 font-bold text-slate-950"
+                    >
+                      Sí, borrarlo
+                    </button>
+                    <button type="button" onClick={() => setBorrando(false)} className="min-h-8 rounded-full border border-white/20 px-3 hover:bg-slate-800">
+                      No
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={!cuentaTcg.activo}
+                    onClick={() => setBorrando(true)}
+                    className="min-h-8 rounded-full border border-white/20 px-3 hover:bg-slate-800 disabled:opacity-40"
+                  >
+                    Borrar mazo
+                  </button>
+                )}
+              </div>
+              <p role="status" className={`text-xs ${cuentaTcg.guardado === "error" ? "text-amber-200" : "text-slate-400"}`}>
+                {cuentaTcg.guardado === "error"
+                  ? `Sin guardar en tu cuenta: ${cuentaTcg.error ?? ""}`
+                  : cuentaTcg.guardado === "guardando"
+                    ? "Guardando…"
+                    : cuentaTcg.activo
+                      ? "Guardado en tu cuenta."
+                      : "Se guarda en tu cuenta en cuanto lo cambies."}
+              </p>
+            </div>
+          ) : (
+            <p className="mb-3 border-b border-white/10 pb-3 text-xs text-slate-400">
+              Este mazo está solo en este navegador.{" "}
+              <Link href="/game/entrar" className="font-semibold text-teal-300 underline">
+                Entra con tu ficha
+              </Link>{" "}
+              para tenerlo en tu cuenta.
+            </p>
+          )}
           <label htmlFor="nombre-mazo" className="text-xs uppercase tracking-widest text-slate-400">
             Nombre del mazo
           </label>
@@ -644,17 +744,20 @@ export function ConstructorMazo() {
             <Link href="/game" className="flex-1 rounded-full bg-teal-400 py-2 text-center font-bold text-slate-950 hover:bg-teal-300">
               Jugar
             </Link>
-            <button
-              type="button"
-              onClick={() => {
-                setMazo(mazoVacio());
-                reiniciarCatalogo();
-                setEligiendo("modo");
-              }}
-              className="rounded-full border border-white/20 px-4 py-2 text-sm hover:bg-slate-800"
-            >
-              Nuevo mazo
-            </button>
+            {/* Vacía el mazo abierto. Con cuenta no se ofrece: borraría el guardado, y arriba se crea otro aparte. */}
+            {cuentaTcg.cuenta ? null : (
+              <button
+                type="button"
+                onClick={() => {
+                  setMazo(mazoVacio());
+                  reiniciarCatalogo();
+                  setEligiendo("modo");
+                }}
+                className="rounded-full border border-white/20 px-4 py-2 text-sm hover:bg-slate-800"
+              >
+                Nuevo mazo
+              </button>
+            )}
           </div>
         </aside>
       </div>

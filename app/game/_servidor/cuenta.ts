@@ -1,0 +1,194 @@
+// Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
+/**
+ * Cuenta del juego por HTTP: pedir el código, entrar, salir y los mazos. Las tablas y sus reglas están en
+ * `server/src/tcg-cuentas.mjs`; qué fichas tiene un correo lo decide «Mi ficha» (`fichasDelCorreo`).
+ *
+ * La sesión va en una cookie `HttpOnly` (no en `localStorage`, que lee cualquier script de la página) y
+ * `SameSite=Lax`; además toda escritura comprueba el origen.
+ */
+import { correoDeJuego, enviarCorreo } from "@/lib/correo.mjs";
+import { esCorreoBienFormado } from "@/lib/correo-formato.mjs";
+import { dbConDiario } from "@/lib/diario.mjs";
+import { ipDelCliente, origenPermitido } from "@/lib/likes.mjs";
+import { limitePorRed } from "@/lib/limite-red.mjs";
+import { fichaActivaPorId, fichasDelCorreo } from "@/lib/mi-ficha.mjs";
+import { ejecutorDeSolicitudes } from "@/lib/solicitudes.mjs";
+import type { MazoRemoto } from "@/lib/tcg/mazos-cuenta";
+import { leerMazo } from "@/lib/tcg/mazo-guardado";
+import {
+  abrirSesionDeJuego,
+  borrarMazoDeCuenta,
+  cerrarSesionDeJuego,
+  guardarMazoDeCuenta,
+  mazosDeCuenta,
+  MAZOS_MAXIMOS,
+  sesionDeJuego,
+  VIDA_SESION_JUEGO_MS,
+} from "@/server/src/tcg-cuentas.mjs";
+import { anularToken, consumirToken, crearToken, envioPermitido } from "@/server/src/verificacion.mjs";
+
+const COOKIE = "vtd_tcg";
+
+type Ficha = { id: number; slug: string; name: string };
+
+const responder = (cuerpo: unknown, status = 200, cabeceras: Record<string, string> = {}) =>
+  Response.json(cuerpo, { status, headers: { "cache-control": "no-store", ...cabeceras } });
+const fallo = (status: number, error: string, detail: string) => responder({ error, detail }, status);
+
+const cookie = (request: Request, valor: string, segundos: number) => {
+  const seguro = request.headers.get("x-forwarded-proto") === "https";
+  return { "set-cookie": `${COOKIE}=${valor}; Path=/; Max-Age=${segundos}; HttpOnly; SameSite=Lax${seguro ? "; Secure" : ""}` };
+};
+
+const tokenDe = (request: Request) => new RegExp(`(?:^|;\\s*)${COOKIE}=([\\w-]+)`).exec(request.headers.get("cookie") ?? "")?.[1] ?? null;
+
+const mapas = globalThis as unknown as { __vtdTcgPedir?: Map<string, number[]>; __vtdTcgEntrar?: Map<string, number[]> };
+const pedidosAgotados = limitePorRed((mapas.__vtdTcgPedir ??= new Map()));
+const entradasAgotadas = limitePorRed((mapas.__vtdTcgEntrar ??= new Map()));
+const DEMASIADOS = () => fallo(429, "demasiados_intentos", "Demasiados intentos desde esta red. Espera unos minutos.");
+
+/** Envuelve una ruta: origen permitido, cuerpo JSON y 503 si falla la base. */
+async function atender(request: Request, fn: (cuerpo: Record<string, unknown>) => Promise<Response>): Promise<Response> {
+  if (!origenPermitido(request.headers)) {
+    return fallo(403, "origen_no_permitido", "Petición no permitida.");
+  }
+  try {
+    const cuerpo = request.method === "GET" ? null : await request.json().catch(() => null);
+    return await fn((cuerpo ?? {}) as Record<string, unknown>);
+  } catch (error) {
+    console.error(`[game] cuenta: ${(error as Error).message}`);
+    return fallo(503, "no_disponible", "No se pudo conectar con tu cuenta. Prueba en un momento.");
+  }
+}
+
+/** Quién hace la petición: su cuenta y la ficha con que se la nombra. `null` = invitado. */
+async function quienEs(request: Request): Promise<{ cuenta: string; ficha: Ficha } | null> {
+  const token = tokenDe(request);
+  if (!token) {
+    return null;
+  }
+  const sesion = await sesionDeJuego(await ejecutorDeSolicitudes(), token);
+  if (!sesion) {
+    return null;
+  }
+  // Una ficha dada de baja deja de dar acceso, aunque la cookie siga vigente.
+  const db = await dbConDiario();
+  for (const id of sesion.fichas) {
+    const ficha = fichaActivaPorId(db, id) as Ficha | null;
+    if (ficha) {
+      return { cuenta: sesion.cuenta, ficha };
+    }
+  }
+  return null;
+}
+
+/** `{ email }`: manda el código SI ese correo tiene fichas. Responde igual en los dos casos, para no revelar quién está inscrito. */
+export function pedirCodigo(request: Request): Promise<Response> {
+  return atender(request, async (cuerpo) => {
+    const email = typeof cuerpo.email === "string" ? cuerpo.email.trim().toLowerCase() : "";
+    if (email.length > 200 || !esCorreoBienFormado(email)) {
+      return fallo(400, "correo_invalido", "Escribe un correo válido.");
+    }
+    if (pedidosAgotados(ipDelCliente(request.headers))) {
+      return DEMASIADOS();
+    }
+    // En segundo plano: lo que tarda en salir el correo también diría si existe.
+    void enviarCodigo(email).catch((error: Error) => console.error(`[game] no se pudo enviar el código: ${error.message}`));
+    return responder({ ok: true });
+  });
+}
+
+async function enviarCodigo(email: string) {
+  const e = await ejecutorDeSolicitudes();
+  const fichas = (await fichasDelCorreo(e, await dbConDiario(), email)) as Ficha[];
+  if (!fichas.length || !(await envioPermitido(e, { email, proposito: "juego" })).ok) {
+    return;
+  }
+  const token = await crearToken(e, { proposito: "juego", email });
+  try {
+    await enviarCorreo({ para: email, ...correoDeJuego({ token, nombre: fichas.length === 1 ? fichas[0].name : "" }) });
+  } catch (error) {
+    await anularToken(e, token, "juego");
+    throw error;
+  }
+}
+
+/** `{ codigo }`: canjea el código (del correo o del enlace) por la cookie de sesión. */
+export function entrar(request: Request): Promise<Response> {
+  return atender(request, async (cuerpo) => {
+    if (entradasAgotadas(ipDelCliente(request.headers))) {
+      return DEMASIADOS();
+    }
+    const e = await ejecutorDeSolicitudes();
+    const dueno = await consumirToken(e, cuerpo.codigo, "juego");
+    const fichas = dueno ? ((await fichasDelCorreo(e, await dbConDiario(), dueno.email)) as Ficha[]) : [];
+    if (!dueno || !fichas.length) {
+      return fallo(410, "codigo_invalido", "Ese código caducó, ya se usó o está mal escrito. Pide otro.");
+    }
+    const { token } = await abrirSesionDeJuego(e, { fichas: fichas.map((f) => f.id), email: dueno.email });
+    return responder({ ok: true }, 200, cookie(request, token, VIDA_SESION_JUEGO_MS / 1000));
+  });
+}
+
+export function salir(request: Request): Promise<Response> {
+  return atender(request, async () => {
+    const token = tokenDe(request);
+    if (token) {
+      await cerrarSesionDeJuego(await ejecutorDeSolicitudes(), token);
+    }
+    return responder({ ok: true }, 200, cookie(request, "", 0));
+  });
+}
+
+/** La cuenta y sus mazos; `{ cuenta: null }` para un invitado (no es un error). */
+export function verCuenta(request: Request): Promise<Response> {
+  return atender(request, async () => {
+    const yo = await quienEs(request);
+    if (!yo) {
+      return responder({ cuenta: null, mazos: [] });
+    }
+    const mazos: MazoRemoto[] = [];
+    for (const { id, datos } of await mazosDeCuenta(await ejecutorDeSolicitudes(), yo.cuenta)) {
+      const mazo = leerMazo(datos);
+      if (mazo) {
+        mazos.push({ id, mazo });
+      }
+    }
+    return responder({ cuenta: { nombre: yo.ficha.name, slug: yo.ficha.slug }, mazos });
+  });
+}
+
+const SIN_SESION = () => fallo(401, "sin_sesion", "Tu sesión terminó. Entra otra vez con tu ficha.");
+
+/** `{ id?, mazo }`: crea (sin id) o reemplaza un mazo. Se admite a medio armar: jugarlo se valida al jugar. */
+export function guardarMazo(request: Request): Promise<Response> {
+  return atender(request, async (cuerpo) => {
+    const yo = await quienEs(request);
+    if (!yo) {
+      return SIN_SESION();
+    }
+    const mazo = cuerpo.mazo ? leerMazo(JSON.stringify(cuerpo.mazo)) : null;
+    if (!mazo) {
+      return fallo(400, "mazo_invalido", "El mazo no se pudo leer.");
+    }
+    const previo = typeof cuerpo.id === "string" ? cuerpo.id : null;
+    const id = await guardarMazoDeCuenta(await ejecutorDeSolicitudes(), { cuenta: yo.cuenta, id: previo, datos: JSON.stringify(mazo) });
+    if (!id) {
+      return previo
+        ? fallo(404, "mazo_borrado", "Ese mazo ya no está en tu cuenta.")
+        : fallo(409, "demasiados_mazos", `Ya tienes ${MAZOS_MAXIMOS} mazos. Borra uno para guardar otro.`);
+    }
+    return responder({ id });
+  });
+}
+
+export function borrarMazo(request: Request): Promise<Response> {
+  return atender(request, async (cuerpo) => {
+    const yo = await quienEs(request);
+    if (!yo) {
+      return SIN_SESION();
+    }
+    await borrarMazoDeCuenta(await ejecutorDeSolicitudes(), { cuenta: yo.cuenta, id: String(cuerpo.id ?? "") });
+    return responder({ ok: true });
+  });
+}

@@ -1,0 +1,234 @@
+// Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
+"use client";
+/**
+ * La cuenta del juego en el navegador, para el menú y el constructor: quién entró, sus mazos y cuál está abierto.
+ *
+ * El mazo abierto vive siempre en `localStorage` (así un invitado juega igual); con cuenta, además, se sube solo
+ * al dejar de tocarlo. Qué copia manda al juntarlas lo decide `lib/tcg/mazos-cuenta.ts`.
+ */
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import { CLAVE_MAZO, leerMazo, mazoVacio, type MazoGuardado } from "@/lib/tcg/mazo-guardado";
+import { CLAVE_VINCULO, leerVinculo, reconciliar, type MazoRemoto } from "@/lib/tcg/mazos-cuenta";
+
+export type CuentaTcg = { nombre: string; slug: string };
+type Guardado = "si" | "guardando" | "error";
+
+const ESPERA_GUARDAR_MS = 800;
+
+/**
+ * Escrituras en orden y de una en una. Es del módulo y no del componente: al pasar del constructor al menú, el
+ * menú espera a que termine de guardarse lo último antes de preguntar qué hay en la cuenta.
+ */
+let cola: Promise<unknown> = Promise.resolve();
+function enOrden<T>(fn: () => Promise<T>): Promise<T> {
+  const p = cola.then(fn);
+  cola = p.catch(() => undefined);
+  return p;
+}
+
+export class ErrorDeCuenta extends Error {
+  constructor(
+    readonly status: number,
+    mensaje: string,
+  ) {
+    super(mensaje);
+  }
+}
+
+export async function pedirCuenta<T>(metodo: "GET" | "POST" | "DELETE", ruta: string, cuerpo?: unknown): Promise<T> {
+  const r = await fetch(ruta, {
+    method: metodo,
+    cache: "no-store",
+    // `keepalive`: lo último que se tocó se guarda aunque se cierre la página.
+    ...(metodo === "GET" ? {} : { keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify(cuerpo ?? {}) }),
+  });
+  const datos = (await r.json().catch(() => ({}))) as T & { detail?: string };
+  if (!r.ok) {
+    throw new ErrorDeCuenta(r.status, datos.detail ?? "No se pudo conectar con tu cuenta.");
+  }
+  return datos;
+}
+
+function escribirCopia(mazo: MazoGuardado | null, id: string | null, pendiente: boolean) {
+  if (mazo) {
+    localStorage.setItem(CLAVE_MAZO, JSON.stringify(mazo));
+  } else {
+    localStorage.removeItem(CLAVE_MAZO);
+  }
+  localStorage.setItem(CLAVE_VINCULO, JSON.stringify({ id, pendiente }));
+}
+
+export function useCuentaTcg() {
+  const [cuenta, setCuenta] = useState<CuentaTcg | null>(null);
+  const [mazos, setMazos] = useState<MazoRemoto[]>([]);
+  /** Mazo que hay que mostrar; cambia al cargar o al pasar a otro, no con cada edición. `null` = cargando. */
+  const [abierto, setAbierto] = useState<{ mazo: MazoGuardado | null } | null>(null);
+  const [activo, setActivo] = useState<string | null>(null);
+  const [guardado, setGuardado] = useState<Guardado>("si");
+  const [error, setError] = useState<string | null>(null);
+
+  const conCuenta = useRef(false);
+  const id = useRef<string | null>(null);
+  const porSubir = useRef<MazoGuardado | null>(null);
+  const reloj = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const abrir = useCallback((mazo: MazoGuardado | null, nuevoId: string | null) => {
+    id.current = nuevoId;
+    setActivo(nuevoId);
+    escribirCopia(mazo, nuevoId, false);
+    setAbierto({ mazo });
+  }, []);
+
+  /** Sube lo pendiente ya, sin esperar. */
+  const subir = useCallback((): Promise<void> => {
+    if (reloj.current) {
+      clearTimeout(reloj.current);
+      reloj.current = null;
+    }
+    return enOrden(async () => {
+      const mazo = porSubir.current;
+      if (!mazo || !conCuenta.current) {
+        return;
+      }
+      porSubir.current = null;
+      try {
+        const r = await pedirCuenta<{ id: string }>("POST", "/api/game/mazos", { id: id.current, mazo }).catch((e: ErrorDeCuenta) => {
+          // Se borró desde otro dispositivo mientras se editaba aquí: se guarda como uno nuevo.
+          if (e.status === 404 && id.current) {
+            return pedirCuenta<{ id: string }>("POST", "/api/game/mazos", { mazo });
+          }
+          throw e;
+        });
+        const viejo = id.current;
+        id.current = r.id;
+        setActivo(r.id);
+        setMazos((l) => [{ id: r.id, mazo }, ...l.filter((x) => x.id !== r.id && x.id !== viejo)]);
+        localStorage.setItem(CLAVE_VINCULO, JSON.stringify({ id: r.id, pendiente: porSubir.current !== null }));
+        setGuardado(porSubir.current ? "guardando" : "si");
+        setError(null);
+      } catch (e) {
+        // Se queda marcado como pendiente en el navegador: se sube con el próximo cambio o la próxima visita.
+        porSubir.current ??= mazo;
+        setGuardado("error");
+        setError((e as Error).message);
+        if ((e as ErrorDeCuenta).status === 401) {
+          conCuenta.current = false;
+          setCuenta(null);
+        }
+      }
+    });
+  }, []);
+
+  const guardar = useCallback(
+    (mazo: MazoGuardado) => {
+      escribirCopia(mazo, id.current, true);
+      if (!conCuenta.current) {
+        return;
+      }
+      porSubir.current = mazo;
+      setGuardado("guardando");
+      if (reloj.current) {
+        clearTimeout(reloj.current);
+      }
+      reloj.current = setTimeout(() => void subir(), ESPERA_GUARDAR_MS);
+    },
+    [subir],
+  );
+
+  useEffect(() => {
+    let vivo = true;
+    const local = () => leerMazo(localStorage.getItem(CLAVE_MAZO));
+    void enOrden(() => pedirCuenta<{ cuenta: CuentaTcg | null; mazos: MazoRemoto[] }>("GET", "/api/game/cuenta"))
+      .then((r) => {
+        if (!vivo) {
+          return;
+        }
+        if (!r.cuenta) {
+          id.current = leerVinculo(localStorage.getItem(CLAVE_VINCULO)).id;
+          setAbierto({ mazo: local() });
+          return;
+        }
+        conCuenta.current = true;
+        setCuenta(r.cuenta);
+        setMazos(r.mazos);
+        const q = reconciliar(local(), leerVinculo(localStorage.getItem(CLAVE_VINCULO)), r.mazos);
+        abrir(q.mazo, q.id);
+        if (q.subir && q.mazo) {
+          guardar(q.mazo);
+          void subir();
+        }
+      })
+      .catch(() => {
+        // Sin conexión con la cuenta se juega con la copia del navegador; lo que cambie queda pendiente.
+        if (vivo) {
+          id.current = leerVinculo(localStorage.getItem(CLAVE_VINCULO)).id;
+          setAbierto({ mazo: local() });
+        }
+      });
+    return () => {
+      vivo = false;
+      if (porSubir.current) {
+        void subir();
+      }
+    };
+  }, [abrir, guardar, subir]);
+
+  // Si lo último no se pudo subir no se cambia de mazo: lo pendiente se guardaría encima del otro.
+  const elegir = useCallback(
+    async (otro: string) => {
+      await subir();
+      if (porSubir.current) {
+        return;
+      }
+      const m = mazos.find((x) => x.id === otro);
+      if (m) {
+        abrir(m.mazo, m.id);
+      }
+    },
+    [abrir, mazos, subir],
+  );
+
+  /** Un mazo en blanco; entra en la cuenta con su primer cambio. */
+  const nuevo = useCallback(async () => {
+    await subir();
+    if (porSubir.current) {
+      return;
+    }
+    abrir(mazoVacio(), null);
+  }, [abrir, subir]);
+
+  const borrar = useCallback(async () => {
+    const viejo = id.current;
+    porSubir.current = null;
+    if (viejo) {
+      try {
+        await enOrden(() => pedirCuenta("DELETE", "/api/game/mazos", { id: viejo }));
+      } catch (e) {
+        setError((e as Error).message);
+        return;
+      }
+    }
+    const quedan = mazos.filter((x) => x.id !== viejo);
+    setMazos(quedan);
+    abrir(quedan[0]?.mazo ?? mazoVacio(), quedan[0]?.id ?? null);
+    setGuardado("si");
+  }, [abrir, mazos]);
+
+  /** Cierra la sesión y quita la copia: en un equipo compartido no se queda el mazo de quien salió. */
+  const salir = useCallback(async () => {
+    await subir();
+    try {
+      await pedirCuenta("DELETE", "/api/game/cuenta");
+    } catch (e) {
+      setError((e as Error).message);
+      return;
+    }
+    conCuenta.current = false;
+    setCuenta(null);
+    setMazos([]);
+    abrir(null, null);
+  }, [abrir, subir]);
+
+  return { cuenta, mazos, abierto, activo, guardado, error, guardar, elegir, nuevo, borrar, salir };
+}

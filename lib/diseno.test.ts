@@ -7,6 +7,7 @@ import { DISENO } from "@/lib/diseno.mjs";
 import {
   correoDeAcceso,
   correoDeBienvenida,
+  correoDeJuego,
   correoDeMiFicha,
   correoDeSolicitud,
 } from "@/lib/correo.mjs";
@@ -46,6 +47,7 @@ describe("los correos usan el sistema de diseño", () => {
     ),
     baja: correoDeSolicitud({ tipo: "baja", token: "abc" }, env),
     acceso: correoDeAcceso({ token: "abc" }, env),
+    juego: correoDeJuego({ token: "K7QM-3XRD-9PWT", nombre: "Luna" }, env),
     miFicha: correoDeMiFicha({ token: "abc", nombre: "Luna" }, env),
     bienvenida: correoDeBienvenida({ nombre: "Luna", slug: "luna" }, env),
   };
