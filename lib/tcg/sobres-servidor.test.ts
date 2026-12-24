@@ -50,6 +50,7 @@ vi.mock("@/lib/solicitudes.mjs", () => ({
 import { GET as verCuenta } from "@/app/api/game/cuenta/route";
 import { GET as verColeccion } from "@/app/api/game/coleccion/route";
 import { POST as duelo } from "@/app/api/game/duelo/route";
+import { GET as verAlbum } from "@/app/api/game/album/route";
 import { GET as verPerfil } from "@/app/api/game/perfil/route";
 import { POST as crear } from "@/app/api/game/salas/route";
 import { DELETE as dejar, GET as preguntar } from "@/app/api/game/salas/[codigo]/route";
@@ -59,6 +60,7 @@ import { abrirSesionDeJuego, guardarMazoDeCuenta } from "@/server/src/tcg-cuenta
 import { anotarPartida } from "@/server/src/tcg-partidas.mjs";
 import { darSobre } from "@/server/src/tcg-sobres.mjs";
 
+import type { Hueco } from "./album";
 import { problemasDelMazo, totalDe, type MazoGuardado } from "./mazo-guardado";
 import { __vaciarSalas, TURNOS_PARA_PREMIO, type VistaDeSala } from "./salas";
 
@@ -232,6 +234,19 @@ describe("ganar el Duelo Aleatorio", () => {
     expect(await d.mirar(d.a.token)).toMatchObject({ premio: "dado", logros: [{ tipo: "sobre", texto: "Primera victoria del día" }] });
     expect((await json(verCuenta(pedir("GET", ana.cookie)))).sobres).toHaveLength(2);
     vi.restoreAllMocks();
+  });
+});
+
+describe("álbum", () => {
+  test("hay un hueco por carta; de las que faltan no dice cuáles son", async () => {
+    const ana = await cuentaDe(1005);
+    const { huecos } = (await json(verAlbum(pedir("GET", ana.cookie)))) as { huecos: Hueco[] };
+    expect(huecos.filter((x) => x.numero !== null).map((x) => x.numero)).toEqual(TODAS.map((f) => f.dex));
+    expect(huecos[4]).toMatchObject({ numero: 5, carta: { slug: "v-5" }, copias: expect.any(Number) });
+    const faltan = huecos.filter((x) => !x.carta);
+    expect(faltan.length).toBeGreaterThan(100);
+    expect(faltan.every((x) => Object.keys(x).sort().join() === "numero,rareza")).toBe(true);
+    expect((await verAlbum(pedir("GET"))).status).toBe(401);
   });
 });
 
