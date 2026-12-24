@@ -328,6 +328,10 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
 - **Álbum** (`/game/album`, `lib/tcg/album.ts`, `album-tcg.tsx`): un hueco por carta del juego, 9 por página. De las que faltan el servidor solo
   manda número y rareza, nunca qué carta es (no reparte el catálogo). Cada hoja es un nodo con dos caras que gira por el lomo y solo se montan
   las vecinas: así las cartas no se repintan a mitad del giro.
+- **Temporadas** (`/game/clasificacion`, `lib/tcg/temporadas.ts`, `app/game/_servidor/temporadas.ts`): una por mes (día de Chile), también calculada de
+  `tcg_partida`. Los fans solo suman (30 a una persona, 15 a la IA, 10 empate, 5 derrota) con tope de 200 al día, para que no gane quien más horas
+  tiene. La división con la que se cierra el mes da de 0 a 5 sobres (`temporada:<mes>:n`), que se cobran al volver a entrar, no con un proceso
+  programado. La tabla del mes se guarda 30 s en memoria; quien ya no tiene ficha activa no sale.
 - **Subfacciones** (`lib/tcg/facciones.ts`, mad 2026-12-16): misma regla que el catálogo (`tieneFaccion`): una subfacción CUENTA
   COMO SU MADRE. `cargarFichasTcg` manda en cada facción sus `madres` (`subfaccionesDe`, `faction.parent_id`) y `cartaDeFicha` guarda en
   `DefCarta.facciones` el LINAJE (facciones + madres), así que motor, IA y efectos comparan cruzando linajes sin saber de jerarquías:

@@ -160,3 +160,15 @@ export async function mazosAjenosCon(ejecutor, { slug, cuenta }) {
   );
   return Number(rows[0].n);
 }
+
+/** Ids de las fichas de todas las cuentas, la primera de cada una delante. */
+export async function fichasPorCuenta(ejecutor) {
+  const e = await conTablas(ejecutor);
+  const { rows } = await e.execute("SELECT cuenta, vtuber_id FROM tcg_cuenta_ficha ORDER BY creado, vtuber_id");
+  const mapa = new Map();
+  for (const r of rows) {
+    const cuenta = String(r.cuenta);
+    mapa.set(cuenta, [...(mapa.get(cuenta) ?? []), Number(r.vtuber_id)]);
+  }
+  return mapa;
+}

@@ -6,6 +6,7 @@ import { useEffect, useState, type CSSProperties, type PointerEvent } from "reac
 
 import type { PerfilTcg as Perfil } from "@/app/game/_servidor/perfil";
 import type { Resultado } from "@/lib/tcg/maestria";
+import { DIVISIONES, mesDe, nivelDeDivision, nombreDeTemporada } from "@/lib/tcg/temporadas";
 import type { DefCarta } from "@/lib/tcg/tipos";
 
 import { CartaAmpliada } from "./carta-ampliada";
@@ -62,6 +63,24 @@ function Marca({ perfil: { victorias, derrotas, empates, rachas, ultimas } }: { 
         {rachas.mejor > 1 ? (rachas.actual === rachas.mejor ? "Es la mejor racha hasta hoy." : `Mejor racha: ${rachas.mejor} seguidas.`) : ""}
       </p>
     </>
+  );
+}
+
+function Temporada({ perfil: { temporada, medallas } }: { perfil: Perfil }) {
+  const d = DIVISIONES[nivelDeDivision(temporada.fans)];
+  return (
+    <p className="prf-temporada">
+      {temporada.puesto ? (
+        <Link href="/game/clasificacion">
+          <strong style={{ color: d.color }}>{d.nombre}</strong> {temporada.puesto}.º en {mesDe(temporada.temporada)}, {n(temporada.fans, "fan", "fans")}
+        </Link>
+      ) : null}
+      {medallas.map((m) => (
+        <span key={m.temporada} data-puesto={m.puesto}>
+          {m.puesto}.º de {nombreDeTemporada(m.temporada)}
+        </span>
+      ))}
+    </p>
   );
 }
 
@@ -140,6 +159,7 @@ export function PerfilTcg({ slug }: { slug?: string }) {
             ) : null}
             <div className="prf-resumen">
               <h1>{datos.nombre}</h1>
+              <Temporada perfil={perfil} />
               <Marca perfil={perfil} />
               {perfil.propias[0] ? (
                 <>

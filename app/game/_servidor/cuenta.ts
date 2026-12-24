@@ -33,6 +33,7 @@ import { albumDe } from "./album";
 import { abrirSobreDe, cartasDeLaColeccion, catalogo, coleccionDe } from "./coleccion";
 import { perfilDe } from "./perfil";
 import { progresoDeCuenta } from "./progreso";
+import { cerrarTemporadas, clasificacionPara, enTemporada, historiaDe } from "./temporadas";
 
 const COOKIE = "vtd_tcg";
 
@@ -156,6 +157,9 @@ export function verCuenta(request: Request): Promise<Response> {
     }
     // Antes de leer los mazos: la primera vez crea el inicial, también para las cuentas anteriores a los sobres.
     const coleccion = await coleccionDe(yo);
+    const historia = await historiaDe(yo.cuenta);
+    // Antes de contar los sobres: al empezar el mes, la primera visita cobra los de la temporada anterior.
+    const cierre = await cerrarTemporadas(yo.cuenta, historia);
     const mazos: MazoRemoto[] = [];
     for (const { id, datos } of await mazosDeCuenta(await ejecutorDeSolicitudes(), yo.cuenta)) {
       const mazo = leerMazo(datos);
@@ -169,6 +173,8 @@ export function verCuenta(request: Request): Promise<Response> {
       coleccion,
       sobres: await sobresDeCuenta(await ejecutorDeSolicitudes(), yo.cuenta),
       progreso: await progresoDeCuenta(yo.cuenta),
+      temporada: await enTemporada(yo.cuenta, historia),
+      ...(cierre ? { cierre } : {}),
     });
   });
 }
@@ -214,6 +220,10 @@ export function verColeccion(request: Request): Promise<Response> {
     const yo = await quienEs(request);
     return yo ? responder(await cartasDeLaColeccion(yo)) : SIN_SESION();
   });
+}
+
+export function verClasificacion(request: Request): Promise<Response> {
+  return atender(request, async () => responder(await clasificacionPara((await quienEs(request))?.cuenta ?? null)));
 }
 
 /** Todas las cartas del juego en orden, con las que tiene puestas. */

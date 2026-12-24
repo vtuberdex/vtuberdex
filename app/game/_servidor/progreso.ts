@@ -2,16 +2,18 @@
 /** Misiones, racha y evento de una cuenta: las reglas están en `lib/tcg/misiones.ts`, las partidas en `tcg_partida`. */
 import { ejecutorDeSolicitudes } from "@/lib/solicitudes.mjs";
 import { nivelRecien, type Uso } from "@/lib/tcg/maestria";
-import { diaDe, lunesDe, premiosDe, progresoDe, type Logro, type PartidaAnotada, type Progreso } from "@/lib/tcg/misiones";
+import { lunesDe, premiosDe, progresoDe, type Logro, type PartidaAnotada, type Progreso } from "@/lib/tcg/misiones";
+import { DIVISIONES, marcaDe, nivelDeDivision, temporadaDe, type DiaDeJuego } from "@/lib/tcg/temporadas";
 import type { PartidaDeSala } from "@/lib/tcg/salas";
 import { anotarPartida, cartasJugadas, diasJugados, partidasDesde } from "@/server/src/tcg-partidas.mjs";
 import { darSobre, origenesPorDar } from "@/server/src/tcg-sobres.mjs";
 
 import { catalogo, clavesDe } from "./coleccion";
+import { hoyEnElJuego, historiaDe } from "./temporadas";
 
 const MAESTRIAS_A_LA_VEZ = 3;
 
-export async function progresoDeCuenta(cuenta: string, hoy = diaDe(Date.now())): Promise<Progreso> {
+export async function progresoDeCuenta(cuenta: string, hoy = hoyEnElJuego()): Promise<Progreso> {
   const e = await ejecutorDeSolicitudes();
   const partidas = (await partidasDesde(e, cuenta, lunesDe(hoy))) as PartidaAnotada[];
   return progresoDe(partidas, await diasJugados(e, cuenta), hoy);
@@ -20,8 +22,9 @@ export async function progresoDeCuenta(cuenta: string, hoy = diaDe(Date.now())):
 /** Anota la partida y da los sobres de las metas que cumplió. Devuelve lo que consiguió. Repetirla no da nada dos veces. */
 export async function anotarYPremiar({ cuenta, duelo, resultado, ia, turnos, conteo, slugs }: PartidaDeSala): Promise<Logro[]> {
   const e = await ejecutorDeSolicitudes();
-  const dia = diaDe(Date.now());
+  const dia = hoyEnElJuego();
   const claves = await clavesDe(slugs);
+  const antes = await historiaDe(cuenta);
   await anotarPartida(e, { duelo, cuenta, dia, resultado, ia, turnos, conteo, cartas: claves });
   const premios = premiosDe(await progresoDeCuenta(cuenta, dia), dia);
   const nuevos = (await origenesPorDar(
@@ -38,7 +41,19 @@ export async function anotarYPremiar({ cuenta, duelo, resultado, ia, turnos, con
     const n = textos.filter((x) => x === t).length;
     return { tipo: "sobre", texto: n > 1 ? `${t} (${n} sobres)` : t };
   });
-  return [...sobres, ...(await maestriasRecien(cuenta, claves, resultado === "victoria"))];
+  return [...fansGanados(antes, await historiaDe(cuenta), temporadaDe(dia)), ...sobres, ...(await maestriasRecien(cuenta, claves, resultado === "victoria"))];
+}
+
+/** Los fans que sumó, y la división si acaba de entrar en ella. Nada si ya llegó al tope de hoy. */
+function fansGanados(antes: DiaDeJuego[], ahora: DiaDeJuego[], temporada: string): Logro[] {
+  const fans = (dias: DiaDeJuego[]) => marcaDe(dias.filter((d) => temporadaDe(d.dia) === temporada)).fans;
+  const [viejos, nuevos] = [fans(antes), fans(ahora)];
+  if (nuevos <= viejos) {
+    return [];
+  }
+  const nivel = nivelDeDivision(nuevos);
+  const sube = nivel > nivelDeDivision(viejos) ? `. Subes a ${DIVISIONES[nivel].nombre}` : "";
+  return [{ tipo: "fans", texto: `+${nuevos - viejos} fans${sube}` }];
 }
 
 /** Los niveles de maestría que subió con esta partida, los más altos primero. Con unos pocos basta para celebrarlo. */

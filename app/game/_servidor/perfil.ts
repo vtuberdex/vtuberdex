@@ -8,12 +8,15 @@ import { cartasJugadas, resultadosDe, usoAjeno } from "@/server/src/tcg-partidas
 import { difusionDeCarta } from "@/server/src/tcg-sobres.mjs";
 
 import { catalogo } from "./coleccion";
+import { enTemporada, historiaDe, medallasDe, type EnTemporada, type Medalla } from "./temporadas";
 
 export type PerfilTcg = {
   victorias: number;
   derrotas: number;
   empates: number;
   rachas: { actual: number; mejor: number };
+  temporada: EnTemporada;
+  medallas: Medalla[];
   /** Las últimas partidas, de la más vieja a la más nueva. */
   ultimas: Resultado[];
   /** Sus VTubers con más maestría. */
@@ -53,7 +56,10 @@ export async function perfilDe(cuenta: string): Promise<PerfilTcg> {
       });
     }
   }
+  const historia = await historiaDe(cuenta);
   return {
+    temporada: await enTemporada(cuenta, historia),
+    medallas: await medallasDe(cuenta, historia),
     victorias: cuantas("victoria"),
     derrotas: cuantas("derrota"),
     empates: cuantas("empate"),

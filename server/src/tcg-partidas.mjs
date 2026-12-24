@@ -22,6 +22,7 @@ const DDL = `
     PRIMARY KEY (duelo, cuenta)
   );
   CREATE INDEX IF NOT EXISTS idx_tcg_partida_cuenta ON tcg_partida (cuenta, dia);
+  CREATE INDEX IF NOT EXISTS idx_tcg_partida_dia ON tcg_partida (dia);
 `;
 
 const conTablas = preparadorDeTablas(DDL);
@@ -76,4 +77,29 @@ export async function usoAjeno(ejecutor, { carta, cuenta }) {
     [cuenta, carta],
   );
   return { partidas: Number(rows[0].partidas), victorias: Number(rows[0].victorias ?? 0) };
+}
+
+const POR_DIA = `cuenta, dia, SUM(resultado = 'victoria' AND ia = 0) AS persona, SUM(resultado = 'victoria' AND ia = 1) AS ia,
+  SUM(resultado = 'empate') AS empates, SUM(resultado = 'derrota') AS derrotas`;
+const filaPorDia = (r) => ({
+  cuenta: String(r.cuenta),
+  dia: String(r.dia),
+  persona: Number(r.persona),
+  ia: Number(r.ia),
+  empates: Number(r.empates),
+  derrotas: Number(r.derrotas),
+});
+
+/** Lo que hizo cada cuenta cada día de un mes (`AAAA-MM`), para la clasificación. */
+export async function mesPorDias(ejecutor, mes) {
+  const e = await conTablas(ejecutor);
+  const { rows } = await e.execute(`SELECT ${POR_DIA} FROM tcg_partida WHERE dia >= ? AND dia <= ? GROUP BY cuenta, dia`, [`${mes}-01`, `${mes}-31`]);
+  return rows.map(filaPorDia);
+}
+
+/** Lo que hizo una cuenta cada día que jugó. */
+export async function historiaPorDias(ejecutor, cuenta) {
+  const e = await conTablas(ejecutor);
+  const { rows } = await e.execute(`SELECT ${POR_DIA} FROM tcg_partida WHERE cuenta = ? GROUP BY dia ORDER BY dia`, [cuenta]);
+  return rows.map(filaPorDia);
 }

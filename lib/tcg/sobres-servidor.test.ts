@@ -51,10 +51,12 @@ import { GET as verCuenta } from "@/app/api/game/cuenta/route";
 import { GET as verColeccion } from "@/app/api/game/coleccion/route";
 import { POST as duelo } from "@/app/api/game/duelo/route";
 import { GET as verAlbum } from "@/app/api/game/album/route";
+import { GET as verClasificacion } from "@/app/api/game/clasificacion/route";
 import { GET as verPerfil } from "@/app/api/game/perfil/route";
 import { POST as crear } from "@/app/api/game/salas/route";
 import { DELETE as dejar, GET as preguntar } from "@/app/api/game/salas/[codigo]/route";
 import { POST as abrir } from "@/app/api/game/sobres/route";
+import { hoyEnElJuego } from "@/app/game/_servidor/temporadas";
 import { ejecutorSqlite } from "@/server/src/solicitudes.mjs";
 import { abrirSesionDeJuego, guardarMazoDeCuenta } from "@/server/src/tcg-cuentas.mjs";
 import { anotarPartida } from "@/server/src/tcg-partidas.mjs";
@@ -85,6 +87,8 @@ beforeEach(() => {
   h.falla = false;
   h.fuera.clear();
   __vaciarSalas();
+  // La clasificación se guarda unos segundos en memoria: cada prueba empieza con la suya.
+  (globalThis as { __vtdTcgTablas?: unknown }).__vtdTcgTablas = undefined;
 });
 
 describe("mazo inicial", () => {
@@ -202,9 +206,9 @@ describe("ganar el Duelo Aleatorio", () => {
     const d = await ganado(ana.cookie, beto.cookie);
     await d.rendirse();
     expect((await json(verCuenta(pedir("GET", ana.cookie)))).sobres).toHaveLength(2);
-    expect(await d.mirar(d.a.token)).toMatchObject({ premio: "dado", logros: [{ tipo: "sobre", texto: "Primera victoria del día" }] });
+    expect(await d.mirar(d.a.token)).toMatchObject({ premio: "dado", logros: [{ tipo: "fans", texto: "+30 fans" }, { tipo: "sobre", texto: "Primera victoria del día" }] });
     const deBeto = await d.mirar(d.b.token);
-    expect([deBeto.premio, deBeto.logros]).toEqual([undefined, []]);
+    expect([deBeto.premio, deBeto.logros]).toEqual([undefined, [{ tipo: "fans", texto: "+5 fans" }]]);
     const cuenta = await json(verCuenta(pedir("GET", ana.cookie)));
     expect(cuenta.sobres).toHaveLength(2);
     expect(cuenta.progreso).toMatchObject({ primeraVictoria: true, racha: { dias: 1, hoy: true } });
@@ -231,9 +235,42 @@ describe("ganar el Duelo Aleatorio", () => {
     await d.rendirse();
     expect(await d.mirar(d.a.token)).toMatchObject({ premio: "pendiente", logros: null });
     h.falla = false;
-    expect(await d.mirar(d.a.token)).toMatchObject({ premio: "dado", logros: [{ tipo: "sobre", texto: "Primera victoria del día" }] });
+    expect(await d.mirar(d.a.token)).toMatchObject({ premio: "dado", logros: [{ tipo: "fans", texto: "+30 fans" }, { tipo: "sobre", texto: "Primera victoria del día" }] });
     expect((await json(verCuenta(pedir("GET", ana.cookie)))).sobres).toHaveLength(2);
     vi.restoreAllMocks();
+  });
+});
+
+describe("temporadas", () => {
+  const partida = (cuenta: string, duelo: string, dia: string, resultado = "victoria") =>
+    anotarPartida(h.e, { duelo, cuenta, dia, resultado, ia: false, turnos: 20, conteo: {}, cartas: [] });
+  const hoy = hoyEnElJuego();
+
+  test("la tabla la ve cualquiera, marca a quien mira y no cuenta a quien ya no tiene ficha", async () => {
+    const [ana, beto, caro] = [await cuentaDe(1005), await cuentaDe(1006), await cuentaDe(1007)];
+    await partida(ana.cuenta, "d1", hoy, "derrota");
+    await partida(beto.cuenta, "d1", hoy);
+    await partida(caro.cuenta, "d2", hoy);
+    await partida(caro.cuenta, "d3", hoy);
+    h.activas.delete(1007);
+    const r = await json(verClasificacion(pedir("GET", ana.cookie)));
+    expect(r.tabla.map((f: { nombre: string; puesto: number; fans: number }) => [f.nombre, f.puesto, f.fans])).toEqual([["V6", 1, 30], ["V5", 2, 5]]);
+    expect(r.yo).toMatchObject({ slug: "v-5", yo: true });
+    expect(JSON.stringify(r)).not.toContain(beto.cuenta);
+    expect((await json(verClasificacion(pedir("GET")))).yo).toBeNull();
+  });
+
+  test("la primera visita tras cerrar el mes cobra sus sobres, y solo esa", async () => {
+    const ana = await cuentaDe(1005);
+    for (let i = 0; i < 4; i++) {
+      await partida(ana.cuenta, `v${i}`, "2026-01-15");
+    }
+    const primera = await json(verCuenta(pedir("GET", ana.cookie)));
+    expect(primera.cierre).toEqual({ temporada: "2026-01", division: "Indie", sobres: 1 });
+    expect(primera.sobres).toHaveLength(1);
+    const segunda = await json(verCuenta(pedir("GET", ana.cookie)));
+    expect(segunda.cierre).toBeUndefined();
+    expect(segunda.sobres).toHaveLength(1);
   });
 });
 
