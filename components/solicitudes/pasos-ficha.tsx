@@ -8,11 +8,13 @@
  */
 import Link from "next/link";
 import {
-  useEffect,
-  useState,
   type Dispatch,
   type ReactNode,
   type SetStateAction,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
 } from "react";
 
 import { SocialIcon } from "@/components/social-icon";
@@ -78,6 +80,33 @@ export function useCodigoDelEnlace(alLlegar: (codigo: string) => void) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 }
+
+/**
+ * Recoge lo que la persona escribió (o el navegador autocompletó) ANTES de que cargara el JavaScript de la página: con
+ * mala señal el formulario se ve segundos antes de funcionar, React no se entera de esas teclas y al enviar decía «está
+ * vacío» y borraba el campo. Devuelve la `ref` que va en el `<input>`.
+ */
+export function useEscritoAntesDeCargar(poner: (valor: string) => void) {
+  const entrada = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const escrito = entrada.current?.value;
+    if (escrito) {
+      poner(escrito);
+    }
+    // Solo al montar: después manda `onChange`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return entrada;
+}
+
+const sinSuscripcion = () => () => {};
+/** `false` en el HTML que manda el servidor y `true` cuando la página ya responde. */
+const useCargada = () =>
+  useSyncExternalStore(
+    sinSuscripcion,
+    () => true,
+    () => false,
+  );
 
 /**
  * El estado de un envío en curso: `intentar` marca «enviando» mientras corre la acción y traduce el fallo a un mensaje
@@ -194,6 +223,7 @@ export function PasoCorreo({
   children?: ReactNode;
 }>) {
   const { t } = useI18n();
+  const entrada = useEscritoAntesDeCargar(setEmail);
   return (
     <fieldset className={claseFieldset}>
       <legend className={claseLeyenda}>{leyenda}</legend>
@@ -205,6 +235,7 @@ export function PasoCorreo({
         ayuda={ayuda}
       >
         <input
+          ref={entrada}
           type="email"
           className={claseInput}
           required
@@ -583,6 +614,8 @@ export function BotoneraPasos({
   textoEnviar: string;
 }>) {
   const { t } = useI18n();
+  // Pulsado antes de que cargue la página, el navegador enviaría el formulario por su cuenta: recarga y se pierde todo.
+  const cargada = useCargada();
   const texto = textoDelBotonPrincipal(t, { paso, total, enviando, textoEnviar });
   return (
     <>
@@ -600,7 +633,7 @@ export function BotoneraPasos({
         <button
           type="submit"
           className={claseBoton}
-          disabled={enviando || (paso === total && acepta === false)}
+          disabled={!cargada || enviando || (paso === total && acepta === false)}
         >
           {texto}
         </button>

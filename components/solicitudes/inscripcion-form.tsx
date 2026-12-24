@@ -66,6 +66,7 @@ import {
   perfilVacio,
   redesEscritas,
   useCodigoDelEnlace,
+  useEscritoAntesDeCargar,
   useEnvio,
   type Perfil,
   type Red,
@@ -227,6 +228,7 @@ export function InscripcionForm() {
   const { t, locale } = useI18n();
   const { paises, idiomas } = useOpcionesFicha();
   const [name, setName] = useState("");
+  const entradaNombre = useEscritoAntesDeCargar(setName);
   const [email, setEmail] = useState("");
   const [codigo, setCodigo] = useState("");
   /** Lo que canjea el código: autoriza guardar el borrador y enviar. Vive en memoria y en esta pestaña. */
@@ -533,6 +535,7 @@ export function InscripcionForm() {
   const campoNombre = (
     <Campo etiqueta={t("ins.nombreArtistico")} obligatorio>
       <input
+        ref={entradaNombre}
         className={claseInput}
         required
         data-campo="name"
