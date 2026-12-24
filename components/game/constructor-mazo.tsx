@@ -1,37 +1,39 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
 "use client";
 /**
- * Constructor de mazos: catálogo paginado (con búsqueda) + cartas de apoyo a la izquierda, el mazo
- * a la derecha. Se guarda solo a cada cambio (por slug y código, ver `mazo-guardado.ts`): en el
- * navegador y, con cuenta, también en ella, donde caben varios (`cuenta-tcg.ts`). Las miniaturas son el MISMO dibujo 2D de la mesa (`dibujarCarta`), así la
+ * Constructor de mazos: a la izquierda TUS cartas (VTubers y apoyo, con búsqueda), a la derecha el mazo. Solo se
+ * arma con cartas propias (mad, 2026-12-24): las del mazo inicial y las que salen en los sobres, y de cada una
+ * hasta las copias que se tengan. Un invitado no tiene colección: se le invita a entrar.
+ *
+ * Se guarda solo a cada cambio (por slug y código, ver `mazo-guardado.ts`): en el navegador y en la cuenta, donde
+ * caben varios (`cuenta-tcg.ts`). Las miniaturas son el MISMO dibujo 2D de la mesa (`dibujarCarta`), así la
  * carta que eliges es la que ves al jugar. Sin WebGL: es una página de listas.
  *
- * Al crear un mazo se elige el modo: **Indie** (todo el catálogo) o **Facción** (primero una carta
+ * Al crear un mazo se elige el modo: **Indie** (todas) o **Facción** (primero una carta
  * insignia; luego solo salen las VTubers que comparten alguna de sus facciones). El filtro se vuelve a
  * comprobar al validar el mazo, en el menú y en el servidor de salas (`problemasDelMazo`).
  *
  * Los VTubers CREADOS en el mantenedor (`VTC-<id>`) llegan con las cartas de apoyo (no son fichas del
- * catálogo) pero se ofrecen en la pestaña VTubers, en la primera página y con el mismo filtro de Facción
- * y de búsqueda; en el mazo se guardan por código, en `apoyo`.
+ * catálogo) pero se ofrecen en la pestaña VTubers, con el mismo filtro de Facción y de búsqueda; en el mazo se guardan por código, en `apoyo`.
  *
- * Tocar una carta (catálogo, apoyo, insignia o la lista del mazo) la AMPLÍA (`CartaAmpliada`) para leer
+ * Tocar una carta (colección, apoyo, insignia o la lista del mazo) la AMPLÍA (`CartaAmpliada`) para leer
  * su efecto, con los botones para añadirla, quitarla o elegirla como insignia y la descarga en PNG.
- * Para armar rápido, cada miniatura del catálogo lleva además su botón «+».
+ * Para armar rápido, cada miniatura lleva además su botón «+».
  */
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { fetchConSesion } from "@/lib/sesion-cliente";
 import { cartaDeFicha, cartasDeApoyo, type ApoyoTcg, type FichaTcg } from "@/lib/tcg/cartas";
+import { cartasQueFaltan, problemaDeColeccion, soloPropias, type Coleccion } from "@/lib/tcg/coleccion";
 import { compartenFaccion, linajeDeFicha, nombreDeFaccion } from "@/lib/tcg/facciones";
 import {
   creadosFueraDeFaccion,
+  encajaEnMazo,
   fueraDeFaccion,
   legendariasDeMas,
   mazoVacio,
   modoDe,
   problemasDelMazo,
-  sinFichasRetiradas,
   sinLegendariasDeMas,
   totalDe,
   type MazoGuardado,
@@ -41,129 +43,65 @@ import { copiasPermitidas, REGLAS_POR_DEFECTO } from "@/lib/tcg/reglas";
 import type { DefCarta } from "@/lib/tcg/tipos";
 
 import { CartaAmpliada, type AccionCarta } from "./carta-ampliada";
-import { useCuentaTcg } from "./cuenta-tcg";
-import { ALTO, ANCHO, dibujarCarta } from "./dibujar-carta";
-import { imagenesDeCarta } from "./imagenes";
+import { pedirCuenta, useCuentaTcg } from "./cuenta-tcg";
+import { MiniCarta } from "./mini-carta";
+import { SinCuenta } from "./sin-cuenta";
 
-/**
- * Resolución de las miniaturas. Se ven a ~150-220 px de ancho; a 0.5 (180 px) el texto salía
- * estirado y borroso en pantallas de alta densidad, así que se pintan a tamaño completo (360 px).
- */
-const ESCALA_MINI = 1;
+/** Lo que responde `/api/game/coleccion`. */
+type MisCartas = { fichas: FichaTcg[]; apoyo: ApoyoTcg; coleccion: Coleccion };
 
-function MiniCarta({ def }: { def: DefCarta }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const [, setCargadas] = useState(0);
-  useEffect(() => {
-    const c = ref.current;
-    if (!c) {
-      return;
-    }
-    const imgs = imagenesDeCarta(def, () => setCargadas((n) => n + 1));
-    dibujarCarta(c.getContext("2d") as CanvasRenderingContext2D, def, imgs, undefined, ESCALA_MINI);
-  });
-  return (
-    <canvas
-      ref={ref}
-      width={ANCHO * ESCALA_MINI}
-      height={ALTO * ESCALA_MINI}
-      className="h-auto w-full rounded-lg"
-      role="img"
-      aria-label={`${def.nombre} (coste ${def.coste}): ${def.texto}`}
-    />
-  );
-}
-
-type Pagina = { fichas: FichaTcg[]; total: number; porPagina: number; apoyo?: ApoyoTcg };
-
-async function pedirCartas(params: string): Promise<Pagina> {
-  const r = await fetchConSesion(`/api/game/cartas?${params}`, { cache: "no-store" });
-  if (r.status === 429) {
-    throw new Error("Tu red vio muchas fichas en poco tiempo. Espera unos minutos.");
-  }
-  if (!r.ok) {
-    throw new Error("No se pudieron cargar las cartas.");
-  }
-  return (await r.json()) as Pagina;
-}
+const POR_PAGINA = 24;
 
 export function ConstructorMazo() {
   const cuentaTcg = useCuentaTcg();
   const [borrando, setBorrando] = useState(false);
   const [mazo, setMazo] = useState<MazoGuardado>(mazoVacio);
   const [cargado, setCargado] = useState(false);
-  /** Fichas del mazo guardado ya traídas (hasta entonces no se juzga el filtro de Facción). */
-  const [fichasDelMazo, setFichasDelMazo] = useState(false);
   /** Pantalla previa al constructor: elegir modo o carta insignia. */
   const [eligiendo, setEligiendo] = useState<null | "modo" | "insignia">(null);
   const [pestana, setPestana] = useState<"vtubers" | "apoyo">("vtubers");
   const [q, setQ] = useState("");
   const [busqueda, setBusqueda] = useState("");
   const [page, setPage] = useState(1);
-  const [pagina, setPagina] = useState<Pagina | null>(null);
+  const [mias, setMias] = useState<MisCartas | null>(null);
   const [error, setError] = useState<string | null>(null);
-  /** Aviso de una vez: cartas que se quitaron del mazo guardado al abrirlo. */
-  const [aviso, setAviso] = useState<string | null>(null);
   /** Carta abierta en grande: qué lista (vtubers/apoyo/insignia) y su clave. */
   const [ampliada, setAmpliada] = useState<null | { tipo: "vtubers" | "apoyo" | "insignia"; clave: string; def: DefCarta; ficha?: FichaTcg }>(null);
   const cerrarAmpliada = useCallback(() => setAmpliada(null), []);
-  /** Fichas conocidas (de las páginas vistas y del mazo guardado), por slug. */
-  const [conocidas, setConocidas] = useState<Map<string, FichaTcg>>(new Map());
-  // Cartas de apoyo con lo del mantenedor (asignaciones y cartas creadas; llega con cada página de /api/game/cartas).
-  const apoyos = useMemo(() => cartasDeApoyo(pagina?.apoyo), [pagina?.apoyo]);
+  const conocidas = useMemo(() => new Map((mias?.fichas ?? []).map((f) => [f.slug, f])), [mias]);
+  /** Todas las cartas de apoyo, con lo del mantenedor; en el catálogo solo se ofrecen las que se tienen. */
+  const apoyos = useMemo(() => cartasDeApoyo(mias?.apoyo), [mias]);
+  const tengo = mias?.coleccion ?? { vtubers: {}, apoyo: {} };
 
-  const recordar = useCallback((fichas: FichaTcg[]) => {
-    setConocidas((m) => {
-      const copia = new Map(m);
-      for (const f of fichas) {
-        copia.set(f.slug, f);
-      }
-      return copia;
-    });
-  }, []);
-
-  // Abre el mazo que toca (al cargar o al cambiar de mazo) y trae sus fichas. Sin mazo (o vacío y sin modo)
-  // se empieza eligiendo el modo.
-  const { abierto, guardar } = cuentaTcg;
+  // Abre el mazo que toca (al cargar o al cambiar de mazo). Sin mazo (o vacío y sin modo) se empieza eligiendo el modo.
+  const { abierto, guardar, cuenta } = cuentaTcg;
   /** Lo último abierto o guardado, para no volver a subir un mazo que nadie tocó. */
   const conocido = useRef("");
   useEffect(() => {
     if (!abierto) {
       return;
     }
-    let vivo = true;
     const guardado = abierto.mazo ?? mazoVacio();
     conocido.current = JSON.stringify(guardado);
     setMazo(guardado);
-    setAviso(null);
     setPage(1);
-    setFichasDelMazo(false);
     setEligiendo(!guardado.modo && totalDe(guardado) === 0 ? "modo" : null);
-    const slugs = Object.keys(guardado.vtubers);
-    if (slugs.length) {
-      pedirCartas(`slugs=${encodeURIComponent(slugs.join(","))}`)
-        .then((p) => {
-          if (!vivo) {
-            return;
-          }
-          recordar(p.fichas);
-          // Las que ya no están en el juego (Black Label de VTubers fallecidos, bajas) salen del mazo guardado.
-          const { mazo: limpio, quitadas } = sinFichasRetiradas(guardado, p.fichas.map((f) => f.slug));
-          if (quitadas) {
-            setMazo(limpio);
-            setAviso(`Quité ${quitadas} ${quitadas === 1 ? "carta" : "cartas"} de tu mazo que ya no están en el juego.`);
-          }
-          setFichasDelMazo(true);
-        })
-        .catch((e: Error) => vivo && setError(e.message));
-    } else {
-      setFichasDelMazo(true);
-    }
     setCargado(true);
+  }, [abierto]);
+
+  const conCuenta = cuenta !== null;
+  useEffect(() => {
+    if (!conCuenta) {
+      return;
+    }
+    let vivo = true;
+    pedirCuenta<MisCartas>("GET", "/api/game/coleccion")
+      .then((r) => vivo && setMias(r))
+      .catch((e: Error) => vivo && setError(e.message));
     return () => {
       vivo = false;
     };
-  }, [abierto, recordar]);
+  }, [conCuenta]);
 
   useEffect(() => {
     const texto = JSON.stringify(mazo);
@@ -175,47 +113,23 @@ export function ConstructorMazo() {
 
   const modo = modoDe(mazo);
   const insignia = mazo.insignia ? conocidas.get(mazo.insignia) : undefined;
-  // Con sus madres: el servidor trae además las subfacciones de cada una (una hija cuenta como su madre).
+  // Con sus madres: una subfacción cuenta como su facción madre.
   const filtro = modo === "faccion" && insignia ? linajeDeFicha(insignia) : null;
-  // Qué pedir al catálogo: candidatas a insignia, las de las facciones de la insignia o todo (Indie).
-  // `null` = aún no se sabe (la insignia guardada no ha llegado): no se pide nada.
-  const consulta =
-    eligiendo === "modo"
-      ? null
-      : eligiendo === "insignia"
-        ? "insignias=1"
-        : modo === "faccion"
-          ? filtro?.length
-            ? `facciones=${encodeURIComponent(filtro.join(","))}`
-            : null
-          : "";
-
-  useEffect(() => {
-    if (consulta === null) {
-      return;
-    }
-    let vivo = true;
-    pedirCartas(`q=${encodeURIComponent(busqueda)}&page=${page}${consulta ? `&${consulta}` : ""}`)
-      .then((p) => {
-        if (vivo) {
-          setPagina(p);
-          recordar(p.fichas);
-          setError(null);
-        }
-      })
-      .catch((e: Error) => vivo && setError(e.message));
-    return () => {
-      vivo = false;
-    };
-  }, [busqueda, page, consulta, recordar]);
-
-  const defsPagina = useMemo(() => (pagina?.fichas ?? []).map((f) => ({ ficha: f, def: cartaDeFicha(f) })), [pagina]);
+  const texto = busqueda.toLowerCase();
+  const seBusca = (nombre: string) => !texto || nombre.toLowerCase().includes(texto);
+  /** Lo que se ofrece: candidatas a insignia (con facción), las de la facción de la insignia o todas. */
+  const ofrecidas = [...conocidas.values()].filter(
+    (f) => seBusca(f.nombre) && (eligiendo === "insignia" ? f.facciones.length > 0 : modo !== "faccion" || (filtro !== null && encajaEnMazo(f, filtro))),
+  );
+  const paginas = Math.max(1, Math.ceil(ofrecidas.length / POR_PAGINA));
+  const defsPagina = ofrecidas
+    .slice((page - 1) * POR_PAGINA, page * POR_PAGINA)
+    .map((ficha) => ({ ficha, def: cartaDeFicha(ficha) }));
 
   const reiniciarCatalogo = () => {
     setPage(1);
     setQ("");
     setBusqueda("");
-    setPagina(null);
     setPestana("vtubers");
   };
 
@@ -230,17 +144,16 @@ export function ConstructorMazo() {
   };
 
   const elegirInsignia = (f: FichaTcg) => {
-    recordar([f]);
     setMazo((m) => ({ ...m, modo: "faccion", insignia: f.slug, vtubers: { ...m.vtubers, [f.slug]: Math.max(1, m.vtubers[f.slug] ?? 0) } }));
     reiniciarCatalogo();
     setEligiendo(null);
   };
 
-  /** Copias que caben de esa carta: 3, o 1 si es Legendaria. */
+  /** Copias que se pueden poner: las que se tienen, hasta 3 (1 si es Legendaria). */
   const topeDe = (tipo: "vtubers" | "apoyo", clave: string) => {
     const f = tipo === "vtubers" ? conocidas.get(clave) : undefined;
     const def = f ? cartaDeFicha(f) : apoyos.find((c) => c.codigo === clave);
-    return copiasPermitidas(def?.rareza);
+    return Math.min(copiasPermitidas(def?.rareza), tengo[tipo][clave] ?? 0);
   };
 
   const cambiar = (tipo: "vtubers" | "apoyo", clave: string, delta: number) => {
@@ -274,22 +187,21 @@ export function ConstructorMazo() {
   const dejarLegendariasEnSuTope = () => setMazo((m) => sinLegendariasDeMas(m, conocidas.values(), apoyos));
 
   const total = totalDe(mazo);
-  const problemas = problemasDelMazo(mazo, REGLAS_POR_DEFECTO, apoyos, fichasDelMazo ? conocidas.values() : undefined);
+  // Una carta que no se tiene se avisa con su propio mensaje; las reglas de Facción se miran sobre las demás.
+  const sinTener = cartasQueFaltan(mazo, tengo);
+  const nombreDe = (clave: string) => conocidas.get(clave)?.nombre ?? apoyos.find((c) => c.codigo === clave)?.nombre;
+  const noTengo = problemaDeColeccion(mazo, tengo, nombreDe);
+  const problemas = [...(noTengo ? [noTengo] : []), ...problemasDelMazo(mazo, REGLAS_POR_DEFECTO, apoyos, conocidas.values())];
   const fuera = new Set([...fueraDeFaccion(mazo, conocidas.values()), ...creadosFueraDeFaccion(mazo, conocidas.values(), apoyos)]);
   const legendariasSobrantes = legendariasDeMas(mazo, conocidas.values(), apoyos);
   // VTubers creados en el mantenedor: van en la pestaña VTubers (primera página), con el filtro de
   // Facción de la insignia y la búsqueda por nombre; el resto del apoyo, en su pestaña.
-  const texto = busqueda.toLowerCase();
+  const apoyosMios = apoyos.filter((c) => tengo.apoyo[c.codigo]);
   const vtubersCreados =
     page === 1
-      ? apoyos.filter(
-          (c) =>
-            c.tipo === "vtuber" &&
-            (modo !== "faccion" || (filtro !== null && compartenFaccion(filtro, c.facciones))) &&
-            (!texto || c.nombre.toLowerCase().includes(texto)),
-        )
+      ? apoyosMios.filter((c) => c.tipo === "vtuber" && (modo !== "faccion" || (filtro !== null && compartenFaccion(filtro, c.facciones))) && seBusca(c.nombre))
       : [];
-  const apoyoSinVtubers = apoyos.filter((c) => c.tipo !== "vtuber");
+  const apoyoSinVtubers = apoyosMios.filter((c) => c.tipo !== "vtuber");
   const filas = [
     ...Object.entries(mazo.vtubers).map(([slug, n]) => {
       const f = conocidas.get(slug);
@@ -304,14 +216,12 @@ export function ConstructorMazo() {
   ].sort((a, b) => (a.def?.coste ?? 99) - (b.def?.coste ?? 99));
   const curva = Array.from({ length: 8 }, (_, i) => filas.filter((f) => f.def?.coste === i + 1).reduce((a, f) => a + f.n, 0));
   const maxCurva = Math.max(1, ...curva);
-  const paginas = pagina ? Math.max(1, Math.ceil(pagina.total / pagina.porPagina)) : 1;
-  const insigniaPerdida = modo === "faccion" && fichasDelMazo && (!mazo.insignia || !insignia);
-
   const etiquetasFaccion = (f: FichaTcg) => f.facciones.map(nombreDeFaccion).join(" · ");
 
   const tarjeta = (tipo: "vtubers" | "apoyo", clave: string, def: DefCarta) => {
     const n = mazo[tipo][clave] ?? 0;
-    const lleno = n >= copiasPermitidas(def.rareza);
+    const tope = topeDe(tipo, clave);
+    const lleno = n >= tope;
     return (
       <li key={clave} className="relative">
         <button
@@ -322,9 +232,12 @@ export function ConstructorMazo() {
         >
           <MiniCarta def={def} />
         </button>
-        {n ? (
-          <span className="pointer-events-none absolute right-1 top-1 rounded-full bg-teal-400 px-2 text-xs font-black text-slate-950">×{n}</span>
-        ) : null}
+        <span
+          className={`pointer-events-none absolute bottom-2 left-1 rounded-full px-2 text-xs font-black ${n ? "bg-teal-400 text-slate-950" : "bg-slate-950/85 text-slate-200"}`}
+        >
+          {n} / {tope}
+          <span className="sr-only"> en el mazo</span>
+        </span>
         <button
           type="button"
           onClick={() => cambiar(tipo, clave, 1)}
@@ -359,14 +272,15 @@ export function ConstructorMazo() {
       };
     }
     const n = mazo[a.tipo][a.clave] ?? 0;
-    const tope = copiasPermitidas(a.def.rareza);
+    const tope = topeDe(a.tipo, a.clave);
+    const copias = tengo[a.tipo][a.clave] ?? 0;
     const esInsignia = a.tipo === "vtubers" && modo === "faccion" && mazo.insignia === a.clave;
     return {
       acciones: [
         { etiqueta: "Añadir al mazo", principal: true, alHacer: () => cambiar(a.tipo as "vtubers" | "apoyo", a.clave, 1), deshabilitada: n >= tope },
         { etiqueta: "Quitar una", alHacer: () => cambiar(a.tipo as "vtubers" | "apoyo", a.clave, -1), deshabilitada: n === 0 || (esInsignia && n <= 1) },
       ],
-      nota: `En tu mazo: ${n} de ${tope}${esInsignia ? " · insignia" : ""}`,
+      nota: `Tienes ${copias} · en este mazo: ${n} de ${tope}${esInsignia ? " · insignia" : ""}`,
     };
   };
 
@@ -411,11 +325,23 @@ export function ConstructorMazo() {
     </nav>
   );
 
-  // Hasta saber si hay cuenta no se enseña nada que se pueda tocar: se perdería al llegar su mazo.
-  if (!abierto) {
+  if (abierto && !cuenta) {
+    return <SinCuenta titulo="Arma tu propio mazo" error={cuentaTcg.error} />;
+  }
+  // Hasta tener la cuenta y sus cartas no se enseña nada que se pueda tocar: se perdería al llegar su mazo.
+  if (!abierto || !cuenta || !mias) {
     return (
-      <main className="grid min-h-screen place-items-center bg-[#05060c] text-slate-300">
-        <p role="status">Abriendo tu mazo…</p>
+      <main className="grid min-h-screen place-items-center bg-[#05060c] p-6 text-center text-slate-300">
+        {error ? (
+          <p role="alert">
+            {error}{" "}
+            <Link href="/game" className="font-semibold text-teal-300 underline">
+              Volver al juego
+            </Link>
+          </p>
+        ) : (
+          <p role="status">Abriendo tu colección…</p>
+        )}
       </main>
     );
   }
@@ -439,7 +365,7 @@ export function ConstructorMazo() {
             >
               <span className="text-xs font-bold uppercase tracking-widest text-teal-300">Libre</span>
               <span className="text-2xl font-black">Indie</span>
-              <span className="text-sm text-slate-300">Todas las cartas del catálogo. Mezcla VTubers de cualquier facción.</span>
+              <span className="text-sm text-slate-300">Todas tus cartas. Mezcla VTubers de cualquier facción.</span>
             </button>
             <button
               type="button"
@@ -480,7 +406,11 @@ export function ConstructorMazo() {
           <p className="text-sm text-slate-300">
             Sus facciones definen el mazo: solo podrás añadir VTubers que compartan alguna de ellas (las subfacciones cuentan como su facción madre). La insignia entra en el mazo con una copia.
           </p>
-          {error ? <p className="rounded-xl bg-rose-950/60 p-3 text-sm text-rose-200">{error}</p> : null}
+          {ofrecidas.length ? null : (
+            <p className="rounded-xl bg-slate-900 p-4 text-sm text-slate-300">
+              {texto ? "Ninguna VTuber tuya con facción se llama así." : "Todavía no tienes VTubers con facción. Pueden salirte en los sobres."}
+            </p>
+          )}
           <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6">
             {defsPagina.map(({ ficha, def }) => (
               <li key={ficha.slug}>
@@ -527,14 +457,12 @@ export function ConstructorMazo() {
                   <>
                     Insignia: <strong>{insignia.nombre}</strong> · solo VTubers de <strong>{etiquetasFaccion(insignia)}</strong>
                   </>
-                ) : insigniaPerdida ? (
-                  "La carta insignia ya no está en el juego: elige otra."
                 ) : (
-                  "Cargando la insignia…"
+                  "Ya no tienes la carta insignia: elige otra."
                 )}
               </span>
             ) : (
-              <span className="min-w-0 flex-1">Todas las cartas del catálogo.</span>
+              <span className="min-w-0 flex-1">Todas tus cartas.</span>
             )}
             {modo === "faccion" ? (
               <button type="button" onClick={() => setEligiendo("insignia")} className="rounded-full border border-white/20 px-3 py-1 hover:bg-slate-800">
@@ -560,94 +488,86 @@ export function ConstructorMazo() {
             ))}
             {pestana === "vtubers" ? buscador : null}
           </div>
-          {error ? <p className="mb-3 rounded-xl bg-rose-950/60 p-3 text-sm text-rose-200">{error}</p> : null}
           <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6">
             {pestana === "vtubers"
-              ? consulta === null
-                ? null
-                : [
-                    ...vtubersCreados.map((def) => tarjeta("apoyo", def.codigo, def)),
-                    ...defsPagina.map(({ ficha, def }) => tarjeta("vtubers", ficha.slug, def)),
-                  ]
+              ? [
+                  ...vtubersCreados.map((def) => tarjeta("apoyo", def.codigo, def)),
+                  ...defsPagina.map(({ ficha, def }) => tarjeta("vtubers", ficha.slug, def)),
+                ]
               : apoyoSinVtubers.map((def) => tarjeta("apoyo", def.codigo, def))}
           </ul>
-          {pestana === "vtubers" && consulta !== null ? paginador : null}
+          {pestana === "vtubers" && !defsPagina.length && !vtubersCreados.length ? (
+            <p className="rounded-xl bg-slate-900 p-4 text-sm text-slate-300">
+              {texto ? "Ninguna VTuber tuya se llama así." : "No tienes más VTubers de esta facción. Pueden salirte en los sobres."}
+            </p>
+          ) : null}
+          {pestana === "vtubers" && paginas > 1 ? paginador : null}
         </section>
 
         <aside className="w-full shrink-0 rounded-2xl border border-white/10 bg-slate-950/80 p-4 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:w-80 lg:overflow-y-auto">
-          {cuentaTcg.cuenta ? (
-            <div className="mb-3 flex flex-col gap-2 border-b border-white/10 pb-3 text-sm">
-              <label htmlFor="mis-mazos" className="text-xs uppercase tracking-widest text-slate-400">
-                Mazos de {cuentaTcg.cuenta.nombre} ({cuentaTcg.mazos.length}/{MAZOS_POR_CUENTA})
-              </label>
-              <select
-                id="mis-mazos"
-                value={cuentaTcg.activo ?? ""}
-                onChange={(e) => void cuentaTcg.elegir(e.target.value)}
-                className="min-h-10 w-full rounded-lg border border-white/15 bg-slate-900 px-2"
+          <div className="mb-3 flex flex-col gap-2 border-b border-white/10 pb-3 text-sm">
+            <label htmlFor="mis-mazos" className="text-xs uppercase tracking-widest text-slate-400">
+              Mazos de {cuenta.nombre} ({cuentaTcg.mazos.length}/{MAZOS_POR_CUENTA})
+            </label>
+            <select
+              id="mis-mazos"
+              value={cuentaTcg.activo ?? ""}
+              onChange={(e) => void cuentaTcg.elegir(e.target.value)}
+              className="min-h-10 w-full rounded-lg border border-white/15 bg-slate-900 px-2"
+            >
+              {cuentaTcg.activo ? null : <option value="">Mazo nuevo</option>}
+              {cuentaTcg.mazos.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.id === cuentaTcg.activo ? mazo.nombre : m.mazo.nombre}
+                </option>
+              ))}
+            </select>
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <button
+                type="button"
+                disabled={!cuentaTcg.activo || cuentaTcg.mazos.length >= MAZOS_POR_CUENTA}
+                onClick={() => void cuentaTcg.nuevo()}
+                className="min-h-8 rounded-full border border-white/20 px-3 hover:bg-slate-800 disabled:opacity-40"
               >
-                {cuentaTcg.activo ? null : <option value="">Mazo nuevo</option>}
-                {cuentaTcg.mazos.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.id === cuentaTcg.activo ? mazo.nombre : m.mazo.nombre}
-                  </option>
-                ))}
-              </select>
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <button
-                  type="button"
-                  disabled={!cuentaTcg.activo || cuentaTcg.mazos.length >= MAZOS_POR_CUENTA}
-                  onClick={() => void cuentaTcg.nuevo()}
-                  className="min-h-8 rounded-full border border-white/20 px-3 hover:bg-slate-800 disabled:opacity-40"
-                >
-                  Nuevo mazo
-                </button>
-                {borrando ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setBorrando(false);
-                        void cuentaTcg.borrar();
-                      }}
-                      className="min-h-8 rounded-full bg-rose-400 px-3 font-bold text-slate-950"
-                    >
-                      Sí, borrarlo
-                    </button>
-                    <button type="button" onClick={() => setBorrando(false)} className="min-h-8 rounded-full border border-white/20 px-3 hover:bg-slate-800">
-                      No
-                    </button>
-                  </>
-                ) : (
+                Nuevo mazo
+              </button>
+              {borrando ? (
+                <>
                   <button
                     type="button"
-                    disabled={!cuentaTcg.activo}
-                    onClick={() => setBorrando(true)}
-                    className="min-h-8 rounded-full border border-white/20 px-3 hover:bg-slate-800 disabled:opacity-40"
+                    onClick={() => {
+                      setBorrando(false);
+                      void cuentaTcg.borrar();
+                    }}
+                    className="min-h-8 rounded-full bg-rose-400 px-3 font-bold text-slate-950"
                   >
-                    Borrar mazo
+                    Sí, borrarlo
                   </button>
-                )}
-              </div>
-              <p role="status" className={`text-xs ${cuentaTcg.guardado === "error" ? "text-amber-200" : "text-slate-400"}`}>
-                {cuentaTcg.guardado === "error"
-                  ? `Sin guardar en tu cuenta: ${cuentaTcg.error ?? ""}`
-                  : cuentaTcg.guardado === "guardando"
-                    ? "Guardando…"
-                    : cuentaTcg.activo
-                      ? "Guardado en tu cuenta."
-                      : "Se guarda en tu cuenta en cuanto lo cambies."}
-              </p>
+                  <button type="button" onClick={() => setBorrando(false)} className="min-h-8 rounded-full border border-white/20 px-3 hover:bg-slate-800">
+                    No
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  disabled={!cuentaTcg.activo}
+                  onClick={() => setBorrando(true)}
+                  className="min-h-8 rounded-full border border-white/20 px-3 hover:bg-slate-800 disabled:opacity-40"
+                >
+                  Borrar mazo
+                </button>
+              )}
             </div>
-          ) : (
-            <p className="mb-3 border-b border-white/10 pb-3 text-xs text-slate-400">
-              Este mazo está solo en este navegador.{" "}
-              <Link href="/game/entrar" className="font-semibold text-teal-300 underline">
-                Entra con tu ficha
-              </Link>{" "}
-              para tenerlo en tu cuenta.
+            <p role="status" className={`text-xs ${cuentaTcg.guardado === "error" ? "text-amber-200" : "text-slate-400"}`}>
+              {cuentaTcg.guardado === "error"
+                ? `Sin guardar en tu cuenta: ${cuentaTcg.error ?? ""}`
+                : cuentaTcg.guardado === "guardando"
+                  ? "Guardando…"
+                  : cuentaTcg.activo
+                    ? "Guardado en tu cuenta."
+                    : "Se guarda en tu cuenta en cuanto lo cambies."}
             </p>
-          )}
+          </div>
           <label htmlFor="nombre-mazo" className="text-xs uppercase tracking-widest text-slate-400">
             Nombre del mazo
           </label>
@@ -669,7 +589,6 @@ export function ConstructorMazo() {
               </div>
             ))}
           </div>
-          {aviso ? <p className="mt-2 rounded-lg bg-amber-950/60 p-2 text-xs text-amber-100">{aviso}</p> : null}
           {problemas.length ? (
             <ul className="mt-2 list-disc pl-4 text-xs text-amber-200">
               {problemas.map((p) => (
@@ -679,6 +598,15 @@ export function ConstructorMazo() {
           ) : (
             <p className="mt-2 text-xs text-teal-200">Listo para jugar: el menú del juego lo usará.</p>
           )}
+          {sinTener.length ? (
+            <button
+              type="button"
+              onClick={() => setMazo((m) => soloPropias(m, tengo))}
+              className="mt-2 w-full rounded-full border border-amber-300/40 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-950/50"
+            >
+              Quitar las que no tengo ({sinTener.reduce((a, c) => a + c.faltan, 0)})
+            </button>
+          ) : null}
           {fuera.size ? (
             <button type="button" onClick={quitarFueraDeFaccion} className="mt-2 w-full rounded-full border border-rose-300/40 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-950/50">
               Quitar las que no encajan ({fuera.size})
@@ -744,20 +672,6 @@ export function ConstructorMazo() {
             <Link href="/game" className="flex-1 rounded-full bg-teal-400 py-2 text-center font-bold text-slate-950 hover:bg-teal-300">
               Jugar
             </Link>
-            {/* Vacía el mazo abierto. Con cuenta no se ofrece: borraría el guardado, y arriba se crea otro aparte. */}
-            {cuentaTcg.cuenta ? null : (
-              <button
-                type="button"
-                onClick={() => {
-                  setMazo(mazoVacio());
-                  reiniciarCatalogo();
-                  setEligiendo("modo");
-                }}
-                className="rounded-full border border-white/20 px-4 py-2 text-sm hover:bg-slate-800"
-              >
-                Nuevo mazo
-              </button>
-            )}
           </div>
         </aside>
       </div>

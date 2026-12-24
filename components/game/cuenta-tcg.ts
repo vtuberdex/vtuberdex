@@ -1,17 +1,21 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
 "use client";
 /**
- * La cuenta del juego en el navegador, para el menú y el constructor: quién entró, sus mazos y cuál está abierto.
+ * La cuenta del juego en el navegador, para el menú y el constructor: quién entró, sus mazos y cuál está abierto,
+ * qué cartas tiene y cuántos sobres le quedan por abrir.
  *
  * El mazo abierto vive siempre en `localStorage` (así un invitado juega igual); con cuenta, además, se sube solo
  * al dejar de tocarlo. Qué copia manda al juntarlas lo decide `lib/tcg/mazos-cuenta.ts`.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import type { Coleccion } from "@/lib/tcg/coleccion";
 import { CLAVE_MAZO, leerMazo, mazoVacio, type MazoGuardado } from "@/lib/tcg/mazo-guardado";
 import { CLAVE_VINCULO, leerVinculo, reconciliar, type MazoRemoto } from "@/lib/tcg/mazos-cuenta";
 
 export type CuentaTcg = { nombre: string; slug: string };
+/** Lo que responde `/api/game/cuenta`; un invitado solo trae `cuenta: null`. */
+export type RespuestaDeCuenta = { cuenta: CuentaTcg | null; mazos: MazoRemoto[]; coleccion?: Coleccion; sobres?: string[] };
 type Guardado = "si" | "guardando" | "error";
 
 const ESPERA_GUARDAR_MS = 800;
@@ -62,6 +66,10 @@ function escribirCopia(mazo: MazoGuardado | null, id: string | null, pendiente: 
 export function useCuentaTcg() {
   const [cuenta, setCuenta] = useState<CuentaTcg | null>(null);
   const [mazos, setMazos] = useState<MazoRemoto[]>([]);
+  /** Copias que tiene de cada carta (`null` = invitado). */
+  const [coleccion, setColeccion] = useState<Coleccion | null>(null);
+  /** Ids de los sobres sin abrir. */
+  const [sobres, setSobres] = useState<string[]>([]);
   /** Mazo que hay que mostrar; cambia al cargar o al pasar a otro, no con cada edición. `null` = cargando. */
   const [abierto, setAbierto] = useState<{ mazo: MazoGuardado | null } | null>(null);
   const [activo, setActivo] = useState<string | null>(null);
@@ -139,7 +147,7 @@ export function useCuentaTcg() {
   useEffect(() => {
     let vivo = true;
     const local = () => leerMazo(localStorage.getItem(CLAVE_MAZO));
-    void enOrden(() => pedirCuenta<{ cuenta: CuentaTcg | null; mazos: MazoRemoto[] }>("GET", "/api/game/cuenta"))
+    void enOrden(() => pedirCuenta<RespuestaDeCuenta>("GET", "/api/game/cuenta"))
       .then((r) => {
         if (!vivo) {
           return;
@@ -152,16 +160,19 @@ export function useCuentaTcg() {
         conCuenta.current = true;
         setCuenta(r.cuenta);
         setMazos(r.mazos);
-        const q = reconciliar(local(), leerVinculo(localStorage.getItem(CLAVE_VINCULO)), r.mazos);
+        setColeccion(r.coleccion ?? null);
+        setSobres(r.sobres ?? []);
+        const q = reconciliar(local(), leerVinculo(localStorage.getItem(CLAVE_VINCULO)), r.mazos, r.coleccion);
         abrir(q.mazo, q.id);
         if (q.subir && q.mazo) {
           guardar(q.mazo);
           void subir();
         }
       })
-      .catch(() => {
-        // Sin conexión con la cuenta se juega con la copia del navegador; lo que cambie queda pendiente.
+      .catch((e: Error) => {
+        // Sin conexión con la cuenta se juega como invitado, pero se dice: la copia del navegador no se toca.
         if (vivo) {
+          setError(e.message);
           id.current = leerVinculo(localStorage.getItem(CLAVE_VINCULO)).id;
           setAbierto({ mazo: local() });
         }
@@ -227,8 +238,19 @@ export function useCuentaTcg() {
     conCuenta.current = false;
     setCuenta(null);
     setMazos([]);
+    setColeccion(null);
+    setSobres([]);
     abrir(null, null);
   }, [abrir, subir]);
 
-  return { cuenta, mazos, abierto, activo, guardado, error, guardar, elegir, nuevo, borrar, salir };
+  /** Vuelve a pedir la colección y los sobres: un duelo pudo dar uno. Si falla se queda lo que había. */
+  const refrescar = useCallback(async () => {
+    const r = await pedirCuenta<RespuestaDeCuenta>("GET", "/api/game/cuenta").catch(() => null);
+    if (r?.cuenta) {
+      setColeccion(r.coleccion ?? null);
+      setSobres(r.sobres ?? []);
+    }
+  }, []);
+
+  return { cuenta, mazos, coleccion, sobres, refrescar, abierto, activo, guardado, error, guardar, elegir, nuevo, borrar, salir };
 }

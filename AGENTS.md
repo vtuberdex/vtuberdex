@@ -280,7 +280,7 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
 - **Sin enlaces todavía** (decisión de mad, 2026-12-15): ni menú ni sitemap, y `noindex`; se prueba a mano en `/game`.
 - **Motor puro** en `lib/tcg/` (`motor.ts`, determinista por semilla; reglas configurables en `reglas.ts`: PV 30, mesa 5, mazo 40-50,
   3 copias). La vista (`components/game/`, three.js en chunk diferido) solo anima estados y eventos. Las cartas salen de las fichas
-  (`cartas.ts`, mismo slug = misma carta); `app/game/_servidor/fichas.ts` es la ÚNICA carga de fichas del juego y gasta el cupo anti-scraping.
+  (`cartas.ts`, mismo slug = misma carta); `app/game/_servidor/fichas.ts` es la ÚNICA carga de fichas del juego y gasta el cupo anti-scraping (salvo las cartas propias).
 - **Textos del registro con marcas** `{J0}`/`{J1}`/`{PV0}`/`{PV1}`: la UI los traduce con `textoPara` (`vista.ts`). No escribas «Tú»/«Rival» en el motor.
 - **Online** (`lib/tcg/salas.ts`, `/api/game/salas*`): manda la MEMORIA del proceso (un solo `node server.js`) y cada cambio se copia a
   la tabla `tcg_sala` (`server/src/tcg-salas.mjs`, puente en `app/game/_servidor/salas-guardadas.ts`); tras un despliegue la sala se rehace
@@ -297,9 +297,15 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   2026-12-24); el resto juega como invitado. Código al correo de la ficha (propósito `juego`, 1 h, un uso; el correo lleva botón y código porque
   se lee en el teléfono y se juega en el ordenador) → cookie `vtd_tcg` de 90 días. La cuenta cuelga de la FICHA (`tcg_cuenta_ficha`), no del
   correo: corregirlo no pierde los mazos y cierra las sesiones del anterior. Lo que se le dé a un jugador va por `cuenta`, nunca por correo.
-- **Mazos** (`/game/mazo`): copia de trabajo en `localStorage` por slug/código (`mazo-guardado.ts`) y, con cuenta, hasta 10 en `tcg_mazo`
-  (`cuenta-tcg.ts` los sube solo; `mazos-cuenta.ts` decide qué copia manda). El servidor los revalida al crear o
-  unirse a una sala. Sonidos sintetizados con Web Audio (`sonidos.ts`), sin archivos.
+- **Mazos** (`/game/mazo`): solo con cuenta, hasta 10 en `tcg_mazo`, con copia de trabajo en `localStorage` por slug/código
+  (`mazo-guardado.ts`; `cuenta-tcg.ts` los sube solo y `mazos-cuenta.ts` decide qué copia manda). SOLO con cartas propias, también en salas con
+  amigos (mad, 2026-12-24): lo comprueban el constructor, el menú y `mazoParaSala`. Un invitado juega con un mazo prestado al azar.
+- **Colección y sobres** (`server/src/tcg-sobres.mjs`, `lib/tcg/coleccion.ts`, puente en `app/game/_servidor/coleccion.ts`, pantalla `/game/sobres`):
+  una sola tabla, `tcg_sobre`; la colección es la SUMA de las cartas de los sobres abiertos y el mazo inicial es un sobre que nace abierto, así
+  abrir es una escritura y no se pierde ni se duplica nada. Las cartas se guardan como `v:<id de ficha>` / `a:<código>`. Mazo inicial de 40 al
+  primer `GET /api/game/cuenta`, con la carta propia y sin Legendarias (sin Épicas tampoco, perdía 71 de cada 100). Un sobre por Duelo Aleatorio
+  ganado (`premioPorDar` → `darPremio`, idempotente por duelo): máximo 10 en 24 h, y si el rival abandona solo desde el turno 8. Sobre: 5 cartas,
+  60/28/10/2 %, una Rara o mejor garantizada y Legendaria segura tras 19 sin ella; no salen cartas ya al tope de copias. El sorteo es SIEMPRE del servidor. Sonidos sintetizados con Web Audio (`sonidos.ts`), sin archivos.
 - **Subfacciones** (`lib/tcg/facciones.ts`, mad 2026-12-16): misma regla que el catálogo (`tieneFaccion`): una subfacción CUENTA
   COMO SU MADRE. `cargarFichasTcg` manda en cada facción sus `madres` (`subfaccionesDe`, `faction.parent_id`) y `cartaDeFicha` guarda en
   `DefCarta.facciones` el LINAJE (facciones + madres), así que motor, IA y efectos comparan cruzando linajes sin saber de jerarquías:

@@ -1,11 +1,25 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
 /**
  * Puente entre las salas en memoria (`lib/tcg/salas.ts`) y su copia en la base (`server/src/tcg-salas.mjs`).
- * Cada ruta de `/api/game/salas` llama a `recuperarSala` antes y a `guardarSala` después.
+ * Cada ruta de `/api/game/salas` llama a `recuperarSala` antes y a `guardarSala` después; las que pueden acabar
+ * la partida, además, entregan el premio del Duelo Aleatorio.
  */
 import { ejecutorDeSolicitudes } from "@/lib/solicitudes.mjs";
-import { ErrorDeSala, exportarSala, haySala, importarSala, marcarGuardada, normalizarCodigo } from "@/lib/tcg/salas";
+import { SOBRES_POR_DIA } from "@/lib/tcg/coleccion";
+import {
+  ErrorDeSala,
+  exportarSala,
+  fijarPremio,
+  haySala,
+  importarSala,
+  marcarGuardada,
+  normalizarCodigo,
+  premioDeSala,
+  premioPorDar,
+  type VistaDeSala,
+} from "@/lib/tcg/salas";
 import { borrarSalaTcg, guardarSalaTcg, leerSalaTcg, podarSalasTcg } from "@/server/src/tcg-salas.mjs";
+import { darSobre } from "@/server/src/tcg-sobres.mjs";
 
 /**
  * Si la sala no está en memoria (el servidor se reinició), la rehace desde la base. Con la base caída responde
@@ -55,4 +69,28 @@ export async function podarSalas(): Promise<void> {
   } catch (error) {
     console.error(`[game] no se pudieron podar las salas guardadas: ${(error as Error).message}`);
   }
+}
+
+/**
+ * Le da su sobre a quien ganó un Duelo Aleatorio. Se puede llamar cuantas veces se quiera: cada duelo premia una
+ * vez. Si la base falla, el premio queda pendiente y se reintenta la próxima vez que alguien pregunte.
+ */
+export async function darPremio(codigo: string): Promise<void> {
+  const premio = premioPorDar(codigo);
+  if (!premio) {
+    return;
+  }
+  try {
+    fijarPremio(codigo, (await darSobre(await ejecutorDeSolicitudes(), { ...premio, tope: SOBRES_POR_DIA })) as "dado" | "tope");
+  } catch (error) {
+    console.error(`[game] no se pudo dar el sobre: ${(error as Error).message}`);
+    return;
+  }
+  await guardarSala(codigo);
+}
+
+/** La vista con el premio ya entregado (`premio` solo lo lleva la de quien ganó). */
+export async function conPremio(codigo: string, vista: VistaDeSala): Promise<VistaDeSala> {
+  await darPremio(codigo);
+  return vista.premio === "pendiente" ? { ...vista, premio: premioDeSala(codigo) } : vista;
 }

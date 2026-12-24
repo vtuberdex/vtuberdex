@@ -35,6 +35,12 @@ describe("mazo del navegador y mazos de la cuenta", () => {
     expect(reconciliar(m("mío"), invitado, llenos)).toEqual({ mazo: m("mío"), id: null, subir: false });
   });
 
+  it("un mazo de invitado con cartas que no tienes no se sube: se abre el de la cuenta", () => {
+    const remotos = [{ id: "a", mazo: m("inicial") }];
+    expect(reconciliar(m("viejo", { sol: 3 }), invitado, remotos, { vtubers: { luna: 2 }, apoyo: {} })).toEqual({ mazo: m("inicial"), id: "a", subir: false });
+    expect(reconciliar(m("mío"), invitado, remotos, { vtubers: { luna: 2 }, apoyo: {} })).toMatchObject({ mazo: m("mío"), subir: true });
+  });
+
   it("un mazo vacío no se sube, y sin nada no se inventa uno", () => {
     expect(reconciliar(m("vacío", {}), invitado, [{ id: "a", mazo: m("a") }])).toMatchObject({ id: "a" });
     expect(reconciliar(null, invitado, [])).toEqual({ mazo: null, id: null, subir: false });

@@ -41,6 +41,23 @@ describe("cierre del directo", () => {
     expect(salir).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    ["dado", "Ganaste un sobre", "Abrir sobre"],
+    ["invitado", /Con tu ficha/, "Entrar con mi ficha"],
+    ["tope", /10 sobres/, null],
+    ["corta", /demasiado pronto/, null],
+    ["pendiente", /Guardando/, null],
+  ] as const)("premio %s: lo explica y ofrece el paso siguiente", (premio, texto, enlace) => {
+    const salir = vi.fn();
+    render(<FinalTcg ganador={0} turno={14} motivo={null} salir={salir} premio={premio}/>);
+    expect(screen.getByText(texto)).toBeTruthy();
+    const enlaces = screen.queryAllByRole("link");
+    expect(enlaces.map((l) => l.textContent)).toEqual(enlace ? [enlace] : []);
+    // Irse por el enlace también suelta la sala: si no, al volver a /game saldría otra vez este cierre.
+    enlaces.forEach((l) => fireEvent.click(l));
+    expect(salir).toHaveBeenCalledTimes(enlaces.length);
+  });
+
   it("sincroniza el cierre aunque el mismo lote traiga daños", () => {
     for (const ganador of [0, 1] as const) {
       expect(partitura([

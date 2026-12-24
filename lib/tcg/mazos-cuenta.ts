@@ -6,6 +6,7 @@
  * El navegador guarda siempre una copia de trabajo (`CLAVE_MAZO`), también con cuenta: así el juego funciona
  * igual para un invitado y un cambio hecho sin conexión no se pierde.
  */
+import { cartasQueFaltan, type Coleccion } from "./coleccion";
 import { totalDe, type MazoGuardado } from "./mazo-guardado";
 
 export type MazoRemoto = { id: string; mazo: MazoGuardado };
@@ -36,7 +37,8 @@ export function mismoMazo(a: MazoGuardado, b: MazoGuardado): boolean {
 /**
  * - La copia es de un mazo de la cuenta: manda la cuenta (pudo cambiar en otro dispositivo), salvo que la copia
  *   tenga cambios sin subir.
- * - La copia es de invitado (sin id) y tiene cartas: se sube a la cuenta, si cabe y no está ya.
+ * - La copia es de invitado (sin id) y tiene cartas: se sube a la cuenta, si cabe y no está ya. Si lleva cartas
+ *   que no están en la colección (`tengo`) no serviría para jugar: se deja y se abre uno de la cuenta.
  * - Era de un mazo que se borró en otro sitio, o no hay copia: se abre el último mazo de la cuenta.
  *
  * `subir` = `mazo` tiene que guardarse en la cuenta.
@@ -45,12 +47,14 @@ export function reconciliar(
   local: MazoGuardado | null,
   vinculo: Vinculo,
   remotos: MazoRemoto[],
+  tengo: Coleccion | null = null,
 ): { mazo: MazoGuardado | null; id: string | null; subir: boolean } {
   const suyo = vinculo.id ? remotos.find((r) => r.id === vinculo.id) : undefined;
   if (suyo) {
     return local && vinculo.pendiente ? { mazo: local, id: suyo.id, subir: true } : { mazo: suyo.mazo, id: suyo.id, subir: false };
   }
-  if (local && totalDe(local) > 0 && (!vinculo.id || vinculo.pendiente)) {
+  const jugable = local && totalDe(local) > 0 && !(tengo && cartasQueFaltan(local, tengo).length);
+  if (local && jugable && (!vinculo.id || vinculo.pendiente)) {
     const igual = remotos.find((r) => mismoMazo(r.mazo, local));
     return igual
       ? { mazo: igual.mazo, id: igual.id, subir: false }

@@ -4,7 +4,7 @@
  * Agrupa sonidos repetidos y separa los impactos de defensa y salud.
  * La preferencia de silencio persiste en localStorage cuando está disponible.
  */
-import type { Evento, JugadorId } from "@/lib/tcg/tipos";
+import type { Evento, JugadorId, Rareza } from "@/lib/tcg/tipos";
 
 const CLAVE_SILENCIO = "vtd-tcg-silencio";
 
@@ -177,6 +177,17 @@ function cristales(frecuencias: number[], paso = 0.075) {
   ]));
 }
 
+/** Un escalón de la carga del sobre: zumbido que sube y campana, más altos en cada nivel. */
+function subirCarga(nivel: number) {
+  const base = 98 * 2 ** ((nivel * 4) / 12);
+  ruido(0.36, 500 + nivel * 700, 0.25 + nivel * 0.08);
+  tocar([
+    { f: base, f2: base * 2, t: 0, dur: 0.42, tipo: "sawtooth", vol: 0.1 + nivel * 0.03 },
+    { f: base * 1.5, f2: base * 3, t: 0, dur: 0.42, tipo: "triangle", vol: 0.14 },
+    { f: base * 8, t: 0.02, dur: 0.5, vol: 0.12 },
+  ]);
+}
+
 export const SONIDOS = {
   tomar: () => {
     ruido(0.075, 3100, 0.22);
@@ -261,6 +272,66 @@ export const SONIDOS = {
       ...[1047, 1319, 1568, 2093, 1568, 2637].map((f, i) => ({ f, t: 0.94 + i * 0.115, dur: 0.83, vol: 0.065 })),
     ], true);
   },
+  /** Un tirón del papel metalizado; se repite mientras se rasga el sobre. */
+  rasgar: () => ruido(0.07, 4200 + Math.random() * 1800, 0.3),
+  /** El sobre cae sobre el escenario. */
+  caeSobre: () => {
+    ruido(0.3, 260, 0.9);
+    ruido(0.08, 3000, 0.25);
+    tocar([{ f: 120, f2: 34, t: 0, dur: 0.5, vol: 0.75 }]);
+  },
+  /** La energía sube un escalón por cada rareza que se descarta: el tono delata hasta dónde llega. */
+  carga_normal: () => subirCarga(0),
+  carga_rara: () => subirCarga(1),
+  carga_epica: () => subirCarga(2),
+  carga_legendaria: () => subirCarga(3),
+  /** El sobre revienta. */
+  sobreAbierto: () => {
+    ruido(0.9, 420, 1);
+    ruido(0.5, 2600, 0.4);
+    tocar([
+      { f: 95, f2: 28, t: 0, dur: 0.95, vol: 0.85 },
+      { f: 196, f2: 1568, t: 0, dur: 0.5, tipo: "triangle", vol: 0.2 },
+      ...[523, 784, 1046, 1568].map((f, k) => ({ f, t: 0.08 + k * 0.05, dur: 0.9, vol: 0.09 })),
+    ]);
+  },
+  /** Una carta aterriza en su sitio. */
+  aterriza: () => {
+    ruido(0.09, 900, 0.5);
+    tocar([{ f: 190, f2: 80, t: 0, dur: 0.14, vol: 0.4 }]);
+  },
+  /** La carta gira en el aire. */
+  giro: () => {
+    ruido(0.32, 1200, 0.3);
+    tocar([{ f: 220, f2: 990, t: 0, dur: 0.32, tipo: "triangle", vol: 0.12 }]);
+  },
+  /** Al descubrir una carta, cuanto más rara más larga y más aguda la respuesta. */
+  revelar_normal: () => {
+    ruido(0.1, 2400, 0.28);
+    cristales([587]);
+  },
+  revelar_rara: () => {
+    ruido(0.1, 2400, 0.28);
+    cristales([659, 880, 1318], 0.06);
+  },
+  revelar_epica: () => {
+    ruido(0.35, 700, 0.8);
+    tocar([
+      { f: 110, f2: 40, t: 0, dur: 0.7, vol: 0.65 },
+      ...[261.63, 392, 523.25].map((f) => ({ f, t: 0.02, dur: 1.1, tipo: "triangle" as const, vol: 0.12 })),
+    ]);
+    cristales([523, 659, 784, 1046, 1568], 0.07);
+  },
+  /** Golpe, acorde mayor y campanas: el momento más grande de la pantalla. */
+  revelar_legendaria: () => {
+    ruido(1.1, 380, 1);
+    ruido(0.4, 3800, 0.4);
+    tocar([
+      { f: 82, f2: 27, t: 0, dur: 1.4, vol: 0.9 },
+      ...[196, 293.66, 392, 493.88, 587.33, 783.99, 987.77].map((f) => ({ f, t: 0.03, dur: 3, tipo: "triangle" as const, vol: 0.12 })),
+      ...[1175, 1568, 1976, 2349, 3136, 2349, 3136, 3951].map((f, i) => ({ f, t: 0.16 + i * 0.09, dur: 1, vol: 0.07 })),
+    ], true);
+  },
   /** Caída de señal, golpe grave al partirse la gema y resonancia en re menor. */
   derrota: () => {
     tocar([
@@ -273,6 +344,13 @@ export const SONIDOS = {
 };
 
 export function sonarInteraccion(tipo: "tomar" | "confirmar" | "error") {
+  if (!silenciado() && contexto) {
+    SONIDOS[tipo]();
+  }
+}
+
+/** Un sonido suelto, fuera de la partida (abrir sobres). */
+export function sonar(tipo: "rasgar" | "caeSobre" | "sobreAbierto" | "aterriza" | "giro" | `${"carga" | "revelar"}_${Rareza}`) {
   if (!silenciado() && contexto) {
     SONIDOS[tipo]();
   }

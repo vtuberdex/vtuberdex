@@ -1,0 +1,132 @@
+// Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
+/**
+ * Colección de un jugador con cuenta: el mazo inicial, qué trae un sobre y qué cartas le faltan a un mazo.
+ * Puro (el azar se pasa): quién tiene qué se guarda en `server/src/tcg-sobres.mjs`.
+ *
+ * Con cuenta se juega SOLO con cartas propias, también en salas con amigos (mad, 2026-12-24).
+ */
+import { armarMazo } from "./cartas";
+import type { MazoGuardado } from "./mazo-guardado";
+import { copiasPermitidas } from "./reglas";
+import type { DefCarta, Rareza } from "./tipos";
+
+/** Copias que se tienen, con las mismas claves que un mazo: slug de VTuber y código de apoyo. */
+export type Coleccion = Pick<MazoGuardado, "vtubers" | "apoyo">;
+
+export const CARTAS_POR_SOBRE = 5;
+/** Probabilidad de cada carta del sobre. Aparte: una Rara o mejor garantizada, y la Legendaria segura. */
+export const PROBABILIDADES: Readonly<Record<Rareza, number>> = { normal: 0.6, rara: 0.28, epica: 0.1, legendaria: 0.02 };
+/** Tras este número de sobres seguidos sin Legendaria, el siguiente trae una. */
+export const SOBRES_SIN_LEGENDARIA = 19;
+/** Sobres que se pueden ganar en 24 horas: sin tope, dos cómplices fabricarían colecciones enteras. */
+export const SOBRES_POR_DIA = 10;
+const PARTE_VTUBERS = 0.7;
+
+const ORDEN: Rareza[] = ["normal", "rara", "epica", "legendaria"];
+
+/** `portador`: clave del VTuber que porta esta Arma; sin él sería una carta que no se puede jugar. */
+export type CartaSorteable = { clave: string; rareza: Rareza; vtuber: boolean; portador?: string };
+
+/**
+ * Las claves de un sobre, de menor a mayor rareza. No repite cartas ni trae las que ya se tienen al tope de
+ * copias; por eso, a quien le falta muy poco por conseguir, le salen menos de 5.
+ */
+export function sortearSobre({
+  catalogo,
+  tengo,
+  legendariaSegura,
+  azar,
+}: {
+  catalogo: CartaSorteable[];
+  tengo: Record<string, number>;
+  legendariaSegura: boolean;
+  azar: () => number;
+}): string[] {
+  const salen: CartaSorteable[] = [];
+  const caben = catalogo.filter((c) => (tengo[c.clave] ?? 0) < copiasPermitidas(c.rareza));
+  const sacar = (rareza: Rareza): void => {
+    // De la rareza pedida; si ya no queda ninguna, de la siguiente mejor y, si tampoco, de las peores.
+    const i = ORDEN.indexOf(rareza);
+    const vtuber = azar() < PARTE_VTUBERS;
+    for (const r of [...ORDEN.slice(i), ...ORDEN.slice(0, i).reverse()]) {
+      const libres = caben.filter(
+        (c) => c.rareza === r && !salen.includes(c) && (!c.portador || tengo[c.portador] || salen.some((s) => s.clave === c.portador)),
+      );
+      const deSuClase = libres.filter((c) => c.vtuber === vtuber);
+      const lista = deSuClase.length ? deSuClase : libres;
+      if (lista.length) {
+        salen.push(lista[Math.floor(azar() * lista.length)]);
+        return;
+      }
+    }
+  };
+  const rarezas: Rareza[] = Array.from({ length: CARTAS_POR_SOBRE }, () => {
+    let tirada = azar();
+    return ORDEN.find((r) => (tirada -= PROBABILIDADES[r]) < 0) ?? "normal";
+  });
+  if (!rarezas.some((r) => r !== "normal")) {
+    rarezas[0] = "rara";
+  }
+  if (legendariaSegura && !rarezas.includes("legendaria")) {
+    rarezas[0] = "legendaria";
+  }
+  rarezas.forEach(sacar);
+  return salen.sort((a, b) => ORDEN.indexOf(a.rareza) - ORDEN.indexOf(b.rareza)).map((c) => c.clave);
+}
+
+/**
+ * Mazo inicial de 40 cartas: los VTubers del jugador (`propios`) y otros hasta 12, con su apoyo. Las Legendarias
+ * solo salen en sobres. Con Épicas también fuera, este mazo ganaba 29 de cada 100 partidas a uno prestado (IA
+ * contra IA): tener cuenta era peor que ser invitado. Así gana 47.
+ */
+export function armarInicial(propios: DefCarta[], vtubers: DefCarta[], apoyos: DefCarta[], azar: () => number): MazoGuardado {
+  const bolsa = vtubers.filter((v) => v.rareza !== "legendaria" && !propios.some((p) => p.codigo === v.codigo));
+  const elegidos = propios.slice(0, 12);
+  while (elegidos.length < 12 && bolsa.length) {
+    elegidos.push(...bolsa.splice(Math.floor(azar() * bolsa.length), 1));
+  }
+  const basicos = apoyos.filter((c) => c.tipo !== "vtuber" && !c.portador && c.rareza !== "legendaria");
+  const mazo: MazoGuardado = { nombre: "Mazo inicial", modo: "indie", vtubers: {}, apoyo: {} };
+  const slugs = new Map(elegidos.map((v) => [v.codigo, v.slug]));
+  for (const codigo of armarMazo(elegidos, basicos, azar)) {
+    const slug = slugs.get(codigo);
+    const lista = slug ? mazo.vtubers : mazo.apoyo;
+    lista[slug ?? codigo] = (lista[slug ?? codigo] ?? 0) + 1;
+  }
+  return mazo;
+}
+
+/** Copias del mazo que no están en la colección. */
+export function cartasQueFaltan(mazo: Coleccion, tengo: Coleccion) {
+  return (["vtubers", "apoyo"] as const).flatMap((tipo) =>
+    Object.entries(mazo[tipo])
+      .map(([clave, n]) => ({ tipo, clave, faltan: n - (tengo[tipo][clave] ?? 0) }))
+      .filter((c) => c.faltan > 0),
+  );
+}
+
+/** El mazo sin las copias que no se tienen; el mismo objeto si no sobra nada. */
+export function soloPropias<M extends Coleccion>(mazo: M, tengo: Coleccion): M {
+  if (!cartasQueFaltan(mazo, tengo).length) {
+    return mazo;
+  }
+  const recortar = (tipo: "vtubers" | "apoyo") =>
+    Object.fromEntries(
+      Object.entries(mazo[tipo])
+        .map(([clave, n]) => [clave, Math.min(n, tengo[tipo][clave] ?? 0)] as const)
+        .filter(([, n]) => n > 0),
+    );
+  return { ...mazo, vtubers: recortar("vtubers"), apoyo: recortar("apoyo") };
+}
+
+/** Por qué no se puede jugar este mazo con lo que se tiene, o `null` si se puede. */
+export function problemaDeColeccion(mazo: Coleccion, tengo: Coleccion, nombre: (clave: string) => string | undefined = () => undefined): string | null {
+  const faltan = cartasQueFaltan(mazo, tengo);
+  if (!faltan.length) {
+    return null;
+  }
+  const partes = faltan.slice(0, 3).map((c) => `${c.faltan} de ${nombre(c.clave) ?? c.clave}`);
+  const resto = faltan.slice(3).reduce((a, c) => a + c.faltan, 0);
+  const ultima = resto ? `${resto} más` : (partes.pop() as string);
+  return `No tienes todas las cartas de este mazo: te faltan ${partes.length ? `${partes.join(", ")} y ${ultima}` : ultima}.`;
+}

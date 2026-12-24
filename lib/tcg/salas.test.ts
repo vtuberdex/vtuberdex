@@ -12,14 +12,17 @@ import {
   ESPERA_RIVAL_MS,
   esperaIa,
   exportarSala,
+  fijarPremio,
   FALTAS_MAXIMAS,
   importarSala,
   leerSala,
   marcarGuardada,
   PAUSA_IA_MS,
+  premioPorDar,
   salirDeSala,
   sentarIa,
   TIEMPOS,
+  TURNOS_PARA_PREMIO,
   unirseASala,
   type MazoDeSala,
 } from "./salas";
@@ -342,5 +345,91 @@ describe("Duelo Aleatorio", () => {
     expect(v.version).toBe(antes + 1);
     expect(v.estado?.fase).toBe("juego");
     expect(() => actuarEnSala(a.codigo, a.token, { tipo: "reclamar" }, 0, 3_600_000 + PAUSA_IA_MS)).toThrow(/conectado/);
+  });
+});
+
+describe("premio del Duelo Aleatorio", () => {
+  /** Los dos dejan pasar los turnos hasta `turnos` o hasta que a uno se le acaba el mazo. */
+  function jugar(cuentas: [string | null, string | null], turnos = Infinity) {
+    const a = buscarDuelo(mazo(1), cuentas[0], 0);
+    const b = buscarDuelo(mazo(50), cuentas[1], 100);
+    const tokens = [a.token, b.token];
+    for (let i = 0; i < 2000; i++) {
+      const v = leerSala(a.codigo, a.token, 0, 200);
+      if (v.estado?.fase === "fin" || (v.estado?.turno ?? 0) >= turnos) {
+        break;
+      }
+      for (const token of tokens) {
+        const e = leerSala(a.codigo, token, 0, 200).estado!;
+        const mia = e.elecciones?.[0];
+        if (mia?.jugador === 0) {
+          actuarEnSala(a.codigo, token, { tipo: "elegir", jugador: 0, id: mia.id, uids: e.jugadores[0].mano.slice(0, mia.min).map((c) => c.uid) }, 0, 200);
+        } else if (!mia && e.fase === "mulligan" && !e.jugadores[0].manoAceptada) {
+          actuarEnSala(a.codigo, token, { tipo: "aceptar_mano", jugador: 0 }, 0, 200);
+        } else if (!mia && e.fase === "juego" && e.activo === 0) {
+          actuarEnSala(a.codigo, token, { tipo: "terminar_turno", jugador: 0 }, 0, 200);
+        }
+      }
+    }
+    const premio = (i: 0 | 1) => leerSala(a.codigo, tokens[i], 0, 300).premio;
+    return { codigo: a.codigo, tokens, premio, ganador: () => leerSala(a.codigo, a.token, 0, 300).estado?.ganador as 0 | 1 };
+  }
+
+  it("quien gana con cuenta tiene un sobre por recibir; quien pierde, nada", () => {
+    const p = jugar(["ana", "beto"]);
+    const g = p.ganador();
+    expect(premioPorDar(p.codigo)).toEqual({ cuenta: ["ana", "beto"][g], origen: expect.stringMatching(/^duelo:.{20,}/) });
+    expect([p.premio(g), p.premio(g === 0 ? 1 : 0)]).toEqual(["pendiente", undefined]);
+    fijarPremio(p.codigo, "dado");
+    expect(premioPorDar(p.codigo)).toBeNull();
+    expect(p.premio(g)).toBe("dado");
+  });
+
+  it("lo que se dio se guarda con la sala: tras un reinicio no se vuelve a dar", () => {
+    const p = jugar(["ana", "beto"]);
+    marcarGuardada(p.codigo, leerSala(p.codigo, p.tokens[0], 0, 300).version);
+    fijarPremio(p.codigo, "tope");
+    const copia = exportarSala(p.codigo)!;
+    __vaciarSalas();
+    importarSala(copia.datos, 400);
+    expect(premioPorDar(p.codigo)).toBeNull();
+    expect(p.premio(p.ganador())).toBe("tope");
+  });
+
+  it("a un invitado que gana se le dice qué se perdió, sin dar nada", () => {
+    const p = jugar([null, null]);
+    expect(premioPorDar(p.codigo)).toBeNull();
+    expect(p.premio(p.ganador())).toBe("invitado");
+  });
+
+  it("que el rival abandone enseguida no premia; tras una partida de verdad, sí", () => {
+    const corta = jugar(["ana", "beto"], 3);
+    salirDeSala(corta.codigo, corta.tokens[1], 250);
+    expect(premioPorDar(corta.codigo)).toBeNull();
+    expect(corta.premio(0)).toBe("corta");
+
+    const larga = jugar(["ana", "beto"], TURNOS_PARA_PREMIO);
+    actuarEnSala(larga.codigo, larga.tokens[1], { tipo: "rendirse", jugador: 0 }, 0, 250);
+    expect(premioPorDar(larga.codigo)).toMatchObject({ cuenta: "ana" });
+  });
+
+  it("rendirse enseguida tampoco premia al rival, y las salas de amigos nunca", () => {
+    const p = jugar(["ana", "beto"], 2);
+    actuarEnSala(p.codigo, p.tokens[1], { tipo: "rendirse", jugador: 0 }, 0, 250);
+    expect(p.premio(0)).toBe("corta");
+
+    const a = crearSala(mazo(1), 0, { cuenta: "ana" });
+    const b = unirseASala(a.codigo, mazo(50), 0, 3, "beto");
+    actuarEnSala(a.codigo, b.token, { tipo: "rendirse", jugador: 0 }, 0, 10);
+    expect(premioPorDar(a.codigo)).toBeNull();
+    expect(leerSala(a.codigo, a.token, 0, 20).premio).toBeUndefined();
+  });
+
+  it("si gana la IA no hay premio", () => {
+    const a = buscarDuelo(mazo(1), "ana", 0);
+    sentarIa(a.codigo, mazo(50), 20_000, 7);
+    actuarEnSala(a.codigo, a.token, { tipo: "rendirse", jugador: 0 }, 0, 21_000);
+    expect(premioPorDar(a.codigo)).toBeNull();
+    expect(leerSala(a.codigo, a.token, 0, 21_100).premio).toBeUndefined();
   });
 });

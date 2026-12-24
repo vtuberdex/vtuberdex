@@ -9,8 +9,9 @@ import { redDeLaPeticion } from "@/lib/anti-scraping.mjs";
 import { exigirSesion } from "@/lib/sesion-visitante.mjs";
 import { esperaIa, leerSala, salirDeSala, sentarIa, unirseASala } from "@/lib/tcg/salas";
 
+import { quienEs } from "../../../../game/_servidor/cuenta";
 import { mazoParaSala, respuestaDeError } from "../../../../game/_servidor/mazos";
-import { guardarSala, olvidarSala, recuperarSala } from "../../../../game/_servidor/salas-guardadas";
+import { conPremio, darPremio, guardarSala, olvidarSala, recuperarSala } from "../../../../game/_servidor/salas-guardadas";
 
 export const dynamic = "force-dynamic";
 
@@ -24,11 +25,12 @@ export async function GET(request: Request, { params }: Ctx) {
     const token = request.headers.get("x-sala-token") ?? "";
     let vista = leerSala(codigo, token, desde);
     if (esperaIa(codigo)) {
-      sentarIa(codigo, await mazoParaSala(null, null));
+      sentarIa(codigo, await mazoParaSala(null, null, null));
       vista = leerSala(codigo, token, desde);
     }
     // Preguntar también puede cambiar la partida: aquí se comprueba si a alguien se le acabó el tiempo.
     await guardarSala(codigo);
+    vista = await conPremio(codigo, vista);
     return Response.json(vista, { headers: { "cache-control": "no-store" } });
   } catch (error) {
     return respuestaDeError(error);
@@ -43,7 +45,7 @@ export async function POST(request: Request, { params }: Ctx) {
   const { codigo } = await params;
   try {
     const cuerpo = (await request.json().catch(() => ({}))) as { mazo?: unknown };
-    const mazo = await mazoParaSala(redDeLaPeticion(request.headers), cuerpo.mazo ?? null);
+    const mazo = await mazoParaSala(redDeLaPeticion(request.headers), cuerpo.mazo ?? null, await quienEs(request));
     await recuperarSala(codigo);
     const entrada = unirseASala(codigo, mazo);
     await guardarSala(codigo);
@@ -59,6 +61,8 @@ export async function DELETE(request: Request, { params }: Ctx) {
     await recuperarSala(codigo);
     const resultado = salirDeSala(codigo, request.headers.get("x-sala-token") ?? "");
     await (resultado === "cerrada" ? olvidarSala(codigo) : guardarSala(codigo));
+    // El sobre del rival no espera a que él pregunte: puede haber cerrado la página.
+    await darPremio(codigo);
     return Response.json({ resultado }, { headers: { "cache-control": "no-store" } });
   } catch (error) {
     return respuestaDeError(error);

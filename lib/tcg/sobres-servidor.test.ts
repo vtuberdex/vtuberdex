@@ -1,0 +1,194 @@
+// @vitest-environment node
+/** Colección y sobres por sus rutas: mazo inicial, jugar solo con lo propio, premio del duelo y apertura. */
+import { DatabaseSync } from "node:sqlite";
+
+import { beforeEach, describe, expect, test, vi } from "vitest";
+
+import type { FichaTcg } from "./cartas";
+
+const h = vi.hoisted(() => ({ e: null as unknown, activas: new Set<number>(), falla: false }));
+
+const ficha = (i: number): FichaTcg => ({
+  slug: `v-${i}`,
+  nombre: `V${i}`,
+  dex: i,
+  color: null,
+  imagen: "x.webp",
+  facciones: [],
+  stats: null,
+  powerScore: null,
+  premium: null,
+  habilidades: [],
+});
+const TODAS = Array.from({ length: 230 }, (_, i) => ficha(i + 1));
+
+vi.mock("@/app/game/_servidor/fichas", () => ({
+  cargarApoyoTcg: async () => ({ asignaciones: {}, armas: [] }),
+  cargarFichasTcg: async (_red: string | null, p: { tipo: string; page: number; perPage: number; slugs: string[]; cantidad: number }) => {
+    const fichas =
+      p.tipo === "slugs" ? TODAS.filter((f) => p.slugs.includes(f.slug)) : p.tipo === "azar" ? TODAS.slice(100, 100 + p.cantidad) : TODAS.slice((p.page - 1) * p.perPage, p.page * p.perPage);
+    return { fichas, ids: fichas.map((f) => f.dex + 1000), total: TODAS.length, esperaS: null };
+  },
+}));
+vi.mock("@/lib/mi-ficha.mjs", () => ({
+  fichaActivaPorId: (_db: unknown, id: number) => (h.activas.has(id) ? { id, slug: `v-${id - 1000}`, name: `V${id - 1000}` } : null),
+  fichasDelCorreo: async () => [],
+}));
+vi.mock("@/lib/diario.mjs", () => ({ dbConDiario: async () => ({}) }));
+vi.mock("@/lib/sesion-visitante.mjs", () => ({ exigirSesion: () => null }));
+vi.mock("@/lib/solicitudes.mjs", () => ({
+  ejecutorDeSolicitudes: async () => {
+    if (h.falla) {
+      throw new Error("base caída");
+    }
+    return h.e;
+  },
+}));
+
+import { GET as verCuenta } from "@/app/api/game/cuenta/route";
+import { GET as verColeccion } from "@/app/api/game/coleccion/route";
+import { POST as duelo } from "@/app/api/game/duelo/route";
+import { POST as crear } from "@/app/api/game/salas/route";
+import { DELETE as dejar, GET as preguntar } from "@/app/api/game/salas/[codigo]/route";
+import { POST as abrir } from "@/app/api/game/sobres/route";
+import { ejecutorSqlite } from "@/server/src/solicitudes.mjs";
+import { abrirSesionDeJuego } from "@/server/src/tcg-cuentas.mjs";
+import { darSobre } from "@/server/src/tcg-sobres.mjs";
+
+import { problemasDelMazo, totalDe, type MazoGuardado } from "./mazo-guardado";
+import { __vaciarSalas, TURNOS_PARA_PREMIO, type VistaDeSala } from "./salas";
+
+let turno = 0;
+const pedir = (method: string, cookie = "", cuerpo?: unknown, token = "") =>
+  new Request("http://localhost/api/game/x?desde=0", {
+    method,
+    headers: { "content-type": "application/json", host: "localhost", "x-forwarded-for": `10.0.0.${++turno % 250}`, cookie, "x-sala-token": token },
+    ...(method === "GET" ? {} : { body: JSON.stringify(cuerpo ?? {}) }),
+  });
+const json = async (r: Response | Promise<Response>) => (await r).json();
+
+async function cuentaDe(id: number) {
+  h.activas.add(id);
+  const { token, cuenta } = await abrirSesionDeJuego(h.e, { fichas: [id], email: `v${id}@example.com` });
+  return { cookie: `vtd_tcg=${token}`, cuenta };
+}
+
+beforeEach(() => {
+  h.e = ejecutorSqlite(new DatabaseSync(":memory:"));
+  h.activas.clear();
+  h.falla = false;
+  __vaciarSalas();
+});
+
+describe("mazo inicial", () => {
+  test("la primera visita da 40 cartas y un mazo listo con tu VTuber; la segunda no da más", async () => {
+    const { cookie } = await cuentaDe(1005);
+    const r = await json(verCuenta(pedir("GET", cookie)));
+    const mazo = r.mazos[0].mazo as MazoGuardado;
+    expect(mazo.nombre).toBe("Mazo inicial");
+    expect(problemasDelMazo(mazo)).toEqual([]);
+    expect(mazo.vtubers["v-5"]).toBeGreaterThan(0);
+    expect(r.coleccion).toEqual({ vtubers: mazo.vtubers, apoyo: mazo.apoyo });
+    expect(r.sobres).toEqual([]);
+    expect(await json(verCuenta(pedir("GET", cookie)))).toEqual(r);
+  });
+
+  test("el constructor recibe solo tus cartas, y un invitado ninguna", async () => {
+    const { cookie } = await cuentaDe(1005);
+    const r = await json(verColeccion(pedir("GET", cookie)));
+    expect(r.fichas.map((f: FichaTcg) => f.slug).sort()).toEqual(Object.keys(r.coleccion.vtubers).sort());
+    expect(totalDe(r.coleccion)).toBe(40);
+    expect((await verColeccion(pedir("GET"))).status).toBe(401);
+  });
+});
+
+describe("solo se juega con cartas propias", () => {
+  test("tu mazo entra; con una carta que no tienes, no, ni en el duelo ni en una sala con amigos", async () => {
+    const { cookie } = await cuentaDe(1005);
+    const mazo = (await json(verCuenta(pedir("GET", cookie)))).mazos[0].mazo as MazoGuardado;
+    expect((await duelo(pedir("POST", cookie, { mazo }))).status).toBe(200);
+    const ajena = TODAS.find((f) => !mazo.vtubers[f.slug])!;
+    const conAjena = { ...mazo, vtubers: { ...mazo.vtubers, [ajena.slug]: 1 } };
+    for (const ruta of [duelo, crear]) {
+      const r = await ruta(pedir("POST", cookie, { mazo: conAjena }));
+      expect(r.status).toBe(400);
+      expect((await r.json()).detail).toBe(`No tienes todas las cartas de este mazo: te faltan 1 de ${ajena.nombre}.`);
+    }
+  });
+
+  test("el mazo que mande un invitado se ignora: juega con uno prestado", async () => {
+    const mazo = { nombre: "x", vtubers: Object.fromEntries(TODAS.slice(0, 14).map((f) => [f.slug, 3])), apoyo: {} };
+    const r = await json(duelo(pedir("POST", "", { mazo })));
+    const rival = await json(duelo(pedir("POST", "", {})));
+    expect(rival.codigo).toBe(r.codigo);
+    const v = (await json(preguntar(pedir("GET", "", undefined, r.token), { params: Promise.resolve({ codigo: r.codigo }) }))) as VistaDeSala;
+    const mias = v.estado!.jugadores[0].mano.map((c) => v.estado!.defs[c.def]).filter((d) => d.tipo === "vtuber");
+    expect(mias.every((d) => Number(d.slug!.slice(2)) > 100)).toBe(true);
+  });
+});
+
+describe("ganar el Duelo Aleatorio", () => {
+  /** Duelo entre dos cuentas donde el segundo abandona ya avanzada la partida. */
+  async function ganado(ana: string, beto: string) {
+    const a = await json(duelo(pedir("POST", ana)));
+    const b = await json(duelo(pedir("POST", beto)));
+    const ctx = { params: Promise.resolve({ codigo: a.codigo }) };
+    const salas = (globalThis as unknown as { __vtdSalas: { salas: Map<string, { estado: { turno: number } }> } }).__vtdSalas.salas;
+    salas.get(a.codigo)!.estado.turno = TURNOS_PARA_PREMIO;
+    const rendirse = () => dejar(pedir("DELETE", "", {}, b.token), ctx);
+    const mirar = async (token: string) => (await json(preguntar(pedir("GET", "", undefined, token), ctx))) as VistaDeSala;
+    return { a, b, rendirse, mirar };
+  }
+
+  test("da un sobre a quien gana aunque ya haya cerrado la página, y uno solo", async () => {
+    const [ana, beto] = [await cuentaDe(1005), await cuentaDe(1006)];
+    const d = await ganado(ana.cookie, beto.cookie);
+    await d.rendirse();
+    expect((await json(verCuenta(pedir("GET", ana.cookie)))).sobres).toHaveLength(1);
+    expect((await d.mirar(d.a.token)).premio).toBe("dado");
+    expect((await d.mirar(d.b.token)).premio).toBeUndefined();
+    expect((await json(verCuenta(pedir("GET", ana.cookie)))).sobres).toHaveLength(1);
+    expect((await json(verCuenta(pedir("GET", beto.cookie)))).sobres).toHaveLength(0);
+  });
+
+  test("si la base falla al terminar, el premio queda pendiente y llega después", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const [ana, beto] = [await cuentaDe(1005), await cuentaDe(1006)];
+    const d = await ganado(ana.cookie, beto.cookie);
+    h.falla = true;
+    await d.rendirse();
+    expect((await d.mirar(d.a.token)).premio).toBe("pendiente");
+    h.falla = false;
+    expect((await d.mirar(d.a.token)).premio).toBe("dado");
+    expect((await json(verCuenta(pedir("GET", ana.cookie)))).sobres).toHaveLength(1);
+    vi.restoreAllMocks();
+  });
+});
+
+describe("abrir un sobre", () => {
+  test("da 5 cartas que entran en la colección; repetir la petición no da otras", async () => {
+    const { cookie, cuenta } = await cuentaDe(1005);
+    await verCuenta(pedir("GET", cookie));
+    await darSobre(h.e, { cuenta, origen: "duelo:x", tope: 10 });
+    const antes = await json(verCuenta(pedir("GET", cookie)));
+    const id = antes.sobres[0];
+    const r = await json(abrir(pedir("POST", cookie, { id })));
+    expect(r.cartas).toHaveLength(5);
+    expect(r.sobres).toEqual([]);
+    for (const c of r.cartas) {
+      const previas = antes.coleccion.vtubers[c.carta.slug] ?? antes.coleccion.apoyo[c.carta.codigo] ?? 0;
+      expect([c.copias, c.nueva]).toEqual([previas + 1, previas === 0]);
+    }
+    expect(await json(abrir(pedir("POST", cookie, { id })))).toEqual(r);
+    expect(totalDe((await json(verCuenta(pedir("GET", cookie)))).coleccion)).toBe(45);
+  });
+
+  test("sin sesión o con el sobre de otro no se abre nada", async () => {
+    const [ana, beto] = [await cuentaDe(1005), await cuentaDe(1006)];
+    await darSobre(h.e, { cuenta: ana.cuenta, origen: "duelo:x", tope: 10 });
+    const id = (await json(verCuenta(pedir("GET", ana.cookie)))).sobres[0];
+    expect((await abrir(pedir("POST", "", { id }))).status).toBe(401);
+    expect((await abrir(pedir("POST", beto.cookie, { id }))).status).toBe(404);
+    expect((await json(verCuenta(pedir("GET", ana.cookie)))).sobres).toEqual([id]);
+  });
+});

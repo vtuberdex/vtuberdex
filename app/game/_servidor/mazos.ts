@@ -1,20 +1,22 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
 /**
- * Mazo de un jugador online, armado EN EL SERVIDOR: con su mazo guardado (se revalida, también el
- * filtro de Facción con las fichas del catálogo, y las cartas
- * se recalculan desde el catálogo, nada de lo que mande el navegador se cree) o, sin mazo, con 12
- * VTubers al azar del catálogo más apoyo, como la partida contra la IA.
+ * Mazo de un jugador online, armado EN EL SERVIDOR: con su mazo guardado (se revalida: que tenga las cartas,
+ * el filtro de Facción con las fichas del catálogo, y las cartas se recalculan desde el catálogo; nada de lo
+ * que mande el navegador se cree) o, sin mazo, uno prestado con 12 VTubers al azar más apoyo.
  */
 import { armarMazo, armasLegendarias, cartaDeFicha, cartasDeApoyo } from "@/lib/tcg/cartas";
+import { problemaDeColeccion } from "@/lib/tcg/coleccion";
 import { leerMazo, mazoDesdeGuardado, problemasDelMazo } from "@/lib/tcg/mazo-guardado";
 import { REGLAS_POR_DEFECTO } from "@/lib/tcg/reglas";
 import { ErrorDeSala, type MazoDeSala } from "@/lib/tcg/salas";
 
+import { coleccionDe } from "./coleccion";
 import { cargarApoyoTcg, cargarFichasTcg } from "./fichas";
 
-export async function mazoParaSala(red: string | null, mazoCrudo: unknown): Promise<MazoDeSala> {
+/** `yo`: la cuenta de quien juega. Un invitado no tiene colección, así que juega siempre con un mazo prestado. */
+export async function mazoParaSala(red: string | null, mazoCrudo: unknown, yo: { cuenta: string; fichas: number[] } | null): Promise<MazoDeSala> {
   const apoyos = cartasDeApoyo(await cargarApoyoTcg());
-  if (mazoCrudo) {
+  if (mazoCrudo && yo) {
     const mazo = leerMazo(JSON.stringify(mazoCrudo));
     if (!mazo) {
       throw new ErrorDeSala("mazo_invalido", 400, "El mazo guardado no se pudo leer.");
@@ -23,9 +25,12 @@ export async function mazoParaSala(red: string | null, mazoCrudo: unknown): Prom
     if (problemas.length) {
       throw new ErrorDeSala("mazo_invalido", 400, problemas.join(" "));
     }
-    const r = await cargarFichasTcg(red, { tipo: "slugs", slugs: Object.keys(mazo.vtubers) });
-    if (r.esperaS) {
-      throw new ErrorDeSala("cupo_agotado", 429, `Demasiadas fichas vistas desde tu red. Espera ${Math.ceil(r.esperaS / 60)} min.`);
+    // Sin gastar el cupo anti-scraping: son sus cartas.
+    const r = await cargarFichasTcg(null, { tipo: "slugs", slugs: Object.keys(mazo.vtubers) });
+    const nombres = new Map([...r.fichas.map((f) => [f.slug, f.nombre] as const), ...apoyos.map((c) => [c.codigo, c.nombre] as const)]);
+    const sinTener = problemaDeColeccion(mazo, await coleccionDe(yo), (clave) => nombres.get(clave));
+    if (sinTener) {
+      throw new ErrorDeSala("mazo_invalido", 400, sinTener);
     }
     // Modo Facción: las facciones se miran en el catálogo, no en lo que diga el navegador.
     const fuera = problemasDelMazo(mazo, REGLAS_POR_DEFECTO, apoyos, r.fichas);
