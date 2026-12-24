@@ -36,7 +36,8 @@ const DDL = `
 `;
 
 const INICIAL = "inicial";
-const DIA_MS = 24 * 60 * 60 * 1000;
+const HORA_MS = 60 * 60 * 1000;
+const DIA_MS = 24 * HORA_MS;
 
 const conTablas = preparadorDeTablas(DDL);
 
@@ -190,4 +191,20 @@ export async function duenosDeCartas(ejecutor) {
      ) GROUP BY carta`,
   );
   return rows.map((r) => ({ carta: String(r.carta), duenos: Number(r.duenos) }));
+}
+
+/** Cuántos sobres se abrieron cada hora desde ese momento: `{ hora, abiertos }`, con `hora` en ms. Por horas, para que quien pide decida qué es un día. */
+export async function aperturasPorHora(ejecutor, desde) {
+  const e = await conTablas(ejecutor);
+  const { rows } = await e.execute(
+    `SELECT abierto / ${HORA_MS} AS hora, COUNT(*) AS abiertos FROM tcg_sobre WHERE abierto >= ? AND origen != '${INICIAL}' GROUP BY hora`,
+    [desde],
+  );
+  return rows.map((r) => ({ hora: Number(r.hora) * HORA_MS, abiertos: Number(r.abiertos) }));
+}
+
+/** Los que están ganados y sin abrir, entre todas las cuentas. */
+export async function sobresPorAbrir(ejecutor) {
+  const e = await conTablas(ejecutor);
+  return Number((await e.execute("SELECT COUNT(*) AS n FROM tcg_sobre WHERE abierto IS NULL")).rows[0].n);
 }

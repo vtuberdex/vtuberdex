@@ -143,3 +143,17 @@ export async function sumaDeConteos(ejecutor, cuenta) {
   );
   return { dano: Number(rows[0].dano ?? 0), hiatus: Number(rows[0].hiatus ?? 0) };
 }
+
+/** Todos los días en que jugó cada cuenta, con sus duelos: `{ cuenta, dia, duelos }`. */
+export async function diasDeTodos(ejecutor) {
+  const e = await conTablas(ejecutor);
+  const { rows } = await e.execute("SELECT cuenta, dia, COUNT(*) AS duelos FROM tcg_partida GROUP BY cuenta, dia ORDER BY dia");
+  return rows.map((r) => ({ cuenta: String(r.cuenta), dia: String(r.dia), duelos: Number(r.duelos) }));
+}
+
+/** Duelos terminados cada día desde ese (incluido). Uno entre dos cuentas se cuenta una vez. */
+export async function duelosPorDia(ejecutor, dia) {
+  const e = await conTablas(ejecutor);
+  const { rows } = await e.execute("SELECT dia, COUNT(DISTINCT duelo) AS duelos FROM tcg_partida WHERE dia >= ? GROUP BY dia", [dia]);
+  return Object.fromEntries(rows.map((r) => [String(r.dia), Number(r.duelos)]));
+}

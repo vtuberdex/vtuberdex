@@ -28,6 +28,7 @@ import {
 
 import { balanceTcg } from "../../../../server/src/tcg-balance.mjs";
 
+import { actividadTcg } from "../../../../server/src/tcg-actividad.mjs";
 import { cerrarCodigo, crearCodigo, listarCodigos } from "../../../../server/src/tcg-codigos.mjs";
 import { destacadasParaAdmin, ponerDestacada } from "../../../../server/src/tcg-destacada.mjs";
 import { metasParaAdmin, ponerEvento, ponerMisiones, quitarEvento } from "../../../../server/src/tcg-metas.mjs";
@@ -118,6 +119,10 @@ export async function ponerDestacadaRuta(request, semana, usuario) {
   const cuerpo = await request.json().catch(() => null);
   return responder(async (e) => ponerDestacada(e, await dbConDiario(), semana, cuerpo, usuario.username), "poner destacada");
 }
+
+/** `GET /api/admin/tcg/actividad?dias=30` — jugadores por día, quién vuelve y sobres abiertos. */
+export const actividadTcgRuta = (request) =>
+  responder(async (e) => actividadTcg(e, await dbConDiario(), { dias: new URL(request.url).searchParams.get("dias") ?? undefined }), "actividad");
 
 /** `POST /api/admin/tcg/habilidades` */
 export async function crearHabilidadRuta(request, usuario) {
