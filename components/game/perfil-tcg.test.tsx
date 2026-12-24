@@ -28,6 +28,8 @@ const perfil = {
   rachas: { actual: 2, mejor: 2 },
   temporada: { temporada: "2026-12", fans: 120, puesto: 4 },
   titulo: null,
+  marcos: [],
+  marco: null,
   logros: [
     { id: "clip", titulo: "Primer clip", texto: "Gana un duelo", meta: 1, hecho: 1, desde: 5 },
     { id: "habitual", titulo: "De la casa", texto: "Gana 25 duelos", meta: 25, hecho: 9, desde: null, sobre: true },

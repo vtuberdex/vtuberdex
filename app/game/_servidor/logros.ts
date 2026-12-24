@@ -5,7 +5,7 @@ import { avancesDe, cumplidos, logroPorId, type AvanceDeLogro, type Logro, type 
 import { maestriaDe, rachasDe, type Resultado, type Uso } from "@/lib/tcg/maestria";
 import { mejorRachaDe } from "@/lib/tcg/misiones";
 import { marcaDe, nivelDeDivision, temporadaDe, type DiaDeJuego } from "@/lib/tcg/temporadas";
-import { adornoDe, anotarLogro, logrosDe, ponerTitulo } from "@/server/src/tcg-adornos.mjs";
+import { adornoDe, anotarLogro, logrosDe, ponerAdorno } from "@/server/src/tcg-adornos.mjs";
 import { cartasJugadas, resultadosDe, sumaDeConteos } from "@/server/src/tcg-partidas.mjs";
 import { coleccionDeCuenta, contarOrigenes, darSobre } from "@/server/src/tcg-sobres.mjs";
 
@@ -69,6 +69,6 @@ export async function llevarTitulo(cuenta: string, id: string | null): Promise<b
   if (id !== null && (!logroPorId(id) || !(id in (await logrosDe(e, cuenta))))) {
     return false;
   }
-  await ponerTitulo(e, { cuenta, titulo: id });
+  await ponerAdorno(e, { cuenta, titulo: id });
   return true;
 }

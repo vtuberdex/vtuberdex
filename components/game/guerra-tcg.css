@@ -1,0 +1,42 @@
+/* Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE. */
+.gue { --a: #4ff0c8; --b: #ff5c8a; display: grid; gap: 10px; padding: 16px 18px; border-radius: 18px; background: #1b1030; box-shadow: inset 0 0 0 1.5px #c9bdf533; }
+.gue h2 { margin: 0; font-size: 21px; line-height: 1.1; text-align: center; color: #fff; }
+.gue p { margin: 0; font-size: 14px; color: #c9bdf5; }
+.gue [role="alert"] { color: #ff9db8; }
+
+/* Dos mitades cortadas en diagonal; al elegir, la tuya le come terreno a la otra. */
+.gue-campo { position: relative; display: grid; grid-template-columns: 1fr 1fr; border-radius: 12px; overflow: hidden; isolation: isolate; background: linear-gradient(200deg, #8f1f49, #3d0d28); }
+.gue-campo::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(160deg, #14806a, #0b3a3a); --x: 50%; clip-path: polygon(0 0, calc(var(--x) + 7%) 0, calc(var(--x) - 7%) 100%, 0 100%); transition: clip-path .7s cubic-bezier(.2, 1.4, .3, 1); }
+.gue[data-lado="a"] .gue-campo::before { --x: 58%; }
+.gue[data-lado="b"] .gue-campo::before { --x: 42%; }
+/* El filo que las separa chisporrotea. */
+.gue-campo::after { content: ""; position: absolute; inset: -10% auto -10% 50%; z-index: -1; width: 5px; translate: -50% 0; rotate: 14deg; background: linear-gradient(#fff, #ffd27a, #fff) 0 0 / 100% 40%; box-shadow: 0 0 18px 3px #ffd27a; animation: gue-filo .9s linear infinite; }
+.gue[data-lado] .gue-campo::after { opacity: 0; }
+.gue-bando { display: grid; justify-items: center; align-content: start; gap: 3px; padding: 14px 8px 12px; min-width: 0; text-align: center; font-size: 13px; color: #f3efff; }
+.gue-bando .mar-emblema { width: 74px; filter: drop-shadow(0 6px 12px #0009); animation: gue-choca 2.6s cubic-bezier(.5, 0, .3, 1) infinite; }
+.gue-bando[data-lado="a"] { --hacia: 12px; }
+.gue-bando[data-lado="b"] { --hacia: -12px; }
+.gue-bando strong { font: 400 20px/1.1 var(--font-knewave), system-ui; color: #fff; overflow-wrap: anywhere; }
+.gue-bando button { min-height: 44px; margin-top: 6px; padding: 0 18px; border-radius: 99px; background: #fff; color: #120b24; font-weight: 750; cursor: pointer; transition: transform .15s; }
+.gue-bando button:hover:not(:disabled) { transform: scale(1.06); }
+.gue-bando button:focus-visible { outline: 2px solid #ffd27a; outline-offset: 3px; }
+.gue-bando button:disabled { opacity: .5; }
+.gue[data-lado="a"] .gue-bando[data-lado="b"], .gue[data-lado="b"] .gue-bando[data-lado="a"] { opacity: .62; }
+.gue[data-lado="a"] .gue-bando[data-lado="b"] .mar-emblema, .gue[data-lado="b"] .gue-bando[data-lado="a"] .mar-emblema { width: 54px; margin: 10px; animation: none; }
+/* Recién elegida: la tuya cae como un sello. */
+.gue[data-recien][data-lado="a"] .gue-bando[data-lado="a"] .mar-emblema, .gue[data-recien][data-lado="b"] .gue-bando[data-lado="b"] .mar-emblema { animation: gue-sello .7s cubic-bezier(.2, 1.6, .4, 1) both; }
+
+/* La cuerda: quién tira más. */
+.gue-cuerda { height: 12px; border-radius: 3px; background: linear-gradient(90deg, var(--a) calc(var(--p) * 100% - 2px), #fff 0 calc(var(--p) * 100% + 2px), var(--b) 0); }
+
+.gue-fin { display: flex; align-items: center; gap: 18px; padding: 14px 18px; border-radius: 16px; background: #1b1030; color: #dcd3f8; box-shadow: inset 0 0 0 1.5px #c9bdf533; }
+.gue-fin[data-gano] { box-shadow: inset 0 0 0 1.5px #ffd27a; }
+.gue-fin p { margin: 0; }
+.gue-fin strong { display: block; font: 400 21px/1.15 var(--font-knewave), system-ui; color: #ffd27a; }
+.gue-premio .mar { z-index: 0; }
+.gue-premio { flex: none; width: 62px; margin: 4px 4px 12px; animation: gue-sello .8s .2s cubic-bezier(.2, 1.6, .4, 1) both; }
+.gue-hueco { display: block; aspect-ratio: 5 / 7; border-radius: 5px; background: linear-gradient(160deg, #3a2a5e, #1b1030); }
+@keyframes gue-filo { to { background-position: 0 166%; } }
+@keyframes gue-choca { 0%, 60%, 100% { transform: none; } 72% { transform: translateX(calc(var(--hacia) * -.6)) rotate(-4deg); } 80% { transform: translateX(var(--hacia)) scale(1.12); } 86% { transform: translateX(calc(var(--hacia) * .3)) rotate(3deg); } }
+@keyframes gue-sello { from { opacity: 0; transform: scale(5) rotate(-40deg); } }
+@media (prefers-reduced-motion: reduce) { .gue *, .gue ::before, .gue ::after, .gue-premio { animation: none !important; transition: none !important; } }

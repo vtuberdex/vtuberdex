@@ -32,6 +32,7 @@ import { anularToken, consumirToken, crearToken, envioPermitido } from "@/server
 
 import { albumDe, fabricar, reciclar } from "./album";
 import { abrirSobreDe, cartasDeLaColeccion, catalogo, coleccionDe } from "./coleccion";
+import { cerrarGuerras, guerraParaMenu, llevarMarco, unirse } from "./guerra";
 import { jefeParaMenu } from "./jefe";
 import { cobrarLogros, llevarTitulo } from "./logros";
 import { perfilDe } from "./perfil";
@@ -168,6 +169,7 @@ export function verCuenta(request: Request): Promise<Response> {
     const cierre = await cerrarTemporadas(yo.cuenta, historia);
     // Los que no dependen de un duelo (cartas reunidas, el podio de un mes) se cobran al volver al menú.
     const logros = (await cobrarLogros(yo.cuenta)).map(({ titulo, sobre }) => ({ titulo, sobre: Boolean(sobre) }));
+    const finDeGuerra = await cerrarGuerras(yo.cuenta);
     const mazos: MazoRemoto[] = [];
     for (const { id, datos } of await mazosDeCuenta(await ejecutorDeSolicitudes(), yo.cuenta)) {
       const mazo = leerMazo(datos);
@@ -184,7 +186,9 @@ export function verCuenta(request: Request): Promise<Response> {
       temporada: await enTemporada(yo.cuenta, historia),
       tutorial: await tutorialPendiente(yo.cuenta),
       jefe: await jefeParaMenu(yo.cuenta),
+      guerra: await guerraParaMenu(yo),
       ...(cierre ? { cierre } : {}),
+      ...(finDeGuerra ? { finDeGuerra } : {}),
       ...(logros.length ? { logros } : {}),
     });
   });
@@ -306,12 +310,28 @@ export function verPerfil(request: Request): Promise<Response> {
   });
 }
 
-/** `{ titulo }`: el id del logro cuyo título quiere llevar, o `null` para no llevar ninguno. */
+/** `{ faccion }`: el bando para esta semana. No se cambia hasta el lunes. */
+export function elegirFaccion(request: Request): Promise<Response> {
+  return atender(request, async (cuerpo) => {
+    const yo = await quienEs(request);
+    if (!yo) {
+      return SIN_SESION();
+    }
+    const guerra = await unirse(yo, String(cuerpo.faccion ?? ""));
+    return guerra ? responder(guerra) : fallo(409, "otra_semana", "Esa facción no lucha esta semana. Recarga para ver las de ahora.");
+  });
+}
+
+/** `{ titulo }`, el id del logro cuyo título quiere llevar, o `{ marco }`, la facción del suyo. `null` = ninguno. */
 export function cambiarPerfil(request: Request): Promise<Response> {
   return atender(request, async (cuerpo) => {
     const yo = await quienEs(request);
     if (!yo) {
       return SIN_SESION();
+    }
+    if ("marco" in cuerpo) {
+      const marco = typeof cuerpo.marco === "string" ? cuerpo.marco : null;
+      return (await llevarMarco(yo.cuenta, marco)) ? responder({ marco }) : fallo(403, "marco_ajeno", "Todavía no has ganado ese marco.");
     }
     const titulo = typeof cuerpo.titulo === "string" ? cuerpo.titulo : null;
     return (await llevarTitulo(yo.cuenta, titulo)) ? responder({ titulo }) : fallo(403, "titulo_ajeno", "Todavía no has conseguido ese título.");

@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import type { FichaTcg } from "./cartas";
 
-const h = vi.hoisted(() => ({ e: null as unknown, activas: new Set<number>(), falla: false, fuera: new Set<number>() }));
+const h = vi.hoisted(() => ({ e: null as unknown, activas: new Set<number>(), falla: false, fuera: new Set<number>(), conFacciones: false }));
 
 const ficha = (i: number): FichaTcg => ({
   slug: `v-${i}`,
@@ -29,6 +29,12 @@ vi.mock("@/app/game/_servidor/fichas", () => ({
     const pagina =
       p.tipo === "slugs" ? TODAS.filter((f) => p.slugs.includes(f.slug)) : p.tipo === "azar" ? TODAS.slice(100, 100 + p.cantidad) : TODAS.slice((p.page - 1) * p.perPage, p.page * p.perPage);
     const fichas = pagina.filter((f) => !h.fuera.has(f.dex + 1000));
+    if (h.conFacciones) {
+      // Los impares son de Alba, por una subfacción; los pares, de Bruma.
+      const alba = { slug: "alba-sur", label: "Alba (Sur)", icono: null, madres: ["alba"], madreLabel: "Alba" };
+      const bruma = { slug: "bruma", label: "Bruma", icono: "/bruma.png" };
+      return { fichas: fichas.map((f) => ({ ...f, facciones: [f.dex % 2 ? alba : bruma] })), ids: fichas.map((f) => f.dex + 1000), total: TODAS.length, esperaS: null };
+    }
     return { fichas, ids: fichas.map((f) => f.dex + 1000), total: TODAS.length, esperaS: null };
   },
 }));
@@ -51,6 +57,7 @@ import { GET as verCuenta } from "@/app/api/game/cuenta/route";
 import { GET as verColeccion } from "@/app/api/game/coleccion/route";
 import { POST as duelo } from "@/app/api/game/duelo/route";
 import { POST as contraIa } from "@/app/api/game/ia/route";
+import { POST as elegirFaccion } from "@/app/api/game/guerra/route";
 import { GET as verAlbum, POST as taller } from "@/app/api/game/album/route";
 import { GET as verClasificacion } from "@/app/api/game/clasificacion/route";
 import { GET as verPerfil, POST as cambiarPerfil } from "@/app/api/game/perfil/route";
@@ -61,10 +68,13 @@ import { POST as abrir } from "@/app/api/game/sobres/route";
 import { hoyEnElJuego } from "@/app/game/_servidor/temporadas";
 import { ejecutorSqlite } from "@/server/src/solicitudes.mjs";
 import { abrirSesionDeJuego, borrarMazoDeCuenta, guardarMazoDeCuenta } from "@/server/src/tcg-cuentas.mjs";
+import { elegirBando } from "@/server/src/tcg-guerra.mjs";
 import { anotarPartida } from "@/server/src/tcg-partidas.mjs";
 import { darSobre, moverEnTaller } from "@/server/src/tcg-sobres.mjs";
 
 import type { Hueco } from "./album";
+import { FANS_PARA_EL_MARCO } from "./guerra";
+import { lunesDe, sumarDias } from "./misiones";
 import { problemasDelMazo, totalDe, type MazoGuardado } from "./mazo-guardado";
 import { PV_DEL_JEFE, SOBRES_DEL_JEFE } from "./jefe";
 import { __vaciarSalas, TURNOS_PARA_PREMIO, type VistaDeSala } from "./salas";
@@ -91,6 +101,7 @@ beforeEach(() => {
   h.activas.clear();
   h.falla = false;
   h.fuera.clear();
+  h.conFacciones = false;
   __vaciarSalas();
   // La clasificación se guarda unos segundos en memoria: cada prueba empieza con la suya.
   (globalThis as { __vtdTcgTablas?: unknown }).__vtdTcgTablas = undefined;
@@ -346,6 +357,58 @@ describe("temporadas", () => {
     expect(segunda.cierre).toBeUndefined();
     expect(segunda.logros).toBeUndefined();
     expect(segunda.sobres).toHaveLength(2);
+  });
+});
+
+describe("guerra de facciones", () => {
+  const catalogoNuevo = () => ((globalThis as { __vtdTcgCatalogo?: unknown }).__vtdTcgCatalogo = undefined);
+  beforeEach(() => {
+    h.conFacciones = true;
+    catalogoNuevo();
+    return catalogoNuevo;
+  });
+  const victorias = async (cuenta: string, dia: string, cuantas: number) => {
+    for (let i = 0; i < cuantas; i++) {
+      await anotarPartida(h.e, { duelo: `${cuenta}:${dia}:${i}`, cuenta, dia, resultado: "victoria", ia: 0, turnos: 12, conteo: {}, cartas: [] });
+    }
+  };
+
+  test("se elige un bando por semana, y lo que ganas suma para él", async () => {
+    const ana = await cuentaDe(1005);
+    const antes = (await json(verCuenta(pedir("GET", ana.cookie)))).guerra;
+    expect(antes.mio).toBeNull();
+    expect(Object.fromEntries(antes.bandos.map((b: { slug: string; nombre: string; tuya: boolean }) => [b.slug, [b.nombre, b.tuya]]))).toEqual({ alba: ["Alba", true], bruma: ["Bruma", false] });
+    await victorias(ana.cuenta, hoyEnElJuego(), 2);
+    expect((await json(elegirFaccion(pedir("POST", ana.cookie, { faccion: "bruma" })))).mio).toEqual({ faccion: "bruma", fans: 60 });
+    // Cambiarse no vale, ni ir con una que no lucha, ni sin cuenta.
+    const otra = await json(elegirFaccion(pedir("POST", ana.cookie, { faccion: "alba" })));
+    expect(otra.mio.faccion).toBe("bruma");
+    expect(otra.bandos.find((b: { slug: string }) => b.slug === "bruma")).toMatchObject({ puntos: 60, jugadores: 1 });
+    expect((await elegirFaccion(pedir("POST", ana.cookie, { faccion: "coral" }))).status).toBe(409);
+    expect((await elegirFaccion(pedir("POST", "", { faccion: "alba" }))).status).toBe(401);
+  });
+
+  test("al cerrar, el marco es de quien ganó y aportó lo suyo; se cuenta una vez y se puede quitar", async () => {
+    const [ana, beto, caro] = [await cuentaDe(1005), await cuentaDe(1006), await cuentaDe(1007)];
+    const semana = sumarDias(lunesDe(hoyEnElJuego()), -7);
+    for (const [quien, faccion, cuantas] of [[ana, "alba", 3], [beto, "bruma", 2], [caro, "alba", 1]] as const) {
+      await elegirBando(h.e, { semana, cuenta: quien.cuenta, faccion, dia: semana });
+      await victorias(quien.cuenta, sumarDias(semana, 2), cuantas);
+    }
+    expect(FANS_PARA_EL_MARCO).toBeGreaterThan(30);
+    const fin = async (quien: { cookie: string }) => (await json(verCuenta(pedir("GET", quien.cookie)))).finDeGuerra;
+    expect(await fin(ana)).toMatchObject({ faccion: { nombre: "Alba" }, gano: true, marco: true });
+    expect(await fin(ana)).toBeUndefined();
+    expect(await fin(beto)).toMatchObject({ faccion: { nombre: "Bruma" }, gano: false, marco: false });
+    expect(await fin(caro)).toMatchObject({ gano: true, marco: false });
+
+    const perfil = async () => (await json(verPerfil(pedir("GET", ana.cookie)))).perfil;
+    expect(await perfil()).toMatchObject({ marco: { slug: "alba" }, marcos: [{ slug: "alba", nombre: "Alba" }] });
+    expect((await cambiarPerfil(pedir("POST", ana.cookie, { marco: null }))).status).toBe(200);
+    expect((await perfil()).marco).toBeNull();
+    expect((await cambiarPerfil(pedir("POST", ana.cookie, { marco: "alba" }))).status).toBe(200);
+    expect((await perfil()).marco.slug).toBe("alba");
+    expect((await cambiarPerfil(pedir("POST", ana.cookie, { marco: "bruma" }))).status).toBe(403);
   });
 });
 

@@ -24,6 +24,7 @@ import type { DefCarta } from "@/lib/tcg/tipos";
 import { adelantarMesa } from "./adelantar-mesa";
 import { pedirCuenta, useCuentaTcg } from "./cuenta-tcg";
 import { Partida, type MazoPropio, type Online } from "./juego-tcg";
+import { AvisoDeGuerra, GuerraTcg } from "./guerra-tcg";
 import { CartelJefe } from "./jefe-tcg";
 import { MetasTcg } from "./metas-tcg";
 
@@ -77,7 +78,7 @@ export function JuegoTcg({
   const apoyos = useMemo(() => cartasDeApoyo(apoyo), [apoyo]);
   const [modo, setModo] = useState<Modo>({ tipo: "menu" });
   const cuentaTcg = useCuentaTcg();
-  const { cuenta, coleccion, sobres, progreso, temporada, cierre, titulos, jefe, refrescar } = cuentaTcg;
+  const { cuenta, coleccion, sobres, progreso, temporada, cierre, titulos, jefe, guerra, finDeGuerra, refrescar } = cuentaTcg;
   // Lo que un invitado tenga guardado en el navegador no se juega: solo cuentan las cartas de una colección.
   const mazo = cuenta ? (cuentaTcg.abierto?.mazo ?? null) : null;
   const [codigo, setCodigo] = useState("");
@@ -341,7 +342,9 @@ export function JuegoTcg({
             </label>
           </div>
           {jefe ? <CartelJefe jefe={jefe} bloqueado={bloqueado} retar={() => void accion(() => retarAlJefe(jefe.carta))} /> : null}
+          {guerra ? <GuerraTcg inicial={guerra} /> : null}
 
+          {finDeGuerra ? <AvisoDeGuerra fin={finDeGuerra} /> : null}
           {cierre ? (
             <p role="status" className="rounded-2xl p-4 text-center font-semibold text-[#fff1c4] shadow-[inset_0_0_0_1.5px_#ffd27a]">
               Cerraste {mesDe(cierre.temporada)} en {cierre.division}: te llevas {cierre.sobres === 1 ? "1 sobre" : `${cierre.sobres} sobres`}.

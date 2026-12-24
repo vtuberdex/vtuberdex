@@ -84,3 +84,16 @@
 @keyframes prf-sube { from { transform: scaleY(0); } }
 @keyframes prf-entra { from { opacity: 0; transform: perspective(800px) translateY(60px) rotateY(-70deg); } }
 @media (prefers-reduced-motion: reduce) { .prf * { animation: none !important; transition: none !important; } .prf-carta { transform: none; } }
+
+/* La portada con marco: el emblema de abajo no tapa la mancha de luz. */
+.prf-foco .mar { z-index: 0; }
+.prf-marcos { padding-block: 16px; }
+.prf-marcos > p { margin-top: 6px; color: #c9bdf5; }
+.prf-marcos ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 24px 18px; margin-top: 20px; }
+.prf-marcos li > * { display: grid; justify-items: center; gap: 20px; width: 100%; padding: 8px; border-radius: 12px; font-size: 14px; text-align: center; color: #dcd3f8; }
+.prf-marcos button { cursor: pointer; }
+.prf-marcos button:hover { background: #c9bdf51a; }
+.prf-marcos button:focus-visible { outline: 2px solid #fff; }
+.prf-marcos [aria-pressed="true"] { background: #ffd27a1f; box-shadow: inset 0 0 0 1.5px #ffd27a; color: #ffd27a; }
+.prf-marcos .mar { z-index: 0; width: 72px; }
+.prf-muestra { display: block; aspect-ratio: 5 / 7; border-radius: 5px; background: linear-gradient(160deg, #3a2a5e, #1b1030); }

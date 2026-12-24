@@ -1,6 +1,7 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
 /** Perfil de un jugador del Duelo Aleatorio: su marca, sus cartas más jugadas y cómo le va a su propia carta. */
 import { ejecutorDeSolicitudes } from "@/lib/solicitudes.mjs";
+import type { Faccion } from "@/lib/tcg/guerra";
 import type { AvanceDeLogro } from "@/lib/tcg/logros";
 import { rachasDe, maestriaDe, type Maestria, type Resultado, type Uso } from "@/lib/tcg/maestria";
 import type { DefCarta } from "@/lib/tcg/tipos";
@@ -9,6 +10,7 @@ import { cartasJugadas, resultadosDe, usoAjeno } from "@/server/src/tcg-partidas
 import { difusionDeCarta } from "@/server/src/tcg-sobres.mjs";
 
 import { catalogo } from "./coleccion";
+import { marcosParaPerfil } from "./guerra";
 import { logrosParaPerfil } from "./logros";
 import { enTemporada, historiaDe, medallasDe, type EnTemporada, type Medalla } from "./temporadas";
 
@@ -22,6 +24,9 @@ export type PerfilTcg = {
   logros: AvanceDeLogro[];
   /** El logro cuyo título lleva puesto. */
   titulo: string | null;
+  /** Los ganados en la guerra de facciones, y el que lleva puesto. */
+  marcos: Faccion[];
+  marco: Faccion | null;
   /** Las últimas partidas, de la más vieja a la más nueva. */
   ultimas: Resultado[];
   /** Sus VTubers con más maestría. */
@@ -66,6 +71,7 @@ export async function perfilDe(cuenta: string): Promise<PerfilTcg> {
     temporada: await enTemporada(cuenta, historia),
     medallas: await medallasDe(cuenta, historia),
     ...(await logrosParaPerfil(cuenta)),
+    ...(await marcosParaPerfil(cuenta)),
     victorias: cuantas("victoria"),
     derrotas: cuantas("derrota"),
     empates: cuantas("empate"),

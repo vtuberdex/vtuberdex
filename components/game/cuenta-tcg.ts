@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { Coleccion } from "@/lib/tcg/coleccion";
+import type { FinDeGuerra, GuerraDeLaSemana } from "@/app/game/_servidor/guerra";
 import type { JefeDeLaSemana } from "@/app/game/_servidor/jefe";
 import type { Cierre, EnTemporada } from "@/app/game/_servidor/temporadas";
 import type { Progreso } from "@/lib/tcg/misiones";
@@ -20,7 +21,7 @@ export type CuentaTcg = { nombre: string; slug: string };
 /** Lo que responde `/api/game/cuenta`; un invitado solo trae `cuenta: null`. */
 /** Un título que acaba de conseguir fuera de un duelo. */
 export type TituloNuevo = { titulo: string; sobre: boolean };
-export type RespuestaDeCuenta = { cuenta: CuentaTcg | null; mazos: MazoRemoto[]; coleccion?: Coleccion; sobres?: string[]; progreso?: Progreso; temporada?: EnTemporada; cierre?: Cierre; logros?: TituloNuevo[]; jefe?: JefeDeLaSemana | null; tutorial?: boolean };
+export type RespuestaDeCuenta = { cuenta: CuentaTcg | null; mazos: MazoRemoto[]; coleccion?: Coleccion; sobres?: string[]; progreso?: Progreso; temporada?: EnTemporada; cierre?: Cierre; logros?: TituloNuevo[]; jefe?: JefeDeLaSemana | null; guerra?: GuerraDeLaSemana | null; finDeGuerra?: FinDeGuerra; tutorial?: boolean };
 type Guardado = "si" | "guardando" | "error";
 
 const ESPERA_GUARDAR_MS = 800;
@@ -84,6 +85,8 @@ export function useCuentaTcg() {
   const [cierre, setCierre] = useState<Cierre | null>(null);
   const [titulos, setTitulos] = useState<TituloNuevo[]>([]);
   const [jefe, setJefe] = useState<JefeDeLaSemana | null>(null);
+  const [guerra, setGuerra] = useState<GuerraDeLaSemana | null>(null);
+  const [finDeGuerra, setFinDeGuerra] = useState<FinDeGuerra | null>(null);
   /** Mazo que hay que mostrar; cambia al cargar o al pasar a otro, no con cada edición. `null` = cargando. */
   const [abierto, setAbierto] = useState<{ mazo: MazoGuardado | null } | null>(null);
   const [activo, setActivo] = useState<string | null>(null);
@@ -182,6 +185,8 @@ export function useCuentaTcg() {
         setCierre(r.cierre ?? null);
         setTitulos(r.logros ?? []);
         setJefe(r.jefe ?? null);
+        setGuerra(r.guerra ?? null);
+        setFinDeGuerra(r.finDeGuerra ?? null);
         const q = reconciliar(local(), leerVinculo(localStorage.getItem(CLAVE_VINCULO)), r.mazos, r.coleccion);
         abrir(q.mazo, q.id);
         if (q.subir && q.mazo) {
@@ -265,6 +270,8 @@ export function useCuentaTcg() {
     setCierre(null);
     setTitulos([]);
     setJefe(null);
+    setGuerra(null);
+    setFinDeGuerra(null);
     setTutorial(false);
     abrir(null, null);
   }, [abrir, subir]);
@@ -281,8 +288,10 @@ export function useCuentaTcg() {
       setCierre((c) => r.cierre ?? c);
       setTitulos((t) => [...t, ...(r.logros ?? [])]);
       setJefe(r.jefe ?? null);
+      setGuerra(r.guerra ?? null);
+      setFinDeGuerra((f) => r.finDeGuerra ?? f);
     }
   }, []);
 
-  return { cuenta, mazos, coleccion, sobres, progreso, temporada, cierre, titulos, jefe, tutorial, refrescar, abierto, activo, guardado, error, guardar, elegir, nuevo, borrar, salir };
+  return { cuenta, mazos, coleccion, sobres, progreso, temporada, cierre, titulos, jefe, guerra, finDeGuerra, tutorial, refrescar, abierto, activo, guardado, error, guardar, elegir, nuevo, borrar, salir };
 }

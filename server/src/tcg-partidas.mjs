@@ -93,12 +93,15 @@ const filaPorDia = (r) => ({
   derrotas: Number(r.derrotas),
 });
 
-/** Lo que hizo cada cuenta cada día de un mes (`AAAA-MM`), para la clasificación. */
-export async function mesPorDias(ejecutor, mes) {
+/** Lo que hizo cada cuenta cada día entre esos dos, incluidos. */
+export async function rangoPorDias(ejecutor, desde, hasta) {
   const e = await conTablas(ejecutor);
-  const { rows } = await e.execute(`SELECT ${POR_DIA} FROM tcg_partida WHERE dia >= ? AND dia <= ? GROUP BY cuenta, dia`, [`${mes}-01`, `${mes}-31`]);
+  const { rows } = await e.execute(`SELECT ${POR_DIA} FROM tcg_partida WHERE dia >= ? AND dia <= ? GROUP BY cuenta, dia`, [desde, hasta]);
   return rows.map(filaPorDia);
 }
+
+/** Lo mismo de un mes entero (`AAAA-MM`), para la clasificación. */
+export const mesPorDias = (ejecutor, mes) => rangoPorDias(ejecutor, `${mes}-01`, `${mes}-31`);
 
 /** Lo que hizo una cuenta cada día que jugó. */
 export async function historiaPorDias(ejecutor, cuenta) {
