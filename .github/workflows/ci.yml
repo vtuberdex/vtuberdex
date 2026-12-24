@@ -32,7 +32,10 @@
 #   4. tests (3 suites)— vitest en la raíz; `node --test` en server y scraper.
 #                        Corren sin red y contra SQLite temporal.
 #   5. `build`         — `next build` real, con la base empaquetada.
-#   6. `verify`        — 32 comprobaciones sobre un `next start` real: catálogo,
+#   6. `e2e:inscripcion`— inscribirse de punta a punta en un Chrome real (el que ya
+#                        trae el runner): código del correo, imágenes y envío.
+#                        Segundos; si alguien no podría inscribirse, no se etiqueta.
+#   7. `verify`        — 32 comprobaciones sobre un `next start` real: catálogo,
 #                        FTS5, imágenes publicadas, base saneada, mantenedor
 #                        cerrado. El artefacto de datos se reutiliza de
 #                        `deploy/` porque `data/` no se versiona (ver
@@ -119,6 +122,10 @@ jobs:
 
       - name: build
         run: npm run build
+
+      # Una persona inscribiéndose, contra el build de arriba y con correo y base desechables.
+      - name: e2e (inscripción completa en el navegador)
+        run: npm run e2e:inscripcion
 
       # El paso más caro y el único que pide rutas por HTTP a un servidor real.
       # Va al final: si algo anterior falla, no se paga el build completo.

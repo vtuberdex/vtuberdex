@@ -18,6 +18,7 @@
     "typecheck": "tsc --noEmit",
     "check:shaders": "node scripts/check-shaders.mjs",
     "verify": "node scripts/verify-vercel-bundle.mjs",
+    "e2e:inscripcion": "node scripts/e2e-inscripcion.mjs",
     "probe:timings": "node scripts/probe-timings.mjs",
     "bench:ediciones": "node scripts/bench-ediciones.mjs",
     "marcar:graduados": "node scripts/marcar-graduados.mjs",
@@ -65,6 +66,7 @@
     "eslint-config-next": "^16.5.1",
     "globals": "^17.15.0",
     "jsdom": "^31.0.1",
+    "playwright-core": "1.63.0",
     "tailwindcss": "^4.1.13",
     "typescript": "^6.0.3",
     "vitest": "^5.0.4"

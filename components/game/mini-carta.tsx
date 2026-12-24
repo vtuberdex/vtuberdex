@@ -1,7 +1,7 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
 "use client";
 /** Una carta en miniatura: el mismo dibujo 2D de la mesa, repintado según llegan sus imágenes. */
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import type { DefCarta } from "@/lib/tcg/tipos";
 
@@ -17,7 +17,8 @@ const ESCALA_MINI = 1;
 export function MiniCarta({ def }: { def: DefCarta }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [, setCargadas] = useState(0);
-  useEffect(() => {
+  // Antes de pintar la página: si no, la carta aparece un instante en blanco (se nota en el álbum y los sobres).
+  useLayoutEffect(() => {
     const c = ref.current;
     if (!c) {
       return;
@@ -40,7 +41,7 @@ export function MiniCarta({ def }: { def: DefCarta }) {
 /** El dorso, con las mismas medidas que la carta. */
 export function Dorso() {
   const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const ctx = ref.current?.getContext("2d");
     if (ctx) {
       dibujarDorso(ctx, ESCALA_MINI);

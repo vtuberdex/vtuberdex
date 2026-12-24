@@ -15,7 +15,7 @@ import { abrirSobre, coleccionDeCuenta, darInicial, darSobre } from "@/server/sr
 
 import { cargarApoyoTcg, cargarFichasTcg, fichasRetiradas } from "./fichas";
 
-type Yo = { cuenta: string; fichas: number[] };
+export type Yo = { cuenta: string; fichas: number[] };
 
 /** Todas las cartas del juego por clave, y la clave de cada VTuber por slug. */
 type Catalogo = { cartas: Map<string, { def: DefCarta; ficha?: FichaTcg }>; claveDe: Map<string, string>; apoyo: ApoyoTcg };

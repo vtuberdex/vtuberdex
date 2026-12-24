@@ -19,7 +19,7 @@ import {
   misionesTodas,
   revocarReclamo,
 } from "../../../../server/src/misiones.mjs";
-import { resumenDeRechazos } from "../../../../server/src/rechazos.mjs";
+import { resumenDeFormularios } from "../../../../server/src/embudo-inscripcion.mjs";
 import { ejecutorDeSolicitudes } from "../../../../lib/solicitudes.mjs";
 import {
   SolicitudError,
@@ -75,7 +75,7 @@ export async function listarSolicitudesRuta(request) {
 
 /**
  * `GET /api/admin/solicitudes/rechazos?dias=7` — qué formulario rechazó qué y por qué campo en los últimos
- * días (sin correos ni contenido): para saber dónde se atasca la gente.
+ * días, y el embudo de la inscripción (sin correos ni contenido): para saber dónde se atasca la gente.
  */
 export async function rechazosRuta(request) {
   const dias = Math.min(
@@ -84,7 +84,7 @@ export async function rechazosRuta(request) {
   );
   try {
     return NextResponse.json(
-      await resumenDeRechazos(await ejecutorDeSolicitudes(), { dias }),
+      await resumenDeFormularios(await ejecutorDeSolicitudes(), { dias }),
     );
   } catch (error) {
     console.error("[admin] no se pudo leer el resumen de rechazos", error);

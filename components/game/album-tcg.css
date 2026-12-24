@@ -1,0 +1,159 @@
+/* Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE. */
+.alb {
+  position: fixed;
+  inset: 0;
+  overflow: hidden auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 clamp(12px, 3vw, 32px) 16px;
+  color: #f3efff;
+  background: radial-gradient(ellipse 70% 60% at 50% 46%, #3b2766, transparent 74%), #120b24;
+}
+.alb p, .alb ul { margin: 0; padding: 0; list-style: none; }
+.alb-cabecera { display: flex; align-items: baseline; gap: 8px 20px; padding-top: 14px; }
+.alb-cabecera a { order: 3; margin-left: auto; color: #c9bdf5; text-decoration: underline; text-underline-offset: 3px; }
+.alb-cabecera h1 { margin: 0; font-size: 34px; line-height: 1; }
+.alb-cabecera p { color: #c9bdf5; }
+.alb-cabecera strong { font: 700 24px/1 var(--font-saira), system-ui, sans-serif; color: #ffd27a; }
+
+.alb-filtros { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 24px; }
+.alb-rarezas, .alb-muestra { display: flex; flex-wrap: wrap; gap: 8px; }
+.alb-filtros button { min-height: 44px; cursor: pointer; }
+.alb-filtros button:focus-visible, .alb-paso button:focus-visible, .alb-carta button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+/* El botón de cada rareza es también su medidor: el pie se llena con lo que se tiene. */
+.alb-rarezas button {
+  position: relative;
+  padding: 4px 14px 9px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #c9bdf512;
+  text-align: left;
+  font-weight: 650;
+  line-height: 1.15;
+  font-size: 14px;
+}
+.alb-rarezas span { display: block; font-size: 13px; font-weight: 400; color: #c9bdf5; font-variant-numeric: tabular-nums; }
+.alb-rarezas button::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 4px;
+  background: linear-gradient(90deg, var(--color) calc(var(--p) * 100%), #c9bdf526 0);
+}
+.alb-rarezas button[aria-pressed=true] { background: color-mix(in srgb, var(--color) 26%, #120b24); box-shadow: inset 0 0 0 1.5px var(--color); }
+.alb-muestra { gap: 0; align-self: center; border-radius: 99px; box-shadow: inset 0 0 0 1.5px #c9bdf540; }
+.alb-muestra button { padding: 0 16px; border-radius: 99px; color: #c9bdf5; font-size: 14px; }
+.alb-muestra button[aria-pressed=true] { background: #f3efff; color: #120b24; font-weight: 700; }
+
+.alb-mesa { flex: 1; min-height: 0; display: grid; place-items: center; perspective: 2400px; touch-action: pan-y; user-select: none; }
+.alb-libro {
+  /* Alto de página que cabe en la pantalla; las cartas miden 360 x 504. */
+  --alto: min(100dvh - 236px, 134vw);
+  position: relative;
+  height: var(--alto);
+  width: calc(var(--alto) * .745);
+  transform-style: preserve-3d;
+}
+.alb-libro[data-doble] { --alto: min(100dvh - 214px, 60vw); width: calc(var(--alto) * 1.49); }
+/* Tapas del álbum, que asoman por detrás de las hojas. */
+.alb-libro::before {
+  content: "";
+  position: absolute;
+  inset: -9px -11px;
+  border-radius: 14px;
+  background: linear-gradient(90deg, #6b3fa0, #452a7c 48%, #1f1140 50%, #452a7c 52%, #6b3fa0);
+  box-shadow: 0 34px 70px #000b, inset 0 0 0 2px #ffcc6588;
+  transform: translateZ(-10px);
+}
+.alb-libro:not([data-doble])::before { background: linear-gradient(90deg, #1f1140, #452a7c 8%, #6b3fa0); }
+.alb-hoja {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 100%;
+  transform-origin: left;
+  transform-style: preserve-3d;
+  transform: translateZ(calc(var(--z) * 1px)) rotateY(0deg);
+  transition: transform .75s cubic-bezier(.45,.05,.25,1);
+}
+.alb-libro[data-doble] .alb-hoja { width: 50%; }
+.alb-hoja[data-pasada] { transform: translateZ(calc(var(--z) * 1px)) rotateY(-180deg); }
+.alb-cara { position: absolute; inset: 0; backface-visibility: hidden; border-radius: 4px 10px 10px 4px; background: linear-gradient(90deg, #0a0412 0, #1d1138 7%, #251745 60%, #1d1138); }
+.alb-dorso { transform: rotateY(180deg); border-radius: 10px 4px 4px 10px; background: linear-gradient(270deg, #0a0412 0, #1d1138 7%, #251745 60%, #1d1138); }
+/* Las caras quedan un pelo por detrás del plano del libro: sin esto, el toque se lo lleva el libro y no la carta. */
+.alb-libro { pointer-events: none; }
+.alb-cara:not([inert]) { pointer-events: auto; }
+/* En un teléfono la hoja pasada queda fuera, a la izquierda. */
+.alb-libro:not([data-doble]) .alb-hoja[data-pasada] { visibility: hidden; transition: transform .6s cubic-bezier(.45,.05,.25,1), visibility 0s .6s; }
+
+.alb-portada {
+  height: 100%;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 5%;
+  border-radius: inherit;
+  background: radial-gradient(circle at 50% 42%, #8d5be0, #452a7c 48%, #1f1140);
+  box-shadow: inset 0 0 0 3px #ffcc65, inset 0 0 0 10px #1f1140, inset 0 0 0 11.5px #ffcc6588;
+}
+.alb-portada svg { width: calc(var(--alto) * .2); fill: #ffd27a; filter: drop-shadow(0 0 22px #ffae48aa); }
+.alb-portada span { font: 400 calc(var(--alto) * .07)/1 var(--font-knewave), system-ui; color: #fff6cb; }
+.alb-pagina { height: 100%; padding: 3% 4% 1%; display: flex; flex-direction: column; }
+.alb-pagina ul { flex: 1; min-height: 0; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); gap: 1.6% 2.6%; }
+.alb-pagina > p { height: 20px; text-align: center; font-size: 13px; line-height: 20px; color: #a99ad8; }
+.alb-pagina[data-completa] { box-shadow: inset 0 0 0 2px #ffd27a, inset 0 0 34px #ffae4833; border-radius: inherit; }
+.alb-pagina[data-completa] > p { color: #ffd27a; font-weight: 650; }
+.alb-pagina li { position: relative; min-width: 0; min-height: 0; aspect-ratio: 360/504; max-height: 100%; justify-self: center; align-self: center; }
+.alb-hueco {
+  width: 100%;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  background: #0a041299;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--color) 38%, transparent), inset 0 8px 18px #0008;
+}
+.alb-hueco span { font: 600 clamp(12px, 2.2dvh, 20px)/1 var(--font-saira), system-ui, sans-serif; color: color-mix(in srgb, var(--color) 60%, #120b24); }
+.alb-carta { width: 100%; }
+.alb-carta button { display: block; width: 100%; cursor: zoom-in; transition: transform .2s cubic-bezier(.2,1.4,.4,1), filter .2s; }
+.alb-carta button:hover { transform: translateY(-3%) scale(1.05); filter: drop-shadow(0 10px 18px color-mix(in srgb, var(--color) 60%, transparent)); }
+.alb-carta canvas { border-radius: 6px; }
+/* Plástico del bolsillo: un brillo que cruza la carta. */
+.alb-carta::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 6px;
+  pointer-events: none;
+  background: linear-gradient(112deg, transparent 30%, #ffffff2b 42%, #ffffff0a 50%, transparent 52%);
+}
+.alb-carta b {
+  position: absolute;
+  right: -5%;
+  bottom: 9%;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: #120b24;
+  color: #f3efff;
+  box-shadow: 0 0 0 1.5px var(--color);
+  font: 700 13px/1.2 var(--font-saira), system-ui, sans-serif;
+}
+.alb-carta .vtd-estrellas { position: absolute; left: 50%; bottom: -3%; translate: -50%; padding: 0 5px; border-radius: 99px; background: #120b24e6; }
+.alb-carta .vtd-estrellas svg { width: 10px; height: 14px; }
+
+.alb-paso { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.alb-paso button { width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%; box-shadow: inset 0 0 0 1.5px #c9bdf566; cursor: pointer; }
+.alb-paso button:hover:not(:disabled) { background: #ffffff18; }
+.alb-paso button:disabled { opacity: .3; cursor: default; }
+.alb-paso path { fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.alb-paso input { width: min(46vw, 420px); height: 44px; accent-color: #ffd27a; cursor: pointer; }
+.alb-nada { margin: auto; color: #c9bdf5; }
+
+@media (max-width: 899px) {
+  .alb-rarezas { width: 100%; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .alb-rarezas button { padding-inline: 7px; font-size: 12px; }
+  .alb-rarezas span { font-size: 12px; }
+  .alb-muestra { width: 100%; }
+  .alb-muestra button { flex: 1; padding: 0 6px; }
+  .alb-libro { --alto: min(100dvh - 268px, 126vw); }
+}
+@media (prefers-reduced-motion: reduce) { .alb * { transition: none !important; } }

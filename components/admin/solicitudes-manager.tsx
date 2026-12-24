@@ -33,6 +33,10 @@ import {
   type Accion,
 } from "@/components/admin/solicitudes-detalle";
 import {
+  BotonCopiarResumen,
+  EmbudoInscripcion,
+} from "@/components/admin/embudo-inscripcion";
+import {
   api,
   type ResumenRechazos,
   type SolicitudAdmin,
@@ -128,8 +132,9 @@ function cuentaDeTipo(
 }
 
 /**
- * Rechazos de los formularios públicos de los últimos 7 días: qué formulario, qué código y qué campo. Sirve
- * para saber dónde se atasca la gente (una validación que falla no deja otro rastro). No lleva correos ni
+ * Los últimos 7 días de los formularios públicos: hasta qué paso llega la gente en la inscripción y qué falla en su
+ * navegador (`EmbudoInscripcion`), y qué rechazó el servidor (formulario, código y campo). Sirve para saber dónde se
+ * atasca la gente (nada de esto deja otro rastro). No lleva correos ni
  * contenido. Se pide al abrirlo, no al montar la cola.
  */
 export function RechazosPanel({ token }: Readonly<{ token: string }>) {
@@ -157,11 +162,13 @@ export function RechazosPanel({ token }: Readonly<{ token: string }>) {
       onToggle={(e) => abrir(e.currentTarget.open)}
     >
       <summary className="cursor-pointer text-dex-muted hover:text-dex-ink">
-        Envíos rechazados (últimos 7 días)
+        Embudo de la inscripción y envíos rechazados (últimos 7 días)
       </summary>
       <div className="mt-3 space-y-3">
         {error && <p className="text-rose-300">{error}</p>}
         {!error && !datos && <p className="text-dex-muted">Cargando…</p>}
+        {datos && <BotonCopiarResumen datos={datos} />}
+        {datos && <EmbudoInscripcion embudo={datos.embudo} />}
         {datos?.total === 0 && (
           <p className="text-dex-muted">
             Ningún rechazo registrado: nada se atascó.
@@ -170,7 +177,7 @@ export function RechazosPanel({ token }: Readonly<{ token: string }>) {
         {datos && datos.total > 0 && (
           <>
             <p className="text-xs text-dex-muted">
-              {datos.total} en total. Solo se guarda el formulario, el código de
+              {datos.total} envíos que rechazó el servidor. Solo se guarda el formulario, el código de
               error y el campo: nunca el correo ni lo escrito.
             </p>
             <table className="w-full text-left text-xs">

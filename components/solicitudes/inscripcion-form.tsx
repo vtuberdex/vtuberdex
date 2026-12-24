@@ -38,6 +38,12 @@ import {
   claseInput,
 } from "@/components/solicitudes/campos";
 import {
+  avisar,
+  codigoDeFallo,
+  olvidarAvisos,
+  useEmbudo,
+} from "@/components/solicitudes/embudo";
+import {
   guardarEnCurso,
   leerEnCurso,
   olvidarEnCurso,
@@ -60,6 +66,7 @@ import {
   perfilVacio,
   redesEscritas,
   useCodigoDelEnlace,
+  useEscritoAntesDeCargar,
   useEnvio,
   type Perfil,
   type Red,
@@ -221,6 +228,7 @@ export function InscripcionForm() {
   const { t, locale } = useI18n();
   const { paises, idiomas } = useOpcionesFicha();
   const [name, setName] = useState("");
+  const entradaNombre = useEscritoAntesDeCargar(setName);
   const [email, setEmail] = useState("");
   const [codigo, setCodigo] = useState("");
   /** Lo que canjea el código: autoriza guardar el borrador y enviar. Vive en memoria y en esta pestaña. */
@@ -249,6 +257,16 @@ export function InscripcionForm() {
   /** Estado del borrador: lo que se le muestra a la persona. */
   const [borrador, setBorrador] = useState<EstadoBorrador | null>(null);
   const [recuperado, setRecuperado] = useState<string | null>(null);
+  /** La pestaña la abrió el botón del correo (la que pidió el código ya contó en el paso 2). */
+  const [porEnlace, setPorEnlace] = useState(false);
+  useEmbudo(paso, porEnlace);
+  const avisarFallo = (causa: unknown) =>
+    avisar({ evento: "fallo", paso, detalle: codigoDeFallo(causa) });
+  const avisarFalloDeImagen = useCallback(
+    (causa: unknown) =>
+      avisar({ evento: "fallo", paso: 4, detalle: codigoDeFallo(causa, true) }),
+    [],
+  );
 
   const faltas: Falta[] = useMemo(
     () =>
@@ -369,6 +387,7 @@ export function InscripcionForm() {
 
   useCodigoDelEnlace((deEnlace) => {
     setCodigo(deEnlace);
+    setPorEnlace(true);
     setPaso(2);
   });
 
@@ -392,6 +411,7 @@ export function InscripcionForm() {
     const pendientes = faltasDelPaso(paso, { name, email, codigo, languages, socials, imageId, logoId, cardText, perfil, acepta });
     if (pendientes.length) {
       setIntento(paso);
+      avisar({ evento: "falta", paso, faltas: pendientes });
       requestAnimationFrame(() => irAlCampo(pendientes[0].campo));
       return;
     }
@@ -400,7 +420,7 @@ export function InscripcionForm() {
         await api.pedirCodigoDeInscripcion(email, website);
         setPaso(2);
         window.scrollTo({ top: 0 });
-      }, "ficha.errorCodigo");
+      }, "ficha.errorCodigo", avisarFallo);
       return;
     }
     if (paso === 2) {
@@ -408,6 +428,8 @@ export function InscripcionForm() {
         const canje = await api.verificarCodigoDeInscripcion(codigo.trim());
         if (canje.pendiente) {
           olvidarEnCurso();
+          avisar({ evento: "pendiente", paso });
+          olvidarAvisos();
           setYaPendiente(true);
           return;
         }
@@ -432,7 +454,7 @@ export function InscripcionForm() {
           setPaso(3);
         }
         window.scrollTo({ top: 0 });
-      }, "ficha.errorConfirmar");
+      }, "ficha.errorConfirmar", avisarFallo);
       return;
     }
     if (paso < 5) {
@@ -461,10 +483,13 @@ export function InscripcionForm() {
           website,
         });
         olvidarEnCurso();
+        avisar({ evento: "enviada", paso });
+        olvidarAvisos();
         setEnviada(true);
       },
       "ins.errorEnviar",
       (causa) => {
+        avisarFallo(causa);
         if (causa instanceof ApiError && causa.status === 410) {
           // La sesión caducó (el borrador sigue guardado): hay que demostrar el correo otra vez.
           olvidarEnCurso();
@@ -510,6 +535,7 @@ export function InscripcionForm() {
   const campoNombre = (
     <Campo etiqueta={t("ins.nombreArtistico")} obligatorio>
       <input
+        ref={entradaNombre}
         className={claseInput}
         required
         data-campo="name"
@@ -669,6 +695,7 @@ export function InscripcionForm() {
                 id={imageId}
                 onId={setImageId}
                 invalido={hayFalta("imageId")}
+                alFallar={avisarFalloDeImagen}
               />
               <SubidaImagen
                 formulario="inscripcion"
@@ -680,6 +707,7 @@ export function InscripcionForm() {
                 id={logoId}
                 onId={setLogoId}
                 invalido={hayFalta("logoId")}
+                alFallar={avisarFalloDeImagen}
               />
             </div>
           </fieldset>

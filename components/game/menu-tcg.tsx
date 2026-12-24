@@ -239,6 +239,15 @@ export function JuegoTcg({
                 {cuenta ? (mazo ? "Editar mazo" : "Armar mazo") : "Entrar"}
               </Link>
             </div>
+            {coleccion ? (
+              <Link
+                href="/game/album"
+                className="mt-3 flex min-h-11 items-center justify-between border-t border-[#c9bdf5]/15 pt-3 text-sm font-semibold hover:text-[#4ff0c8]"
+              >
+                Mi álbum
+                <span className="font-normal text-[#c9bdf5]">{Object.keys(coleccion.vtubers).length + Object.keys(coleccion.apoyo).length} cartas distintas</span>
+              </Link>
+            ) : null}
           </section>
 
           <section className="flex flex-col gap-3 rounded-2xl bg-[#24163f]/80 p-4 shadow-[inset_0_0_0_1px_rgba(201,189,245,0.14)] backdrop-blur">

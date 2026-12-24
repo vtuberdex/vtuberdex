@@ -535,7 +535,30 @@ export type ArmaTcgBorrador = Omit<ArmaTcgAdmin, "id" | "codigo" | "imagen" | "a
 };
 export type CartaTcgAdmin = ArmaTcgAdmin;
 
+/** Contadores de la inscripción, sin datos de nadie (ver `server/src/embudo-inscripcion.mjs`). */
+export interface EmbudoDeInscripcion {
+  pasos: Array<{ paso: number; n: number }>;
+  porEnlace: number;
+  enviadas: number;
+  pendientes: number;
+  porDispositivo: Array<{
+    navegador: string;
+    so: string;
+    empezaron: number;
+    enviaron: number;
+  }>;
+  faltas: Array<{ paso: number; campo: string; motivo: string; n: number }>;
+  fallos: Array<{
+    paso: number;
+    codigo: string;
+    navegador: string;
+    so: string;
+    n: number;
+  }>;
+}
+
 export interface ResumenRechazos {
+  embudo: EmbudoDeInscripcion;
   dias: number;
   total: number;
   porCodigo: Array<{
