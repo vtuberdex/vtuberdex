@@ -349,6 +349,10 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   Twitch tiene que ser el que sale en la ficha (`fichasDelCanalDeTwitch`). Usa la misma aplicación que los directos
   (`VTUBERDEX_TWITCH_ID_CLIENT/SECRET`), que además necesita registrada la dirección `<SITE_URL>/api/game/cuenta/twitch/vuelta` en
   dev.twitch.tv; sin credenciales el botón no sale. No pide permisos ni guarda el pase. **Probado solo con respuestas simuladas.**
+- **Antitrampas de sobres** (`server/src/tcg-cruces.mjs`, `app/game/_servidor/emparejar.ts`): como ganar un Duelo Aleatorio da sobres, no se
+  encuentran dos de la misma red ni quienes ya se cruzaron 3 veces en 24 h (por cuenta o por red, con hash y borrado al día siguiente). No
+  se quitan premios ni se acusa a nadie: les toca otro rival o la IA. **Para probar el duelo con dos aparatos, uno por datos móviles**; en la
+  misma red, usar una sala con amigos. A una sala del Duelo Aleatorio no se puede entrar con su código.
 - **Subfacciones** (`lib/tcg/facciones.ts`, mad 2026-12-16): misma regla que el catálogo (`tieneFaccion`): una subfacción CUENTA
   COMO SU MADRE. `cargarFichasTcg` manda en cada facción sus `madres` (`subfaccionesDe`, `faction.parent_id`) y `cartaDeFicha` guarda en
   `DefCarta.facciones` el LINAJE (facciones + madres), así que motor, IA y efectos comparan cruzando linajes sin saber de jerarquías:
