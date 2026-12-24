@@ -57,6 +57,7 @@ import { GET as verCuenta } from "@/app/api/game/cuenta/route";
 import { GET as verColeccion } from "@/app/api/game/coleccion/route";
 import { POST as duelo } from "@/app/api/game/duelo/route";
 import { POST as contraIa } from "@/app/api/game/ia/route";
+import { GET as verCopa, POST as usarCopa } from "@/app/api/game/copa/route";
 import { GET as verDraft, POST as usarDraft } from "@/app/api/game/draft/route";
 import { POST as elegirFaccion } from "@/app/api/game/guerra/route";
 import { GET as verAlbum, POST as taller } from "@/app/api/game/album/route";
@@ -73,7 +74,10 @@ import { elegirBando } from "@/server/src/tcg-guerra.mjs";
 import { anotarPartida } from "@/server/src/tcg-partidas.mjs";
 import { darSobre, moverEnTaller } from "@/server/src/tcg-sobres.mjs";
 
+import type { CopaDeLaSemana } from "@/app/game/_servidor/copa";
+
 import type { Hueco } from "./album";
+import { inicioDe } from "./copa";
 import { FANS_PARA_EL_MARCO } from "./guerra";
 import { lunesDe, sumarDias } from "./misiones";
 import { problemasDelMazo, totalDe, type MazoGuardado } from "./mazo-guardado";
@@ -89,6 +93,7 @@ const pedir = (method: string, cookie = "", cuerpo?: unknown, token = "") =>
     headers: { "content-type": "application/json", host: "localhost", "x-real-ip": `10.0.${++turno >> 8}.${turno % 256}`, cookie, "x-sala-token": token },
     ...(method === "GET" ? {} : { body: JSON.stringify(cuerpo ?? {}) }),
   });
+const copa = (r: Request) => verCopa(r);
 const draft = (r: Request) => (r.method === "GET" ? verDraft(r) : usarDraft(r));
 const json = async (r: Response | Promise<Response>) => (await r).json();
 
@@ -475,6 +480,82 @@ describe("draft", () => {
   });
 });
 
+describe("la Copa", () => {
+  const SABADO = "2026-12-26";
+  const salas = () => (globalThis as unknown as { __vtdSalas: { salas: Map<string, { version: number; estado: Estado }> } }).__vtdSalas.salas;
+  const ver = async (cookie = "") => (await json(copa(pedir("GET", cookie)))) as CopaDeLaSemana;
+  const hora = (minutos: number) => vi.setSystemTime(inicioDe(SABADO) + minutos * 60_000);
+  const apuntado = async (id: number) => {
+    const quien = await cuentaDe(id);
+    const { mazos } = await json(verCuenta(pedir("GET", quien.cookie)));
+    expect((await usarCopa(pedir("POST", quien.cookie, { mazo: mazos[0].mazo }))).status).toBe(200);
+    return quien;
+  };
+  /** Entra en su duelo y lo termina a favor o en contra de quien lo pide. */
+  const jugar = async (cookie: string, gana: boolean) => {
+    const { codigo, token } = await json(usarCopa(pedir("POST", cookie, { entrar: true })));
+    const s = salas().get(codigo)!;
+    const vista = (await json(preguntar(pedir("GET", "", undefined, token), { params: Promise.resolve({ codigo }) }))) as VistaDeSala;
+    // La sala no dice en cuál de los dos asientos está: se mira por la mano que ve.
+    const mano = vista.estado!.jugadores[0].mano.map((c) => c.uid).join();
+    const asiento = s.estado.jugadores[0].mano.map((c) => c.uid).join() === mano ? 0 : 1;
+    s.estado = { ...s.estado, fase: "fin", ganador: gana ? asiento : ((1 - asiento) as 0 | 1) };
+    s.version += 1;
+    return vista;
+  };
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    hora(-60);
+    return () => vi.useRealTimers();
+  });
+
+  test("te apuntas con tu mazo hasta la hora, y te puedes borrar", async () => {
+    const ana = await apuntado(1005);
+    expect(await ver(ana.cookie)).toMatchObject({ id: SABADO, fase: "inscripcion", apuntado: true, apuntados: [{ nombre: "V5" }] });
+    expect(await json(usarCopa(pedir("POST", ana.cookie, { borrarme: true })))).toMatchObject({ apuntado: false, apuntados: [] });
+    expect((await usarCopa(pedir("POST", ana.cookie, {}))).status).toBe(400);
+    expect((await usarCopa(pedir("POST", "", {}))).status).toBe(401);
+    hora(1);
+    expect((await ver()).fase).toBe("desierta");
+    const { mazos } = await json(verCuenta(pedir("GET", ana.cookie)));
+    expect((await usarCopa(pedir("POST", ana.cookie, { mazo: mazos[0].mazo }))).status).toBe(409);
+  });
+
+  test("dos rondas hasta el campeón: cada uno entra en su duelo, y los sobres son para quien se presentó", async () => {
+    const [ana, beto, caro] = [await apuntado(1005), await apuntado(1006), await apuntado(1007)];
+    hora(0);
+    const semis = await ver(ana.cookie);
+    expect(semis).toMatchObject({ fase: "jugando", duelo: { rival: expect.any(String) } });
+    expect(semis.cuadro!.jugadores).toHaveLength(4);
+    expect(semis.cuadro!.jugadores.filter((j) => !j.slug)).toHaveLength(1);
+    // Mirar otra vez no abre más salas.
+    await ver();
+    expect(salas().size).toBe(2);
+
+    // Ana gana el suyo. En el otro cruce, o en el mismo, los demás no abren la partida y el tiempo decide.
+    const vista = await jugar(ana.cookie, true);
+    expect(vista.rival).toBe(semis.duelo!.rival);
+    expect((await usarCopa(pedir("POST", ana.cookie, { entrar: true }))).status).toBe(409);
+    hora(26);
+    expect((await ver(ana.cookie)).cuadro!.rondas).toHaveLength(2);
+    expect((await ver(ana.cookie)).duelo).toBeUndefined();
+    hora(28);
+    expect((await ver(ana.cookie)).duelo).toBeDefined();
+    await jugar(ana.cookie, true);
+    const final = await ver(ana.cookie);
+    expect(final).toMatchObject({ fase: "terminada", campeon: { nombre: "V5", carta: { nombre: "V5" } }, premio: 5 });
+    const sobres = async (q: { cuenta: string }) => ((h.e as { execute: (s: string, a: unknown[]) => Promise<{ rows: unknown[] }> }).execute("SELECT 1 FROM tcg_sobre WHERE cuenta = ? AND origen LIKE 'copa:%'", [q.cuenta]));
+    expect((await sobres(ana)).rows).toHaveLength(5);
+    expect([(await sobres(beto)).rows.length, (await sobres(caro)).rows.length]).toEqual([0, 0]);
+    // Y el título de quien la gana.
+    expect((await json(verCuenta(pedir("GET", ana.cookie)))).copa).toMatchObject({ fase: "terminada", campeon: "V5", tuTurno: false });
+    expect((await json(verPerfil(pedir("GET", ana.cookie)))).perfil.logros.find((l: { id: string }) => l.id === "copa").desde).not.toBeNull();
+    // El lunes se abre la siguiente.
+    hora(60 * 24 * 2);
+    expect(await ver(ana.cookie)).toMatchObject({ id: "2027-01-02", fase: "inscripcion", apuntado: false });
+  });
+});
+
 describe("jefe de la semana", () => {
   test("vencerlo da sus sobres una vez por semana, además del de la victoria", async () => {
     const ana = await cuentaDe(1005);
@@ -490,7 +571,7 @@ describe("jefe de la semana", () => {
       return (await json(preguntar(pedir("GET", "", undefined, token), { params: Promise.resolve({ codigo }) }))) as VistaDeSala;
     };
     const texto = `Venciste a ${antes.jefe.carta.nombre} (${SOBRES_DEL_JEFE} sobres)`;
-    expect(await vencer()).toMatchObject({ jefe: antes.jefe.carta.nombre, premio: "dado", logros: expect.arrayContaining([{ tipo: "sobre", texto }]) });
+    expect(await vencer()).toMatchObject({ rival: antes.jefe.carta.nombre, premio: "dado", logros: expect.arrayContaining([{ tipo: "sobre", texto }]) });
     const despues = await json(verCuenta(pedir("GET", ana.cookie)));
     expect(despues.jefe.vencido).toBe(true);
     // Los tres del jefe, el del duelo y el de la primera victoria del día.

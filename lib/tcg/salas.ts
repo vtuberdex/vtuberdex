@@ -82,6 +82,8 @@ type Sala = {
   jefe: Jefe | null;
   /** Duelo de una serie de draft: el día de ese draft. */
   draft: string | null;
+  /** Duelo de la Copa: cómo se llama cada uno, para que el otro sepa contra quién juega. */
+  nombres: [string, string] | null;
   /** Cuenta del juego de cada uno (`null` = invitado): nadie se empareja consigo mismo. */
   cuentas: [string | null, string | null];
   /** Hash de la red de cada uno en el Duelo Aleatorio (`null` = no se sabe). */
@@ -184,6 +186,7 @@ export function crearSala(
     practica: null,
     jefe: null,
     draft: null,
+    nombres: null,
     cuentas: [cuenta, null],
     redes: [red, null],
     abandono: false,
@@ -489,6 +492,68 @@ export function crearDueloIa(
   return entrada;
 }
 
+// --- duelos de la Copa --------------------------------------------------------------------------
+
+/** Lo que tiene cada uno para abrir su duelo antes de que el rival pueda reclamarlo. */
+const PRESENTARSE_MS = 120_000;
+
+/**
+ * Los dos ya están decididos y sus mazos, en el servidor: nadie tiene que crear la sala ni pasar un código. Cada uno pide su
+ * sitio con `tokenDeCuenta`. `cuentas[1]` nula = la IA.
+ */
+export function crearDueloDeCopa(mazos: [MazoDeSala, MazoDeSala], cuentas: [string, string | null], nombres: [string, string], ahora = Date.now()): string {
+  const { codigo } = crearSala(mazos[0], ahora, { azar: true, cuenta: cuentas[0], rapida: true });
+  const s = sala(codigo);
+  s.nombres = nombres;
+  if (cuentas[1] === null) {
+    sentarIa(codigo, mazos[1], ahora);
+  } else {
+    sentar(s, mazos[1], ahora, Math.floor(Math.random() * 2 ** 31));
+    s.cuentas[1] = cuentas[1];
+  }
+  const margen = ahora + PRESENTARSE_MS - DESCONECTADO_MS;
+  s.visto = [margen, margen];
+  return codigo;
+}
+
+/** Un token nuevo para quien ya tiene sitio en ese duelo; el que tuviera deja de valer. `null` si no es suyo o ya terminó. */
+export function tokenDeCuenta(codigo: string, cuenta: string): string | null {
+  const s = almacen.salas.get(normalizarCodigo(codigo));
+  const j = s?.cuentas.indexOf(cuenta) ?? -1;
+  if (!s?.estado || s.estado.fase === "fin" || (j !== 0 && j !== 1)) {
+    return null;
+  }
+  const token = tokenNuevo();
+  s.tokens[j] = huella(token);
+  s.guardada = Math.min(s.guardada, s.version - 1);
+  return token;
+}
+
+export type Marcha = { terminada: boolean; ganador: JugadorId | null; pv: [number, number] };
+
+/** Hace correr el reloj de un duelo aunque ninguno de los dos esté mirando, y dice cómo va. `null` = ya no existe. */
+export function atenderSala(codigo: string, ahora = Date.now()): Marcha | null {
+  const s = almacen.salas.get(normalizarCodigo(codigo));
+  if (!s?.estado) {
+    return null;
+  }
+  vencerReloj(s, ahora);
+  if (ahora - s.movida >= PAUSA_IA_MS) {
+    jugarIa(s, ahora);
+  }
+  const { fase, ganador, jugadores } = s.estado;
+  return { terminada: fase === "fin", ganador, pv: [jugadores[0].pv, jugadores[1].pv] };
+}
+
+/** Se acabó el tiempo de la ronda: gana quien tenga más PV y, a igualdad, más VTubers en la mesa. */
+export function zanjarSala(codigo: string, ahora = Date.now()) {
+  const s = sala(codigo);
+  if (s.estado && s.estado.fase !== "fin") {
+    const vale = ([0, 1] as const).map((j) => (s.estado as Estado).jugadores[j]).map((x) => x.pv * 100 + x.mesa.length);
+    perder(s, vale[0] >= vale[1] ? 1 : 0, "Se acabó el tiempo de la ronda.", ahora);
+  }
+}
+
 /** ¿Le falta a la IA decidir si se queda su mano inicial? */
 const iaConMano = (s: Sala) => s.estado?.fase === "mulligan" && deciden(s.estado).includes(1);
 
@@ -627,8 +692,8 @@ export type VistaDeSala = {
   rivalConectado: boolean;
   rivalUnido: boolean;
   rivalIa: boolean;
-  /** El nombre del jefe de la semana, si es contra él. */
-  jefe?: string;
+  /** Su nombre, si es el jefe de la semana o un rival de la Copa. En los demás duelos no se dice. */
+  rival?: string;
   premio?: Premio;
   /** Lo que consiguió con esta partida. `null` = aún no se anota. */
   logros?: Logro[] | null;
@@ -649,7 +714,7 @@ function vista(s: Sala, j: JugadorId, desde: number, ahora: number): VistaDeSala
     rivalUnido: Boolean(s.tokens[otro]),
     rivalConectado: conectado(s, otro, ahora),
     rivalIa: s.ia && otro === 1,
-    ...(s.jefe ? { jefe: s.jefe.nombre } : {}),
+    ...(s.jefe || s.nombres ? { rival: s.jefe?.nombre ?? s.nombres?.[otro] } : {}),
     ...(s.estado?.ganador === j && premio ? { premio } : {}),
     ...(logros === undefined ? {} : { logros }),
     reloj: s.reloj ? { mio: deciden(s.estado).includes(j), restanteMs: Math.max(0, s.reloj.vence - ahora) } : null,
@@ -719,7 +784,7 @@ export function exportarSala(codigo: string): { codigo: string; version: number;
   if (!s || s.guardada === s.version) {
     return null;
   }
-  const { mazo, tokens, estado, version, eventos, conocidas, faltas, azar, ia, practica, jefe, draft, cuentas, redes, abandono, premio, rapida, retador, actuaciones, logros } = s;
+  const { mazo, tokens, estado, version, eventos, conocidas, faltas, azar, ia, practica, jefe, draft, nombres, cuentas, redes, abandono, premio, rapida, retador, actuaciones, logros } = s;
   return {
     codigo: s.codigo,
     version,
@@ -738,6 +803,7 @@ export function exportarSala(codigo: string): { codigo: string; version: number;
       practica,
       jefe,
       draft,
+      nombres,
       cuentas,
       redes,
       abandono,
@@ -777,7 +843,7 @@ export function importarSala(datos: string, ahora = Date.now()): boolean {
   }
   const { codigo, tokens, mazo, estado, version, eventos, conocidas, faltas } = g;
   // Las salas guardadas antes del Duelo Aleatorio y de sus premios no traen estos.
-  const { azar = false, ia = false, practica = null, jefe = null, draft = null, cuentas = [null, null], abandono = false, premio = null } = g;
+  const { azar = false, ia = false, practica = null, jefe = null, draft = null, nombres = null, cuentas = [null, null], abandono = false, premio = null } = g;
   const { logros = null, rapida = false, retador = null, redes = [null, null] } = g;
   // A una que ya venía a medias le puede faltar lo que se cuenta desde hace poco: eso, desde aquí.
   const actuaciones = [0, 1].map((j) => ({ ...actuacionVacia(), ...g.actuaciones?.[j] })) as [Actuacion, Actuacion];
@@ -795,6 +861,7 @@ export function importarSala(datos: string, ahora = Date.now()): boolean {
     practica,
     jefe,
     draft,
+    nombres,
     cuentas,
     redes,
     abandono,

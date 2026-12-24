@@ -28,6 +28,8 @@ export type Totales = {
   podios: number;
   /** Jefes de la semana vencidos. */
   jefes: number;
+  /** Copas del sábado ganadas. */
+  copas: number;
 };
 
 export type Logro = { id: string; titulo: string; texto: string; mide: keyof Totales; meta: number; sobre?: true };
@@ -40,6 +42,7 @@ export const LOGROS: readonly Logro[] = [
   { id: "colaboracion", titulo: "Alma de collab", texto: "Gana 10 duelos a otras personas", mide: "aPersonas", meta: 10, sobre: true },
   { id: "circuitos", titulo: "Rompecircuitos", texto: "Gana 10 veces a la IA difícil", mide: "aDificil", meta: 10, sobre: true },
   { id: "jefes", titulo: "Cazajefes", texto: "Vence a 4 jefes de la semana", mide: "jefes", meta: 4, sobre: true },
+  { id: "copa", titulo: "Corona de la Copa", texto: "Gana la Copa del sábado", mide: "copas", meta: 1 },
   { id: "racha5", titulo: "En racha", texto: "Gana 5 duelos seguidos", mide: "seguidas", meta: 5 },
   { id: "racha10", titulo: "Imparable", texto: "Gana 10 duelos seguidos", mide: "seguidas", meta: 10, sobre: true },
   { id: "semana", titulo: "Horario fijo", texto: "Juega 7 días seguidos", mide: "dias", meta: 7 },

@@ -47,9 +47,9 @@ const CLAVE_TIPS = "tcg-tips";
 export type MazoPropio = { defs: DefCarta[]; codigos: string[]; insignia?: string };
 /**
  * Partida online: la sala y el token de quien juega. `azar` = Duelo Aleatorio (sin código que compartir); `ia` = la
- * eligió contra la IA, que con cuenta también se juega en el servidor para que pueda dar premios (`jefe`: la carta del de esta semana; `draft`: un duelo de la serie).
+ * eligió contra la IA, que con cuenta también se juega en el servidor para que pueda dar premios (`jefe`: la carta del de esta semana; `draft`: un duelo de la serie). `copa`: uno de la Copa.
  */
-export type Online = { codigo: string; token: string; azar?: boolean; ia?: { nivel: NivelIa; rapida: boolean; jefe?: DefCarta; draft?: true } };
+export type Online = { codigo: string; token: string; azar?: boolean; ia?: { nivel: NivelIa; rapida: boolean; jefe?: DefCarta; draft?: true }; copa?: true };
 
 /** Respuesta de la sala (ver `lib/tcg/salas.ts`). */
 type VistaSala = {
@@ -61,7 +61,7 @@ type VistaSala = {
   rivalConectado: boolean;
   rivalUnido: boolean;
   rivalIa: boolean;
-  jefe?: string;
+  rival?: string;
   premio?: Premio;
   logros?: Logro[] | null;
   error?: string;
@@ -377,7 +377,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir, nivel = "
   const version = useRef(0);
   const [rivalConectado, setRivalConectado] = useState(true);
   const [rivalIa, setRivalIa] = useState(false);
-  const [jefe, setJefe] = useState<string | null>(null);
+  const [nombreRival, setNombreRival] = useState<string | null>(null);
   const [premio, setPremio] = useState<Premio>();
   const [logros, setLogros] = useState<Logro[]>([]);
   const [reloj, setReloj] = useState<{ mio: boolean; vence: number } | null>(null);
@@ -444,7 +444,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir, nivel = "
   const recibir = useCallback((v: VistaSala) => {
     setRivalConectado(v.rivalConectado);
     setRivalIa(v.rivalIa);
-    setJefe(v.jefe ?? null);
+    setNombreRival(v.rival ?? null);
     // Una respuesta vieja que llega tarde (de antes del final) no borra el premio.
     if (v.version >= version.current) {
       setPremio(v.premio);
@@ -793,7 +793,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir, nivel = "
             {aviso ? <Aviso texto={aviso} clave={avisoClave} tono={aviso === "Enlace copiado" ? "ok" : "error"} /> : null}
           </div>
           <div className="pointer-events-none absolute left-2 top-2 origin-top-left scale-[0.7] sm:left-4 sm:top-4 sm:scale-[0.76] xl:left-[17%] xl:scale-[0.82] 2xl:scale-[0.93] [@media(max-height:500px)]:scale-[0.72]">
-            <PanelJugador estado={estado} j={1} golpe={golpes[1]} nombre={jefe ?? (online && !rivalIa ? "Rival" : "Rival (IA)")} />
+            <PanelJugador estado={estado} j={1} golpe={golpes[1]} nombre={nombreRival ?? (online && !rivalIa ? "Rival" : "Rival (IA)")} />
           </div>
           <div className={`${pasoTuto?.foco === "viewers" ? "tcg-foco rounded-[18px] " : ""}pointer-events-none absolute bottom-2 left-2 origin-bottom-left scale-[0.8] sm:bottom-4 sm:left-4 sm:scale-[0.76] xl:scale-[0.82] 2xl:scale-[0.93] [@media(max-height:500px)]:scale-[0.72]`}>
             <PanelJugador estado={estado} j={0} golpe={golpes[0]} nombre="Tú" />
@@ -939,13 +939,13 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir, nivel = "
                   ? {
                       titulo: "¡Victoria!",
                       jugador,
-                      detalle: `${online?.azar && !online.ia ? "Duelo Aleatorio" : jefe ? `Duelo contra ${jefe}` : "Duelo"} ganado en ${estado.turno === 1 ? "1 turno" : `${estado.turno} turnos`}`,
+                      detalle: `${nombreRival ? `Duelo contra ${nombreRival}` : online?.azar && !online.ia ? "Duelo Aleatorio" : "Duelo"} ganado en ${estado.turno === 1 ? "1 turno" : `${estado.turno} turnos`}`,
                       cartas: protagonistas(estado),
                       colores: ["#ffd27a", "#ff5c8a", "#4ff0c8"],
                     }
                   : undefined
               }
-              subir={estado.ganador === 0 || aprender || online?.ia?.draft ? subir : undefined}
+              subir={estado.ganador === 0 || aprender || online?.ia?.draft || online?.copa ? subir : undefined}
             />
           ) : null}
 

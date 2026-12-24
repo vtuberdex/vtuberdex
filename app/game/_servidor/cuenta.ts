@@ -14,6 +14,7 @@ import { ipDelCliente, origenPermitido } from "@/lib/likes.mjs";
 import { limitePorRed } from "@/lib/limite-red.mjs";
 import { fichaActivaPorId, fichasDelCorreo } from "@/lib/mi-ficha.mjs";
 import { ejecutorDeSolicitudes } from "@/lib/solicitudes.mjs";
+import { ErrorDeSala } from "@/lib/tcg/salas";
 import type { MazoRemoto } from "@/lib/tcg/mazos-cuenta";
 import { leerMazo } from "@/lib/tcg/mazo-guardado";
 import {
@@ -33,6 +34,7 @@ import { anularToken, consumirToken, crearToken, envioPermitido } from "@/server
 
 import { albumDe, fabricar, reciclar } from "./album";
 import { abrirSobreDe, cartasDeLaColeccion, catalogo, coleccionDe } from "./coleccion";
+import { apuntarse, borrarse, copaDeLaSemana, copaParaMenu, entrarEnDuelo } from "./copa";
 import { draftDeHoy, draftParaMenu, elegirCarta, empezarDuelo } from "./draft";
 import { cerrarGuerras, guerraParaMenu, llevarMarco, unirse } from "./guerra";
 import { jefeParaMenu } from "./jefe";
@@ -192,6 +194,7 @@ export function verCuenta(request: Request): Promise<Response> {
       jefe: await jefeParaMenu(yo.cuenta),
       guerra: await guerraParaMenu(yo),
       draft: await draftParaMenu(yo.cuenta),
+      copa: await copaParaMenu(yo.cuenta),
       ...(cierre ? { cierre } : {}),
       ...(finDeGuerra ? { finDeGuerra } : {}),
       ...(logros.length ? { logros } : {}),
@@ -312,6 +315,27 @@ export function verPerfil(request: Request): Promise<Response> {
       return fallo(404, "sin_perfil", "Ese VTuber todavía no juega.");
     }
     return responder({ nombre: cartas.get(clave)?.def.nombre, slug, propio: cuenta === yo.cuenta, perfil: await perfilDe(cuenta) });
+  });
+}
+
+/** La Copa: verla (también sin cuenta), apuntarse con un mazo, borrarse o entrar en el duelo que toca. */
+export function usarCopa(request: Request): Promise<Response> {
+  return atender(request, async (cuerpo) => {
+    const yo = await quienEs(request);
+    if (request.method === "GET") {
+      return responder(await copaDeLaSemana(yo?.cuenta ?? null));
+    }
+    if (!yo) {
+      return SIN_SESION();
+    }
+    try {
+      return responder(await (cuerpo.entrar === true ? entrarEnDuelo(yo.cuenta) : cuerpo.borrarme === true ? borrarse(yo.cuenta) : apuntarse(yo, cuerpo.mazo)));
+    } catch (error) {
+      if (error instanceof ErrorDeSala) {
+        return respuestaDeError(error);
+      }
+      throw error;
+    }
   });
 }
 

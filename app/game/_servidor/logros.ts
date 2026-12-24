@@ -1,6 +1,7 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
 /** Logros y títulos de una cuenta: qué lleva hecho, cobrar los que cumplió y qué título enseña. */
 import { ejecutorDeSolicitudes } from "@/lib/solicitudes.mjs";
+import { SOBRES_DE_LA_COPA } from "@/lib/tcg/copa";
 import { avancesDe, cumplidos, logroPorId, type AvanceDeLogro, type Logro, type Totales } from "@/lib/tcg/logros";
 import { maestriaDe, rachasDe, type Resultado, type Uso } from "@/lib/tcg/maestria";
 import { mejorRachaDe } from "@/lib/tcg/misiones";
@@ -36,6 +37,8 @@ async function totalesDe(cuenta: string): Promise<Totales> {
     podios: (await medallasDe(cuenta, dias)).length,
     // El primero de los sobres de cada jefe vencido.
     jefes: await contarOrigenes(e, { cuenta, como: "jefe:%:1" }),
+    // El quinto sobre solo lo recibe quien gana.
+    copas: await contarOrigenes(e, { cuenta, como: `copa:%:${SOBRES_DE_LA_COPA[0]}` }),
   };
 }
 

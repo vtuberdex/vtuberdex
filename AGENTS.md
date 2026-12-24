@@ -335,6 +335,10 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
 - **Jefe de la semana** (`lib/tcg/jefe.ts`, `app/game/_servidor/jefe.ts`, `jefe-tcg.tsx`): una Legendaria distinta cada lunes, sorteada con la fecha (sin
   tabla ni proceso programado), con 40 PV (`Reglas.pvJefe`, siempre el jugador 1) y un mazo de su facción que juega la IA difícil. Se entra por
   `/api/game/ia` con `jefe: true`. Vencerlo da tres sobres una vez por semana (`jefe:<lunes>:n`); repetirlo, lo de cualquier victoria.
+- **La Copa** (`/game/copa`, `lib/tcg/copa.ts`, `app/game/_servidor/copa.ts`, `server/src/tcg-copa.mjs`): eliminación directa cada sábado a las 21 de Chile, con
+  partidas rápidas. Hasta 32 apuntados; la IA completa el cuadro. No hay tarea programada: el cuadro avanza cuando alguien lo mira (`avanzar`, de uno en
+  uno) y se guarda entero en `tcg_copa`, así que sobrevive a un despliegue. Las salas las crea el servidor con los mazos de la inscripción y cada cual pide
+  su sitio (`tokenDeCuenta`). A los 25 minutos decide quién tiene más PV. Sobres `copa:<sábado>:n` (5, 3 y 1), solo para quien se presentó.
 - **Draft** (`/game/draft`, `lib/tcg/draft.ts`, `app/game/_servidor/draft.ts`, `server/src/tcg-draft.mjs`): uno al día. Doce veces, una carta de tres; con ellas y
   apoyo se arma un mazo de 40 y se juega una serie contra la IA hasta 3 victorias o 2 derrotas. Las cartas son prestadas: es la única excepción a jugar
   solo con lo propio. Las opciones salen de la cuenta y el día, sin guardarlas. Cada duelo se anota como derrota al empezar y pasa a victoria al ganar:
@@ -347,7 +351,7 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   `taller-tcg.tsx`): reciclar copias da brillos y con brillos se fabrica la carta que falta, desde su bolsillo del álbum. `tcg_taller` es un libro
   de movimientos (copias y brillos con signo): la colección es sobres abiertos + movimientos. Siempre quedan una copia y las que usa algún mazo. La
   petición lleva las copias que se ven, así que un doble toque no hace nada.
-- **Logros y títulos** (`lib/tcg/logros.ts`, `app/game/_servidor/logros.ts`, `server/src/tcg-adornos.mjs`, sección del perfil): 20 metas para siempre,
+- **Logros y títulos** (`lib/tcg/logros.ts`, `app/game/_servidor/logros.ts`, `server/src/tcg-adornos.mjs`, sección del perfil): 21 metas para siempre,
   calculadas de lo ya anotado; `tcg_logro` guarda solo cuándo se consiguió cada una, para celebrarla una vez y que no se pierda. Todas dan un título
   (sin género: lo lleva cualquiera) y las que llevan `sobre`, además, un sobre `logro:<id>`. El título puesto va en `tcg_adorno`, junto al nombre en el
   perfil y la clasificación.
