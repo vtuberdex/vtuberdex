@@ -14,7 +14,7 @@
  *    aquí arriba para ajustarlas sin tocar la lógica.
  */
 import { BONOS_DE_FACCION } from "@/shared/atributos.mjs";
-import { esBlackLabel } from "@/shared/premium.mjs";
+import { GRADO_DE_BAJA, GRADO_MAXIMO } from "@/shared/premium.mjs";
 
 import { linajeDeFicha, nombreDeFaccion, raizDe } from "./facciones";
 import { PALABRAS_CLAVE } from "./palabras-clave";
@@ -22,7 +22,9 @@ import { copiasPermitidas } from "./reglas";
 import type { Encuadre } from "@/lib/types";
 import type { Alcance, DefCarta, Efecto, Habilidad, PalabraClave, Rareza, Requisito } from "./tipos";
 
-/** Lo que el servidor manda de cada ficha (nada de datos personales ni texto largo). */
+/** Grados que no son cartas del juego: el 1 (bajas) y la Black Label (mad, 2026-12-15 y 2026-12-24). Los demás degradados sí juegan. */
+export const GRADOS_FUERA_DEL_JUEGO: readonly string[] = [GRADO_DE_BAJA, GRADO_MAXIMO as string];
+
 /**
  * Si una ficha del catálogo puede ser carta del juego. Quedan fuera:
  *  - las que no tienen arte de personaje;
@@ -31,7 +33,7 @@ import type { Alcance, DefCarta, Efecto, Habilidad, PalabraClave, Rareza, Requis
  * Se aplica en el servidor al cargar fichas, así que no llegan a la IA, al constructor ni a las salas.
  */
 export function fichaJugable(f: { slug: string; grado: string | null; conImagen: boolean }): boolean {
-  return f.conImagen && !f.slug.startsWith("deteriorada-") && f.grado !== "1" && !esBlackLabel(f.grado);
+  return f.conImagen && !f.slug.startsWith("deteriorada-") && !(f.grado && GRADOS_FUERA_DEL_JUEGO.includes(f.grado));
 }
 
 /** Lo que `filasJugables` necesita de una fila del catálogo (`searchVtubers`). */
@@ -52,6 +54,7 @@ export async function filasJugables<T extends FilaDelCatalogo>(
   return conArte.filter((c) => Boolean(c.images.character));
 }
 
+/** Lo que el servidor manda de cada ficha (nada de datos personales ni texto largo). */
 export type FichaTcg = {
   slug: string;
   nombre: string;

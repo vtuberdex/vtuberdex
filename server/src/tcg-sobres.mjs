@@ -31,13 +31,17 @@ const DIA_MS = 24 * 60 * 60 * 1000;
 
 const conTablas = preparadorDeTablas(DDL);
 
-/** Da un sobre cerrado, si no llegó a `tope` en las últimas 24 h. Repetir el mismo `origen` no da otro. */
+/**
+ * Da un sobre cerrado, si no llegó a `tope` en las últimas 24 h con otros de su clase (lo que va antes de `:` en
+ * `origen`: `duelo`, `retirada`…). Repetir el mismo `origen` no da otro.
+ */
 export async function darSobre(ejecutor, { cuenta, origen, tope, ahora = Date.now() }) {
   const e = await conTablas(ejecutor);
   await e.execute(
     `INSERT OR IGNORE INTO tcg_sobre (id, cuenta, origen, creado) SELECT ?, ?, ?, ?
-     WHERE (SELECT COUNT(*) FROM tcg_sobre WHERE cuenta = ? AND origen != '${INICIAL}' AND creado > ?) < ?`,
-    [crypto.randomUUID(), cuenta, origen, ahora, cuenta, ahora - DIA_MS, tope],
+     WHERE (SELECT COUNT(*) FROM tcg_sobre WHERE cuenta = ? AND origen != '${INICIAL}' AND creado > ?
+       AND substr(origen, 1, instr(origen, ':')) = substr(?, 1, instr(?, ':'))) < ?`,
+    [crypto.randomUUID(), cuenta, origen, ahora, cuenta, ahora - DIA_MS, origen, origen, tope],
   );
   const { rows } = await e.execute("SELECT 1 AS hay FROM tcg_sobre WHERE cuenta = ? AND origen = ?", [cuenta, origen]);
   return rows.length ? "dado" : "tope";
