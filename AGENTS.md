@@ -345,6 +345,10 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
 - **Balance de las cartas** (mantenedor, pestaña Habilidades TCG; `server/src/tcg-balance.mjs`, `lib/tcg/balance.ts`): victorias, dueños y mazos por
   carta, solo con Duelos Aleatorios de gente con cuenta (`tcg_partida`). Se señala una carta cuando su intervalo de Wilson al 99 % no contiene lo
   normal, y lo normal es la media de TODAS las cartas jugadas, no 50 %: quien gana baja más cartas. Con menos de 20 partidas no se juzga.
+- **Entrar con Twitch** (`app/game/_servidor/twitch.ts`, `/api/game/cuenta/twitch` y `/vuelta`): solo para fichas SIN correo; el canal que devuelve
+  Twitch tiene que ser el que sale en la ficha (`fichasDelCanalDeTwitch`). Usa la misma aplicación que los directos
+  (`VTUBERDEX_TWITCH_ID_CLIENT/SECRET`), que además necesita registrada la dirección `<SITE_URL>/api/game/cuenta/twitch/vuelta` en
+  dev.twitch.tv; sin credenciales el botón no sale. No pide permisos ni guarda el pase. **Probado solo con respuestas simuladas.**
 - **Subfacciones** (`lib/tcg/facciones.ts`, mad 2026-12-16): misma regla que el catálogo (`tieneFaccion`): una subfacción CUENTA
   COMO SU MADRE. `cargarFichasTcg` manda en cada facción sus `madres` (`subfaccionesDe`, `faction.parent_id`) y `cartaDeFicha` guarda en
   `DefCarta.facciones` el LINAJE (facciones + madres), así que motor, IA y efectos comparan cruzando linajes sin saber de jerarquías:
