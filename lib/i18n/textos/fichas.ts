@@ -97,6 +97,9 @@ export const fichasEs = {
   "ins.recibidaTitulo": "Inscripción recibida.",
   "ins.recibidaTexto":
     " Tu correo está confirmado y la inscripción quedó en espera de revisión: todavía no es una ficha publicada. El mantenedor la revisará y, si la aprueba, se creará tu ficha en borrador (sin plazo garantizado de respuesta).",
+  "ins.pendienteTitulo": "Ya tenemos tu inscripción.",
+  "ins.pendienteTexto":
+    " Hay una inscripción con este correo en espera de revisión, así que no hace falta enviar otra. Cuando la revisen podrás inscribir otra ficha si lo necesitas (sin plazo garantizado de respuesta).",
   "ins.borradorGuardando": "Guardando borrador…",
   "ins.borradorGuardado":
     "Borrador guardado. Puedes cerrar y volver con tu correo.",

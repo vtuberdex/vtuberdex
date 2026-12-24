@@ -854,6 +854,8 @@ export const api = {
       ok: true;
       sesion: string;
       borrador: { datos: BorradorDeInscripcion; actualizado: string } | null;
+      /** Ya hay una inscripción de este correo en espera: otra se rechazaría al enviarla. */
+      pendiente?: boolean;
     }>("/api/inscripciones/verificar", {
       method: "POST",
       body: JSON.stringify({ token }),

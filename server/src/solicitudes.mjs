@@ -516,6 +516,16 @@ function datosValidados(esquema, entrada, correoVerificado) {
   return parsed.data;
 }
 
+/** ¿Este correo ya tiene una solicitud de este tipo esperando revisión? */
+export async function tieneSolicitudPendiente(ejecutor, { tipo, email }) {
+  const e = await conTablas(ejecutor);
+  const { rows } = await e.execute(
+    "SELECT contacto FROM solicitud WHERE tipo = ? AND estado = 'pendiente' AND contacto IS NOT NULL",
+    [tipo],
+  );
+  return rows.some((fila) => deJson(fila.contacto)?.email === email);
+}
+
 /** Tope de envíos por red y día, y un solo pendiente por correo y tipo. Lanza 429/409. */
 async function comprobarCupos(e, { red, ahora, tipo, email }) {
   const desde = new Date(ahora.getTime() - 24 * 60 * 60 * 1000).toISOString();
@@ -532,11 +542,7 @@ async function comprobarCupos(e, { red, ahora, tipo, email }) {
   }
   // Un mismo correo no puede tener dos solicitudes pendientes del mismo tipo: se reenvía la
   // misma inscripción por impaciencia y llenaría la cola del mantenedor de duplicados.
-  const pendientes = await e.execute(
-    "SELECT contacto FROM solicitud WHERE tipo = ? AND estado = 'pendiente' AND contacto IS NOT NULL",
-    [tipo],
-  );
-  if (pendientes.rows.some((fila) => deJson(fila.contacto)?.email === email)) {
+  if (await tieneSolicitudPendiente(e, { tipo, email })) {
     throw new SolicitudError(
       409,
       "solicitud_pendiente",

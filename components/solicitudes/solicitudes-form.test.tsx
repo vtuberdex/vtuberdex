@@ -477,6 +477,28 @@ describe("InscripcionForm", () => {
     expect(api.pedirCodigoDeInscripcion).toHaveBeenCalledOnce();
   });
 
+  it("si ya hay una inscripción en espera, lo dice al confirmar el código y no pide rellenar nada", async () => {
+    render(<InscripcionForm />);
+    await llenarPaso1();
+    vi.spyOn(api, "verificarCodigoDeInscripcion").mockResolvedValue({
+      ok: true,
+      sesion: "SESION".repeat(8),
+      borrador: null,
+      pendiente: true,
+    });
+    await userEvent.type(
+      await screen.findByLabelText(/código del correo/i),
+      CODIGO_INSCRIPCION,
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: /confirmar el código/i }),
+    );
+    expect(
+      await screen.findByTestId("inscripcion-pendiente"),
+    ).toHaveTextContent(/en espera de revisión/i);
+    expect(screen.queryByLabelText(/^frase/i)).toBeNull();
+  });
+
   it("quien ya tiene un código puede escribirlo sin pedir otro", async () => {
     const pedir = vi.spyOn(api, "pedirCodigoDeInscripcion");
     render(<InscripcionForm />);

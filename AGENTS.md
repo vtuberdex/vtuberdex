@@ -552,7 +552,8 @@ WHERE usado = 0 AND expira > ahora` es el cerrojo), 24 h para solicitudes y 15 m
   paso 2 con el código puesto, `/inscripcion#t=…`) y se canjea por una credencial que vive solo en memoria del navegador: la **`sesion`**
   de la inscripción (24 h, se puede usar muchas veces, se gasta al enviar) y el **`permiso`** de la actualización (2 h, un solo envío).
   El envío final lleva la credencial y **el servidor toma el correo de ella, no del cuerpo** (`crearSolicitud(..., { permiso, propositoPermiso })`):
-  la solicitud nace `pendiente` sin segundo correo. La credencial se MIRA (`correoDelToken`) y se gasta (`consumirToken`) al final, con todo lo
+  la solicitud nace `pendiente` sin segundo correo que confirmar; la inscripción manda un ACUSE (`correoDeInscripcionRecibida`) sin esperar el
+  envío: si falla, la solicitud queda igual. Al canjear el código, `pendiente: true` avisa de que ese correo ya tiene una en espera. La credencial se MIRA (`correoDelToken`) y se gasta (`consumirToken`) al final, con todo lo
   demás validado: un error de validación no quema un formulario largo. Sin credencial, `recibirSolicitud` responde 400 `falta_verificacion`.
   Tope de 1 código/min y 4/día por correo (`envioPermitido`); un código no sirve para otro formulario (propósitos distintos).
   · **Los códigos que se TECLEAN son cortos** (`inscripcion`, `modificacion`, `solicitud`: `XXXX-XXXX-XXXX`, 12 caracteres sin 0/1/O/I/L)

@@ -94,6 +94,9 @@ export const fichasEn: { [K in keyof typeof fichasEs]: string } = {
   "ins.recibidaTitulo": "Registration received.",
   "ins.recibidaTexto":
     " Your email is confirmed and the registration is waiting for review: it is not a published card yet. The maintainer will review it and, if approved, your card will be created as a draft (no guaranteed response time).",
+  "ins.pendienteTitulo": "We already have your registration.",
+  "ins.pendienteTexto":
+    " There is a registration with this email waiting for review, so there is no need to send another one. Once it is reviewed you can register another card if you need to (no guaranteed response time).",
   "ins.borradorGuardando": "Saving draft…",
   "ins.borradorGuardado":
     "Draft saved. You can close and come back with your email.",

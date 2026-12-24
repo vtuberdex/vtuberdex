@@ -94,6 +94,9 @@ export const fichasJa: { [K in keyof typeof fichasEs]: string } = {
   "ins.recibidaTitulo": "登録を受け付けました。",
   "ins.recibidaTexto":
     "メールは確認済みで、登録は審査待ちです。まだ公開されたカードではありません。管理者が確認し、承認されると下書きのカードが作成されます（返答までの期間は保証されません）。",
+  "ins.pendienteTitulo": "登録はすでに受け付けています。",
+  "ins.pendienteTexto":
+    "このメールアドレスの登録は審査待ちのため、もう一度送る必要はありません。審査が終われば、必要に応じて別のカードを登録できます（返答までの期間は保証されません）。",
   "ins.borradorGuardando": "下書きを保存中…",
   "ins.borradorGuardado":
     "下書きを保存しました。閉じても、メールアドレスで再開できます。",
