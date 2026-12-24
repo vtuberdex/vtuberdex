@@ -10,7 +10,8 @@
  *
  * BORRADOR: al validar el código el servidor emite una `sesion` (se puede usar muchas veces) y desde ahí lo
  * que se escribe se guarda solo, atado al correo. Si se cierra la pestaña o no alcanza a terminar, basta
- * volver, escribir el mismo correo y un código nuevo: se recupera lo guardado y se sigue donde se quedó. Al
+ * volver, escribir el mismo correo y un código nuevo: se recupera lo guardado y se sigue donde se quedó. Si solo
+ * se recarga la pestaña no hace falta ni eso (`inscripcion-en-curso.ts`). Al
  * enviar, el servidor toma el correo de la sesión (no del cuerpo), crea la solicitud en la cola (sin segundo
  * correo) y borra el borrador.
  *
@@ -37,7 +38,13 @@ import {
   claseInput,
 } from "@/components/solicitudes/campos";
 import {
+  guardarEnCurso,
+  leerEnCurso,
+  olvidarEnCurso,
+} from "@/components/solicitudes/inscripcion-en-curso";
+import {
   faltasDelPaso,
+  pasoDelCampo,
   type Falta,
 } from "@/components/solicitudes/validar-inscripcion";
 import {
@@ -75,6 +82,36 @@ function pasoDelBorrador(paso: Paso): 3 | 4 | 5 {
     return 5;
   }
   return paso >= 4 ? 4 : 3;
+}
+
+const texto = (v: unknown) => (typeof v === "string" ? v : "");
+const perfilDe = (d: BorradorDeInscripcion) =>
+  Object.fromEntries(
+    CAMPOS_PERFIL.map((c) => [c.clave, texto(d[c.clave])]),
+  ) as Perfil;
+
+/**
+ * Dónde se retoma un borrador: en el paso en que se quedó, o antes si en uno anterior falta algo. Los que
+ * nacieron del enlace del correo se guardaron SIN nombre y se quedaban en el paso 5 sin forma de completarlo.
+ */
+function pasoParaSeguir(d: BorradorDeInscripcion, name: string): 3 | 4 | 5 {
+  const estado = {
+    name,
+    email: "",
+    codigo: "",
+    languages: Array.isArray(d.languages) ? d.languages : [],
+    socials: Array.isArray(d.socials) ? d.socials : [],
+    imageId: texto(d.imageId),
+    logoId: texto(d.logoId),
+    cardText: texto(d.cardText),
+    perfil: perfilDe(d),
+    acepta: false,
+  };
+  const guardado = pasoDelBorrador(d.paso);
+  const pendiente = ([3, 4] as const).find(
+    (p) => p < guardado && faltasDelPaso(p, estado).length > 0,
+  );
+  return pendiente ?? guardado;
 }
 
 /** «Volver» existe en el paso del código (para corregir el correo) y desde el 4; en el 3 no se vuelve al código ya gastado. */
@@ -186,7 +223,7 @@ export function InscripcionForm() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [codigo, setCodigo] = useState("");
-  /** Lo que canjea el código: autoriza guardar el borrador y enviar. Solo vive en memoria. */
+  /** Lo que canjea el código: autoriza guardar el borrador y enviar. Vive en memoria y en esta pestaña. */
   const [sesion, setSesion] = useState("");
   const [country, setCountry] = useState("");
   const [languages, setLanguages] = useState<string[]>([]);
@@ -240,7 +277,7 @@ export function InscripcionForm() {
       return t("ins.falta.terminos");
     }
     if (f.campo === "languages") {
-      return t("ins.falta.idiomas");
+      return t((f.detalle as Clave | undefined) ?? "ins.falta.idiomas");
     }
     if (f.campo === "socials") {
       return `${t("ins.redes")}: ${t("ins.falta.redes")}`;
@@ -250,11 +287,6 @@ export function InscripcionForm() {
     }
     return t(f.motivo === "vacio" ? "ins.falta.vacio" : "ins.falta.invalido", { campo: t(f.etiqueta as Clave) });
   }, [t]);
-
-  useCodigoDelEnlace((deEnlace) => {
-    setCodigo(deEnlace);
-    setPaso(2);
-  });
 
   /** Lo que se guarda como borrador: los campos del formulario y el paso (3 a 5). Nunca los términos ni la trampa. */
   const instantanea = (): BorradorDeInscripcion => ({
@@ -301,10 +333,9 @@ export function InscripcionForm() {
     // `huella` ya resume todos los campos y el paso; `sesion`/`enviada` cambian el permiso de guardar.
   }, [huella, sesion, paso, enviada, locale]);
 
-  /** Carga en el formulario lo que había guardado. */
+  /** Carga en el formulario lo que había guardado. Un nombre en blanco no pisa el recién escrito. */
   const aplicarBorrador = (d: BorradorDeInscripcion) => {
-    const texto = (v: unknown) => (typeof v === "string" ? v : "");
-    setName(texto(d.name));
+    setName((actual) => texto(d.name) || actual);
     setCountry(texto(d.country));
     setLanguages(Array.isArray(d.languages) ? d.languages : []);
     setPhrase(texto(d.phrase));
@@ -313,17 +344,43 @@ export function InscripcionForm() {
     setImageId(texto(d.imageId));
     setLogoId(texto(d.logoId));
     setZodiac(texto(d.zodiac));
-    setPerfil(
-      Object.fromEntries(
-        CAMPOS_PERFIL.map((c) => [c.clave, texto(d[c.clave])]),
-      ) as Perfil,
-    );
+    setPerfil(perfilDe(d));
     setSocials(
       Array.isArray(d.socials) && d.socials.length
         ? d.socials
         : [{ platform: "", url: "" }],
     );
   };
+
+  // La pestaña se recargó: se sigue donde estaba. Va ANTES del enlace del correo, que manda sobre el paso.
+  useEffect(() => {
+    const enCurso = leerEnCurso();
+    if (!enCurso) {
+      return;
+    }
+    aplicarBorrador(enCurso.datos);
+    setEmail(enCurso.email);
+    setSesion(enCurso.sesion);
+    setPaso(enCurso.paso);
+    // Solo al montar: lo guardado se lee una vez.
+  }, []);
+
+  useCodigoDelEnlace((deEnlace) => {
+    setCodigo(deEnlace);
+    setPaso(2);
+  });
+
+  useEffect(() => {
+    if (paso === 1 || enviada) {
+      return;
+    }
+    guardarEnCurso({
+      paso,
+      email,
+      sesion,
+      datos: JSON.parse(huella) as BorradorDeInscripcion,
+    });
+  }, [huella, paso, email, sesion, enviada]);
 
   const enviar = async (evento: React.SubmitEvent) => {
     evento.preventDefault();
@@ -357,7 +414,12 @@ export function InscripcionForm() {
               timeStyle: "short",
             }),
           );
-          setPaso(canje.borrador.datos.paso);
+          setPaso(
+            pasoParaSeguir(
+              canje.borrador.datos,
+              texto(canje.borrador.datos.name) || name,
+            ),
+          );
         } else {
           setRecuperado(null);
           setPaso(3);
@@ -391,15 +453,28 @@ export function InscripcionForm() {
           terminosVersion: TERMINOS_VERSION,
           website,
         });
+        olvidarEnCurso();
         setEnviada(true);
       },
       "ins.errorEnviar",
       (causa) => {
         if (causa instanceof ApiError && causa.status === 410) {
           // La sesión caducó (el borrador sigue guardado): hay que demostrar el correo otra vez.
+          olvidarEnCurso();
           setSesion("");
           setCodigo("");
           setPaso(1);
+          return;
+        }
+        // Rechazó un campo de otro paso: se lleva a la persona a donde se corrige, con el motivo a la vista.
+        const ruta =
+          causa instanceof ApiError && Array.isArray(causa.issues)
+            ? String((causa.issues[0] as { path?: string })?.path ?? "")
+            : "";
+        const destino = pasoDelCampo(ruta);
+        if (destino) {
+          setPaso(destino);
+          requestAnimationFrame(() => irAlCampo(ruta.split(".")[0]));
         }
       },
     );
@@ -417,6 +492,27 @@ export function InscripcionForm() {
     setError(null);
     setPaso((paso - 1) as Paso);
   }, [paso, setError]);
+
+  /** Para quien volvió con el código en la mano: antes solo se llegaba al paso 2 pidiendo otro. */
+  const conCodigo = useCallback(() => {
+    setError(null);
+    setIntento(null);
+    setPaso(2);
+  }, [setError]);
+
+  const campoNombre = (
+    <Campo etiqueta={t("ins.nombreArtistico")} obligatorio>
+      <input
+        className={claseInput}
+        required
+        data-campo="name"
+        aria-invalid={malo("name")}
+        maxLength={160}
+        value={name}
+        onChange={cambiarNombre}
+      />
+    </Campo>
+  );
 
   if (enviada) {
     return (
@@ -458,18 +554,17 @@ export function InscripcionForm() {
           website={website}
           setWebsite={setWebsite}
         >
-          <Campo etiqueta={t("ins.nombreArtistico")} obligatorio>
-            <input
-              className={claseInput}
-              required
-              data-campo="name"
-              aria-invalid={malo("name")}
-              maxLength={160}
-              value={name}
-              onChange={cambiarNombre}
-            />
-          </Campo>
+          {campoNombre}
         </PasoCorreo>
+      )}
+      {paso === 1 && (
+        <button
+          type="button"
+          className="text-sm text-dex-accent underline underline-offset-2"
+          onClick={conCodigo}
+        >
+          {t("ins.yaTengoCodigo")}
+        </button>
       )}
 
       {paso === 2 && (
@@ -487,6 +582,7 @@ export function InscripcionForm() {
           <legend className="px-2 text-sm font-bold text-dex-ink">
             {t("ins.fichaPublica")}
           </legend>
+          {campoNombre}
           <Campo etiqueta={t("ficha.colorMarca")} ayuda={t("ins.colorAyuda")}>
             <input
               type="color"

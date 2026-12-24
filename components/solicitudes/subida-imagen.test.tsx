@@ -132,6 +132,13 @@ describe("SubidaImagen", () => {
     expect(screen.queryByRole("img")).toBeNull();
   });
 
+  it("si la vista previa falla por la red, NO da la imagen por caducada", async () => {
+    vi.mocked(api.imagenDeSolicitud).mockRejectedValue(new ApiError("sin red", 0));
+    render(<Montada inicial="33333333-3333-4333-8333-333333333333" />);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/sigue guardada/i);
+    expect(screen.getByTestId("id")).toHaveTextContent(/^3{8}-/);
+  });
+
   it("marca el campo cuando falta y lleva el ancla para «Ir al campo»", () => {
     const { container } = render(
       <SubidaImagen

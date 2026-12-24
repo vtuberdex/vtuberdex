@@ -686,6 +686,17 @@ describe("inscripción: código, sesión y borrador", () => {
     expect(enviados).toHaveLength(1);
   });
 
+  test("si el correo no sale, se puede reintentar enseguida y no gasta los envíos del día", async () => {
+    fallaElCorreo = true;
+    for (let i = 0; i < 5; i += 1) {
+      // Siempre el fallo real (503), nunca un «ya te enviamos un código» que no es verdad.
+      expect((await pedir()).status).toBe(503);
+    }
+    fallaElCorreo = false;
+    expect((await pedir()).status).toBe(200);
+    expect(enviados).toHaveLength(1);
+  });
+
   test("un código de cambios de ficha no abre una sesión de inscripción", async () => {
     await sol.pedirCodigo(
       peticion({ email: "luna@example.com" }),

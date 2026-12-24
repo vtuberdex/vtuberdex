@@ -83,3 +83,38 @@ describe("normalizarImagenDeSolicitud sin WebP nativo (Safari / iOS)", () => {
     ).rejects.toEqual(new ErrorDeImagen("navegador"));
   });
 });
+
+describe("normalizarImagenDeSolicitud: archivos que antes se rechazaban", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("acepta un archivo sin tipo (algunos gestores de Android no lo informan) si se puede leer", async () => {
+    simularNavegador("image/webp");
+    for (const type of ["", "application/octet-stream"]) {
+      const sinTipo = new File([new Uint8Array(100)], "arte.png", { type });
+      await expect(
+        normalizarImagenDeSolicitud(sinTipo, "character"),
+      ).resolves.toBeInstanceOf(Blob);
+    }
+    const pdf = new File(["x"], "a.pdf", { type: "application/pdf" });
+    await expect(normalizarImagenDeSolicitud(pdf, "logo")).rejects.toEqual(
+      new ErrorDeImagen("tipo"),
+    );
+  });
+
+  it("un logo muy apaisado se centra en un lienzo de 64 px de alto (el mínimo del servidor)", async () => {
+    const ctx = simularNavegador("image/webp");
+    vi.stubGlobal(
+      "createImageBitmap",
+      vi.fn(async () => ({ width: 3000, height: 150, close: () => {} })),
+    );
+    await normalizarImagenDeSolicitud(archivo(), "logo");
+    const [, x, y, ancho, alto] = ctx.drawImage.mock.calls[0];
+    expect([x, y, ancho, alto]).toEqual([0, 9.5, 900, 45]);
+    const lienzo = vi.mocked(HTMLCanvasElement.prototype.toBlob).mock
+      .contexts[0] as HTMLCanvasElement;
+    expect([lienzo.width, lienzo.height]).toEqual([900, 64]);
+  });
+});

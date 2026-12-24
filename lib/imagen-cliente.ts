@@ -144,9 +144,13 @@ function encuadrar(
       1,
       IMAGEN_SOLICITUD.logo.maxLado / Math.max(bitmap.width, bitmap.height),
     );
-    canvas.width = Math.max(1, Math.round(bitmap.width * escala));
-    canvas.height = Math.max(1, Math.round(bitmap.height * escala));
-    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const dw = Math.max(1, Math.round(bitmap.width * escala));
+    const dh = Math.max(1, Math.round(bitmap.height * escala));
+    // Un logo muy apaisado (3000x150) queda por debajo del lado mínimo al reducirlo y el servidor lo
+    // rechazaba: se centra en un lienzo transparente que sí llega.
+    canvas.width = Math.max(IMAGEN_SOLICITUD.logo.minLado, dw);
+    canvas.height = Math.max(IMAGEN_SOLICITUD.logo.minLado, dh);
+    ctx.drawImage(bitmap, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
   }
 }
 
@@ -162,7 +166,9 @@ export async function normalizarImagenDeSolicitud(
   if (file.size > IMAGEN_SOLICITUD.entradaMaxBytes) {
     throw new ErrorDeImagen("peso");
   }
-  if (!file.type.startsWith("image/")) {
+  // Algunos gestores de archivos de Android no informan el tipo: sin él decide si se puede decodificar.
+  const sinTipo = !file.type || file.type === "application/octet-stream";
+  if (!sinTipo && !file.type.startsWith("image/")) {
     throw new ErrorDeImagen("tipo");
   }
   const bitmap = await cargarBitmap(file);

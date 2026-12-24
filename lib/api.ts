@@ -895,7 +895,10 @@ export const api = {
       body: imagen,
     });
   },
-  /** La vista previa de una imagen ya subida (para recuperar un borrador), o `null` si ya no está. */
+  /**
+   * La vista previa de una imagen ya subida (para recuperar un borrador), o `null` si ya no está (404).
+   * Cualquier otro fallo LANZA: una red cortada no significa que la imagen haya caducado.
+   */
   async imagenDeSolicitud(
     formulario: FormularioConImagenes,
     credencial: string,
@@ -904,8 +907,14 @@ export const api = {
     const respuesta = await fetch(
       `${BASE}/api/${RUTA_DE_FORMULARIO[formulario]}/imagen?id=${encodeURIComponent(id)}`,
       { headers: { "x-credencial": credencial } },
-    ).catch(() => null);
-    return respuesta?.ok ? respuesta.blob() : null;
+    );
+    if (respuesta.status === 404) {
+      return null;
+    }
+    if (!respuesta.ok) {
+      throw new ApiError(motivoDeError(respuesta.status, null), respuesta.status);
+    }
+    return respuesta.blob();
   },
   /** Formulario público para pedir cambios en una ficha ya registrada. Mismos términos y misma cola. */
   enviarModificacion(body: Record<string, unknown>) {

@@ -16,6 +16,8 @@ export const fichasJa: { [K in keyof typeof fichasEs]: string } = {
   "ins.falta.ir": "項目へ移動",
   "ins.falta.redes": "各SNSにはプラットフォーム名と完全なリンクが必要です",
   "ins.falta.idiomas": "言語を1つ以上選んでください",
+  "ins.falta.idiomasMax": "言語は6つまで選べます",
+  "ins.yaTengoCodigo": "コードをすでに持っています",
   "ficha.paso": "ステップ {n}/{total} · {titulo}",
   "ficha.volver": "← 戻る",
   "ficha.siguiente": "次へ →",
@@ -129,6 +131,7 @@ export const fichasJa: { [K in keyof typeof fichasEs]: string } = {
   "img.error.navegador": "お使いのブラウザでは画像を準備できません。別のブラウザをお試しください。",
   "img.error.subida": "画像をアップロードできませんでした：{detalle}",
   "img.error.caducada": "保存した画像の期限が切れました。もう一度選んでください。",
+  "img.error.vista": "画像を表示できませんでしたが、保存されています。",
   "ins.personajeAyudaA": "項目のうち、",
   "ins.personajeAyudaB":
     "の付いたものは必須です。管理者が承認すると、これらはすべてカードに公開されます。",

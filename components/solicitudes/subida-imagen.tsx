@@ -114,21 +114,29 @@ export function SubidaImagen({
       return undefined;
     }
     let vigente = true;
-    void api.imagenDeSolicitud(formulario, credencial, id).then((blob) => {
-      if (!vigente) {
-        return;
-      }
-      if (blob) {
-        vistaDe.current = id;
-        mostrar(blob);
-        setFase("lista");
-      } else {
-        onId("");
-        setFase("vacia");
-        setVista(null);
-        setError(t("img.error.caducada"));
-      }
-    });
+    api
+      .imagenDeSolicitud(formulario, credencial, id)
+      .then((blob) => {
+        if (!vigente) {
+          return;
+        }
+        if (blob) {
+          vistaDe.current = id;
+          mostrar(blob);
+          setFase("lista");
+        } else {
+          onId("");
+          setFase("vacia");
+          setVista(null);
+          setError(t("img.error.caducada"));
+        }
+      })
+      .catch(() => {
+        // La red falló: no se sabe si la imagen caducó, así que NO se borra (antes obligaba a subirla otra vez).
+        if (vigente) {
+          setError(t("img.error.vista"));
+        }
+      });
     return () => {
       vigente = false;
     };

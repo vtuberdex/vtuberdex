@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { CAMPOS_PERFIL, type ClavePerfil } from '@/components/solicitudes/campos-ficha';
-import { faltasDelPaso, type EstadoInscripcion } from './validar-inscripcion';
+import { completarEnlace, faltasDelPaso, pasoDelCampo, type EstadoInscripcion } from './validar-inscripcion';
 
 const perfilLleno = Object.fromEntries(CAMPOS_PERFIL.map((c) => [c.clave, 'x'])) as Record<ClavePerfil, string>;
 
@@ -76,7 +76,7 @@ describe('faltasDelPaso', () => {
   it('las redes: sin nada es vacío; a medias o sin enlace válido, inválido', () => {
     const redes = (socials: EstadoInscripcion['socials']) => faltasDelPaso(3, { ...base, socials });
     expect(redes([{ platform: '', url: '' }])).toEqual([{ campo: 'socials', etiqueta: 'ins.redes', motivo: 'vacio' }]);
-    expect(redes([{ platform: 'Twitch', url: 'twitch.tv' }])[0]?.motivo).toBe('invalido');
+    expect(redes([{ platform: 'Twitch', url: 'mi canal' }])[0]?.motivo).toBe('invalido');
     expect(
       redes([
         { platform: 'Twitch', url: 'https://twitch.tv/ana' },
@@ -88,8 +88,34 @@ describe('faltasDelPaso', () => {
   it('respeta el orden de los campos de cada paso', () => {
     const vacio: EstadoInscripcion = { ...base, name: '', email: '', languages: [], socials: [], imageId: '', logoId: '', cardText: '', acepta: false };
     expect(faltasDelPaso(1, vacio).map((f) => f.campo)).toEqual(['name', 'email']);
-    expect(faltasDelPaso(3, vacio).map((f) => f.campo)).toEqual(['languages', 'socials']);
+    expect(faltasDelPaso(3, vacio).map((f) => f.campo)).toEqual(['name', 'languages', 'socials']);
     expect(faltasDelPaso(4, vacio).map((f) => f.campo)).toEqual(['imageId', 'logoId', 'cardText']);
     expect(faltasDelPaso(5, vacio).map((f) => f.campo)).toEqual(['acepta']);
+  });
+
+  it('un enlace sin https:// vale (se completa); uno con espacios no, igual que en el servidor', () => {
+    const redes = (url: string) => faltasDelPaso(3, { ...base, socials: [{ platform: 'Twitch', url }] });
+    expect(redes('twitch.tv/ana')).toEqual([]);
+    expect(redes('https://twitch.tv/ana vt')[0]?.motivo).toBe('invalido');
+    expect(completarEnlace(' www.twitch.tv/ana ')).toBe('https://www.twitch.tv/ana');
+    expect(completarEnlace('http://twitch.tv/ana')).toBe('http://twitch.tv/ana');
+    for (const otro of ['@ana', 'ana', 'ana@gmail.com', 'javascript:alert(1)', '']) {
+      expect(completarEnlace(otro)).toBe(otro);
+    }
+  });
+
+  it('más de 6 idiomas se avisa en su paso (el servidor no los acepta)', () => {
+    const languages = ['es', 'en', 'pt', 'ja', 'fr', 'it', 'de'];
+    expect(faltasDelPaso(3, { ...base, languages })[0]).toMatchObject({ campo: 'languages', detalle: 'ins.falta.idiomasMax' });
+    expect(faltasDelPaso(3, { ...base, languages: languages.slice(0, 6) })).toEqual([]);
+  });
+
+  it('sabe en qué paso se corrige cada campo que rechaza el servidor', () => {
+    expect(pasoDelCampo('name')).toBe(3);
+    expect(pasoDelCampo('socials.0.url')).toBe(3);
+    expect(pasoDelCampo('logoId')).toBe(4);
+    expect(pasoDelCampo('height')).toBe(4);
+    expect(pasoDelCampo('favoriteFood')).toBe(5);
+    expect(pasoDelCampo('(root)')).toBeNull();
   });
 });
