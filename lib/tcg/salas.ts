@@ -20,6 +20,7 @@ import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto
 
 import { actuacionVacia, contar, type Actuacion } from "./conteo";
 import { decidirAccion } from "./ia";
+import type { Logro } from "./misiones";
 import { aplicarAccion, crearPartida, eleccionActual, hayElecciones, respuestaPorDefecto } from "./motor";
 import type { Accion, DefCarta, Estado, Evento, JugadorId } from "./tipos";
 import { eventosDe, vistaDe } from "./vista";
@@ -81,8 +82,8 @@ type Sala = {
   premio: "dado" | "tope" | null;
   /** Lo que lleva hecho cada uno, para sus misiones y su perfil. */
   actuaciones: [Actuacion, Actuacion];
-  /** Metas que cada uno cumplió con esta partida y le dieron un sobre; `null` = la partida aún no se anotó. */
-  logros: [string[], string[]] | null;
+  /** Lo que cada uno consiguió con esta partida; `null` = la partida aún no se anotó. */
+  logros: [Logro[], Logro[]] | null;
   creada: number;
   /** Cuándo cambió la partida por última vez (el ritmo de la IA). */
   movida: number;
@@ -495,7 +496,7 @@ export function partidasPorAnotar(codigo: string): PartidaDeSala[] {
   });
 }
 
-export function fijarLogros(codigo: string, logros: [string[], string[]]) {
+export function fijarLogros(codigo: string, logros: [Logro[], Logro[]]) {
   const s = almacen.salas.get(normalizarCodigo(codigo));
   if (s) {
     s.logros = logros;
@@ -526,8 +527,8 @@ export type VistaDeSala = {
   rivalUnido: boolean;
   rivalIa: boolean;
   premio?: Premio;
-  /** Metas cumplidas con esta partida, cada una con su sobre. `null` = aún no se anota. */
-  logros?: string[] | null;
+  /** Lo que consiguió con esta partida. `null` = aún no se anota. */
+  logros?: Logro[] | null;
   /** Tiempo para decidir: `mio` = le toca a quien pregunta. null sin partida en curso. */
   reloj: { mio: boolean; restanteMs: number } | null;
 };

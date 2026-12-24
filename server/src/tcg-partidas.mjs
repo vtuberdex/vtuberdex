@@ -48,3 +48,32 @@ export async function diasJugados(ejecutor, cuenta) {
   const { rows } = await e.execute("SELECT DISTINCT dia FROM tcg_partida WHERE cuenta = ? ORDER BY dia DESC LIMIT 400", [cuenta]);
   return rows.map((r) => String(r.dia));
 }
+
+/** Cómo acabaron todas sus partidas, de la más nueva a la más vieja. */
+export async function resultadosDe(ejecutor, cuenta) {
+  const e = await conTablas(ejecutor);
+  const { rows } = await e.execute("SELECT resultado FROM tcg_partida WHERE cuenta = ? ORDER BY fin DESC, rowid DESC", [cuenta]);
+  return rows.map((r) => String(r.resultado));
+}
+
+/** Partidas y victorias con cada VTuber que bajó a la mesa: `{ carta, partidas, victorias }`. */
+export async function cartasJugadas(ejecutor, cuenta) {
+  const e = await conTablas(ejecutor);
+  const { rows } = await e.execute(
+    `SELECT c.value AS carta, COUNT(*) AS partidas, SUM(p.resultado = 'victoria') AS victorias
+     FROM tcg_partida p, json_each(p.cartas) c WHERE p.cuenta = ? GROUP BY c.value`,
+    [cuenta],
+  );
+  return rows.map((r) => ({ carta: String(r.carta), partidas: Number(r.partidas), victorias: Number(r.victorias) }));
+}
+
+/** Partidas y victorias de los DEMÁS con esa carta en la mesa. */
+export async function usoAjeno(ejecutor, { carta, cuenta }) {
+  const e = await conTablas(ejecutor);
+  const { rows } = await e.execute(
+    `SELECT COUNT(*) AS partidas, SUM(resultado = 'victoria') AS victorias FROM tcg_partida
+     WHERE cuenta != ? AND EXISTS (SELECT 1 FROM json_each(cartas) WHERE value = ?)`,
+    [cuenta, carta],
+  );
+  return { partidas: Number(rows[0].partidas), victorias: Number(rows[0].victorias ?? 0) };
+}

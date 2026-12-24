@@ -42,9 +42,15 @@ describe("cierre del directo", () => {
   });
 
   it("las metas cumplidas se enseñan y llevan a los sobres, también al perder", () => {
-    render(<FinalTcg ganador={1} turno={14} motivo={null} salir={vi.fn()} logros={["Misiones de hoy completas"]}/>);
+    render(<FinalTcg ganador={1} turno={14} motivo={null} salir={vi.fn()} logros={[{ tipo: "sobre", texto: "Misiones de hoy completas" }]}/>);
     expect(screen.getByText("Misiones de hoy completas")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Abrir sobres" })).toBeTruthy();
+  });
+
+  it("subir de maestría se celebra, pero no ofrece abrir sobres", () => {
+    render(<FinalTcg ganador={1} turno={14} motivo={null} salir={vi.fn()} logros={[{ tipo: "maestria", texto: "Luna, maestría 2" }]}/>);
+    expect(screen.getByText("Luna, maestría 2")).toBeTruthy();
+    expect(screen.queryByRole("link")).toBeNull();
   });
 
   it.each([

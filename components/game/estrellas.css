@@ -1,0 +1,10 @@
+/* Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE. */
+.vtd-estrellas { display: inline-flex; gap: 2px; }
+.vtd-estrellas svg { width: 15px; height: 20px; fill: #c9bdf533; }
+.vtd-estrellas svg[data-on] {
+  fill: #ffd27a;
+  filter: drop-shadow(0 0 5px #ffae4899);
+  animation: vtd-estrella .5s calc(.25s + var(--i) * 90ms) cubic-bezier(.2,1.8,.4,1) backwards;
+}
+@keyframes vtd-estrella { from { transform: scale(0) rotate(-90deg); } }
+@media (prefers-reduced-motion: reduce) { .vtd-estrellas svg { animation: none !important; } }

@@ -412,9 +412,9 @@ describe("premio del Duelo Aleatorio", () => {
     ]);
     expect(filas[0]).toMatchObject({ ia: false, conteo: { cartas: 0 } });
     expect(leerSala(p.codigo, p.tokens[0], 0, 500).logros).toBeNull();
-    fijarLogros(p.codigo, [["Primera victoria del día"], []]);
+    fijarLogros(p.codigo, [[{ tipo: "sobre", texto: "Primera victoria del día" }], []]);
     expect(partidasPorAnotar(p.codigo)).toEqual([]);
-    expect(leerSala(p.codigo, p.tokens[0], 0, 500).logros).toEqual(["Primera victoria del día"]);
+    expect(leerSala(p.codigo, p.tokens[0], 0, 500).logros).toEqual([{ tipo: "sobre", texto: "Primera victoria del día" }]);
   });
 
   it("no se anota ni para un invitado, ni si alguien abandonó enseguida, ni en salas de amigos", () => {

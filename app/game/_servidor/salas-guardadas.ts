@@ -6,6 +6,7 @@
  */
 import { ejecutorDeSolicitudes } from "@/lib/solicitudes.mjs";
 import { SOBRES_POR_DIA } from "@/lib/tcg/coleccion";
+import type { Logro } from "@/lib/tcg/misiones";
 import {
   ErrorDeSala,
   exportarSala,
@@ -104,7 +105,7 @@ async function entregar(codigo: string): Promise<void> {
       fijarPremio(codigo, (await darSobre(await ejecutorDeSolicitudes(), { ...premio, tope: SOBRES_POR_DIA })) as "dado" | "tope");
     }
     if (partidas.length) {
-      const logros: [string[], string[]] = [[], []];
+      const logros: [Logro[], Logro[]] = [[], []];
       for (const p of partidas) {
         logros[p.jugador] = await anotarYPremiar(p);
       }
