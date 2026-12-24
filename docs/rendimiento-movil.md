@@ -34,8 +34,20 @@ Cómo se mide el catálogo y el juego en un celular, qué se encontró el 2026-1
 - **La mesa del juego se pedía al pulsar «Jugar».** Ahora baja mientras se mira el menú
   (`components/game/adelantar-mesa.ts`), salvo con ahorro de datos o en 2G (`lib/conexion.ts`).
 
+## En celulares reales
+
+Cada visita mide cuánto tardó en ver la primera carta del catálogo y la mesa del juego (`lib/anotar-espera.ts`). Se guarda como
+contadores por mes, dispositivo y medio segundo (`lib/esperas.mjs`), sin nada de la persona, y no se mide a quien pide «No rastrear».
+Tampoco cuentan las pestañas que estuvieron ocultas ni las visitas que llegaron al catálogo desde otra página del sitio. En la VPS:
+
+```bash
+cd ~/.local/share/vtuberdex-auto/web && set -a && . <(sudo cat /etc/vtuberdex.env) && set +a && npm run informe:velocidad
+```
+
+`mediana_s` es lo que espera como mucho la mitad de las visitas; `p75_s`, 3 de cada 4.
+
 ## Pendiente
 
-- Medir en un celular real. Lo que queda del catálogo (de 5,3 a 6,3 s) es trabajo de la GPU por software y puede que ahí
-  no exista.
+- Comparar esas cifras con las de arriba. Lo que queda del catálogo (de 5,3 a 6,3 s) es trabajo de la GPU por software y puede que en
+  un celular real no exista.
 - Queda un salto de 0,03 en algunas cargas, cuando llega la tipografía de la cabecera.
