@@ -3,9 +3,11 @@
 import { dbConDiario } from "@/lib/diario.mjs";
 import { fichaActivaPorId } from "@/lib/mi-ficha.mjs";
 import { ejecutorDeSolicitudes } from "@/lib/solicitudes.mjs";
+import { logroPorId } from "@/lib/tcg/logros";
 import { diaDe } from "@/lib/tcg/misiones";
 import { clasificar, diasDeTemporada, DIVISIONES, marcaDe, nivelDeDivision, premiosDeTemporadas, temporadaDe, type DiaDeJuego, type Puesto } from "@/lib/tcg/temporadas";
 import type { DefCarta } from "@/lib/tcg/tipos";
+import { adornos } from "@/server/src/tcg-adornos.mjs";
 import { fichasPorCuenta } from "@/server/src/tcg-cuentas.mjs";
 import { historiaPorDias, mesPorDias } from "@/server/src/tcg-partidas.mjs";
 import { darSobre, origenesPorDar } from "@/server/src/tcg-sobres.mjs";
@@ -95,7 +97,7 @@ export async function cerrarTemporadas(cuenta: string, dias: DiaDeJuego[]): Prom
     : null;
 }
 
-export type FilaDeTabla = { puesto: number; nombre: string; slug: string; fans: number; victorias: number; yo?: true; carta?: DefCarta };
+export type FilaDeTabla = { puesto: number; nombre: string; slug: string; /** El título que lleva puesto. */ titulo?: string; fans: number; victorias: number; yo?: true; carta?: DefCarta };
 export type Clasificacion = { temporada: string; diasRestantes: number; tabla: FilaDeTabla[]; yo: FilaDeTabla | null; jugadores: number; anterior: { temporada: string; podio: FilaDeTabla[] } | null };
 
 const VISIBLES = 50;
@@ -105,9 +107,11 @@ export async function clasificacionPara(cuenta: string | null): Promise<Clasific
   const hoy = hoyEnElJuego();
   const temporada = temporadaDe(hoy);
   const { cartas } = await catalogo();
+  const puestos = (await adornos(await ejecutorDeSolicitudes())) as Map<string, { titulo: string | null }>;
   const publica = (p: Fila): FilaDeTabla => {
+    const titulo = logroPorId(puestos.get(p.cuenta)?.titulo ?? "")?.titulo;
     const carta = p.puesto <= 3 ? cartas.get(`v:${p.id}`)?.def : undefined;
-    return { puesto: p.puesto, nombre: p.nombre, slug: p.slug, fans: p.fans, victorias: p.victorias, ...(p.cuenta === cuenta ? { yo: true as const } : {}), ...(carta ? { carta } : {}) };
+    return { puesto: p.puesto, nombre: p.nombre, slug: p.slug, fans: p.fans, victorias: p.victorias, ...(titulo ? { titulo } : {}), ...(p.cuenta === cuenta ? { yo: true as const } : {}), ...(carta ? { carta } : {}) };
   };
   const tabla = await tablaDe(temporada);
   const mia = tabla.find((p) => p.cuenta === cuenta);

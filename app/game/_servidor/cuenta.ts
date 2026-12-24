@@ -32,6 +32,7 @@ import { anularToken, consumirToken, crearToken, envioPermitido } from "@/server
 
 import { albumDe } from "./album";
 import { abrirSobreDe, cartasDeLaColeccion, catalogo, coleccionDe } from "./coleccion";
+import { cobrarLogros, llevarTitulo } from "./logros";
 import { perfilDe } from "./perfil";
 import { progresoDeCuenta } from "./progreso";
 import { cerrarTemporadas, clasificacionPara, enTemporada, historiaDe } from "./temporadas";
@@ -164,6 +165,8 @@ export function verCuenta(request: Request): Promise<Response> {
     const historia = await historiaDe(yo.cuenta);
     // Antes de contar los sobres: al empezar el mes, la primera visita cobra los de la temporada anterior.
     const cierre = await cerrarTemporadas(yo.cuenta, historia);
+    // Los que no dependen de un duelo (cartas reunidas, el podio de un mes) se cobran al volver al menú.
+    const logros = (await cobrarLogros(yo.cuenta)).map(({ titulo, sobre }) => ({ titulo, sobre: Boolean(sobre) }));
     const mazos: MazoRemoto[] = [];
     for (const { id, datos } of await mazosDeCuenta(await ejecutorDeSolicitudes(), yo.cuenta)) {
       const mazo = leerMazo(datos);
@@ -180,6 +183,7 @@ export function verCuenta(request: Request): Promise<Response> {
       temporada: await enTemporada(yo.cuenta, historia),
       tutorial: await tutorialPendiente(yo.cuenta),
       ...(cierre ? { cierre } : {}),
+      ...(logros.length ? { logros } : {}),
     });
   });
 }
@@ -277,6 +281,18 @@ export function verPerfil(request: Request): Promise<Response> {
       return fallo(404, "sin_perfil", "Ese VTuber todavía no juega.");
     }
     return responder({ nombre: cartas.get(clave)?.def.nombre, slug, propio: cuenta === yo.cuenta, perfil: await perfilDe(cuenta) });
+  });
+}
+
+/** `{ titulo }`: el id del logro cuyo título quiere llevar, o `null` para no llevar ninguno. */
+export function cambiarPerfil(request: Request): Promise<Response> {
+  return atender(request, async (cuerpo) => {
+    const yo = await quienEs(request);
+    if (!yo) {
+      return SIN_SESION();
+    }
+    const titulo = typeof cuerpo.titulo === "string" ? cuerpo.titulo : null;
+    return (await llevarTitulo(yo.cuenta, titulo)) ? responder({ titulo }) : fallo(403, "titulo_ajeno", "Todavía no has conseguido ese título.");
   });
 }
 

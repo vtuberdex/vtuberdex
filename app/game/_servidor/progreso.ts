@@ -9,6 +9,7 @@ import { anotarPartida, cartasJugadas, diasJugados, partidasDesde } from "@/serv
 import { darSobre, origenesPorDar } from "@/server/src/tcg-sobres.mjs";
 
 import { catalogo, clavesDe } from "./coleccion";
+import { cobrarLogros } from "./logros";
 import { hoyEnElJuego, historiaDe } from "./temporadas";
 
 const MAESTRIAS_A_LA_VEZ = 3;
@@ -41,7 +42,13 @@ export async function anotarYPremiar({ cuenta, duelo, resultado, ia, turnos, con
     const n = textos.filter((x) => x === t).length;
     return { tipo: "sobre", texto: n > 1 ? `${t} (${n} sobres)` : t };
   });
-  return [...fansGanados(antes, await historiaDe(cuenta), temporadaDe(dia)), ...sobres, ...(await maestriasRecien(cuenta, claves, resultado === "victoria"))];
+  const titulos = (await cobrarLogros(cuenta)).map((l): Logro => ({ tipo: "titulo", texto: `Título «${l.titulo}»${l.sobre ? " y un sobre" : ""}` }));
+  return [
+    ...fansGanados(antes, await historiaDe(cuenta), temporadaDe(dia)),
+    ...sobres,
+    ...titulos,
+    ...(await maestriasRecien(cuenta, claves, resultado === "victoria")),
+  ];
 }
 
 /** Los fans que sumó, y la división si acaba de entrar en ella. Nada si ya llegó al tope de hoy. */

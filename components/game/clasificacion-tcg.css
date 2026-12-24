@@ -78,3 +78,6 @@
 @keyframes cla-cae { from { opacity: 0; transform: translateY(-120px) rotate(-14deg); } }
 @keyframes cla-llena { from { clip-path: inset(0 100% 0 0); } }
 @media (prefers-reduced-motion: reduce) { .cla * { animation: none !important; transition: none !important; } }
+.cla-tabla th i { margin-left: 10px; }
+.cla i { font-size: 13px; font-style: normal; font-weight: 400; color: #ffd27a; }
+@media (max-width: 560px) { .cla-tabla th i { display: block; margin-left: 0; } }

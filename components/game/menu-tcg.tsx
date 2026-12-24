@@ -76,7 +76,7 @@ export function JuegoTcg({
   const apoyos = useMemo(() => cartasDeApoyo(apoyo), [apoyo]);
   const [modo, setModo] = useState<Modo>({ tipo: "menu" });
   const cuentaTcg = useCuentaTcg();
-  const { cuenta, coleccion, sobres, progreso, temporada, cierre, refrescar } = cuentaTcg;
+  const { cuenta, coleccion, sobres, progreso, temporada, cierre, titulos, refrescar } = cuentaTcg;
   // Lo que un invitado tenga guardado en el navegador no se juega: solo cuentan las cartas de una colección.
   const mazo = cuenta ? (cuentaTcg.abierto?.mazo ?? null) : null;
   const [codigo, setCodigo] = useState("");
@@ -342,6 +342,16 @@ export function JuegoTcg({
             <p role="status" className="rounded-2xl p-4 text-center font-semibold text-[#fff1c4] shadow-[inset_0_0_0_1.5px_#ffd27a]">
               Cerraste {mesDe(cierre.temporada)} en {cierre.division}: te llevas {cierre.sobres === 1 ? "1 sobre" : `${cierre.sobres} sobres`}.
             </p>
+          ) : null}
+
+          {titulos.length ? (
+            <Link
+              href="/game/perfil"
+              className="rounded-2xl bg-[linear-gradient(100deg,#ff5c8a,#8d5be0)] p-4 text-center font-semibold text-white shadow-[0_0_30px_rgba(255,92,138,0.35)] transition hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+            >
+              {titulos.length === 1 ? `Conseguiste el título «${titulos[0].titulo}»` : `Conseguiste ${titulos.length} títulos nuevos`}
+              {titulos.some((t) => t.sobre) ? ", con sobre" : ""}. Elige cuál llevar.
+            </Link>
           ) : null}
 
           {cuenta && sobres.length ? (

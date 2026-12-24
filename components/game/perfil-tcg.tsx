@@ -12,6 +12,7 @@ import type { DefCarta } from "@/lib/tcg/tipos";
 import { CartaAmpliada } from "./carta-ampliada";
 import { type ErrorDeCuenta, pedirCuenta } from "./cuenta-tcg";
 import { Estrellas } from "./estrellas";
+import { LogrosTcg } from "./logros-tcg";
 import { MiniCarta } from "./mini-carta";
 import { SinCuenta } from "./sin-cuenta";
 import "./perfil-tcg.css";
@@ -112,6 +113,15 @@ export function PerfilTcg({ slug }: { slug?: string }) {
   const [error, setError] = useState<string | null>(null);
   const [ampliada, setAmpliada] = useState<DefCarta | null>(null);
   const [copiado, setCopiado] = useState(false);
+  const llevar = (titulo: string | null) => {
+    const poner = (t: string | null) => setDatos((d) => d && { ...d, perfil: { ...d.perfil, titulo: t } });
+    const antes = datos?.perfil.titulo ?? null;
+    poner(titulo);
+    pedirCuenta("POST", "/api/game/perfil", { titulo }).catch((e: ErrorDeCuenta) => {
+      poner(antes);
+      setError(e.message);
+    });
+  };
 
   useEffect(() => {
     let vivo = true;
@@ -132,6 +142,7 @@ export function PerfilTcg({ slug }: { slug?: string }) {
     return <SinCuenta titulo="Perfil de jugador" />;
   }
   const perfil = datos?.perfil;
+  const titulo = perfil?.logros.find((l) => l.id === perfil.titulo)?.titulo;
   const copiar = async () => {
     await navigator.clipboard.writeText(`${window.location.origin}/game/perfil/${datos?.slug}`).then(
       () => setCopiado(true),
@@ -148,7 +159,8 @@ export function PerfilTcg({ slug }: { slug?: string }) {
           </button>
         ) : null}
       </header>
-      {error ? <p role="alert">{error}</p> : !perfil ? <p role="status">Buscando el perfil…</p> : null}
+      {error ? <p role="alert">{error}</p> : null}
+      {!error && !perfil ? <p role="status">Buscando el perfil…</p> : null}
       {datos && perfil ? (
         <>
           <section className="prf-portada">
@@ -158,7 +170,10 @@ export function PerfilTcg({ slug }: { slug?: string }) {
               </div>
             ) : null}
             <div className="prf-resumen">
-              <h1>{datos.nombre}</h1>
+              <div>
+                <h1>{datos.nombre}</h1>
+                {titulo ? <p className="prf-titulo">{titulo}</p> : null}
+              </div>
               <Temporada perfil={perfil} />
               <Marca perfil={perfil} />
               {perfil.propias[0] ? (
@@ -179,6 +194,8 @@ export function PerfilTcg({ slug }: { slug?: string }) {
               </div>
             </section>
           ))}
+
+          <LogrosTcg logros={perfil.logros} puesto={perfil.titulo} llevar={datos.propio ? llevar : undefined} />
 
           {perfil.cartas.length ? (
             <section className="prf-maestria">

@@ -3,7 +3,7 @@
 import { describe, expect, test } from "vitest";
 
 import { actuacionVacia, type Conteo } from "./conteo";
-import { diaDe, eventoDe, lunesDe, MISIONES_POR_DIA, misionesDe, premiosDe, progresoDe, rachaDe, sumarDias, type PartidaAnotada } from "./misiones";
+import { diaDe, eventoDe, lunesDe, MISIONES_POR_DIA, mejorRachaDe, misionesDe, premiosDe, progresoDe, rachaDe, sumarDias, type PartidaAnotada } from "./misiones";
 
 const HOY = "2026-12-24"; // jueves
 const partida = (dia: string, resultado: PartidaAnotada["resultado"] = "derrota", conteo: Partial<Conteo> = {}): PartidaAnotada => ({
@@ -72,4 +72,9 @@ describe("premios", () => {
     expect(origenes([partida(HOY)], dias(8))).toEqual([]);
     expect(origenes([], dias(7, "2026-12-23"))).toEqual([]);
   });
+});
+
+test("la mejor racha de días no es la de ahora, sino la más larga", () => {
+  expect(mejorRachaDe([])).toBe(0);
+  expect(mejorRachaDe(["2026-12-24", "2026-12-03", "2026-12-01", "2026-12-02", "2026-11-30"])).toBe(4);
 });

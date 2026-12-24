@@ -15,6 +15,7 @@ vi.mock("@/app/game/_servidor/coleccion", () => ({
   coleccionDe: async () => ({ vtubers: {}, apoyo: {} }),
   cartasDeLaColeccion: async () => ({}),
   abrirSobreDe: async () => null,
+  catalogo: async () => ({ cartas: new Map() }),
 }));
 vi.mock("@/lib/solicitudes.mjs", () => ({ ejecutorDeSolicitudes: async () => h.e }));
 
