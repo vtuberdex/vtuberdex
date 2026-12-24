@@ -113,6 +113,9 @@ import {
   subirFondoDeFichaRuta,
   subirImagenArmaRuta,
   balanceTcgRuta,
+  cerrarCodigoRuta,
+  codigosTcgRuta,
+  crearCodigoRuta,
   metasTcgRuta,
   ponerEventoRuta,
   ponerMisionesRuta,
@@ -721,6 +724,7 @@ const GET_FIJAS = new Map([
   ["tcg", () => listarTcgRuta()],
   ["tcg/balance", (request) => balanceTcgRuta(request)],
   ["tcg/metas", () => metasTcgRuta()],
+  ["tcg/codigos", () => codigosTcgRuta()],
 ]);
 
 /** Rutas GET con parámetros, después de las fijas. */
@@ -869,6 +873,9 @@ function postConSesion(request, partes, usuario) {
   if (coincide(partes, ["tcg", "armas"])) {
     return crearArmaRuta(request, usuario);
   }
+  if (coincide(partes, ["tcg", "codigos"])) {
+    return crearCodigoRuta(request, usuario);
+  }
   return noSoportada(partes);
 }
 
@@ -926,6 +933,9 @@ export async function DELETE(request, context) {
   }
   if (coincide(partes, ["tcg", "metas", "evento", "*"])) {
     return quitarEventoRuta(partes[3]);
+  }
+  if (coincide(partes, ["tcg", "codigos", "*"])) {
+    return cerrarCodigoRuta(partes[2]);
   }
   return noSoportada(partes);
 }

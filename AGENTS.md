@@ -369,6 +369,10 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   y la lista de donde salen las tres misiones del día. Sin nada guardado valen los del código. El texto de una meta sale de su métrica y su número, no se
   escribe. Lo que ya empezó no cambia: el evento se edita hasta el domingo anterior y las misiones nuevas valen desde mañana (`tcg_misiones` guarda una
   lista por fecha de inicio). El calendario del juego (día de Chile, lunes) está en `shared/tcg-dias.mjs`.
+- **Códigos de regalo** (`shared/tcg-codigos.mjs`, `server/src/tcg-codigos.mjs`, `app/game/_servidor/codigos.ts`, `canje-tcg.tsx`, `POST /api/game/codigo`):
+  se crean en el mantenedor (pestaña Juego TCG) a nombre de un VTuber, con 1 a 3 sobres por persona, cupo y hora de cierre, y se dictan en directo. Una vez
+  por cuenta y 3 códigos al día; todo se comprueba en la misma escritura que apunta el canje. Los sobres llevan `origen` `codigo:<código>:n`. El enlace
+  `/game/sobres?codigo=` deja el boleto escrito y se recuerda en el navegador hasta que se entra con la ficha.
 - **Balance de las cartas** (mantenedor, pestaña Habilidades TCG; `server/src/tcg-balance.mjs`, `lib/tcg/balance.ts`): victorias, dueños y mazos por
   carta, solo con Duelos Aleatorios de gente con cuenta (`tcg_partida`). Se señala una carta cuando su intervalo de Wilson al 99 % no contiene lo
   normal, y lo normal es la media de TODAS las cartas jugadas, no 50 %: quien gana baja más cartas. Con menos de 20 partidas no se juzga.

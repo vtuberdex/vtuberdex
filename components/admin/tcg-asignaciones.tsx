@@ -142,15 +142,21 @@ export function AsignacionesTcg({
 }
 
 /** Busca fichas del catálogo (incluye borradores) para elegir a cuál asignar. */
-function BuscadorDeFicha({ token, onElegir }: Readonly<{ token: string; onElegir: (f: Elegida) => void }>) {
+/** `soloFichas`: sin cartas de apoyo entre los resultados. */
+export function BuscadorDeFicha({
+  token,
+  onElegir,
+  etiqueta = "Asignar a un VTuber o carta de apoyo",
+  soloFichas = false,
+}: Readonly<{ token: string; onElegir: (f: Elegida) => void; etiqueta?: string; soloFichas?: boolean }>) {
   const [q, setQ] = useState("");
   const [resultados, setResultados] = useState<VtuberCard[]>([]);
   const apoyos = useMemo(() => {
     const texto = sinTildes(q.trim());
-    return texto.length < 2
+    return soloFichas || texto.length < 2
       ? []
       : CARTAS_DE_APOYO.filter((c) => sinTildes(`${c.codigo} ${c.nombre} ${TIPO_APOYO[c.tipo]}`).includes(texto)).slice(0, 4);
-  }, [q]);
+  }, [q, soloFichas]);
 
   useEffect(() => {
     const texto = q.trim();
@@ -174,12 +180,12 @@ function BuscadorDeFicha({ token, onElegir }: Readonly<{ token: string; onElegir
   return (
     <div className="relative">
       <label className="block text-xs uppercase tracking-[0.14em] text-dex-muted">
-        Asignar a un VTuber o carta de apoyo
+        {etiqueta}
         <input
           className={inputClass}
           value={q}
           onChange={(ev) => setQ(ev.target.value)}
-          placeholder="Busca por nombre, #número, «Escenario» o SUP-…"
+          placeholder={soloFichas ? "Busca por nombre o #número" : "Busca por nombre, #número, «Escenario» o SUP-…"}
         />
       </label>
       {resultados.length + apoyos.length > 0 && (

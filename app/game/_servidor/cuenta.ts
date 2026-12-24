@@ -34,6 +34,7 @@ import { anularToken, consumirToken, crearToken, envioPermitido } from "@/server
 
 import { albumDe, fabricar, reciclar } from "./album";
 import { abrirSobreDe, cartasDeLaColeccion, catalogo, coleccionDe } from "./coleccion";
+import { regaloDe } from "./codigos";
 import { apuntarse, borrarse, copaDeLaSemana, copaParaMenu, entrarEnDuelo } from "./copa";
 import { draftDeHoy, draftParaMenu, elegirCarta, empezarDuelo } from "./draft";
 import { cerrarGuerras, guerraParaMenu, llevarMarco, unirse } from "./guerra";
@@ -63,9 +64,11 @@ export const cookieDeSesion = (request: Request, token: string) => cookie(reques
 
 const tokenDe = (request: Request) => new RegExp(`(?:^|;\\s*)${COOKIE}=([\\w-]+)`).exec(request.headers.get("cookie") ?? "")?.[1] ?? null;
 
-const mapas = globalThis as unknown as { __vtdTcgPedir?: Map<string, number[]>; __vtdTcgEntrar?: Map<string, number[]> };
+const mapas = globalThis as unknown as { __vtdTcgPedir?: Map<string, number[]>; __vtdTcgEntrar?: Map<string, number[]>; __vtdTcgCanjear?: Map<string, number[]> };
 const pedidosAgotados = limitePorRed((mapas.__vtdTcgPedir ??= new Map()));
 export const entradasAgotadas = limitePorRed((mapas.__vtdTcgEntrar ??= new Map()));
+/** Más holgado que entrar: en un directo escriben muchos desde la misma red (una convención, una universidad). */
+const canjesAgotados = limitePorRed((mapas.__vtdTcgCanjear ??= new Map()), { maximo: 30 });
 const DEMASIADOS = () => fallo(429, "demasiados_intentos", "Demasiados intentos desde esta red. Espera unos minutos.");
 
 /** Envuelve una ruta: origen permitido, cuerpo JSON y 503 si falla la base. */
@@ -388,6 +391,24 @@ export function cambiarPerfil(request: Request): Promise<Response> {
     }
     const titulo = typeof cuerpo.titulo === "string" ? cuerpo.titulo : null;
     return (await llevarTitulo(yo.cuenta, titulo)) ? responder({ titulo }) : fallo(403, "titulo_ajeno", "Todavía no has conseguido ese título.");
+  });
+}
+
+/** `{ codigo }`: canjea el código que dio un VTuber por sus sobres. */
+export function canjear(request: Request): Promise<Response> {
+  return atender(request, async (cuerpo) => {
+    const yo = await quienEs(request);
+    if (!yo) {
+      return SIN_SESION();
+    }
+    if (canjesAgotados(ipDelCliente(request.headers))) {
+      return DEMASIADOS();
+    }
+    const regalo = await regaloDe(yo.cuenta, cuerpo.codigo);
+    if (typeof regalo === "string") {
+      return fallo(409, "no_se_puede", regalo);
+    }
+    return responder({ regalo, sobres: await sobresDeCuenta(await ejecutorDeSolicitudes(), yo.cuenta) });
   });
 }
 

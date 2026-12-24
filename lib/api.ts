@@ -511,6 +511,10 @@ export type EventoTcgAdmin = EventoSemanal & { semana: string };
 /** `misiones` son las que valen mañana; `null` = las de siempre. */
 export type MetasTcgAdmin = { hoy: string; eventos: EventoTcgAdmin[]; misionesHoy: Meta[] | null; misiones: Meta[] | null };
 
+/** Un código que regala sobres (`server/src/tcg-codigos.mjs`). Las fechas van en ms. */
+export type CodigoTcgAdmin = { codigo: string; nombre: string; sobres: number; personas: number; canjes: number; creado: number; vence: number };
+export type CodigosTcgAdmin = { codigos: CodigoTcgAdmin[]; nuevo?: string };
+
 /** Tipos de carta que se crean en el mantenedor («hechizo» = Canje). */
 export type TipoCartaCreada = "vtuber" | "arma" | "escenario" | "hechizo";
 
@@ -1082,6 +1086,16 @@ export const api = {
   },
   guardarMisionesTcg(token: string, misiones: Meta[]) {
     return request<MetasTcgAdmin>("/api/admin/tcg/metas/misiones", { method: "PUT", headers: bearer(token), body: JSON.stringify({ misiones }) });
+  },
+  codigosTcg(token: string) {
+    return request<CodigosTcgAdmin>("/api/admin/tcg/codigos", { headers: bearer(token) });
+  },
+  /** `slug`: quién regala; sin él, el VTuberDex. */
+  crearCodigoTcg(token: string, codigo: { slug?: string; sobres: number; personas: number; horas: number }) {
+    return request<CodigosTcgAdmin>("/api/admin/tcg/codigos", { method: "POST", headers: bearer(token), body: JSON.stringify(codigo) });
+  },
+  cerrarCodigoTcg(token: string, codigo: string) {
+    return request<CodigosTcgAdmin>(`/api/admin/tcg/codigos/${codigo}`, { method: "DELETE", headers: bearer(token) });
   },
   /** Mantenedor: habilidades del TCG y a qué cartas están asignadas. */
   tcg(token: string) {
