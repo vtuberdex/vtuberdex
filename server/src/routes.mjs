@@ -74,6 +74,7 @@ import {
   quitarImagenDeArma,
 } from "./tcg-habilidades.mjs";
 import { balanceTcg } from "./tcg-balance.mjs";
+import { actividadTcg } from "./tcg-actividad.mjs";
 import { cerrarCodigo, crearCodigo, listarCodigos } from "./tcg-codigos.mjs";
 import { destacadasParaAdmin, ponerDestacada } from "./tcg-destacada.mjs";
 import { metasParaAdmin, ponerEvento, ponerMisiones, quitarEvento } from "./tcg-metas.mjs";
@@ -535,6 +536,7 @@ function rutasDeSolicitudes({ router, db, imageRoot, solicitudes, requireAdmin }
     }),
   );
   router.get("/admin/tcg/balance", requireAdmin, tcg((req) => balanceTcg(solicitudes, db, { dias: req.query.dias })));
+  router.get("/admin/tcg/actividad", requireAdmin, tcg((req) => actividadTcg(solicitudes, db, { dias: req.query.dias })));
   router.get("/admin/tcg/codigos", requireAdmin, tcg(() => listarCodigos(solicitudes)));
   router.post("/admin/tcg/codigos", requireAdmin, tcg((req) => crearCodigo(solicitudes, db, req.body, req.user.username)));
   router.delete("/admin/tcg/codigos/:codigo", requireAdmin, tcg((req) => cerrarCodigo(solicitudes, req.params.codigo)));

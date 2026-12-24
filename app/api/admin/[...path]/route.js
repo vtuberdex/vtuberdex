@@ -97,6 +97,7 @@ import {
   subirEmblema,
 } from "./facciones-rutas.js";
 import {
+  actividadTcgRuta,
   asignarRuta,
   crearArmaRuta,
   crearHabilidadRuta,
@@ -726,6 +727,7 @@ const GET_FIJAS = new Map([
   ["tcg", () => listarTcgRuta()],
   ["tcg/balance", (request) => balanceTcgRuta(request)],
   ["tcg/metas", () => metasTcgRuta()],
+  ["tcg/actividad", (request) => actividadTcgRuta(request)],
   ["tcg/codigos", () => codigosTcgRuta()],
   ["tcg/destacadas", () => destacadasTcgRuta()],
 ]);

@@ -376,6 +376,8 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
 - **Carta destacada de la semana** (`lib/tcg/destacada.ts`, `server/src/tcg-destacada.mjs`, `destacada-tcg.tsx`): se elige en el mantenedor (pestaña Juego
   TCG) y, si no, sale al azar con la semana, nunca el jefe. Cuando una carta del sobre es de su rareza, 1 de cada 4 veces es ella (`PARTE_DESTACADA`); la
   probabilidad de cada rareza no cambia. Va en la portada del sobre y en el menú.
+- **Actividad del juego** (mantenedor, pestaña Juego TCG; `server/src/tcg-actividad.mjs`, `tcg-actividad.tsx`): jugadores por día (nuevos y de antes), sobres
+  abiertos y quién vuelve, por la semana del primer duelo. Se calcula de `tcg_partida` y `tcg_sobre`: no se registra nada nuevo, y los invitados no salen.
 - **Balance de las cartas** (mantenedor, pestaña Habilidades TCG; `server/src/tcg-balance.mjs`, `lib/tcg/balance.ts`): victorias, dueños y mazos por
   carta, solo con Duelos Aleatorios de gente con cuenta (`tcg_partida`). Se señala una carta cuando su intervalo de Wilson al 99 % no contiene lo
   normal, y lo normal es la media de TODAS las cartas jugadas, no 50 %: quien gana baja más cartas. Con menos de 20 partidas no se juzga.
