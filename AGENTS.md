@@ -1410,6 +1410,9 @@ estructurados que genera el servidor (`lib/seo.ts` puro y probado; `lib/seo-dato
   `WebGLBoundary` avisa y se baja el respaldo en su chunk. Si el contexto se PIERDE, `webgl-recovery.ts` remonta y solo al agotar los intentos pasa al 2D.
   En 3D, la lista `sr-only` de enlaces (`data-testid="binder-link"`) queda en el DOM: es la accesibilidad y lo que ve un rastreador; en 2D las
   cartas ya son enlaces. Para probarlo: Chromium con `--disable-gpu --disable-software-rasterizer --disable-3d-apis`.
+- **Sin WebGL, el duelo se juega en la mesa 2D** (`components/game/mesa-plana.tsx`): si `MesaTres` lanza al construirse, `juego-tcg.tsx` monta la
+  plana, que solo ofrece lo que devuelve `accionesLegales` (una regla nueva del motor no la toca). El HUD es el mismo. Lo que una carta enseña en
+  la mesa (stats, reposo, bloqueo) sale de `vivo.ts` para las dos mesas.
   `prefers-reduced-motion` ya no cambia nada de la carta (no hay niveles de calidad). jsdom no tiene WebGL, así que `test/setup.ts` sustituye el `<Canvas>` de R3F por una caja
   inerte (`data-testid="r3f-canvas"`); lo que se prueba es el contrato de DOM, no la escena.
 - **El canvas NO corre a 60 fps continuos, y un `contextlost` ya no es permanente.** Antes el
