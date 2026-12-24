@@ -293,6 +293,11 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
 - **Duelo Aleatorio** (`POST /api/game/duelo`, `buscarDuelo`): es una sala con `azar`; empareja con quien esté buscando y vivo (preguntó hace
   menos de 5 s), nunca a una cuenta consigo misma. A los 20 s sin nadie, el sondeo sienta a la IA (`sentarIa`), que juega EN EL SERVIDOR, una
   jugada por consulta: lo que se gane ahí no se puede falsificar, a diferencia de «Jugar contra la IA» (todo en el navegador, sin premio).
+- **Reto por enlace** (`/game/reto/:codigo`, `retoDe`): la sala con un amigo, con el nombre de quien reta en el título para la vista previa. No se
+  puede aceptar mientras quien reta no tenga la página abierta (al pasar a WhatsApp deja de sondear): le correría el reloj sin verlo.
+- **Niveles de la IA** (`lib/tcg/niveles-ia.ts`): Fácil (la primera partida), Normal (`ia.ts`, también la del Duelo Aleatorio) y Difícil (prueba
+  cada jugada en una copia rebarajada, hasta 45 ms). Medido: la fácil gana 18 de cada 100 a la normal; la difícil, 75. **Partida rápida**
+  (`REGLAS_RAPIDAS`): 20 PV y 3 Viewers, contra la IA y en retos; mediana de 23 turnos contra 32. El Duelo Aleatorio es siempre normal.
 - **Cuenta** (`server/src/tcg-cuentas.mjs`, HTTP en `app/game/_servidor/cuenta.ts`, pantalla `/game/entrar`): SOLO VTubers inscritos (mad,
   2026-12-24); el resto juega como invitado. Código al correo de la ficha (propósito `juego`, 1 h, un uso; el correo lleva botón y código porque
   se lee en el teléfono y se juega en el ordenador) → cookie `vtd_tcg` de 90 días. La cuenta cuelga de la FICHA (`tcg_cuenta_ficha`), no del

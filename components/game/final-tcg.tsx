@@ -13,6 +13,8 @@ type Resultado = "victoria" | "derrota" | "empate";
 type Props = Pick<Estado, "ganador" | "turno"> & {
   motivo: string | null;
   revancha?: () => void;
+  /** Ganada a la IA: la siguiente, un nivel más difícil. */
+  subir?: { texto: string; hacer: () => void };
   salir: () => void;
   /** Duelo Aleatorio ganado: qué pasó con el sobre. */
   premio?: Premio;
@@ -195,7 +197,7 @@ function Particulas({ resultado }: { resultado: Resultado }) {
 }
 
 /** Cierre de partida local y en sala. El diálogo mantiene el foco fuera de la mesa. */
-export function FinalTcg({ ganador, turno, motivo, revancha, salir, premio, logros = [] }: Props) {
+export function FinalTcg({ ganador, turno, motivo, revancha, subir, salir, premio, logros = [] }: Props) {
   const dialogo = useRef<HTMLDialogElement>(null);
   const masSobres = logros.some((l) => l.tipo === "sobre");
   const resultado = ganador === 0 ? "victoria" : ganador === 1 ? "derrota" : "empate";
@@ -227,6 +229,7 @@ export function FinalTcg({ ganador, turno, motivo, revancha, salir, premio, logr
         <div className="vtd-acciones">
           {(premio === "dado" || masSobres) && <Link href="/game/sobres" onClick={salir}>{masSobres ? "Abrir sobres" : "Abrir sobre"}</Link>}
           {premio === "invitado" && <Link href="/game/entrar" onClick={salir}>Entrar con mi ficha</Link>}
+          {subir && <button type="button" onClick={subir.hacer}>{subir.texto}</button>}
           {revancha && <button type="button" onClick={revancha}>Revancha</button>}
           <button type="button" onClick={salir}>Volver al menú</button>
         </div>
