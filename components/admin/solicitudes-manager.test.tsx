@@ -542,30 +542,104 @@ describe("SolicitudesManager: resolver", () => {
 });
 
 describe("RechazosPanel", () => {
-  test("se pide al abrirlo y muestra formulario, código y campos, sin datos personales", async () => {
-    mocks.rechazosDeSolicitudes.mockResolvedValue({
-      dias: 7,
-      total: 3,
-      porCodigo: [
-        {
-          formulario: "inscripcion",
-          codigo: "payload_invalido",
-          status: 400,
-          n: 3,
-        },
-      ],
-      porCampo: [{ formulario: "inscripcion", campo: "socials.0.url", n: 2 }],
-      ultimo: null,
-    });
+  const EMBUDO = {
+    pasos: [
+      { paso: 1, n: 20 },
+      { paso: 2, n: 15 },
+      { paso: 3, n: 10 },
+      { paso: 4, n: 9 },
+      { paso: 5, n: 4 },
+    ],
+    porEnlace: 6,
+    enviadas: 3,
+    pendientes: 1,
+    porDispositivo: [
+      { navegador: "safari", so: "ios", empezaron: 12, enviaron: 0 },
+    ],
+    faltas: [{ paso: 3, campo: "socials", motivo: "invalido", n: 5 }],
+    fallos: [
+      { paso: 4, codigo: "imagen_tipo", navegador: "safari", so: "ios", n: 4 },
+    ],
+  };
+  const DATOS = {
+    dias: 7,
+    total: 3,
+    porCodigo: [
+      {
+        formulario: "inscripcion",
+        codigo: "payload_invalido",
+        status: 400,
+        n: 3,
+      },
+    ],
+    porCampo: [{ formulario: "inscripcion", campo: "socials.0.url", n: 2 }],
+    ultimo: null,
+    embudo: EMBUDO,
+  };
+  function abrir() {
     render(<RechazosPanel token="t" />);
     expect(mocks.rechazosDeSolicitudes).not.toHaveBeenCalled();
     const detalle = screen.getByTestId("rechazos-panel") as HTMLDetailsElement;
     detalle.open = true;
     fireEvent(detalle, new Event("toggle"));
+  }
+
+  test("se pide al abrirlo y muestra formulario, código y campos, sin datos personales", async () => {
+    mocks.rechazosDeSolicitudes.mockResolvedValue(DATOS);
+    abrir();
     expect(
       await screen.findByText("payload_invalido", { exact: false }),
     ).toBeTruthy();
     expect(screen.getByText(/socials\.0\.url/)).toBeTruthy();
     expect(mocks.rechazosDeSolicitudes).toHaveBeenCalledWith("t", 7);
+  });
+
+  test("muestra hasta qué paso llegan, con qué dispositivo no terminan y qué falla", async () => {
+    mocks.rechazosDeSolicitudes.mockResolvedValue(DATOS);
+    abrir();
+    const embudo = await screen.findByTestId("embudo-inscripcion");
+    expect(embudo).toHaveTextContent(/1\. Correo\s*20/);
+    expect(embudo).toHaveTextContent(/Enviada\s*3/);
+    expect(embudo).toHaveTextContent(/safari · ios\s*12\s*0/);
+    expect(embudo).toHaveTextContent(/paso 3 · socials \(invalido\) · 5/);
+    expect(embudo).toHaveTextContent(/paso 4 · imagen_tipo · safari\/ios · 4/);
+  });
+
+  test("copia el resumen como texto, para pegarlo en vez de mandar una captura", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    mocks.rechazosDeSolicitudes.mockResolvedValue(DATOS);
+    abrir();
+    fireEvent.click(await screen.findByRole("button", { name: /copiar/i }));
+    expect(await screen.findByText(/copiado/i)).toBeTruthy();
+    const texto = writeText.mock.calls[0][0] as string;
+    expect(texto).toContain("Últimos 7 días");
+    expect(texto).toContain("safari · ios: 12 empezaron, 0 enviaron");
+    expect(texto).toContain("paso 4 · imagen_tipo · safari/ios · 4");
+    expect(texto).toContain("inscripcion · payload_invalido (400) · 3");
+  });
+
+  test("sin nadie todavía lo dice, en vez de una tabla de ceros", async () => {
+    mocks.rechazosDeSolicitudes.mockResolvedValue({
+      ...DATOS,
+      total: 0,
+      porCodigo: [],
+      porCampo: [],
+      embudo: {
+        pasos: EMBUDO.pasos.map(({ paso }) => ({ paso, n: 0 })),
+        porEnlace: 0,
+        enviadas: 0,
+        pendientes: 0,
+        porDispositivo: [],
+        faltas: [],
+        fallos: [],
+      },
+    });
+    abrir();
+    expect(await screen.findByText(/todavía no hay visitas/i)).toBeTruthy();
+    expect(screen.getByText(/ningún rechazo registrado/i)).toBeTruthy();
   });
 });

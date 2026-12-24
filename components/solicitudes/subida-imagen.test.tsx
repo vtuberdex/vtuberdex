@@ -157,4 +157,27 @@ describe("SubidaImagen", () => {
       "true",
     );
   });
+
+  it("avisa al formulario qué falló, para poder contarlo", async () => {
+    normalizar.mockRejectedValue(new imagen.ErrorDeImagen("navegador"));
+    const alFallar = vi.fn();
+    render(
+      <SubidaImagen
+        formulario="inscripcion"
+        credencial="SESION"
+        tipo="logo"
+        campo="logoId"
+        etiqueta="Logo"
+        id=""
+        onId={vi.fn()}
+        alFallar={alFallar}
+      />,
+    );
+    await userEvent.upload(screen.getByTestId("archivo-logoId"), archivo());
+    await waitFor(() =>
+      expect(alFallar).toHaveBeenCalledWith(
+        expect.objectContaining({ codigo: "navegador" }),
+      ),
+    );
+  });
 });
