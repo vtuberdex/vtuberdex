@@ -60,4 +60,46 @@ describe("vista de un jugador", () => {
     expect(ev).toMatchObject({ tipo: "fin", ganador: 1 });
     expect(textoPara("{PV0}")).toBe("Tus PV llegaron a 0.");
   });
+
+  it("los números de carta no delatan qué carta es (se numeran DESPUÉS de barajar)", () => {
+    const e = partida();
+    // Antes: `c<n>` = posición en la lista del mazo, y la lista la conoce el navegador de su dueño.
+    const vt = Array.from({ length: 12 }, (_, i) => cartaDeFicha(ficha(i + 1)));
+    let x = 7;
+    const azar = () => ((x = (x * 16807) % 2147483647) / 2147483647);
+    const lista = armarMazo(vt, CARTAS_DE_APOYO, azar);
+    const todas = [...e.jugadores[0].mano, ...e.jugadores[0].mazo];
+    const numeros = todas.map((c) => Number(c.uid.slice(1))).sort((a, b) => a - b);
+    const aciertos = todas.filter((c) => lista[Number(c.uid.slice(1)) - numeros[0]] === c.def).length;
+    expect(aciertos).toBeLessThan(todas.length / 2);
+    expect(new Set([...todas, ...e.jugadores[1].mano, ...e.jugadores[1].mazo].map((c) => c.uid)).size).toBe(80);
+  });
+
+  it("al volver a barajar, las cartas que ya viste pierden su número", () => {
+    const e = partida();
+    const vistas = e.jugadores[1].mano.map((c) => c.uid);
+    const r = aplicarAccion(e, { tipo: "mulligan", jugador: 1 }).estado;
+    const ahora = [...r.jugadores[1].mano, ...r.jugadores[1].mazo].map((c) => c.uid);
+    expect(ahora).toHaveLength(40);
+    expect(ahora.filter((u) => vistas.includes(u))).toEqual([]);
+  });
+
+  it("solo viajan las definiciones de las cartas a la vista, y los mazos sin número real", () => {
+    const e = partida();
+    const v = vistaDe(e, 0);
+    const mias = new Set(e.jugadores[0].mano.map((c) => c.def));
+    expect(new Set(Object.keys(v.defs))).toEqual(new Set([...mias, CARTA_OCULTA]));
+    const reales = new Set(e.jugadores.flatMap((p) => p.mazo.map((c) => c.uid)));
+    expect([...v.jugadores[0].mazo, ...v.jugadores[1].mazo].some((c) => reales.has(c.uid))).toBe(false);
+  });
+
+  it("la insignia del rival no se sabe hasta que esa carta está a la vista", () => {
+    const e = partida();
+    const oculta = e.jugadores[1].mazo.find((c) => c.def.startsWith("VTD-") && !e.jugadores[0].mano.some((m) => m.def === c.def));
+    e.jugadores[1].insignia = oculta?.def;
+    e.jugadores[0].insignia = e.jugadores[0].mazo[0].def;
+    const v = vistaDe(e, 0);
+    expect(v.jugadores[1].insignia).toBeUndefined();
+    expect(v.jugadores[0].insignia).toBe(e.jugadores[0].insignia);
+  });
 });

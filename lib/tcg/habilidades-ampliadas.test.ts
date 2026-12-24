@@ -161,7 +161,8 @@ describe("mano y mazo", () => {
     expect(respuestaPorDefecto(r.estado)?.uids).toEqual(["z2"]);
     r = elegir(r.estado, ["z1"]);
     expect(r.estado.jugadores[0].mano.some((c) => c.uid === "z1")).toBe(true);
-    expect(r.estado.jugadores[0].mazo.some((c) => c.uid === "z2")).toBe(true);
+    // Por carta y no por número: buscar baraja, y al barajar las cartas del mazo cambian de número.
+    expect(r.estado.jugadores[0].mazo.some((c) => c.def === "ARMA2")).toBe(true);
   });
 
   it("Scry: el jugador ordena el tope y elige qué va al fondo; Reordenar deja el orden que quiera", () => {

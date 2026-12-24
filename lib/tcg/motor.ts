@@ -68,6 +68,22 @@ function barajar<T>(e: Estado, lista: T[]): void {
   }
 }
 
+/**
+ * Baraja un mazo y le da a cada carta un número (`uid`) NUEVO, en el orden en que quedó.
+ *
+ * Antes las cartas se numeraban al leer la lista del mazo, ANTES de barajar: `c7` era siempre la séptima de
+ * la lista, y como el online manda los números de las cartas tapadas, bastaba conocer la lista para leer el
+ * orden del mazo propio y la mano del rival (auditoría 2026-12-24). Renumerar en cada barajado cubre además
+ * las cartas que ya se vieron y vuelven al mazo (mulligan, Resub…). Son objetos nuevos: los eventos que
+ * nombran a la carta por su número anterior siguen valiendo para la animación.
+ */
+function barajarMazo(e: Estado, mazo: CartaEnJuego[]): void {
+  barajar(e, mazo);
+  for (let i = 0; i < mazo.length; i++) {
+    mazo[i] = { ...mazo[i], uid: `c${e.siguienteUid++}` };
+  }
+}
+
 function elegir<T>(e: Estado, lista: T[]): T | undefined {
   return lista.length ? lista[Math.floor(azar(e) * lista.length)] : undefined;
 }
@@ -271,7 +287,7 @@ export function crearPartida(op: OpcionesPartida): Resultado {
       def,
       dueno: j,
     }));
-    barajar(e, e.jugadores[j].mazo);
+    barajarMazo(e, e.jugadores[j].mazo);
     const insignia = op.insignias?.[j];
     if (insignia && defs[insignia]?.tipo === "vtuber" && op.mazos[j].includes(insignia)) {
       e.jugadores[j].insignia = insignia;
@@ -1679,7 +1695,7 @@ function resub(e: Estado, j: JugadorId, n: number, ev: Evento[]) {
     movidas += 1;
   }
   if (movidas) {
-    barajar(e, jug.mazo);
+    barajarMazo(e, jug.mazo);
     anotar(e, `${nombreJugador(j)}: Resub, ${movidas} carta${movidas === 1 ? "" : "s"} del Hiatus al mazo.`);
     ev.push({ tipo: "aviso", jugador: j, texto: `Resub: +${movidas} al mazo` });
   } else {
@@ -1882,7 +1898,7 @@ function alMazo(e: Estado, j: JugadorId, carta: CartaEnJuego, destino: "arriba" 
   } else {
     mazo.push(carta);
     if (destino === "barajar") {
-      barajar(e, mazo);
+      barajarMazo(e, mazo);
     }
   }
 }
@@ -2859,7 +2875,7 @@ function aplicarEleccion(e: Estado, el: Eleccion, uids: string[], fondo: string[
         }
         n += 1;
       }
-      barajar(e, p.mazo);
+      barajarMazo(e, p.mazo);
       aviso(n ? `${plural(n, "carta", "cartas")} del mazo ${ef.zona === "hiatus" ? "al Hiatus" : "desterradas"}` : "Nada que mandar", undefined, dueno);
       return true;
     }
@@ -2870,7 +2886,7 @@ function aplicarEleccion(e: Estado, el: Eleccion, uids: string[], fondo: string[
         return true;
       }
       jug.mano.push(carta);
-      barajar(e, jug.mazo);
+      barajarMazo(e, jug.mazo);
       ev.push({ tipo: "robar", jugador: j, uid: carta.uid });
       aviso(`Busca: ${nombreDe(e, carta)}`);
       anotar(e, `${nombreJugador(j)}: busca ${nombreDe(e, carta)} en su mazo.`);
@@ -2901,7 +2917,7 @@ function aplicarEleccion(e: Estado, el: Eleccion, uids: string[], fondo: string[
         return true;
       }
       if (ef.origen === "mazo") {
-        barajar(e, jug.mazo);
+        barajarMazo(e, jug.mazo);
       }
       aviso(`Invoca: ${nombreDe(e, carta)}`, carta.uid);
       anotar(e, `${nombreJugador(j)}: invoca a ${nombreDe(e, carta)}.`);
@@ -2920,7 +2936,7 @@ function aplicarEleccion(e: Estado, el: Eleccion, uids: string[], fondo: string[
         return true;
       }
       if (ef.origen === "mazo") {
-        barajar(e, jug.mazo);
+        barajarMazo(e, jug.mazo);
       }
       // El de antes va al Hiatus (sin disparar «al ir al Hiatus»); el nuevo hereda su sitio y su Arma.
       jug.mesa.splice(jug.mesa.indexOf(v), 1);
@@ -3331,7 +3347,7 @@ function aplicarAccionBase(original: Estado, accion: Accion): Resultado {
       }
       jug.mazo.push(...jug.mano);
       jug.mano = [];
-      barajar(e, jug.mazo);
+      barajarMazo(e, jug.mazo);
       jug.mulligans += 1;
       robar(e, j, cantidad, ev);
       ev.push({ tipo: "mulligan", jugador: j, cartas: cantidad });
