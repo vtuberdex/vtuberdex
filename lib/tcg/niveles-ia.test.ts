@@ -48,6 +48,9 @@ const quienDecide = (e: Estado): JugadorId =>
         ? e.pendiente.defensor
         : e.activo;
 
+/** Sin límite de tiempo: con él, lo que alcanza a mirar la difícil dependería de lo rápida que sea la máquina. */
+const SIN_PRISA = Number.POSITIVE_INFINITY;
+
 /** Partidas que gana `nivel` contra la normal. */
 function victorias(nivel: NivelIa, partidas: number): number {
   let ganadas = 0;
@@ -56,7 +59,7 @@ function victorias(nivel: NivelIa, partidas: number): number {
     let e = partida(p * 31);
     for (let i = 0; i < 3000 && e.fase !== "fin"; i++) {
       const j = quienDecide(e);
-      const accion = decidirConNivel(e, j, j === 0 ? nivel : "normal", azar);
+      const accion = decidirConNivel(e, j, j === 0 ? nivel : "normal", azar, SIN_PRISA);
       const r = accion && aplicarAccion(e, accion);
       // Todo lo que decide tiene que ser legal.
       expect(r && !r.error).toBe(true);
@@ -73,7 +76,7 @@ test("la fácil pierde casi siempre contra la normal", () => {
 
 test("la difícil juega partidas enteras con jugadas legales y le gana a la normal más de la mitad", () => {
   expect(victorias("dificil", 12)).toBeGreaterThan(6);
-}, 60_000);
+}, 120_000);
 
 test("pensar no toca la partida de verdad", () => {
   let e = partida(5);
