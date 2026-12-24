@@ -6,6 +6,7 @@
 import { accionValida, actuarEnSala } from "@/lib/tcg/salas";
 
 import { respuestaDeError } from "../../../../../game/_servidor/mazos";
+import { guardarSala, recuperarSala } from "../../../../../game/_servidor/salas-guardadas";
 
 export const dynamic = "force-dynamic";
 
@@ -20,9 +21,10 @@ export async function POST(request: Request, { params }: Ctx) {
       return Response.json({ error: "accion_invalida" }, { status: 400 });
     }
     const desde = Number(cuerpo?.desde) || 0;
-    return Response.json(actuarEnSala(codigo, request.headers.get("x-sala-token") ?? "", accion, desde), {
-      headers: { "cache-control": "no-store" },
-    });
+    await recuperarSala(codigo);
+    const vista = actuarEnSala(codigo, request.headers.get("x-sala-token") ?? "", accion, desde);
+    await guardarSala(codigo);
+    return Response.json(vista, { headers: { "cache-control": "no-store" } });
   } catch (error) {
     return respuestaDeError(error);
   }

@@ -2,7 +2,22 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { armarMazo, CARTAS_DE_APOYO, cartaDeFicha, type FichaTcg } from "./cartas";
-import { __vaciarSalas, accionValida, actuarEnSala, crearSala, DESCONECTADO_MS, leerSala, unirseASala, type MazoDeSala } from "./salas";
+import {
+  __vaciarSalas,
+  accionValida,
+  actuarEnSala,
+  crearSala,
+  DESCONECTADO_MS,
+  exportarSala,
+  FALTAS_MAXIMAS,
+  importarSala,
+  leerSala,
+  marcarGuardada,
+  salirDeSala,
+  TIEMPOS,
+  unirseASala,
+  type MazoDeSala,
+} from "./salas";
 import { CARTA_OCULTA } from "./vista";
 
 const ficha = (i: number): FichaTcg => ({
@@ -84,5 +99,153 @@ describe("salas online", () => {
     expect(accionValida({ tipo: "elegir", id: "4", uids: [] })).toBeNull();
     expect(accionValida({ tipo: "elegir", id: 4, uids: [3] })).toBeNull();
     expect(accionValida({ tipo: "elegir", id: 4, uids: Array(41).fill("c") })).toBeNull();
+  });
+
+  it("sin cambios no se vuelve a mandar la partida", () => {
+    const a = crearSala(mazo(1), 0);
+    unirseASala(a.codigo, mazo(50), 0, 3);
+    const v = leerSala(a.codigo, a.token, 0, 10);
+    const igual = leerSala(a.codigo, a.token, v.version, 20);
+    expect(igual.sinCambios).toBe(true);
+    expect(igual.estado).toBeUndefined();
+    expect(igual.rivalConectado).toBe(true);
+    expect(JSON.stringify(igual).length).toBeLessThan(400);
+  });
+
+  it("cada definición de carta viaja una vez, y las del rival solo al verse", () => {
+    const a = crearSala(mazo(1), 0);
+    const b = unirseASala(a.codigo, mazo(50), 0, 3);
+    const v0 = leerSala(a.codigo, a.token, 0, 10);
+    const delRival = new Set(mazo(50).defs.filter((d) => d.tipo === "vtuber").map((d) => d.codigo));
+    expect(Object.keys(v0.estado?.defs ?? {}).some((c) => delRival.has(c))).toBe(false);
+    actuarEnSala(a.codigo, b.token, { tipo: "aceptar_mano", jugador: 0 }, 0, 20);
+    const v1 = leerSala(a.codigo, a.token, v0.version, 30);
+    expect(v1.estado?.jugadores[1].manoAceptada).toBe(true);
+    expect(v1.estado?.defs).toEqual({});
+    // Quien entra de cero (recargó la página) las recibe todas otra vez.
+    expect(Object.keys(leerSala(a.codigo, a.token, 0, 40).estado?.defs ?? {})).toEqual(Object.keys(v0.estado?.defs ?? {}));
+  });
+});
+
+/** Sala con los dos dentro y la mano aceptada: turno 1 de quien empieza. */
+function enJuego(semilla = 3) {
+  const a = crearSala(mazo(1), 0);
+  const b = unirseASala(a.codigo, mazo(50), 0, semilla);
+  actuarEnSala(a.codigo, a.token, { tipo: "aceptar_mano", jugador: 0 }, 0, 0);
+  const v = actuarEnSala(a.codigo, b.token, { tipo: "aceptar_mano", jugador: 0 }, 0, 0);
+  const activoB = v.estado?.activo === 0;
+  return { codigo: a.codigo, activo: activoB ? b.token : a.token, otro: activoB ? a.token : b.token };
+}
+
+describe("reloj de la partida online", () => {
+  it("cada uno ve cuánto queda y a quién le toca", () => {
+    const s = enJuego();
+    const mio = leerSala(s.codigo, s.activo, 0, 10_000).reloj;
+    const suyo = leerSala(s.codigo, s.otro, 0, 10_000).reloj;
+    expect(mio).toEqual({ mio: true, restanteMs: TIEMPOS.turno - 10_000 });
+    expect(suyo).toEqual({ mio: false, restanteMs: TIEMPOS.turno - 10_000 });
+  });
+
+  it("al agotarse, el turno pasa solo aunque quien juega no pregunte", () => {
+    const s = enJuego();
+    const antes = leerSala(s.codigo, s.otro, 0, TIEMPOS.turno).estado;
+    expect(antes?.activo).toBe(1);
+    const v = leerSala(s.codigo, s.otro, 0, TIEMPOS.turno + TIEMPOS.gracia + 1);
+    expect(v.estado?.activo).toBe(0);
+    expect(v.reloj).toEqual({ mio: true, restanteMs: TIEMPOS.turno });
+    expect(v.eventos.some((ev) => ev.tipo === "aviso" && /tiempo/.test(ev.texto))).toBe(false); // desde = 0: sin eventos viejos
+  });
+
+  it("sin aceptar la mano a tiempo, se acepta sola", () => {
+    const a = crearSala(mazo(1), 0);
+    unirseASala(a.codigo, mazo(50), 0, 3);
+    const v = leerSala(a.codigo, a.token, 0, TIEMPOS.mulligan + TIEMPOS.gracia + 1);
+    expect(v.estado?.fase).toBe("juego");
+  });
+
+  it("quien deja pasar el tiempo varias veces seguidas pierde; jugar limpia la cuenta", () => {
+    const s = enJuego();
+    let t = 0;
+    const salto = TIEMPOS.turno + TIEMPOS.gracia + 1;
+    for (let i = 0; i < FALTAS_MAXIMAS; i++) {
+      t += salto;
+      const v = leerSala(s.codigo, s.otro, 0, t); // se le acaba al activo
+      if (i < FALTAS_MAXIMAS - 1) {
+        expect(v.estado?.fase).toBe("juego");
+        t += 1;
+        actuarEnSala(s.codigo, s.otro, { tipo: "terminar_turno", jugador: 0 }, 0, t);
+      } else {
+        expect(v.estado?.fase).toBe("fin");
+        expect(v.estado?.ganador).toBe(0);
+        expect(v.reloj).toBeNull();
+      }
+    }
+  });
+});
+
+describe("salir de la sala", () => {
+  it("en partida, quien sale pierde y el rival gana en el acto", () => {
+    const s = enJuego();
+    expect(salirDeSala(s.codigo, s.activo, 50)).toBe("rendido");
+    const v = leerSala(s.codigo, s.otro, 0, 60);
+    expect(v.estado?.fase).toBe("fin");
+    expect(v.estado?.ganador).toBe(0);
+    expect(v.estado?.motivoFin).toMatch(/Abandono/);
+  });
+
+  it("esperando rival, la sala se cierra", () => {
+    const a = crearSala(mazo(1), 0);
+    expect(salirDeSala(a.codigo, a.token, 10)).toBe("cerrada");
+    expect(() => leerSala(a.codigo, a.token, 0, 20)).toThrow(/No existe/);
+  });
+
+  it("nadie saca a otro sin su token", () => {
+    const s = enJuego();
+    expect(() => salirDeSala(s.codigo, "x".repeat(32), 10)).toThrow(/no es tuya/);
+  });
+});
+
+describe("guardar y recuperar una sala (reinicio del servidor)", () => {
+  it("la partida sigue igual, con los mismos tokens y el reloj de cero", () => {
+    const s = enJuego();
+    const antes = leerSala(s.codigo, s.activo, 0, 100);
+    const guardada = exportarSala(s.codigo);
+    expect(guardada?.version).toBe(antes.version);
+    __vaciarSalas();
+    expect(() => leerSala(s.codigo, s.activo, 0, 200)).toThrow(/No existe/);
+    expect(importarSala(guardada?.datos ?? "", 500_000)).toBe(true);
+    const despues = leerSala(s.codigo, s.activo, 0, 500_000);
+    expect(despues.estado).toEqual(antes.estado);
+    expect(despues.rivalConectado).toBe(true);
+    expect(despues.reloj?.restanteMs).toBe(TIEMPOS.turno);
+    actuarEnSala(s.codigo, s.activo, { tipo: "terminar_turno", jugador: 0 }, 0, 500_100);
+    expect(leerSala(s.codigo, s.otro, 0, 500_200).estado?.activo).toBe(0);
+  });
+
+  it("una sala que espera rival también vuelve y se puede entrar", () => {
+    const a = crearSala(mazo(1), 0);
+    const datos = exportarSala(a.codigo)?.datos ?? "";
+    __vaciarSalas();
+    importarSala(datos, 10);
+    expect(unirseASala(a.codigo, mazo(50), 20, 3).token).toBeTruthy();
+  });
+
+  it("no guarda los tokens en claro ni reescribe lo que no cambió", () => {
+    const a = crearSala(mazo(1), 0);
+    const g = exportarSala(a.codigo);
+    expect(g?.datos).not.toContain(a.token);
+    marcarGuardada(a.codigo, g?.version ?? 0);
+    expect(exportarSala(a.codigo)).toBeNull();
+  });
+
+  it("no pisa la sala viva ni acepta datos de otro formato", () => {
+    const s = enJuego();
+    const viejo = exportarSala(s.codigo)?.datos ?? "";
+    actuarEnSala(s.codigo, s.activo, { tipo: "terminar_turno", jugador: 0 }, 0, 100);
+    const v = leerSala(s.codigo, s.activo, 0, 110).version;
+    importarSala(viejo, 120);
+    expect(leerSala(s.codigo, s.activo, 0, 130).version).toBe(v);
+    expect(importarSala('{"formato":0}', 0)).toBe(false);
+    expect(importarSala("no es json", 0)).toBe(false);
   });
 });

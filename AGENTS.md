@@ -282,9 +282,14 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   3 copias). La vista (`components/game/`, three.js en chunk diferido) solo anima estados y eventos. Las cartas salen de las fichas
   (`cartas.ts`, mismo slug = misma carta); `app/game/_servidor/fichas.ts` es la ÚNICA carga de fichas del juego y gasta el cupo anti-scraping.
 - **Textos del registro con marcas** `{J0}`/`{J1}`/`{PV0}`/`{PV1}`: la UI los traduce con `textoPara` (`vista.ts`). No escribas «Tú»/«Rival» en el motor.
-- **Online** (`lib/tcg/salas.ts`, `/api/game/salas*`): el servidor guarda la partida real en MEMORIA del proceso (vale con un solo
-  `node server.js`; con varias instancias pasaría a una tabla), aplica cada acción y manda a cada uno `vistaDe` (rotada para el
-  jugador 1, sin la mano rival ni el orden de los mazos). El cliente sondea cada 1 s, sin WebSockets. Sala inactiva 2 h = se borra.
+- **Online** (`lib/tcg/salas.ts`, `/api/game/salas*`): manda la MEMORIA del proceso (un solo `node server.js`) y cada cambio se copia a
+  la tabla `tcg_sala` (`server/src/tcg-salas.mjs`, puente en `app/game/_servidor/salas-guardadas.ts`); tras un despliegue la sala se rehace
+  al primer sondeo. Si cambias la forma de `Sala` o de `Estado` de modo que lo guardado no valga, sube `FORMATO` (las partidas vivas se descartan).
+  A cada uno se le manda `vistaDe`: rotada para el jugador 1, sin mano rival ni mazos, y `defs` SOLO con cartas a la vista (una carta nueva
+  que haya que dibujar tiene que aparecer en `jugadores` o `elecciones`). Los `uid` del mazo se renuevan en cada barajado (`barajarMazo`; no
+  uses `barajar` con un mazo): numerados por la lista delataban la mano. El cliente sondea cada 1 s, sin WebSockets, con «sin cambios» y cada
+  definición una sola vez, y para al terminar. Reloj sin temporizadores (`vencerReloj`, en cada petición): 90 s por turno, 30 s por respuesta;
+  3 veces seguidas sin jugar = pierdes. Salir = `DELETE` = rendirse. Sala inactiva 2 h = se borra.
 - **Mazos** (`/game/mazo`): se guardan en `localStorage` por slug/código (`mazo-guardado.ts`) y el servidor los revalida al crear o
   unirse a una sala. Sonidos sintetizados con Web Audio (`sonidos.ts`), sin archivos.
 - **Subfacciones** (`lib/tcg/facciones.ts`, mad 2026-12-16): misma regla que el catálogo (`tieneFaccion`): una subfacción CUENTA

@@ -5,8 +5,8 @@
  * La interfaz siempre se dibuja con «tú» = jugador 0 (abajo) y el rival = 1 (arriba). En una partida
  * online el jugador 1 recibe la partida ROTADA (`rotar`): se intercambian los dos jugadores y cada
  * campo que nombra a uno. Antes de mandarla por la red se OCULTA lo que ese jugador no debe ver
- * (mano del rival, orden de los dos mazos, las opciones de lo que el rival está eligiendo y las
- * cartas boca abajo que él controla), para que no se pueda leer en las herramientas del navegador. Todo puro: lo usan el servidor de salas y los tests.
+ * (mano del rival, orden de los dos mazos, las opciones de lo que el rival está eligiendo, las
+ * cartas boca abajo que él controla y las definiciones de cartas que aún no se han visto), para que no se pueda leer en las herramientas del navegador. Todo puro: lo usan el servidor de salas y los tests.
  */
 import type { Accion, DefCarta, Estado, Evento, JugadorId } from "./tipos";
 
@@ -106,7 +106,7 @@ export function accionReal(a: Accion, j: JugadorId): Accion {
 
 /**
  * Lo que `j` puede ver de la partida, desde su lado (rotada si es el 1): la mano del rival y los
- * dos mazos pasan a cartas ocultas (mismo uid y número, sin código) y se borra la semilla.
+ * dos mazos pasan a cartas ocultas, `defs` se queda con las cartas a la vista y se borra la semilla.
  */
 export function vistaDe(e: Estado, j: JugadorId): Estado {
   const r = j === 0 ? structuredClone(e) : rotar(e);
@@ -114,8 +114,10 @@ export function vistaDe(e: Estado, j: JugadorId): Estado {
   // opciones de MI elección (Buscar), taparla en el mazo me la taparía también en la elección.
   const tapada = <T extends { def: string }>(c: T): T => ({ ...c, def: CARTA_OCULTA });
   r.jugadores[1].mano = r.jugadores[1].mano.map(tapada);
-  r.jugadores[0].mazo = r.jugadores[0].mazo.map(tapada);
-  r.jugadores[1].mazo = r.jugadores[1].mazo.map(tapada);
+  // Los mazos van además sin su número real: solo importa cuántas cartas quedan (`uid` por posición).
+  for (const [i, jug] of r.jugadores.entries()) {
+    jug.mazo = jug.mazo.map((c, k) => ({ ...tapada(c), uid: `m${i}-${k}` }));
+  }
   // Las opciones de una elección del rival (su mano, su mazo…) y la carta boca abajo que él controla.
   for (const el of r.elecciones ?? []) {
     if (el.jugador !== 0 && el.cartas) {
@@ -128,8 +130,38 @@ export function vistaDe(e: Estado, j: JugadorId): Estado {
     }
   }
   r.semilla = 0;
-  r.defs = { ...r.defs, [CARTA_OCULTA]: DEF_OCULTA };
+  // La insignia del rival es una carta de su mazo: no se dice cuál hasta que está a la vista.
+  const insignia = r.jugadores[1].insignia;
+  delete r.jugadores[1].insignia;
+  const visibles = codigosALaVista(r);
+  if (insignia && visibles.has(insignia)) {
+    r.jugadores[1].insignia = insignia;
+  }
+  // Solo las cartas a la vista: `defs` trae los DOS mazos enteros y contaba qué lleva el rival desde el turno 1.
+  r.defs = Object.fromEntries([...visibles].filter((c) => r.defs[c]).map((c) => [c, r.defs[c]]));
+  r.defs[CARTA_OCULTA] = DEF_OCULTA;
   return r;
+}
+
+/**
+ * Códigos de carta que aparecen en lo que el jugador ve (manos, mesa, Armas, Hiatus, elecciones…).
+ * Recorre el estado entero en vez de listar zonas: una zona nueva del motor queda cubierta sola, y olvidar
+ * una dejaría al cliente sin la definición de una carta que tiene que dibujar.
+ */
+function codigosALaVista(r: Estado): Set<string> {
+  const vistos = new Set<string>();
+  const mirar = (x: unknown) => {
+    if (typeof x === "string") {
+      if (Object.hasOwn(r.defs, x)) {
+        vistos.add(x);
+      }
+    } else if (x && typeof x === "object") {
+      Object.values(x).forEach(mirar);
+    }
+  };
+  mirar(r.jugadores);
+  mirar(r.elecciones);
+  return vistos;
 }
 
 /** Eventos para `j`: rotados si hace falta. Los robos del rival no dicen qué carta fue (solo el uid). */

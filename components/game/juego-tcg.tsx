@@ -23,7 +23,7 @@ import { ALTO, ANCHO, dibujarCarta } from "./dibujar-carta";
 import { siguientePaso, ultimaJugadaRival } from "@/lib/tcg/guia";
 import { asegurarManoJugable, avanzarTutorial, CLAVE_TUTORIAL, pasoTutorial } from "@/lib/tcg/tutorial";
 
-import { AlertaAtaque, Aviso, BannerTurno, BotonIcono, BotonTurno, ESTILOS_HUD, GuiaJugada, ICONOS, IndicadorTurno, PanelJugador, PanelMusica, TarjetaTutorial, VinetaAlarma, VinetaDano } from "./hud-tcg";
+import { AlertaAtaque, Aviso, BannerTurno, BotonIcono, BotonTurno, ESTILOS_HUD, GuiaJugada, ICONOS, IndicadorTurno, PanelJugador, PanelMusica, RelojTurno, TarjetaTutorial, VinetaAlarma, VinetaDano } from "./hud-tcg";
 import { FinalTcg } from "./final-tcg";
 import { useMusica } from "./musica";
 import { SelectorEleccion } from "./selector-eleccion";
@@ -43,7 +43,9 @@ export type Online = { codigo: string; token: string };
 /** Respuesta de la sala (ver `lib/tcg/salas.ts`). */
 type VistaSala = {
   version: number;
-  estado: Estado | null;
+  /** Sin él, no cambió nada desde la versión que ya se tiene. */
+  estado?: Estado | null;
+  reloj: { mio: boolean; restanteMs: number } | null;
   eventos: Evento[];
   rivalConectado: boolean;
   rivalUnido: boolean;
@@ -51,15 +53,32 @@ type VistaSala = {
   detail?: string;
 };
 
+/** La sala ya no existe o no es de quien pregunta: seguir preguntando no la va a traer de vuelta. */
+export class SalaPerdida extends Error {}
+
+const urlDeSala = (online: Online) => `/api/game/salas/${encodeURIComponent(online.codigo)}`;
+
+/** Avisa al servidor de que te vas. `keepalive`: la petición sobrevive aunque se cierre la página. */
+function dejarSala(online: Online) {
+  void fetch(urlDeSala(online), { method: "DELETE", headers: { "x-sala-token": online.token }, keepalive: true }).catch(() => {
+    // Sin red: el reloj del servidor cierra la partida igual.
+  });
+}
+
 export async function pedirSala(online: Online, desde: number, accion?: unknown): Promise<VistaSala> {
-  const url = `/api/game/salas/${encodeURIComponent(online.codigo)}${accion ? "/accion" : `?desde=${desde}`}`;
+  const url = `${urlDeSala(online)}${accion ? "/accion" : `?desde=${desde}`}`;
   const r = await fetch(url, {
     method: accion ? "POST" : "GET",
     headers: { "x-sala-token": online.token, ...(accion ? { "content-type": "application/json" } : {}) },
     body: accion ? JSON.stringify({ accion, desde }) : undefined,
     cache: "no-store",
+    // Sin tope, una petición colgada (el servidor reiniciándose) paraba el sondeo sin decir nada.
+    signal: AbortSignal.timeout(ESPERA_SALA_MS),
   });
   const datos = (await r.json().catch(() => ({}))) as VistaSala;
+  if (r.status === 404 || r.status === 403) {
+    throw new SalaPerdida(datos.detail ?? "La sala ya cerró.");
+  }
   if (!r.ok) {
     throw new Error(datos.detail ?? "Se perdió la conexión con la sala.");
   }
@@ -67,6 +86,9 @@ export async function pedirSala(online: Online, desde: number, accion?: unknown)
 }
 
 const SONDEO_MS = 1000;
+/** Con la red caída se pregunta cada vez menos, hasta este tope. */
+const SONDEO_MAXIMO_MS = 8000;
+const ESPERA_SALA_MS = 10_000;
 
 const PAUSA_IA_MS = 750;
 
@@ -311,6 +333,9 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
   const eventosPendientes = useRef<Evento[]>([]);
   const version = useRef(0);
   const [rivalConectado, setRivalConectado] = useState(true);
+  const [reloj, setReloj] = useState<{ mio: boolean; vence: number } | null>(null);
+  const [salaPerdida, setSalaPerdida] = useState(false);
+  const [saliendo, setSaliendo] = useState(false);
   const [mudo, setMudo] = useState(false);
   // Tips (guía de jugada y tutorial): mad pidió poder desactivarlos. Se recuerda en este navegador.
   const [tips, setTips] = useState(true);
@@ -355,6 +380,9 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
   /** Aplica lo que respondió la sala si es más nuevo que lo que ya se ve. */
   const recibir = useCallback((v: VistaSala) => {
     setRivalConectado(v.rivalConectado);
+    const vence = v.reloj ? Date.now() + v.reloj.restanteMs : 0;
+    // El viaje por la red mueve la hora unos milisegundos en cada respuesta: solo se cambia si es otro reloj.
+    setReloj((r) => (!v.reloj ? null : r && r.mio === v.reloj.mio && Math.abs(r.vence - vence) < 700 ? r : { mio: v.reloj.mio, vence }));
     if (!v.estado || v.version <= version.current) {
       return;
     }
@@ -370,30 +398,44 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
       }
     }
     eventosPendientes.current.push(...v.eventos);
-    estadoRef.current = v.estado;
-    setEstado(v.estado);
+    // Cada definición de carta viaja una sola vez: las nuevas se suman a las que ya se tenían.
+    const nuevo = { ...v.estado, defs: { ...estadoRef.current?.defs, ...v.estado.defs } };
+    estadoRef.current = nuevo;
+    setEstado(nuevo);
   }, []);
 
-  // Online: se pregunta a la sala cada segundo (la jugada propia responde al instante).
+  // Online: se pregunta a la sala cada segundo (la jugada propia responde al instante) hasta que la partida
+  // termina o la sala se pierde.
   useEffect(() => {
     if (!online) {
       return;
     }
     let vivo = true;
     let t: ReturnType<typeof setTimeout>;
+    let fallos = 0;
     const sondear = async () => {
       try {
         const v = await pedirSala(online, version.current);
+        fallos = 0;
         if (vivo) {
           recibir(v);
         }
       } catch (error) {
-        if (vivo) {
-          setAviso((error as Error).message);
+        if (!vivo) {
+          return;
+        }
+        if (error instanceof SalaPerdida) {
+          setSalaPerdida(true);
+          return;
+        }
+        fallos += 1;
+        // Un fallo suelto se arregla solo en el siguiente intento; a partir del segundo, se dice.
+        if (fallos > 1) {
+          setAviso("Sin conexión con la sala. Reintentando…");
         }
       }
-      if (vivo) {
-        t = setTimeout(sondear, SONDEO_MS);
+      if (vivo && estadoRef.current?.fase !== "fin") {
+        t = setTimeout(sondear, Math.min(SONDEO_MS * 2 ** fallos, SONDEO_MAXIMO_MS));
       }
     };
     void sondear();
@@ -427,7 +469,13 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
           }
           recibir(v);
         })
-        .catch((error: Error) => setAviso(error.message));
+        .catch((error: Error) => {
+          if (error instanceof SalaPerdida) {
+            setSalaPerdida(true);
+          } else {
+            setAviso(error.name === "TimeoutError" ? "La sala no respondió. Inténtalo otra vez." : error.message);
+          }
+        });
       return;
     }
     if (accion.tipo === "reclamar") {
@@ -583,6 +631,15 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
     return () => clearTimeout(t);
   }, [aviso, avisoClave, setAviso]);
 
+  /** Volver al menú: con una partida online en curso es rendirse, así que se pregunta antes. */
+  const pedirSalida = useCallback(() => {
+    if (online && estadoRef.current && estadoRef.current.fase !== "fin") {
+      setSaliendo(true);
+    } else {
+      alSalir();
+    }
+  }, [online, alSalir]);
+
   const vista = useMemo(() => cartaVisible(estado, encima?.uid ?? null), [estado, encima]);
   const inspeccionada = useMemo(() => cartaVisible(estado, inspeccion), [estado, inspeccion]);
 
@@ -637,6 +694,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
           */}
           <div className="pointer-events-none absolute left-[172px] right-[56px] top-2 z-10 flex flex-col items-start gap-1 sm:left-4 sm:right-auto sm:top-[41%] sm:w-[min(16vw,224px)] sm:-translate-y-1/2 sm:gap-1.5 [@media(max-height:500px)]:w-[25vw]">
             {paso ? <IndicadorTurno estado={estado} paso={paso} jugadaRival={ultimaJugadaRival(estado)} /> : null}
+            {online && reloj && estado.fase !== "fin" ? <RelojTurno mio={reloj.mio} vence={reloj.vence} /> : null}
             {!pasoTuto && tips && paso && paso.tipo !== "responder" && !inspeccion ? <GuiaJugada paso={paso} /> : null}
           </div>
           {/* Arriba al centro solo lo urgente: te atacan, el tutorial y los errores. */}
@@ -676,7 +734,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
               className={`${opciones ? "flex" : "hidden"} tcg-anim flex-col gap-1.5 rounded-2xl bg-[#120b24]/80 p-1.5 backdrop-blur-md [animation:caer_.3s_cubic-bezier(.2,1.3,.4,1)] sm:flex sm:flex-row sm:gap-2 sm:bg-transparent sm:p-0 sm:[animation:none]`}
               onClick={() => setOpciones(false)}
             >
-            <BotonIcono etiqueta="Volver al menú" onClick={alSalir}>
+            <BotonIcono etiqueta="Volver al menú" onClick={pedirSalida}>
               {ICONOS.menu}
             </BotonIcono>
             <BotonIcono
@@ -857,7 +915,14 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
             >
               Copiar enlace
             </button>
-            <button type="button" onClick={alSalir} className="min-h-11 rounded-full border border-[#c9bdf5]/30 px-5 font-semibold hover:bg-white/10">
+            <button
+              type="button"
+              onClick={() => {
+                dejarSala(online);
+                alSalir();
+              }}
+              className="min-h-11 rounded-full border border-[#c9bdf5]/30 px-5 font-semibold hover:bg-white/10"
+            >
               Cancelar
             </button>
           </div>
@@ -865,6 +930,48 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
           {aviso ? <p className="text-sm text-[#ffd27a]">{aviso}</p> : null}
         </div>
       ) : null}
+
+      {online && saliendo && estado?.fase !== "fin" && !salaPerdida ? (
+        <Dialogo id="titulo-salir" titulo="¿Salir de la partida?" texto="Tu rival gana el duelo.">
+          <button
+            type="button"
+            onClick={() => {
+              dejarSala(online);
+              alSalir();
+            }}
+            className="min-h-11 rounded-full bg-[#ff5c8a] px-5 font-bold text-[#120b24] hover:bg-[#ff8fb0]"
+          >
+            Salir y perder
+          </button>
+          <button type="button" autoFocus onClick={() => setSaliendo(false)} className="min-h-11 rounded-full border border-[#c9bdf5]/30 px-5 font-semibold hover:bg-white/10">
+            Seguir jugando
+          </button>
+        </Dialogo>
+      ) : null}
+
+      {salaPerdida && estado?.fase !== "fin" ? (
+        <Dialogo id="titulo-perdida" titulo="Esta sala ya no existe" texto="Se cerró o pasó demasiado tiempo sin movimiento.">
+          <button type="button" autoFocus onClick={alSalir} className="min-h-11 rounded-full bg-[#4ff0c8] px-5 font-bold text-[#120b24] hover:bg-[#8ff6dc]">
+            Volver al menú
+          </button>
+        </Dialogo>
+      ) : null}
+    </div>
+  );
+}
+
+function Dialogo({ id, titulo, texto, children }: { id: string; titulo: string; texto: string; children: React.ReactNode }) {
+  return (
+    <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/70 p-4" role="alertdialog" aria-modal="true" aria-labelledby={id} aria-describedby={`${id}-texto`}>
+      <div className="flex w-full max-w-sm flex-col gap-4 rounded-2xl border border-[#c9bdf5]/20 bg-[#120b24] p-6 text-center">
+        <h2 id={id} className="text-xl font-black text-slate-100">
+          {titulo}
+        </h2>
+        <p id={`${id}-texto`} className="text-sm text-slate-300">
+          {texto}
+        </p>
+        <div className="flex flex-wrap justify-center gap-2">{children}</div>
+      </div>
     </div>
   );
 }

@@ -406,6 +406,35 @@ export function IndicadorTurno({ estado, paso, jugadaRival }: { estado: Estado; 
   );
 }
 
+/** Desde cuántos segundos el reloj propio se pone en rojo. */
+const URGENTE_S = 15;
+
+/** Tiempo que queda para decidir (solo online): pequeño y al costado, rojo cuando al jugador se le acaba. */
+export function RelojTurno({ mio, vence }: { mio: boolean; vence: number }) {
+  const [ahora, setAhora] = useState(() => Date.now());
+  useEffect(() => {
+    setAhora(Date.now());
+    const t = setInterval(() => setAhora(Date.now()), 250);
+    return () => clearInterval(t);
+  }, [vence]);
+  const s = Math.max(0, Math.ceil((vence - ahora) / 1000));
+  const urgente = mio && s <= URGENTE_S;
+  const color = urgente ? COLOR.coral : "#ffffff40";
+  return (
+    <div
+      role="timer"
+      aria-label={mio ? `Te quedan ${s} segundos` : `A tu rival le quedan ${s} segundos`}
+      className="flex items-center gap-1.5 rounded-full bg-[#120b24]/85 px-2.5 py-1 text-xs text-white/70 backdrop-blur sm:text-sm"
+      style={{ boxShadow: `inset 0 0 0 1.5px ${color}` }}
+    >
+      <span>{mio ? "Tu tiempo" : "Rival"}</span>
+      <span className="font-[family-name:var(--font-saira)] font-bold tabular-nums" style={{ color: urgente ? COLOR.coral : "#f3efff" }}>
+        {Math.floor(s / 60)}:{String(s % 60).padStart(2, "0")}
+      </span>
+    </div>
+  );
+}
+
 const ICONO_PASO: Record<Paso["tipo"], string> = {
   mulligan: "↻",
   jugar: "↑",
