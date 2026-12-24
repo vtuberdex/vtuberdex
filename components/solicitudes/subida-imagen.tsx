@@ -43,6 +43,8 @@ interface Props {
   invalido?: boolean;
   /** Ancla para que «Ir al campo» de la lista de faltantes lo enfoque. */
   campo: string;
+  /** Se llama con la causa si no se pudo preparar o subir (la inscripción lo cuenta, sin datos). */
+  alFallar?: (causa: unknown) => void;
 }
 
 type Traducir = ReturnType<typeof useI18n>["t"];
@@ -85,6 +87,7 @@ export function SubidaImagen({
   onId,
   invalido,
   campo,
+  alFallar,
 }: Readonly<Props>) {
   const { t } = useI18n();
   const entrada = useRef<HTMLInputElement>(null);
@@ -168,6 +171,7 @@ export function SubidaImagen({
         setVista(null);
       }
       setError(mensajeDelFallo(t, error_));
+      alFallar?.(error_);
     } finally {
       if (entrada.current) {
         entrada.current.value = "";
