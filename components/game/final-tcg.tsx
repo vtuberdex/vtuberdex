@@ -7,6 +7,8 @@ import { SOBRES_POR_DIA } from "@/lib/tcg/coleccion";
 import type { Logro } from "@/lib/tcg/misiones";
 import type { Premio } from "@/lib/tcg/salas";
 import type { Estado } from "@/lib/tcg/tipos";
+import type { Cartel } from "./cartel";
+import { BotonCartel } from "./ver-cartel";
 import "./final-tcg.css";
 
 type Resultado = "victoria" | "derrota" | "empate";
@@ -20,6 +22,8 @@ type Props = Pick<Estado, "ganador" | "turno"> & {
   premio?: Premio;
   /** Lo que consiguió con este duelo: metas que dan sobre y niveles de maestría. */
   logros?: Logro[];
+  /** Duelo ganado: la imagen para presumirlo. */
+  cartel?: Cartel;
 };
 
 const TEXTO_PREMIO: Record<Premio, string> = {
@@ -198,7 +202,7 @@ function Particulas({ resultado }: { resultado: Resultado }) {
 }
 
 /** Cierre de partida local y en sala. El diálogo mantiene el foco fuera de la mesa. */
-export function FinalTcg({ ganador, turno, motivo, revancha, subir, salir, premio, logros = [] }: Props) {
+export function FinalTcg({ ganador, turno, motivo, revancha, subir, salir, premio, logros = [], cartel }: Props) {
   const dialogo = useRef<HTMLDialogElement>(null);
   const masSobres = logros.some((l) => l.tipo === "sobre");
   const resultado = ganador === 0 ? "victoria" : ganador === 1 ? "derrota" : "empate";
@@ -231,6 +235,7 @@ export function FinalTcg({ ganador, turno, motivo, revancha, subir, salir, premi
           {(premio === "dado" || masSobres) && <Link href="/game/sobres" onClick={salir}>{masSobres ? "Abrir sobres" : "Abrir sobre"}</Link>}
           {premio === "invitado" && <Link href="/game/entrar" onClick={salir}>Entrar con mi ficha</Link>}
           {subir && <button type="button" onClick={subir.hacer}>{subir.texto}</button>}
+          {cartel && <BotonCartel cartel={cartel}/>}
           {revancha && <button type="button" onClick={revancha}>Revancha</button>}
           <button type="button" onClick={salir}>Volver al menú</button>
         </div>

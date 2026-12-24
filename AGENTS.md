@@ -339,6 +339,9 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   `tcg_partida`. Los fans solo suman (`FANS`: 30 a una persona, 20, 15 o 10 a la IA según el nivel, 10 empate, 5 derrota) con tope de 200 al día, para que no gane quien más horas
   tiene. La división con la que se cierra el mes da de 0 a 5 sobres (`temporada:<mes>:n`), que se cobran al volver a entrar, no con un proceso
   programado. La tabla del mes se guarda 30 s en memoria; quien ya no tiene ficha activa no sale.
+- **Cartel para compartir** (`components/game/cartel.ts`, `ver-cartel.tsx`): 1080×1350 dibujado en el navegador al sacar una Legendaria o ganar un
+  duelo. No se sube a ningún sitio ni lleva enlace al juego (sigue sin enlaces hasta el lanzamiento). Se enseña antes de compartir porque Safari
+  solo abre el menú del teléfono si la imagen ya está hecha al tocar el botón.
 - **Subfacciones** (`lib/tcg/facciones.ts`, mad 2026-12-16): misma regla que el catálogo (`tieneFaccion`): una subfacción CUENTA
   COMO SU MADRE. `cargarFichasTcg` manda en cada facción sus `madres` (`subfaccionesDe`, `faction.parent_id`) y `cartaDeFicha` guarda en
   `DefCarta.facciones` el LINAJE (facciones + madres), así que motor, IA y efectos comparan cruzando linajes sin saber de jerarquías:

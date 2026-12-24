@@ -30,6 +30,7 @@ import { arrastreDe, asegurarManoJugable, avanzarTutorial, CLAVE_TUTORIAL, parti
 
 import { AlertaAtaque, Aviso, BannerTurno, BotonIcono, BotonTurno, ESTILOS_HUD, GuiaJugada, ICONOS, IndicadorTurno, PanelJugador, PanelMusica, RelojTurno, TarjetaTutorial, VinetaAlarma, VinetaDano } from "./hud-tcg";
 import { FinalTcg } from "./final-tcg";
+import { protagonistas } from "./cartel";
 import { ManoGuia } from "./mano-guia";
 import { useMusica } from "./musica";
 import { SelectorEleccion } from "./selector-eleccion";
@@ -318,9 +319,11 @@ type PropsPartida = {
   otra?: () => void;
   /** La primera partida: mazos preparados, corta y explicada paso a paso. Al terminarla se avisa; devuelve qué ganó. */
   aprender?: () => Promise<Logro[]>;
+  /** Nombre de quien juega, para la imagen de la victoria; un invitado no tiene. */
+  jugador?: string;
 };
 
-export function Partida({ fichas, apoyos, mazoPropio, online, alSalir, nivel = "normal", subir, rapida = false, otra, aprender }: PropsPartida) {
+export function Partida({ fichas, apoyos, mazoPropio, online, alSalir, nivel = "normal", subir, rapida = false, otra, aprender, jugador }: PropsPartida) {
   const [estado, setEstado] = useState<Estado | null>(null);
   const [aviso, setAvisoCrudo] = useState<string | null>(null);
   const [avisoClave, setAvisoClave] = useState(0);
@@ -927,6 +930,17 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir, nivel = "
               salir={alSalir}
               premio={premio}
               logros={logros}
+              cartel={
+                estado.ganador === 0
+                  ? {
+                      titulo: "¡Victoria!",
+                      jugador,
+                      detalle: `${online?.azar && !online.ia ? "Duelo Aleatorio" : "Duelo"} ganado en ${estado.turno === 1 ? "1 turno" : `${estado.turno} turnos`}`,
+                      cartas: protagonistas(estado),
+                      colores: ["#ffd27a", "#ff5c8a", "#4ff0c8"],
+                    }
+                  : undefined
+              }
               subir={estado.ganador === 0 || aprender ? subir : undefined}
             />
           ) : null}
