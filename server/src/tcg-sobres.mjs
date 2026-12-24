@@ -2,8 +2,8 @@
 /**
  * SOBRES y COLECCIÓN de las cuentas del juego.
  *
- * Hay una sola tabla: la colección es la SUMA de las cartas de los sobres abiertos (el mazo inicial es un sobre
- * que nace abierto). Así abrir es una sola escritura: ni un corte a la mitad ni dos peticiones a la vez pueden
+ * La colección es la SUMA de las cartas de los sobres abiertos (el mazo inicial es un sobre que nace abierto) y de
+ * los movimientos del taller: reciclar resta copias y da brillos, fabricar al revés. Nada se borra ni se pisa. Así abrir es una sola escritura: ni un corte a la mitad ni dos peticiones a la vez pueden
  * gastar el sobre sin dar las cartas, o darlas dos veces.
  *
  * `origen` dice de dónde salió y es único por cuenta: un duelo ganado premia una vez aunque se pida cien.
@@ -24,6 +24,15 @@ const DDL = `
     cartas   TEXT
   );
   CREATE UNIQUE INDEX IF NOT EXISTS idx_tcg_sobre_origen ON tcg_sobre (cuenta, origen);
+  CREATE TABLE IF NOT EXISTS tcg_taller (
+    id       INTEGER PRIMARY KEY,
+    cuenta   TEXT NOT NULL,
+    carta    TEXT NOT NULL,
+    copias   INTEGER NOT NULL,
+    brillos  INTEGER NOT NULL,
+    fecha    INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_tcg_taller_cuenta ON tcg_taller (cuenta);
 `;
 
 const INICIAL = "inicial";
@@ -79,9 +88,11 @@ export async function darInicial(ejecutor, { cuenta, cartas, ahora = Date.now() 
 export async function coleccionDeCuenta(ejecutor, cuenta) {
   const e = await conTablas(ejecutor);
   const { rows } = await e.execute(
-    `SELECT c.value AS carta, COUNT(*) AS copias FROM tcg_sobre s, json_each(s.cartas) c
-     WHERE s.cuenta = ? AND s.abierto IS NOT NULL GROUP BY c.value`,
-    [cuenta],
+    `SELECT carta, SUM(copias) AS copias FROM (
+       SELECT c.value AS carta, 1 AS copias FROM tcg_sobre s, json_each(s.cartas) c WHERE s.cuenta = ? AND s.abierto IS NOT NULL
+       UNION ALL SELECT carta, copias FROM tcg_taller WHERE cuenta = ?
+     ) GROUP BY carta HAVING SUM(copias) > 0`,
+    [cuenta, cuenta],
   );
   return Object.fromEntries(rows.map((r) => [String(r.carta), Number(r.copias)]));
 }
@@ -131,18 +142,46 @@ export async function abrirSobre(ejecutor, { cuenta, id, sortear, ahora = Date.n
 export async function difusionDeCarta(ejecutor, { carta, cuenta }) {
   const e = await conTablas(ejecutor);
   const { rows } = await e.execute(
-    `SELECT SUM(origen != '${INICIAL}') AS sobres, COUNT(DISTINCT cuenta) AS jugadores FROM tcg_sobre
-     WHERE cuenta != ? AND abierto IS NOT NULL AND EXISTS (SELECT 1 FROM json_each(cartas) WHERE value = ?)`,
-    [cuenta, carta],
+    `SELECT SUM(sobre) AS sobres, COUNT(DISTINCT cuenta) AS jugadores FROM (
+       SELECT cuenta, origen != '${INICIAL}' AS sobre FROM tcg_sobre WHERE abierto IS NOT NULL AND EXISTS (SELECT 1 FROM json_each(cartas) WHERE value = ?)
+       UNION ALL SELECT cuenta, 0 FROM tcg_taller WHERE carta = ? AND copias > 0
+     ) WHERE cuenta != ?`,
+    [carta, carta, cuenta],
   );
   return { sobres: Number(rows[0].sobres ?? 0), jugadores: Number(rows[0].jugadores) };
 }
 
-/** Cuántas cuentas tienen cada carta. */
+/** Los brillos que tiene. */
+export async function brillosDe(ejecutor, cuenta) {
+  const e = await conTablas(ejecutor);
+  return Number((await e.execute("SELECT SUM(brillos) AS n FROM tcg_taller WHERE cuenta = ?", [cuenta])).rows[0].n ?? 0);
+}
+
+/**
+ * Recicla (`copias` negativo, `brillos` positivo) o fabrica (al revés). `tenia` son las copias que veía quien lo pidió:
+ * si ya no son esas, es un doble toque o un reintento y no se hace nada. Todo va en una sola escritura, así que ni dos
+ * peticiones a la vez pueden gastar los mismos brillos. `false` si no se pudo.
+ */
+export async function moverEnTaller(ejecutor, { cuenta, carta, copias, brillos, tenia, ahora = Date.now() }) {
+  const e = await conTablas(ejecutor);
+  const r = await e.execute(
+    `INSERT INTO tcg_taller (cuenta, carta, copias, brillos, fecha) SELECT ?, ?, ?, ?, ?
+     WHERE (SELECT COUNT(*) FROM tcg_sobre s, json_each(s.cartas) c WHERE s.cuenta = ? AND s.abierto IS NOT NULL AND c.value = ?)
+         + (SELECT COALESCE(SUM(copias), 0) FROM tcg_taller WHERE cuenta = ? AND carta = ?) = ?
+       AND (SELECT COALESCE(SUM(brillos), 0) FROM tcg_taller WHERE cuenta = ?) + ? >= 0`,
+    [cuenta, carta, copias, brillos, ahora, cuenta, carta, cuenta, carta, tenia, cuenta, brillos],
+  );
+  return Number(r.rowsAffected) > 0;
+}
+
+/** Cuántas cuentas tienen cada carta. Quien la fabricó también; reciclar nunca quita la última. */
 export async function duenosDeCartas(ejecutor) {
   const e = await conTablas(ejecutor);
   const { rows } = await e.execute(
-    "SELECT c.value AS carta, COUNT(DISTINCT s.cuenta) AS duenos FROM tcg_sobre s, json_each(s.cartas) c WHERE s.abierto IS NOT NULL GROUP BY c.value",
+    `SELECT carta, COUNT(DISTINCT cuenta) AS duenos FROM (
+       SELECT c.value AS carta, s.cuenta FROM tcg_sobre s, json_each(s.cartas) c WHERE s.abierto IS NOT NULL
+       UNION ALL SELECT carta, cuenta FROM tcg_taller WHERE copias > 0
+     ) GROUP BY carta`,
   );
   return rows.map((r) => ({ carta: String(r.carta), duenos: Number(r.duenos) }));
 }

@@ -12,14 +12,16 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 
 import { avancePorRareza, enPaginas, filtrar, HUECOS_POR_PAGINA, type Hueco, type Muestra } from "@/lib/tcg/album";
-import type { Rareza } from "@/lib/tcg/tipos";
+import { cabeOtra, FABRICAR, RECICLAR } from "@/lib/tcg/taller";
+import type { DefCarta, Rareza } from "@/lib/tcg/tipos";
 
-import { CartaAmpliada } from "./carta-ampliada";
+import { CartaAmpliada, type AccionCarta } from "./carta-ampliada";
 import { type ErrorDeCuenta, pedirCuenta } from "./cuenta-tcg";
 import { Estrellas } from "./estrellas";
 import { MiniCarta } from "./mini-carta";
 import { SinCuenta } from "./sin-cuenta";
 import { conectarSonido, sonar } from "./sonidos";
+import { brillos as enBrillos, Forja, IconoBrillo, UNA } from "./taller-tcg";
 import "./album-tcg.css";
 
 const RAREZAS: { id: Rareza; nombre: string; color: string }[] = [
@@ -34,6 +36,7 @@ const MUESTRAS: { id: Muestra; nombre: string }[] = [
   { id: "tengo", nombre: "Las que tengo" },
   { id: "faltan", nombre: "Las que faltan" },
 ];
+type Album = { huecos: Hueco[]; brillos: number };
 /** Un arrastre más corto que esto es un toque. */
 const ARRASTRE_PX = 45;
 const ESPERA_PORTADA_MS = 500;
@@ -44,7 +47,9 @@ function Bolsillo({ hueco, ver, activo }: Readonly<{ hueco: Hueco; ver: (h: Huec
   if (!carta) {
     return (
       <li className="alb-hueco" style={estilo}>
-        <span>{numero === null ? "Apoyo" : String(numero).padStart(3, "0")}</span>
+        <button type="button" onClick={() => ver(hueco)} tabIndex={activo ? 0 : -1} aria-label={`Fabricar ${numero === null ? "una carta de apoyo" : `la carta ${numero}`}, ${UNA[hueco.rareza]}`}>
+          {numero === null ? "Apoyo" : String(numero).padStart(3, "0")}
+        </button>
       </li>
     );
   }
@@ -115,6 +120,10 @@ function Libro({ paginas, vista, doble, ver }: Readonly<{ paginas: Hueco[][]; vi
 export function AlbumTcg() {
   /** `undefined` = cargando, `null` = invitado. */
   const [huecos, setHuecos] = useState<Hueco[] | null>();
+  const [brillos, setBrillos] = useState(0);
+  const [forjando, setForjando] = useState<Hueco | null>(null);
+  const [confirmar, setConfirmar] = useState(false);
+  const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [muestra, setMuestra] = useState<Muestra>("todas");
   const [rareza, setRareza] = useState<Rareza | null>(null);
@@ -136,8 +145,13 @@ export function AlbumTcg() {
     };
     setDoble(ancho.matches);
     ancho.addEventListener("change", medir);
-    pedirCuenta<{ huecos: Hueco[] }>("GET", "/api/game/album")
-      .then((r) => vivo && setHuecos(r.huecos))
+    pedirCuenta<Album>("GET", "/api/game/album")
+      .then((r) => {
+        if (vivo) {
+          setHuecos(r.huecos);
+          setBrillos(r.brillos);
+        }
+      })
       .catch((e: ErrorDeCuenta) => {
         if (vivo && e.status === 401) {
           setHuecos(null);
@@ -193,6 +207,44 @@ export function AlbumTcg() {
     return <SinCuenta titulo="Tu álbum de cartas" />;
   }
   const tengo = huecos?.filter((h) => h.carta).length ?? 0;
+  const sobran = huecos?.reduce((a, h) => a + (h.sobran ?? 0), 0) ?? 0;
+  const darian = huecos?.reduce((a, h) => a + (h.sobran ?? 0) * RECICLAR[h.rareza], 0) ?? 0;
+  const taller = async (cuerpo: object) => {
+    const r = await pedirCuenta<Album & { carta?: DefCarta }>("POST", "/api/game/album", cuerpo);
+    setHuecos(r.huecos);
+    setBrillos(r.brillos);
+    return r;
+  };
+  const reciclar = async (cuerpo: object) => {
+    setOcupado(true);
+    setError(null);
+    try {
+      const r = await taller(cuerpo);
+      sonar("aterriza");
+      setAmpliada((a) => r.huecos.find((h) => h.clave === a?.clave) ?? null);
+    } catch (e) {
+      setAmpliada(null);
+      setError((e as Error).message);
+    } finally {
+      setOcupado(false);
+      setConfirmar(false);
+    }
+  };
+  const acciones = (h: Hueco): AccionCarta[] => [
+    ...(h.sobran ? [{ etiqueta: `Reciclar una por ${enBrillos(RECICLAR[h.rareza])}`, alHacer: () => void reciclar({ reciclar: h.clave, copias: h.copias }), deshabilitada: ocupado, principal: true }] : []),
+    ...(cabeOtra(h.copias ?? 0, h.rareza) && brillos >= FABRICAR[h.rareza]
+      ? [
+          {
+            etiqueta: `Fabricar otra por ${enBrillos(FABRICAR[h.rareza])}`,
+            alHacer: () => {
+              setAmpliada(null);
+              setForjando(h);
+            },
+            deshabilitada: ocupado,
+          },
+        ]
+      : []),
+  ];
   const elegir = (m: Muestra, r: Rareza | null) => {
     setMuestra(m);
     setRareza(r);
@@ -207,6 +259,17 @@ export function AlbumTcg() {
           <p>
             <strong>{tengo}</strong> de {huecos.length} cartas
           </p>
+        ) : null}
+        {huecos ? (
+          <p className="alb-brillos" aria-label={enBrillos(brillos)}>
+            <IconoBrillo />
+            <strong>{brillos.toLocaleString("es-CL")}</strong>
+          </p>
+        ) : null}
+        {sobran ? (
+          <button type="button" className="alb-reciclar" onClick={() => setConfirmar(true)}>
+            Reciclar {sobran === 1 ? "1 repetida" : `${sobran} repetidas`}
+          </button>
         ) : null}
       </header>
       {error ? <p role="alert">{error}</p> : !huecos ? <p role="status">Abriendo el álbum…</p> : null}
@@ -259,7 +322,7 @@ export function AlbumTcg() {
                   }
                 }}
               >
-                <Libro key={`${muestra}-${rareza}-${doble}`} paginas={paginas} vista={abierto ? vista : -1} doble={doble} ver={setAmpliada} />
+                <Libro key={`${muestra}-${rareza}-${doble}`} paginas={paginas} vista={abierto ? vista : -1} doble={doble} ver={(h) => (h.carta ? setAmpliada(h) : setForjando(h))} />
               </div>
               <nav className="alb-paso" aria-label="Páginas del álbum">
                 <button type="button" onClick={() => ir(vista - 1)} disabled={vista === 0} aria-label="Página anterior">
@@ -277,7 +340,30 @@ export function AlbumTcg() {
         </>
       ) : null}
       {ampliada?.carta ? (
-        <CartaAmpliada def={ampliada.carta} cerrar={() => setAmpliada(null)} nota={ampliada.copias === 1 ? "Tienes 1 copia" : `Tienes ${ampliada.copias} copias`} />
+        <CartaAmpliada def={ampliada.carta} acciones={acciones(ampliada)} cerrar={() => setAmpliada(null)} nota={ampliada.copias === 1 ? "Tienes 1 copia" : `Tienes ${ampliada.copias} copias`} />
+      ) : null}
+      {forjando ? (
+        <Forja
+          hueco={forjando}
+          tengo={brillos}
+          color={COLOR[forjando.rareza]}
+          fabricar={async () => (await taller({ fabricar: forjando.clave, copias: forjando.copias ?? 0 })).carta as DefCarta}
+          cerrar={() => setForjando(null)}
+        />
+      ) : null}
+      {confirmar ? (
+        <div className="alb-velo" role="dialog" aria-modal="true" aria-labelledby="alb-confirmar">
+          <div>
+            <h2 id="alb-confirmar">¿Reciclar {sobran === 1 ? "1 copia" : `${sobran} copias`}?</h2>
+            <p>Te dan {enBrillos(darian)}. Conservas una de cada carta y todas las que usan tus mazos. No se puede deshacer.</p>
+            <button type="button" disabled={ocupado} onClick={() => void reciclar({ reciclar: "todas" })}>
+              Reciclar
+            </button>
+            <button type="button" autoFocus onClick={() => setConfirmar(false)}>
+              No, me las quedo
+            </button>
+          </div>
+        </div>
       ) : null}
     </main>
   );

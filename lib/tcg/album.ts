@@ -2,8 +2,11 @@
 /** Álbum de la colección: huecos, filtros, páginas y cuánto falta de cada rareza. Puro. */
 import type { DefCarta, Rareza } from "./tipos";
 
-/** `numero`: el de la VTuberDex (`null` en las de apoyo). Sin `carta`, le falta. */
-export type Hueco = { numero: number | null; rareza: Rareza; carta?: DefCarta; copias?: number; maestria?: number };
+/**
+ * `numero`: el de la VTuberDex (`null` en las de apoyo). Sin `carta`, le falta. `sobran`: copias que se pueden reciclar.
+ * `falta`: por qué no se puede fabricar todavía, además de los brillos.
+ */
+export type Hueco = { clave: string; numero: number | null; rareza: Rareza; carta?: DefCarta; copias?: number; maestria?: number; sobran?: number; falta?: string };
 export type Muestra = "todas" | "tengo" | "faltan";
 
 export const HUECOS_POR_PAGINA = 9;

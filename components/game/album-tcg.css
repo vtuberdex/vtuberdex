@@ -11,11 +11,23 @@
   background: radial-gradient(ellipse 70% 60% at 50% 46%, #3b2766, transparent 74%), #120b24;
 }
 .alb p, .alb ul { margin: 0; padding: 0; list-style: none; }
-.alb-cabecera { display: flex; align-items: baseline; gap: 8px 20px; padding-top: 14px; }
+.alb-cabecera { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 20px; padding-top: 14px; }
 .alb-cabecera a { order: 3; margin-left: auto; color: #c9bdf5; text-decoration: underline; text-underline-offset: 3px; }
 .alb-cabecera h1 { margin: 0; font-size: 34px; line-height: 1; }
 .alb-cabecera p { color: #c9bdf5; }
 .alb-cabecera strong { font: 700 24px/1 var(--font-saira), system-ui, sans-serif; color: #ffd27a; }
+
+.alb-brillos { display: flex; align-items: center; gap: 6px; }
+.alb-brillos svg { color: #ffd27a; filter: drop-shadow(0 0 6px #ffae48); }
+.alb-reciclar { min-height: 40px; padding: 0 16px; border-radius: 99px; box-shadow: inset 0 0 0 1.5px #ffd27a; color: #ffd27a; font-weight: 650; font-size: 14px; cursor: pointer; }
+.alb-reciclar:hover { background: #ffd27a22; }
+.alb-reciclar:focus-visible, .alb-velo button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.alb-velo { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 20px; background: #0a0412d9; }
+.alb-velo > div { display: flex; flex-wrap: wrap; gap: 12px; max-width: 420px; padding: 24px; border-radius: 18px; background: #24163f; box-shadow: inset 0 0 0 1.5px #ffd27a66, 0 30px 70px #000a; }
+.alb-velo h2, .alb-velo p { width: 100%; margin: 0; }
+.alb-velo h2 { font-size: 26px; line-height: 1.15; }
+.alb-velo button { min-height: 46px; padding: 0 22px; border-radius: 99px; box-shadow: inset 0 0 0 1.5px #c9bdf58f; font-weight: 700; cursor: pointer; }
+.alb-velo p + button { background: #ffd27a; color: #120b24; box-shadow: none; }
 
 .alb-filtros { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 24px; }
 .alb-rarezas, .alb-muestra { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -112,7 +124,10 @@
   background: #0a041299;
   box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--color) 38%, transparent), inset 0 8px 18px #0008;
 }
-.alb-hueco span { font: 600 clamp(12px, 2.2dvh, 20px)/1 var(--font-saira), system-ui, sans-serif; color: color-mix(in srgb, var(--color) 60%, #120b24); }
+.alb-hueco button { width: 100%; height: 100%; border-radius: inherit; cursor: pointer; transition: background .2s; }
+.alb-hueco button:hover { background: color-mix(in srgb, var(--color) 22%, transparent); }
+.alb-hueco button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.alb-hueco button { font: 600 clamp(12px, 2.2dvh, 20px)/1 var(--font-saira), system-ui, sans-serif; color: color-mix(in srgb, var(--color) 60%, #120b24); }
 .alb-carta { width: 100%; }
 .alb-carta button { display: block; width: 100%; cursor: zoom-in; transition: transform .2s cubic-bezier(.2,1.4,.4,1), filter .2s; }
 .alb-carta button:hover { transform: translateY(-3%) scale(1.05); filter: drop-shadow(0 10px 18px color-mix(in srgb, var(--color) 60%, transparent)); }

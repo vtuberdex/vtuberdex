@@ -6,10 +6,10 @@ import type { DefCarta } from "./tipos";
 
 const carta = {} as DefCarta;
 const huecos: Hueco[] = [
-  { numero: 1, rareza: "normal", carta, copias: 2 },
-  { numero: 2, rareza: "rara" },
-  { numero: 3, rareza: "normal" },
-  { numero: null, rareza: "rara", carta, copias: 1 },
+  { clave: "x", numero: 1, rareza: "normal", carta, copias: 2 },
+  { clave: "x", numero: 2, rareza: "rara" },
+  { clave: "x", numero: 3, rareza: "normal" },
+  { clave: "x", numero: null, rareza: "rara", carta, copias: 1 },
 ];
 const numeros = (h: Hueco[]) => h.map((x) => x.numero);
 
