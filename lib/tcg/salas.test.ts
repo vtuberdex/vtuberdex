@@ -16,6 +16,7 @@ import {
   fijarLogros,
   fijarPremio,
   FALTAS_MAXIMAS,
+  identidadesDelCruce,
   importarSala,
   leerSala,
   marcarGuardada,
@@ -309,6 +310,23 @@ describe("Duelo Aleatorio", () => {
     expect(buscarDuelo(mazo(1), "sol", 60_600).codigo).toBe(sola.codigo);
   });
 
+  it("no empareja a dos de la misma red, ni a quienes ya se cruzaron demasiado hoy", () => {
+    const a = buscarDuelo(mazo(1), "ana", 1000, { red: "casa" });
+    expect(buscarDuelo(mazo(50), null, 1100, { red: "casa" }).codigo).not.toBe(a.codigo);
+    expect(buscarDuelo(mazo(50), "beto", 1200, { red: "otra", vetados: ["cuenta:ana"] }).codigo).not.toBe(a.codigo);
+    expect(buscarDuelo(mazo(50), "beto", 1300, { red: "otra", vetados: ["red:casa"] }).codigo).not.toBe(a.codigo);
+    expect(identidadesDelCruce(a.codigo)).toBeNull();
+    const c = buscarDuelo(mazo(50), null, 1400, { red: "tercera" });
+    expect(c.codigo).toBe(a.codigo);
+    expect(identidadesDelCruce(a.codigo)?.identidades).toEqual([["cuenta:ana", "red:casa"], ["red:tercera"]]);
+  });
+
+  it("a una sala del Duelo Aleatorio no se entra con su código: solo empareja el servidor", () => {
+    const a = buscarDuelo(mazo(1), "ana", 1000);
+    expect(() => unirseASala(a.codigo, mazo(50), 1100)).toThrow(/No existe/);
+    expect(leerSala(a.codigo, a.token, 0, 1200).rivalUnido).toBe(false);
+  });
+
   it("quien cancela la búsqueda deja de ser rival de nadie", () => {
     const a = buscarDuelo(mazo(1), null, 1000);
     salirDeSala(a.codigo, a.token, 1500);
@@ -452,7 +470,7 @@ describe("premio del Duelo Aleatorio", () => {
     expect(partidasPorAnotar(corta.codigo)).toEqual([]);
     expect(leerSala(corta.codigo, corta.tokens[0], 0, 300).logros).toBeUndefined();
     const a = crearSala(mazo(1), 0, { cuenta: "ana" });
-    const b = unirseASala(a.codigo, mazo(50), 0, 3, "beto");
+    const b = unirseASala(a.codigo, mazo(50), 0, 3);
     actuarEnSala(a.codigo, b.token, { tipo: "rendirse", jugador: 0 }, 0, 10);
     expect(partidasPorAnotar(a.codigo)).toEqual([]);
   });
@@ -480,7 +498,7 @@ describe("premio del Duelo Aleatorio", () => {
     expect(p.premio(0)).toBe("corta");
 
     const a = crearSala(mazo(1), 0, { cuenta: "ana" });
-    const b = unirseASala(a.codigo, mazo(50), 0, 3, "beto");
+    const b = unirseASala(a.codigo, mazo(50), 0, 3);
     actuarEnSala(a.codigo, b.token, { tipo: "rendirse", jugador: 0 }, 0, 10);
     expect(premioPorDar(a.codigo)).toBeNull();
     expect(leerSala(a.codigo, a.token, 0, 20).premio).toBeUndefined();

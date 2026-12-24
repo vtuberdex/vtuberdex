@@ -79,6 +79,8 @@ type Sala = {
   practica: NivelIa | null;
   /** Cuenta del juego de cada uno (`null` = invitado): nadie se empareja consigo mismo. */
   cuentas: [string | null, string | null];
+  /** Hash de la red de cada uno en el Duelo Aleatorio (`null` = no se sabe). */
+  redes: [string | null, string | null];
   /** Terminó por rendición, tiempo o abandono, no jugando. */
   abandono: boolean;
   /** Qué pasó con el sobre de quien ganó (`null` = aún no se le da, o no le toca). */
@@ -146,7 +148,13 @@ type Entrada = { codigo: string; token: string };
 export function crearSala(
   mazo: MazoDeSala,
   ahora = Date.now(),
-  { azar = false, cuenta = null, rapida = false, retador = null }: { azar?: boolean; cuenta?: string | null; rapida?: boolean; retador?: Retador | null } = {},
+  {
+    azar = false,
+    cuenta = null,
+    red = null,
+    rapida = false,
+    retador = null,
+  }: { azar?: boolean; cuenta?: string | null; red?: string | null; rapida?: boolean; retador?: Retador | null } = {},
 ): Entrada {
   podar(ahora);
   if (almacen.salas.size >= SALAS_MAXIMAS) {
@@ -170,6 +178,7 @@ export function crearSala(
     ia: false,
     practica: null,
     cuentas: [cuenta, null],
+    redes: [red, null],
     abandono: false,
     premio: null,
     rapida,
@@ -191,10 +200,12 @@ export function normalizarCodigo(codigo: string): string {
   return codigo.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
 }
 
+const NO_EXISTE = "No existe una sala con ese código (o ya cerró).";
+
 function sala(codigo: string): Sala {
   const s = almacen.salas.get(normalizarCodigo(codigo));
   if (!s) {
-    throw new ErrorDeSala("sala_no_encontrada", 404, "No existe una sala con ese código (o ya cerró).");
+    throw new ErrorDeSala("sala_no_encontrada", 404, NO_EXISTE);
   }
   return s;
 }
@@ -336,13 +347,19 @@ export function unirseASala(
   // Semilla del barajado: no es un secreto criptográfico (nunca sale del servidor: `vistaDe` la borra)
   // y el motor la mezcla con sumas (mulberry32), que CodeQL marca como «sesgo» si viene de crypto.
   semilla = Math.floor(Math.random() * 2 ** 31),
-  cuenta: string | null = null,
 ): Entrada {
   const s = sala(codigo);
+  // Con el código de la suya, quien busca podría sentar a un amigo que se deje ganar y cobrar el sobre.
+  if (s.azar) {
+    throw new ErrorDeSala("sala_no_encontrada", 404, NO_EXISTE);
+  }
+  return sentar(s, mazo, ahora, semilla);
+}
+
+function sentar(s: Sala, mazo: MazoDeSala, ahora: number, semilla: number): Entrada {
   if (s.tokens[1] || !s.mazo) {
     throw new ErrorDeSala("sala_llena", 409, "Esa sala ya tiene dos jugadores.");
   }
-  s.cuentas[1] = cuenta;
   return { codigo: s.codigo, token: empezar(s, s.mazo, mazo, semilla, ahora) };
 }
 
@@ -387,18 +404,43 @@ export function retoDe(codigo: string, ahora = Date.now()): Reto | null {
 
 // --- Duelo Aleatorio ------------------------------------------------------------------------
 
+/** Con qué se reconoce a alguien para no emparejarlo de más: su cuenta y su red, las que haya. */
+export const identidadesDe = (cuenta: string | null, red: string | null) => [...(cuenta ? [`cuenta:${cuenta}`] : []), ...(red ? [`red:${red}`] : [])];
+
 /**
  * Empareja con quien lleve más tiempo buscando o abre una sala para esperar. Es síncrono a propósito: con el
  * mazo ya listo, dos personas que buscan a la vez no se pueden cruzar sin verse.
+ *
+ * Ganar da sobres, así que no se encuentran dos de la misma red (una persona con dos pantallas) ni quienes ya se
+ * cruzaron bastante hoy (`vetados`, de `tcg-cruces.mjs`). No se acusa a nadie ni se quitan premios: les toca otro
+ * rival o la IA. Para jugar entre amigos están las salas, que no dan sobres.
  */
-export function buscarDuelo(mazo: MazoDeSala, cuenta: string | null = null, ahora = Date.now()): Entrada {
+export function buscarDuelo(
+  mazo: MazoDeSala,
+  cuenta: string | null = null,
+  ahora = Date.now(),
+  { red = null, vetados = [] }: { red?: string | null; vetados?: string[] } = {},
+): Entrada {
+  const evitar = new Set([...identidadesDe(cuenta, red), ...vetados]);
   for (const s of almacen.salas.values()) {
     const libre = s.azar && !s.estado && ahora - s.visto[0] < BUSCANDO_VIVO_MS;
-    if (libre && (cuenta === null || s.cuentas[0] !== cuenta)) {
-      return unirseASala(s.codigo, mazo, ahora, undefined, cuenta);
+    if (libre && !identidadesDe(s.cuentas[0], s.redes[0]).some((i) => evitar.has(i))) {
+      const entrada = sentar(s, mazo, ahora, Math.floor(Math.random() * 2 ** 31));
+      s.cuentas[1] = cuenta;
+      s.redes[1] = red;
+      return entrada;
     }
   }
-  return crearSala(mazo, ahora, { azar: true, cuenta });
+  return crearSala(mazo, ahora, { azar: true, cuenta, red });
+}
+
+/** Los dos que se encontraron en esa sala, para anotar el cruce; `null` si todavía no hay rival. */
+export function identidadesDelCruce(codigo: string): { duelo: string; identidades: [string[], string[]] } | null {
+  const s = almacen.salas.get(normalizarCodigo(codigo));
+  if (!s?.azar || !s.tokens[1] || s.ia) {
+    return null;
+  }
+  return { duelo: s.tokens[0], identidades: [identidadesDe(s.cuentas[0], s.redes[0]), identidadesDe(s.cuentas[1], s.redes[1])] };
 }
 
 /** ¿Lleva ya demasiado buscando? Entonces la ruta prepara un mazo y llama a `sentarIa`. */
@@ -660,7 +702,7 @@ export function exportarSala(codigo: string): { codigo: string; version: number;
   if (!s || s.guardada === s.version) {
     return null;
   }
-  const { mazo, tokens, estado, version, eventos, conocidas, faltas, azar, ia, practica, cuentas, abandono, premio, rapida, retador, actuaciones, logros } = s;
+  const { mazo, tokens, estado, version, eventos, conocidas, faltas, azar, ia, practica, cuentas, redes, abandono, premio, rapida, retador, actuaciones, logros } = s;
   return {
     codigo: s.codigo,
     version,
@@ -678,6 +720,7 @@ export function exportarSala(codigo: string): { codigo: string; version: number;
       ia,
       practica,
       cuentas,
+      redes,
       abandono,
       premio,
       rapida,
@@ -716,7 +759,7 @@ export function importarSala(datos: string, ahora = Date.now()): boolean {
   const { codigo, tokens, mazo, estado, version, eventos, conocidas, faltas } = g;
   // Las salas guardadas antes del Duelo Aleatorio y de sus premios no traen estos.
   const { azar = false, ia = false, practica = null, cuentas = [null, null], abandono = false, premio = null } = g;
-  const { logros = null, rapida = false, retador = null } = g;
+  const { logros = null, rapida = false, retador = null, redes = [null, null] } = g;
   // A una que ya venía a medias le puede faltar lo que se cuenta desde hace poco: eso, desde aquí.
   const actuaciones = [0, 1].map((j) => ({ ...actuacionVacia(), ...g.actuaciones?.[j] })) as [Actuacion, Actuacion];
   const s: Sala = {
@@ -732,6 +775,7 @@ export function importarSala(datos: string, ahora = Date.now()): boolean {
     ia,
     practica,
     cuentas,
+    redes,
     abandono,
     premio,
     rapida,

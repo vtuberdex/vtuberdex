@@ -55,7 +55,7 @@ import { GET as verAlbum } from "@/app/api/game/album/route";
 import { GET as verClasificacion } from "@/app/api/game/clasificacion/route";
 import { GET as verPerfil } from "@/app/api/game/perfil/route";
 import { POST as crear } from "@/app/api/game/salas/route";
-import { DELETE as dejar, GET as preguntar } from "@/app/api/game/salas/[codigo]/route";
+import { DELETE as dejar, GET as preguntar, POST as entrarEnSala } from "@/app/api/game/salas/[codigo]/route";
 import { POST as terminarTutorial } from "@/app/api/game/tutorial/route";
 import { POST as abrir } from "@/app/api/game/sobres/route";
 import { hoyEnElJuego } from "@/app/game/_servidor/temporadas";
@@ -72,7 +72,7 @@ let turno = 0;
 const pedir = (method: string, cookie = "", cuerpo?: unknown, token = "") =>
   new Request("http://localhost/api/game/x?desde=0", {
     method,
-    headers: { "content-type": "application/json", host: "localhost", "x-forwarded-for": `10.0.0.${++turno % 250}`, cookie, "x-sala-token": token },
+    headers: { "content-type": "application/json", host: "localhost", "x-real-ip": `10.0.${++turno >> 8}.${turno % 256}`, cookie, "x-sala-token": token },
     ...(method === "GET" ? {} : { body: JSON.stringify(cuerpo ?? {}) }),
   });
 const json = async (r: Response | Promise<Response>) => (await r).json();
@@ -256,6 +256,36 @@ describe("ganar el Duelo Aleatorio", () => {
     expect(await ganar("normal")).toMatchObject({ premio: "dado", logros: expect.arrayContaining(["+15 fans"]) });
     expect(await ganar("dificil")).toMatchObject({ premio: "dado", logros: expect.arrayContaining(["+20 fans"]) });
     expect((await contraIa(pedir("POST", "", { nivel: "normal" }))).status).toBe(401);
+  });
+
+  test("dos que se dejan ganar dejan de encontrarse a la cuarta, y nadie entra a mano en el duelo de otro", async () => {
+    const [ana, beto] = [await cuentaDe(1005), await cuentaDe(1006)];
+    for (let i = 0; i < 3; i++) {
+      const d = await ganado(ana.cookie, beto.cookie);
+      expect(d.b.codigo).toBe(d.a.codigo);
+      await d.rendirse();
+    }
+    const a = await json(duelo(pedir("POST", ana.cookie)));
+    expect((await json(duelo(pedir("POST", beto.cookie)))).codigo).not.toBe(a.codigo);
+    const colado = await entrarEnSala(pedir("POST", beto.cookie), { params: Promise.resolve({ codigo: a.codigo }) });
+    expect(colado.status).toBe(404);
+    // Con los demás, como siempre.
+    const carla = await cuentaDe(1007);
+    expect((await json(duelo(pedir("POST", carla.cookie)))).codigo).toBe(a.codigo);
+  });
+
+  test("dos pantallas en la misma casa no se encuentran; con la base caída se juega igual", async () => {
+    const desde = (ip: string) => {
+      const r = pedir("POST");
+      r.headers.set("x-real-ip", ip);
+      return r;
+    };
+    const a = await json(duelo(desde("2800:150:12:ab00:1::1")));
+    expect((await json(duelo(desde("2800:150:12:ab00:9c1:22:33:44")))).codigo).not.toBe(a.codigo);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    h.falla = true;
+    expect((await json(duelo(desde("2800:150:12:ab01::1")))).codigo).toBe(a.codigo);
+    vi.restoreAllMocks();
   });
 
   test("si la base falla al terminar, el premio queda pendiente y llega después", async () => {
