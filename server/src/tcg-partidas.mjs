@@ -32,7 +32,7 @@ export async function anotarPartida(ejecutor, { duelo, cuenta, dia, resultado, i
   const e = await conTablas(ejecutor);
   await e.execute(
     "INSERT OR IGNORE INTO tcg_partida (duelo, cuenta, dia, fin, resultado, ia, turnos, conteo, cartas) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    [duelo, cuenta, dia, ahora, resultado, ia ? 1 : 0, turnos, JSON.stringify(conteo), JSON.stringify(cartas)],
+    [duelo, cuenta, dia, ahora, resultado, Number(ia), turnos, JSON.stringify(conteo), JSON.stringify(cartas)],
   );
 }
 
@@ -80,12 +80,15 @@ export async function usoAjeno(ejecutor, { carta, cuenta }) {
 }
 
 const POR_DIA = `cuenta, dia, SUM(resultado = 'victoria' AND ia = 0) AS persona, SUM(resultado = 'victoria' AND ia = 1) AS ia,
+  SUM(resultado = 'victoria' AND ia = 2) AS facil, SUM(resultado = 'victoria' AND ia = 3) AS dificil,
   SUM(resultado = 'empate') AS empates, SUM(resultado = 'derrota') AS derrotas`;
 const filaPorDia = (r) => ({
   cuenta: String(r.cuenta),
   dia: String(r.dia),
   persona: Number(r.persona),
   ia: Number(r.ia),
+  facil: Number(r.facil),
+  dificil: Number(r.dificil),
   empates: Number(r.empates),
   derrotas: Number(r.derrotas),
 });

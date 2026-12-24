@@ -86,7 +86,7 @@ export function MetasTcg({ progreso }: { progreso: Progreso }) {
           <Meta avance={evento} />
         </ul>
       </div>
-      <p className="vtd-metas-nota">Cuentan los Duelos Aleatorios, ganes o pierdas.</p>
+      <p className="vtd-metas-nota">Cuentan los Duelos Aleatorios y las partidas contra la IA, ganes o pierdas.</p>
     </section>
   );
 }

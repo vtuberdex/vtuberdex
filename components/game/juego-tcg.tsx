@@ -42,8 +42,11 @@ const CLAVE_TIPS = "tcg-tips";
 /** Mazo propio ya resuelto (del constructor). */
 /** `insignia`: código de la carta insignia del mazo de Facción (requisito «Insignia»). */
 export type MazoPropio = { defs: DefCarta[]; codigos: string[]; insignia?: string };
-/** Partida online: la sala y el token de quien juega. `azar` = Duelo Aleatorio (sin código que compartir). */
-export type Online = { codigo: string; token: string; azar?: boolean };
+/**
+ * Partida online: la sala y el token de quien juega. `azar` = Duelo Aleatorio (sin código que compartir); `ia` = la
+ * eligió contra la IA, que con cuenta también se juega en el servidor para que pueda dar premios.
+ */
+export type Online = { codigo: string; token: string; azar?: boolean; ia?: { nivel: NivelIa; rapida: boolean } };
 
 /** Respuesta de la sala (ver `lib/tcg/salas.ts`). */
 type VistaSala = {
@@ -310,9 +313,11 @@ type PropsPartida = {
   nivel?: NivelIa;
   subir?: { texto: string; hacer: () => void };
   rapida?: boolean;
+  /** En el servidor contra la IA: empezar otra igual. */
+  otra?: () => void;
 };
 
-export function Partida({ fichas, apoyos, mazoPropio, online, alSalir, nivel = "normal", subir, rapida = false }: PropsPartida) {
+export function Partida({ fichas, apoyos, mazoPropio, online, alSalir, nivel = "normal", subir, rapida = false, otra }: PropsPartida) {
   const [estado, setEstado] = useState<Estado | null>(null);
   const [aviso, setAvisoCrudo] = useState<string | null>(null);
   const [avisoClave, setAvisoClave] = useState(0);
@@ -897,11 +902,11 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir, nivel = "
               ganador={estado.ganador}
               motivo={estado.motivoFin ? textoPara(estado.motivoFin) : null}
               turno={estado.turno}
-              revancha={online ? undefined : nueva}
+              revancha={online ? otra : nueva}
               salir={alSalir}
               premio={premio}
               logros={logros}
-              subir={online || estado.ganador !== 0 ? undefined : subir}
+              subir={estado.ganador === 0 ? subir : undefined}
             />
           ) : null}
 
@@ -947,7 +952,11 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir, nivel = "
 
       {online && !estado ? (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-black/70 p-6 text-center backdrop-blur-sm">
-          {online.azar ? (
+          {online.ia ? (
+            <p role="status" className="animate-pulse text-slate-300">
+              Preparando la mesa…
+            </p>
+          ) : online.azar ? (
             <>
               <h1 className="font-[family-name:var(--font-knewave)] text-4xl text-[#4ff0c8] [text-shadow:0_0_30px_rgba(79,240,200,.45)] sm:text-5xl">Buscando rival</h1>
               <div className="h-1.5 w-56 overflow-hidden rounded-full bg-white/10" aria-hidden="true">
@@ -993,7 +1002,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir, nivel = "
       ) : null}
 
       {online && saliendo && estado?.fase !== "fin" && !salaPerdida ? (
-        <Dialogo id="titulo-salir" titulo="¿Salir de la partida?" texto="Tu rival gana el duelo.">
+        <Dialogo id="titulo-salir" titulo="¿Salir de la partida?" texto={rivalIa ? "La partida cuenta como perdida." : "Tu rival gana el duelo."}>
           <button
             type="button"
             onClick={() => {

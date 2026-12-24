@@ -16,7 +16,7 @@ import { mazoDesdeGuardado, problemasDelMazo, totalDe, type MazoGuardado } from 
 import { fetchConSesion } from "@/lib/sesion-cliente";
 import { NIVELES_IA, type NivelIa } from "@/lib/tcg/niveles-ia";
 import { REGLAS_POR_DEFECTO } from "@/lib/tcg/reglas";
-import { DIVISIONES, mesDe, nivelDeDivision } from "@/lib/tcg/temporadas";
+import { DIVISIONES, FANS, mesDe, nivelDeDivision } from "@/lib/tcg/temporadas";
 import { CLAVE_TUTORIAL } from "@/lib/tcg/tutorial";
 import type { DefCarta } from "@/lib/tcg/tipos";
 
@@ -40,6 +40,9 @@ async function cargarMazoPropio(m: MazoGuardado, apoyos: DefCarta[]): Promise<Ma
   const { defs, codigos, insignia } = mazoDesdeGuardado(m, fichas, apoyos);
   return insignia ? { defs, codigos, insignia } : { defs, codigos };
 }
+
+/** Cambiarla monta la partida de nuevo. */
+const claveNueva = () => Date.now();
 
 export async function postJson(url: string, cuerpo: unknown): Promise<{ codigo: string; token: string }> {
   const r = await fetchConSesion(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(cuerpo) });
@@ -135,19 +138,59 @@ export function JuegoTcg({
     }
   };
 
+  const jugarContraIa = async (n: NivelIa, conRapida: boolean) => {
+    // La primera partida va en el navegador, con sus explicaciones. Las de un invitado, todas: no hay dónde guardar premios.
+    if (cuenta && localStorage.getItem(CLAVE_TUTORIAL)) {
+      entrarOnline({ ...(await postJson("/api/game/ia", { mazo: mazoListo, nivel: n, rapida: conRapida })), azar: true, ia: { nivel: n, rapida: conRapida } });
+      return;
+    }
+    const propio = mazoListo ? await cargarMazoPropio(mazoListo, apoyos) : null;
+    setModo({ tipo: "ia", mazo: propio, clave: claveNueva(), nivel: n, rapida: conRapida });
+  };
+  /** El botón de subir de nivel tras ganarle, si queda uno más difícil. */
+  const subirDesde = (n: NivelIa, empezar: (nivel: NivelIa) => void) => {
+    const siguiente = NIVELES_IA[NIVELES_IA.findIndex((x) => x.id === n) + 1];
+    return (
+      siguiente && {
+        texto: `Probar en ${siguiente.nombre}`,
+        hacer: () => {
+          elegirNivel(siguiente.id);
+          empezar(siguiente.id);
+        },
+      }
+    );
+  };
+
   if (modo.tipo === "ia") {
-    const siguiente = NIVELES_IA[NIVELES_IA.findIndex((n) => n.id === modo.nivel) + 1];
-    const subir = siguiente && {
-      texto: `Probar en ${siguiente.nombre}`,
-      hacer: () => {
-        elegirNivel(siguiente.id);
-        setModo({ ...modo, nivel: siguiente.id, clave: Date.now() });
-      },
-    };
+    const subir = subirDesde(modo.nivel, (n) => setModo({ ...modo, nivel: n, clave: claveNueva() }));
     return <Partida key={modo.clave} fichas={fichas} apoyos={apoyos} mazoPropio={modo.mazo} online={null} alSalir={salir} nivel={modo.nivel} subir={subir} rapida={modo.rapida} />;
   }
   if (modo.tipo === "online") {
-    return <Partida key={modo.online.codigo} fichas={[]} mazoPropio={null} online={modo.online} alSalir={salir} />;
+    const contraIa = modo.online.ia;
+    const otra = (n: NivelIa) => {
+      if (ocupado) {
+        return;
+      }
+      void accion(async () => {
+        try {
+          await jugarContraIa(n, contraIa?.rapida ?? false);
+        } catch (e) {
+          // El mazo cambió, la sesión terminó…: el motivo se lee en el menú.
+          salir();
+          throw e;
+        }
+      });
+    };
+    return (
+      <Partida
+        key={modo.online.codigo}
+        fichas={[]}
+        mazoPropio={null}
+        online={modo.online}
+        alSalir={salir}
+        {...(contraIa ? { otra: () => otra(contraIa.nivel), subir: subirDesde(contraIa.nivel, otra) } : {})}
+      />
+    );
   }
 
   return (
@@ -195,7 +238,7 @@ export function JuegoTcg({
             </p>
           ) : null}
 
-          {esperaS ? (
+          {esperaS && !cuenta ? (
             <p className="rounded-xl border border-[#ffd27a]/30 bg-[#ffd27a]/10 p-3 text-sm text-[#ffe2a6]">
               Tu red ya vio muchas fichas en poco tiempo. Vuelve en unos {Math.ceil(esperaS / 60)} minutos para jugar contra la IA.
             </p>
@@ -213,15 +256,15 @@ export function JuegoTcg({
           <button
             type="button"
             disabled={bloqueado || (!mazoListo && fichas.length < 4)}
-            onClick={() =>
-              void accion(async () => {
-                const propio = mazoListo ? await cargarMazoPropio(mazoListo, apoyos) : null;
-                setModo({ tipo: "ia", mazo: propio, clave: Date.now(), nivel, rapida });
-              })
-            }
-            className="min-h-12 rounded-full font-semibold text-[#4ff0c8] shadow-[inset_0_0_0_1.5px_rgba(79,240,200,0.6)] hover:bg-[#4ff0c8]/10 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white disabled:opacity-50"
+            onClick={() => void accion(() => jugarContraIa(nivel, rapida))}
+            className="min-h-14 rounded-full font-semibold text-[#4ff0c8] shadow-[inset_0_0_0_1.5px_rgba(79,240,200,0.6)] hover:bg-[#4ff0c8]/10 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white disabled:opacity-50"
           >
             Jugar contra la IA
+            {cuenta ? (
+              <span className="block text-sm font-normal text-[#c9bdf5]">
+                {nivel === "facil" ? `Si ganas, ${FANS.facil} fans` : `Si ganas, un sobre y ${nivel === "normal" ? FANS.ia : FANS.dificil} fans`}
+              </span>
+            ) : null}
           </button>
           <div className="-mt-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-1 text-sm">
             <div role="group" aria-label="Nivel de la IA" className="flex rounded-full shadow-[inset_0_0_0_1px_rgba(201,189,245,0.25)]">
