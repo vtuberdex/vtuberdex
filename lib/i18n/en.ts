@@ -31,6 +31,7 @@ export const en: Mensajes = {
   "menu.grupo.explorar": "Explore",
   "menu.grupo.fichas": "My card",
   "menu.grupo.juego": "Game and community",
+  "menu.cartas": "Card game",
   "menu.grupo.legal": "Legal",
 
   "abriendo.detalle": "Opening details",
@@ -91,6 +92,7 @@ export const en: Mensajes = {
   "detalle.fichaCompleta": "Full profile",
   "detalle.fichaBasica": "Basic profile",
   "detalle.graduado": "Graduated",
+  "detalle.juego": "Play the card game",
   "detalle.sinCorreoTitulo": "E-Mail missing",
   "detalle.sinCorreoAyuda": "Contact {correo}",
   "detalle.premiumDesde": "Premium since {fecha}",

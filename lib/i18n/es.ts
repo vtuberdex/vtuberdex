@@ -36,6 +36,7 @@ export const es = {
   "menu.grupo.explorar": "Explorar",
   "menu.grupo.fichas": "Mi ficha",
   "menu.grupo.juego": "Juego y comunidad",
+  "menu.cartas": "Juego de cartas",
   "menu.grupo.legal": "Legal",
 
   "abriendo.detalle": "Accediendo al detalle",
@@ -97,6 +98,7 @@ export const es = {
   "detalle.fichaBasica": "Ficha básica",
   "detalle.premiumDesde": "Premium desde {fecha}",
   "detalle.graduado": "Graduada",
+  "detalle.juego": "Jugar al juego de cartas",
   "detalle.sinCorreoTitulo": "Falta E-Mail",
   "detalle.sinCorreoAyuda": "Contacta a {correo}",
   "detalle.historia": "Su historia",

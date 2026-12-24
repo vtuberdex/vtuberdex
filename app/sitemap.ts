@@ -19,6 +19,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   return [
     { url: urlAbsoluta("/"), changeFrequency: "daily", priority: 1 },
     {
+      url: urlAbsoluta("/game"),
+      changeFrequency: "monthly" as const,
+      priority: 0.8,
+    },
+    {
       url: urlAbsoluta("/inscripcion"),
       changeFrequency: "yearly" as const,
       priority: 0.3,
