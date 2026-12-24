@@ -220,7 +220,7 @@ export function FinalTcg({ ganador, turno, motivo, revancha, subir, salir, premi
           <ul className="vtd-logros" aria-label="Lo que conseguiste">
             {logros.map((l, i) => (
               <li key={l.texto} data-tipo={l.tipo} style={{"--i": i} as CSSProperties}>
-                {l.tipo === "sobre" ? <SobreSvg ancho={20}/> : <svg viewBox="-12 -16 24 32" width="18" aria-hidden="true"><path d={estrella} fill="currentColor"/></svg>}
+                {l.tipo === "fans" ? null : l.tipo === "sobre" ? <SobreSvg ancho={20}/> : <svg viewBox="-12 -16 24 32" width="18" aria-hidden="true"><path d={estrella} fill="currentColor"/></svg>}
                 {l.texto}
               </li>
             ))}

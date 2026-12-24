@@ -26,6 +26,8 @@ const perfil = {
   derrotas: 1,
   empates: 0,
   rachas: { actual: 2, mejor: 2 },
+  temporada: { temporada: "2026-12", fans: 120, puesto: 4 },
+  medallas: [{ temporada: "2026-11", puesto: 1 }],
   ultimas: ["derrota", "victoria", "victoria"],
   cartas: [{ carta, partidas: 10, victorias: 6, puntos: 16, nivel: 2, siguiente: 40 }],
   propias: [{ carta, jugadores: 1, sobres: 4, mazos: 0, partidas: 3, victorias: 1 }],
@@ -35,6 +37,8 @@ test("enseña la marca, la carta propia con los demás y la maestría", async ()
   respuesta = Response.json({ nombre: "Luna", slug: "luna", propio: true, perfil });
   render(<PerfilTcg />);
   expect(await screen.findByRole("heading", { name: "Luna" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Indie 4.º en diciembre, 120 fans" })).toBeTruthy();
+  expect(screen.getByText("1.º de noviembre de 2026")).toBeTruthy();
   expect(screen.getByText(/victorias en 3 duelos/)).toBeTruthy();
   expect(screen.getByRole("list", { name: /Últimos 3 duelos/ }).children).toHaveLength(3);
   expect(screen.getByText(/jugador más la tiene/)).toBeTruthy();

@@ -10,13 +10,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { Coleccion } from "@/lib/tcg/coleccion";
+import type { Cierre, EnTemporada } from "@/app/game/_servidor/temporadas";
 import type { Progreso } from "@/lib/tcg/misiones";
 import { CLAVE_MAZO, leerMazo, mazoVacio, type MazoGuardado } from "@/lib/tcg/mazo-guardado";
 import { CLAVE_VINCULO, leerVinculo, reconciliar, type MazoRemoto } from "@/lib/tcg/mazos-cuenta";
 
 export type CuentaTcg = { nombre: string; slug: string };
 /** Lo que responde `/api/game/cuenta`; un invitado solo trae `cuenta: null`. */
-export type RespuestaDeCuenta = { cuenta: CuentaTcg | null; mazos: MazoRemoto[]; coleccion?: Coleccion; sobres?: string[]; progreso?: Progreso };
+export type RespuestaDeCuenta = { cuenta: CuentaTcg | null; mazos: MazoRemoto[]; coleccion?: Coleccion; sobres?: string[]; progreso?: Progreso; temporada?: EnTemporada; cierre?: Cierre };
 type Guardado = "si" | "guardando" | "error";
 
 const ESPERA_GUARDAR_MS = 800;
@@ -73,6 +74,9 @@ export function useCuentaTcg() {
   const [sobres, setSobres] = useState<string[]>([]);
   /** Misiones, racha y evento (`null` = invitado). */
   const [progreso, setProgreso] = useState<Progreso | null>(null);
+  const [temporada, setTemporada] = useState<EnTemporada | null>(null);
+  /** La temporada que se acaba de cobrar: el servidor lo dice una sola vez. */
+  const [cierre, setCierre] = useState<Cierre | null>(null);
   /** Mazo que hay que mostrar; cambia al cargar o al pasar a otro, no con cada edición. `null` = cargando. */
   const [abierto, setAbierto] = useState<{ mazo: MazoGuardado | null } | null>(null);
   const [activo, setActivo] = useState<string | null>(null);
@@ -166,6 +170,8 @@ export function useCuentaTcg() {
         setColeccion(r.coleccion ?? null);
         setSobres(r.sobres ?? []);
         setProgreso(r.progreso ?? null);
+        setTemporada(r.temporada ?? null);
+        setCierre(r.cierre ?? null);
         const q = reconciliar(local(), leerVinculo(localStorage.getItem(CLAVE_VINCULO)), r.mazos, r.coleccion);
         abrir(q.mazo, q.id);
         if (q.subir && q.mazo) {
@@ -245,6 +251,8 @@ export function useCuentaTcg() {
     setColeccion(null);
     setSobres([]);
     setProgreso(null);
+    setTemporada(null);
+    setCierre(null);
     abrir(null, null);
   }, [abrir, subir]);
 
@@ -255,8 +263,10 @@ export function useCuentaTcg() {
       setColeccion(r.coleccion ?? null);
       setSobres(r.sobres ?? []);
       setProgreso(r.progreso ?? null);
+      setTemporada(r.temporada ?? null);
+      setCierre((c) => r.cierre ?? c);
     }
   }, []);
 
-  return { cuenta, mazos, coleccion, sobres, progreso, refrescar, abierto, activo, guardado, error, guardar, elegir, nuevo, borrar, salir };
+  return { cuenta, mazos, coleccion, sobres, progreso, temporada, cierre, refrescar, abierto, activo, guardado, error, guardar, elegir, nuevo, borrar, salir };
 }

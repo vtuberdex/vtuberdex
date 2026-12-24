@@ -42,6 +42,13 @@
 
 .prf-resumen { display: grid; gap: 14px; }
 .prf h1 { margin: 0; font-size: clamp(34px, 6vw, 58px); line-height: 1; overflow-wrap: anywhere; }
+.prf-temporada { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; color: #dcd3f8; }
+.prf-temporada:empty { display: none; }
+.prf-temporada a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.prf-temporada strong { margin-right: 6px; font: 400 21px/1 var(--font-knewave), system-ui; }
+.prf-temporada span { padding: 3px 10px; border-radius: 6px; background: #ffd27a; color: #120b24; font-size: 14px; font-weight: 700; }
+.prf-temporada [data-puesto="2"] { background: #dfe6f5; }
+.prf-temporada [data-puesto="3"] { background: #e09a63; }
 .prf-marca { font-size: 20px; color: #dcd3f8; }
 .prf-marca strong { margin-right: 4px; font: 700 76px/.9 var(--font-saira), system-ui, sans-serif; color: #4ff0c8; text-shadow: 0 0 34px #4ff0c866; }
 .prf-historia { display: flex; align-items: flex-end; gap: 4px; height: 58px; max-width: 460px; }

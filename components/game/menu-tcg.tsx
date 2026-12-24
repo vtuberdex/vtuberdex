@@ -16,6 +16,7 @@ import { mazoDesdeGuardado, problemasDelMazo, totalDe, type MazoGuardado } from 
 import { fetchConSesion } from "@/lib/sesion-cliente";
 import { NIVELES_IA, type NivelIa } from "@/lib/tcg/niveles-ia";
 import { REGLAS_POR_DEFECTO } from "@/lib/tcg/reglas";
+import { DIVISIONES, mesDe, nivelDeDivision } from "@/lib/tcg/temporadas";
 import { CLAVE_TUTORIAL } from "@/lib/tcg/tutorial";
 import type { DefCarta } from "@/lib/tcg/tipos";
 
@@ -61,7 +62,7 @@ export function JuegoTcg({
   const apoyos = useMemo(() => cartasDeApoyo(apoyo), [apoyo]);
   const [modo, setModo] = useState<Modo>({ tipo: "menu" });
   const cuentaTcg = useCuentaTcg();
-  const { cuenta, coleccion, sobres, progreso, refrescar } = cuentaTcg;
+  const { cuenta, coleccion, sobres, progreso, temporada, cierre, refrescar } = cuentaTcg;
   // Lo que un invitado tenga guardado en el navegador no se juega: solo cuentan las cartas de una colección.
   const mazo = cuenta ? (cuentaTcg.abierto?.mazo ?? null) : null;
   const [codigo, setCodigo] = useState("");
@@ -247,6 +248,12 @@ export function JuegoTcg({
             </label>
           </div>
 
+          {cierre ? (
+            <p role="status" className="rounded-2xl p-4 text-center font-semibold text-[#fff1c4] shadow-[inset_0_0_0_1.5px_#ffd27a]">
+              Cerraste {mesDe(cierre.temporada)} en {cierre.division}: te llevas {cierre.sobres === 1 ? "1 sobre" : `${cierre.sobres} sobres`}.
+            </p>
+          ) : null}
+
           {cuenta && sobres.length ? (
             <Link
               href="/game/sobres"
@@ -297,6 +304,15 @@ export function JuegoTcg({
                 <span className="font-normal text-[#c9bdf5]">{Object.keys(coleccion.vtubers).length + Object.keys(coleccion.apoyo).length} cartas distintas</span>
               </Link>
             ) : null}
+            <Link
+              href="/game/clasificacion"
+              className={`flex min-h-11 items-center justify-between text-sm font-semibold hover:text-[#4ff0c8] ${coleccion ? "" : "mt-3 border-t border-[#c9bdf5]/15 pt-3"}`}
+            >
+              Clasificación
+              <span className="font-normal text-[#c9bdf5]">
+                {temporada?.puesto ? `${DIVISIONES[nivelDeDivision(temporada.fans)].nombre}, vas ${temporada.puesto}.º` : "Temporada de este mes"}
+              </span>
+            </Link>
           </section>
 
           <section className="flex flex-col gap-3 rounded-2xl bg-[#24163f]/80 p-4 shadow-[inset_0_0_0_1px_rgba(201,189,245,0.14)] backdrop-blur">
