@@ -1,5 +1,8 @@
 /* Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE. */
-/* Apertura de sobres. `--p` (0 a 1) es lo rasgado y `--luz` el color de la mejor carta; los pone `sobres-tcg.tsx`. */
+/* Apertura de sobres. `--p` (0 a 1) es lo rasgado, `--nivel` (0 a 3) el escalón de la carga y `--luz` el color de esa
+   rareza; los pone `sobres-tcg.tsx`. */
+/* Registrada como color para que pase de una rareza a otra sin saltar. */
+@property --luz { syntax: "<color>"; inherits: true; initial-value: #c9bdf5; }
 .sbr-escena {
   position: relative;
   min-height: 100dvh;
@@ -8,12 +11,18 @@
   overflow: hidden;
   isolation: isolate;
   color: #f3efff;
+  transition: --luz .22s;
   background:
+    radial-gradient(ellipse 60% 55% at 50% 50%, color-mix(in srgb, var(--luz) var(--carga, 0%), transparent), transparent 75%),
     radial-gradient(ellipse 46% 9% at 50% 84%, #6b3fa066, transparent 72%),
     radial-gradient(ellipse 75% 60% at 50% 0%, #46307a, transparent 72%),
     #120b24;
 }
+.sbr-escena[data-fase=cargando] { --carga: 34%; }
+.sbr-escena[data-fase=abierto] { --carga: 70%; }
 .sbr-cono {
+  transform-origin: 50% 0;
+  animation: sbr-foco 6s ease-in-out infinite alternate;
   position: absolute;
   inset: 0;
   z-index: -1;
@@ -73,7 +82,7 @@
   transform: rotateY(calc(var(--mx) * 26deg)) rotateX(calc(var(--my) * -18deg));
   transition: transform .25s ease-out;
   filter: drop-shadow(0 34px 34px #05020ccc);
-  animation: sbr-llega .8s cubic-bezier(.2, 1.15, .35, 1) both;
+  animation: sbr-llega .5s cubic-bezier(.6, 0, .95, .6) backwards, sbr-rebote .6s .5s ease-out, sbr-flota 3.4s 1.1s ease-in-out infinite;
 }
 .sbr-sobre:active { cursor: grabbing; }
 .sbr-sobre > div { position: absolute; inset: 0; }
@@ -118,10 +127,40 @@
   transform: scaleY(0);
   opacity: 0;
 }
-.sbr-sobre[data-fase=abriendo] { animation: sbr-tiembla .16s linear infinite; }
-.sbr-sobre[data-fase=abriendo] .sbr-suelta, .sbr-sobre[data-fase=abierto] .sbr-suelta { animation: sbr-vuela .7s cubic-bezier(.3, 0, .7, .6) forwards; }
-.sbr-sobre[data-fase=abierto] { animation: sbr-cae .9s cubic-bezier(.6, 0, .9, .5) forwards; }
-.sbr-sobre[data-fase=abierto] .sbr-haz { animation: sbr-haz .9s ease-out forwards; }
+/* Rayos que giran detrás del sobre: asoman al rasgar y crecen con la carga. */
+.sbr-sobre > .sbr-aura {
+  inset: -62% -110%;
+  z-index: -2;
+  background: repeating-conic-gradient(color-mix(in srgb, var(--luz) 75%, transparent) 0 4deg, transparent 8deg 17deg, color-mix(in srgb, var(--luz) 40%, transparent) 21deg 23deg, transparent 27deg 40deg);
+  mask: radial-gradient(closest-side, #000 18%, #000a 45%, transparent 96%);
+  opacity: calc(var(--p) * .55 + var(--nivel) * .15);
+  scale: calc(.55 + var(--p) * .2 + var(--nivel) * .16);
+  transition: scale .25s cubic-bezier(.2, 1.6, .4, 1), opacity .2s;
+  animation: sbr-gira 14s linear infinite;
+}
+.sbr-grietas { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; opacity: 0; filter: drop-shadow(0 0 5px var(--luz)) drop-shadow(0 0 14px var(--luz)); }
+.sbr-grietas path {
+  fill: none;
+  stroke: #fff;
+  stroke-width: calc(1.6 + var(--nivel) * .8);
+  stroke-linejoin: miter;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: calc(.75 - var(--nivel) * .25);
+  transition: stroke-dashoffset .3s cubic-bezier(.1, .9, .3, 1), stroke-width .2s;
+}
+.sbr-sobre:is([data-fase=abriendo], [data-fase=cargando]) { animation: sbr-tiembla .11s linear infinite; }
+.sbr-sobre[data-fase=cargando] { --fuerza: calc(1 + var(--nivel)); scale: calc(1.06 + var(--nivel) * .075); transition: scale .22s cubic-bezier(.2, 1.9, .4, 1); }
+.sbr-sobre[data-fase=cargando] .sbr-grietas { opacity: 1; }
+.sbr-sobre[data-fase=cargando] .sbr-papel { filter: brightness(calc(1.05 + var(--nivel) * .16)); }
+.sbr-sobre[data-fase=cargando] > .sbr-aura { animation-duration: 3s; }
+.sbr-sobre[data-fase=cargando] .sbr-haz { transform: scaleY(calc(.24 + var(--nivel) * .14)); opacity: .85; transition: transform .25s cubic-bezier(.2, 1.7, .4, 1); }
+.sbr-sobre:not([data-fase=cerrado]) .sbr-suelta { animation: sbr-vuela .7s cubic-bezier(.2, .6, .6, 1) forwards; }
+.sbr-sobre[data-fase=abierto] { animation: none; scale: 1.28; }
+.sbr-sobre[data-fase=abierto] .sbr-cuerpo { animation: sbr-revienta .34s ease-out forwards; }
+.sbr-sobre[data-fase=abierto] .sbr-rendija { opacity: 0; }
+.sbr-sobre[data-fase=abierto] .sbr-haz { animation: sbr-haz .55s ease-out forwards; }
+.sbr-sobre[data-fase=abierto] > .sbr-aura { opacity: 1; scale: 2.6; transition: scale .5s ease-out; }
 .sbr-abrir { display: grid; justify-items: center; gap: 10px; animation: sbr-sube .5s .45s both; }
 .sbr-abrir p { margin: 0; color: #c9bdf5; font-size: 14px; }
 
@@ -133,6 +172,8 @@
   gap: clamp(10px, 1.5vw, 22px);
   width: 100%;
   max-width: 1180px;
+  /* Mientras las cartas vuelan no se pueden tocar. */
+  animation: sbr-quieta 2s;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -146,7 +187,8 @@
 .sbr-naipe[data-vuelta=true] .sbr-frente { box-shadow: 0 16px 26px #05020ca6, 0 0 26px color-mix(in srgb, var(--color) 55%, transparent); }
 .sbr-naipe[data-rareza=normal][data-vuelta=true] .sbr-frente { box-shadow: 0 16px 26px #05020ca6; }
 /* La última es la mejor: si es Épica o Legendaria, no se está quieta. */
-.sbr-naipe:last-child:is([data-rareza=epica], [data-rareza=legendaria])[data-vuelta=false] .sbr-carta { animation: sbr-inquieta 2.4s 1.4s infinite; }
+.sbr-naipe:last-child:is([data-rareza=epica], [data-rareza=legendaria])[data-vuelta=false] .sbr-carta { animation: sbr-inquieta 1.5s 2.4s infinite; }
+.sbr-naipe:last-child:is([data-rareza=epica], [data-rareza=legendaria])[data-vuelta=false] .sbr-atras { animation: sbr-late .75s 2.2s ease-in-out infinite alternate; }
 .sbr-reflejo { position: absolute; inset: 0; background: linear-gradient(115deg, transparent 38%, #fffb 50%, transparent 62%) 160% 0 / 260% 100% no-repeat; }
 .sbr-naipe[data-vuelta=true]:not([data-rareza=normal]) .sbr-reflejo { animation: sbr-reflejo .8s .45s ease-out both; }
 .sbr-rayos {
@@ -162,13 +204,47 @@
 .sbr-pie { display: flex; justify-content: space-between; gap: 6px; min-height: 1.5em; margin: 10px 2px 0; font-size: clamp(12px, 1.1vw, 15px); color: #c9bdf5; }
 .sbr-pie strong { color: var(--color); }
 .sbr-pie > * { animation: sbr-sube .35s .4s both; }
-.sbr-acciones { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; min-height: 46px; animation: sbr-sube .4s .9s both; }
-.sbr-velo { position: fixed; inset: 0; z-index: 1; background: #05020ce0; opacity: 0; pointer-events: none; transition: opacity .45s; }
+.sbr-acciones { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; min-height: 46px; animation: sbr-sube .4s 2s both; }
+.sbr-velo { position: fixed; inset: 0; z-index: 1; overflow: hidden; background: #05020cee; opacity: 0; pointer-events: none; transition: opacity .35s; }
+.sbr-velo > * { position: absolute; }
 .sbr-escena[data-estelar=true] .sbr-velo { opacity: 1; }
 .sbr-escena[data-estelar=true] .sbr-centro { position: relative; z-index: 2; pointer-events: none; }
-.sbr-escena[data-estelar=true] :is(.sbr-naipe:not([data-rareza=legendaria][data-vuelta=true]), .sbr-acciones, .sbr-pie) { opacity: .06; transition: opacity .45s; }
-.sbr-escena[data-estelar=true] .sbr-naipe[data-rareza=legendaria] { z-index: 3; }
+.sbr-escena[data-estelar=true] :is(.sbr-naipe[data-foco=false], .sbr-acciones, .sbr-pie) { opacity: 0; transition: opacity .3s; }
+.sbr-naipe[data-foco=true] { z-index: 3; }
+.sbr-naipe[data-foco=true] .sbr-atras { animation: sbr-late .3s ease-in-out infinite alternate; }
+/* Sol de rayos que llena la pantalla detrás de la Legendaria. */
+.sbr-sol {
+  inset: 50% auto auto 50%;
+  width: 190vmax;
+  aspect-ratio: 1;
+  margin: -95vmax 0 0 -95vmax;
+  background: repeating-conic-gradient(#ffd27aa8 0 5deg, transparent 5.5deg 15deg, #ff9d4d70 15.5deg 18deg, transparent 18.5deg 30deg);
+  mask: radial-gradient(closest-side, #000 8%, #0008 40%, transparent 88%);
+  animation: sbr-gira 16s linear infinite, sbr-nace .6s cubic-bezier(.1, .9, .2, 1) both, sbr-apaga .5s 2.7s forwards;
+}
+.sbr-pilar {
+  inset: 0 0 0 50%;
+  width: min(620px, 84vw);
+  translate: -50%;
+  background: linear-gradient(90deg, transparent, #ffd27a55 28%, #fff6cbcc 50%, #ffd27a55 72%, transparent);
+  animation: sbr-pilar 3.2s cubic-bezier(.1, .9, .3, 1) both;
+}
+/* El nombre de la rareza cruza por detrás de la carta: se lee porque se mueve, sin tapar nada. */
+.sbr-titulo {
+  top: 50%;
+  left: 0;
+  margin: 0;
+  white-space: nowrap;
+  font: 400 min(30vw, 34dvh)/1 var(--font-knewave), sans-serif;
+  color: #ffdc8f;
+  -webkit-text-stroke: .035em #5a1f0b;
+  paint-order: stroke fill;
+  text-shadow: 0 .05em #a4521f, 0 .1em .2em #1c0a04;
+  transform-origin: 50vw 50%;
+  animation: sbr-titulo 3.2s both;
+}
 .sbr-chispas { position: fixed; inset: 0; z-index: 3; width: 100%; height: 100%; pointer-events: none; }
+.sbr-fogonazo { position: fixed; inset: 0; z-index: 4; opacity: 0; pointer-events: none; }
 
 .sbr-vacio { display: grid; justify-items: center; gap: 14px; max-width: 30em; text-align: center; color: #c9bdf5; }
 .sbr-vacio h1 { margin: 0; font: 400 clamp(30px, 5vw, 46px)/1.05 var(--font-knewave), sans-serif; color: #f3efff; }
@@ -178,13 +254,32 @@
 .sbr-detalle summary { cursor: pointer; font-weight: 600; }
 .sbr-detalle p { margin: 8px 0 0; }
 
-@keyframes sbr-llega { from { opacity: 0; translate: 0 -60px; rotate: -9deg; scale: .8 } }
-@keyframes sbr-tiembla { 25% { translate: -2px 1px; rotate: -.5deg } 75% { translate: 2px -1px; rotate: .5deg } }
-@keyframes sbr-vuela { to { transform: translate(70%, -85%) rotate(74deg); opacity: 0 } }
-@keyframes sbr-cae { 0%, 35% { translate: 0 0; opacity: 1 } to { translate: 0 45dvh; rotate: 7deg; opacity: 0 } }
-@keyframes sbr-haz { 25% { transform: scaleY(1); opacity: .95 } 70% { transform: scaleY(1.05); opacity: .8 } to { transform: scaleY(1.1); opacity: 0 } }
+@keyframes sbr-llega { from { translate: 0 -115dvh; rotate: -38deg; scale: 1.7 } }
+@keyframes sbr-rebote { 0% { scale: 1.26 .72; translate: 0 6% } 28% { scale: .88 1.14; translate: 0 -7% } 52% { scale: 1.08 .93; translate: 0 1% } 76% { scale: .98 1.02 } }
+@keyframes sbr-flota { 0%, 100% { translate: 0 0; rotate: 0deg } 30% { rotate: 1.6deg } 50% { translate: 0 -14px } 75% { rotate: -1.6deg } }
+@keyframes sbr-foco { from { transform: rotate(-5deg) } to { transform: rotate(5deg) } }
+@keyframes sbr-gira { to { rotate: 1turn } }
+@keyframes sbr-tiembla {
+  20% { translate: calc(var(--fuerza, 1) * -2px) calc(var(--fuerza, 1) * 1px); rotate: calc(var(--fuerza, 1) * -.6deg) }
+  50% { translate: calc(var(--fuerza, 1) * 1px) calc(var(--fuerza, 1) * -2px) }
+  80% { translate: calc(var(--fuerza, 1) * 2px) calc(var(--fuerza, 1) * -1px); rotate: calc(var(--fuerza, 1) * .6deg) }
+}
+@keyframes sbr-vuela { to { transform: translate(130%, -190%) rotate(620deg); opacity: 0 } }
+@keyframes sbr-revienta { 40% { opacity: 1; filter: brightness(4) } to { transform: scale(2.3); opacity: 0; filter: brightness(6) } }
+@keyframes sbr-quieta { from, to { pointer-events: none } }
+@keyframes sbr-late { from { box-shadow: 0 0 12px var(--color) } to { box-shadow: 0 0 34px 7px var(--color), 0 0 80px var(--color) } }
+@keyframes sbr-nace { from { scale: 0; opacity: 0 } }
+@keyframes sbr-pilar { from { scale: 0 1; opacity: 1 } 12% { scale: 1.7 1; opacity: 1 } 30% { scale: 1 1 } 85% { scale: .8 1; opacity: .5 } to { scale: 0 1; opacity: 0 } }
+@keyframes sbr-apaga { to { opacity: 0 } }
+@keyframes sbr-titulo {
+  from { transform: rotate(-7deg) translate(100vw, -50%); animation-timing-function: cubic-bezier(.1, .8, .3, 1) }
+  30% { transform: rotate(-7deg) translate(-22%, -50%) }
+  82% { transform: rotate(-7deg) translate(-36%, -50%); animation-timing-function: cubic-bezier(.7, 0, 1, .5) }
+  to { transform: rotate(-7deg) translate(-105%, -50%) }
+}
+@keyframes sbr-haz { 25% { transform: scale(1.5, 1.1); opacity: 1 } to { transform: scale(2.6, 1.2); opacity: 0 } }
 @keyframes sbr-sube { from { opacity: 0; transform: translateY(12px) } }
-@keyframes sbr-inquieta { 0%, 78%, 100% { transform: none } 82% { transform: rotate(-3deg) scale(1.03) } 87% { transform: rotate(3deg) scale(1.03) } 92% { transform: rotate(-2deg) } }
+@keyframes sbr-inquieta { 0%, 55%, 100% { transform: none } 62% { transform: rotate(-6deg) scale(1.08) } 70% { transform: rotate(6deg) scale(1.1) } 78% { transform: rotate(-5deg) scale(1.08) } 87% { transform: rotate(3deg) } }
 @keyframes sbr-reflejo { to { background-position: -90% 0 } }
 @keyframes sbr-rayos { from { opacity: 0; transform: scale(.4) } 25% { opacity: .9 } 75% { opacity: .55 } to { opacity: 0; transform: scale(1.1) rotate(38deg) } }
 

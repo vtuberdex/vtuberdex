@@ -1,6 +1,6 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
 /** Pantalla de sobres: qué se pide al servidor y qué ve quien abre; el sorteo está en `lib/tcg/coleccion.test.ts`. */
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { CARTAS_DE_APOYO } from "@/lib/tcg/cartas";
@@ -57,6 +57,33 @@ test("abre el sobre más antiguo, se descubren las 5 cartas y se puede abrir el 
   await abrir();
   await screen.findAllByRole("button", { name: /^Descubrir la carta/ });
   expect(pedidos).toEqual(["uno", "dos"]);
+});
+
+const pasar = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+test("con animaciones, dos toques seguidos no repiten el descubrimiento y la Legendaria devuelve la mesa", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  const legendaria = { ...salen[4], carta: { ...salen[4].carta, rareza: "legendaria" as const } };
+  salen.splice(4, 1, legendaria);
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const { container } = render(<SobresTcg />);
+    await abrir();
+    await pasar(5000);
+    const ultima = await screen.findByRole("button", { name: "Descubrir la carta 5" });
+    fireEvent.click(ultima);
+    fireEvent.click(ultima);
+    await pasar(500);
+    expect(container.querySelector("main")?.dataset.estelar).toBe("true");
+    await pasar(5500);
+    expect(container.querySelector("main")?.dataset.estelar).toBe("false");
+    expect(screen.getByRole("button", { name: new RegExp(`Ver ${legendaria.carta.nombre} .Legendaria`) })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Descubrir todas" }));
+    await pasar(5000);
+    expect(screen.getByRole("button", { name: "Abrir otro sobre" })).toBeTruthy();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("si falla, el sobre sigue cerrado y se puede reintentar", async () => {
