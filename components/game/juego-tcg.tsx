@@ -26,10 +26,11 @@ import { textoPara } from "@/lib/tcg/vista";
 import { importarMesa } from "./adelantar-mesa";
 import { ALTO, ANCHO, dibujarCarta } from "./dibujar-carta";
 import { siguientePaso, ultimaJugadaRival } from "@/lib/tcg/guia";
-import { asegurarManoJugable, avanzarTutorial, CLAVE_TUTORIAL, pasoTutorial } from "@/lib/tcg/tutorial";
+import { arrastreDe, asegurarManoJugable, avanzarTutorial, CLAVE_TUTORIAL, partidaDeTutorial, pasoTutorial } from "@/lib/tcg/tutorial";
 
 import { AlertaAtaque, Aviso, BannerTurno, BotonIcono, BotonTurno, ESTILOS_HUD, GuiaJugada, ICONOS, IndicadorTurno, PanelJugador, PanelMusica, RelojTurno, TarjetaTutorial, VinetaAlarma, VinetaDano } from "./hud-tcg";
 import { FinalTcg } from "./final-tcg";
+import { ManoGuia } from "./mano-guia";
 import { useMusica } from "./musica";
 import { SelectorEleccion } from "./selector-eleccion";
 import { imagenesDeCarta } from "./imagenes";
@@ -315,9 +316,11 @@ type PropsPartida = {
   rapida?: boolean;
   /** En el servidor contra la IA: empezar otra igual. */
   otra?: () => void;
+  /** La primera partida: mazos preparados, corta y explicada paso a paso. Al terminarla se avisa; devuelve qué ganó. */
+  aprender?: () => Promise<Logro[]>;
 };
 
-export function Partida({ fichas, apoyos, mazoPropio, online, alSalir, nivel = "normal", subir, rapida = false, otra }: PropsPartida) {
+export function Partida({ fichas, apoyos, mazoPropio, online, alSalir, nivel = "normal", subir, rapida = false, otra, aprender }: PropsPartida) {
   const [estado, setEstado] = useState<Estado | null>(null);
   const [aviso, setAvisoCrudo] = useState<string | null>(null);
   const [avisoClave, setAvisoClave] = useState(0);
@@ -335,10 +338,10 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir, nivel = "
   const [tutorial, setTutorial] = useState<ReadonlySet<string> | null>(null);
   const tutorialMostrado = useRef<string | null>(null);
   useEffect(() => {
-    if (!online && !localStorage.getItem(CLAVE_TUTORIAL)) {
+    if (!online && (aprender || !localStorage.getItem(CLAVE_TUTORIAL))) {
       setTutorial(new Set());
     }
-  }, [online]);
+  }, [online, aprender]);
   useEffect(() => {
     if (estado) {
       setTutorial((h) => (h ? avanzarTutorial(estado, h, tutorialMostrado.current) : h));
@@ -403,17 +406,32 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir, nivel = "
     }
     detenerCierre();
     const semilla = Math.floor(Math.random() * 2 ** 31);
-    const e = partidaNueva(fichas, semilla, mazoPropio, apoyos, rapida);
+    const e = aprender ? partidaDeTutorial(fichas.map(cartaDeFicha), semilla) : partidaNueva(fichas, semilla, mazoPropio, apoyos, rapida);
     eventosPendientes.current = [];
     setGolpes([null, null]);
+    setLogros([]);
     setEstado(e);
-  }, [fichas, mazoPropio, online, apoyos, rapida]);
+  }, [fichas, mazoPropio, online, apoyos, rapida, aprender]);
 
   useEffect(() => {
     if (suficientes && !online) {
       nueva();
     }
   }, [nueva, suficientes, online]);
+
+  // Terminar la primera partida cuenta, se gane o se pierda: quien aprende no tiene por qué ganarla.
+  const aprendio = Boolean(aprender) && estado?.fase === "fin";
+  useEffect(() => {
+    if (!aprendio || !aprender) {
+      return;
+    }
+    cerrarTutorial();
+    let vivo = true;
+    void aprender().then((l) => vivo && setLogros(l));
+    return () => {
+      vivo = false;
+    };
+  }, [aprendio, aprender, cerrarTutorial]);
 
   const premioPendiente = useRef(false);
   /** Aplica lo que respondió la sala si es más nuevo que lo que ya se ve. */
@@ -713,6 +731,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir, nivel = "
   if (pasoTuto) {
     tutorialMostrado.current = pasoTuto.id;
   }
+  const gesto = estado && pasoTuto && !inspeccion ? arrastreDe(estado, pasoTuto.id) : null;
   const conClipped = Boolean(bloqueo && estado?.jugadores[0].mano.some((c) => !motivoParaNoJugar(estado, 0, c.uid)));
   const vods = miTurno && estado ? cartasConVod(estado, 0).filter((c) => defDe(estado, c.def).objetivo === "ninguno") : [];
   const yo = estado?.jugadores[0];
@@ -723,6 +742,8 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir, nivel = "
     <div className="fixed inset-0 overflow-hidden bg-[#120b24] text-slate-100 select-none">
       <style>{ESTILOS_HUD}</style>
       <div ref={contenedor} className="absolute inset-0" aria-label="Mesa de juego" />
+
+      {gesto ? <ManoGuia key={`${gesto.carta}>${gesto.hasta}`} mesa={mesa} {...gesto} /> : null}
 
       {errorWebgl ? (
         <Pantalla>
@@ -745,8 +766,8 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir, nivel = "
             {online && reloj && estado.fase !== "fin" ? <RelojTurno mio={reloj.mio} vence={reloj.vence} /> : null}
             {!pasoTuto && tips && paso && paso.tipo !== "responder" && !inspeccion ? <GuiaJugada paso={paso} /> : null}
           </div>
-          {/* Arriba al centro solo lo urgente: te atacan, el tutorial y los errores. */}
-          <div className="pointer-events-none absolute left-1/2 top-[66px] z-10 flex w-max max-w-[96vw] -translate-x-1/2 flex-col items-center gap-1.5 sm:top-[76px] sm:max-w-[min(560px,56vw)] [@media(max-height:500px)]:left-auto [@media(max-height:500px)]:right-20 [@media(max-height:500px)]:top-[64px] [@media(max-height:500px)]:max-w-[56vw] [@media(max-height:500px)]:translate-x-0 [@media(max-height:500px)]:items-end">
+          {/* Arriba al centro solo lo urgente: te atacan, el tutorial (sobre la mano rival, para no tapar su mesa) y los errores. */}
+          <div className={`${pasoTuto && !bloqueo ? "xl:top-2 " : ""}pointer-events-none absolute left-1/2 top-[66px] z-10 flex w-max max-w-[96vw] -translate-x-1/2 flex-col items-center gap-1.5 sm:top-[76px] sm:max-w-[min(560px,56vw)] [@media(max-height:500px)]:left-auto [@media(max-height:500px)]:right-20 [@media(max-height:500px)]:top-[64px] [@media(max-height:500px)]:max-w-[56vw] [@media(max-height:500px)]:translate-x-0 [@media(max-height:500px)]:items-end`}>
             {bloqueo && atacante && paso?.tipo === "responder" ? (
               <AlertaAtaque
                 paso={paso}
@@ -906,7 +927,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir, nivel = "
               salir={alSalir}
               premio={premio}
               logros={logros}
-              subir={estado.ganador === 0 ? subir : undefined}
+              subir={estado.ganador === 0 || aprender ? subir : undefined}
             />
           ) : null}
 

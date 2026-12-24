@@ -26,7 +26,8 @@ import {
   sesionDeJuego,
   VIDA_SESION_JUEGO_MS,
 } from "@/server/src/tcg-cuentas.mjs";
-import { sobresDeCuenta } from "@/server/src/tcg-sobres.mjs";
+import { ORIGEN_TUTORIAL } from "@/lib/tcg/tutorial";
+import { darSobre, origenesPorDar, sobresDeCuenta } from "@/server/src/tcg-sobres.mjs";
 import { anularToken, consumirToken, crearToken, envioPermitido } from "@/server/src/verificacion.mjs";
 
 import { albumDe } from "./album";
@@ -174,8 +175,29 @@ export function verCuenta(request: Request): Promise<Response> {
       sobres: await sobresDeCuenta(await ejecutorDeSolicitudes(), yo.cuenta),
       progreso: await progresoDeCuenta(yo.cuenta),
       temporada: await enTemporada(yo.cuenta, historia),
+      tutorial: await tutorialPendiente(yo.cuenta),
       ...(cierre ? { cierre } : {}),
     });
+  });
+}
+
+const tutorialPendiente = async (cuenta: string) => (await origenesPorDar(await ejecutorDeSolicitudes(), cuenta, [ORIGEN_TUTORIAL])).length > 0;
+
+/**
+ * Terminó la primera partida: `{ nuevo }` dice si le tocó el sobre. Se juega en el navegador, así que hay que creerle;
+ * por eso vale un solo sobre por cuenta, para siempre.
+ */
+export function terminarTutorial(request: Request): Promise<Response> {
+  return atender(request, async () => {
+    const yo = await quienEs(request);
+    if (!yo) {
+      return SIN_SESION();
+    }
+    const nuevo = await tutorialPendiente(yo.cuenta);
+    if (nuevo) {
+      await darSobre(await ejecutorDeSolicitudes(), { cuenta: yo.cuenta, origen: ORIGEN_TUTORIAL, tope: 1 });
+    }
+    return responder({ nuevo });
   });
 }
 

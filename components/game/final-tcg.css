@@ -1,5 +1,6 @@
 /* Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE. */
 .vtd-final {
+  user-select: none;
   --luz: #a9eeff;
   --gema: #775adb;
   --halo: #665ae070;

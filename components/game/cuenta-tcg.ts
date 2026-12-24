@@ -17,7 +17,7 @@ import { CLAVE_VINCULO, leerVinculo, reconciliar, type MazoRemoto } from "@/lib/
 
 export type CuentaTcg = { nombre: string; slug: string };
 /** Lo que responde `/api/game/cuenta`; un invitado solo trae `cuenta: null`. */
-export type RespuestaDeCuenta = { cuenta: CuentaTcg | null; mazos: MazoRemoto[]; coleccion?: Coleccion; sobres?: string[]; progreso?: Progreso; temporada?: EnTemporada; cierre?: Cierre };
+export type RespuestaDeCuenta = { cuenta: CuentaTcg | null; mazos: MazoRemoto[]; coleccion?: Coleccion; sobres?: string[]; progreso?: Progreso; temporada?: EnTemporada; cierre?: Cierre; tutorial?: boolean };
 type Guardado = "si" | "guardando" | "error";
 
 const ESPERA_GUARDAR_MS = 800;
@@ -75,6 +75,8 @@ export function useCuentaTcg() {
   /** Misiones, racha y evento (`null` = invitado). */
   const [progreso, setProgreso] = useState<Progreso | null>(null);
   const [temporada, setTemporada] = useState<EnTemporada | null>(null);
+  /** Le falta la primera partida, que da un sobre. */
+  const [tutorial, setTutorial] = useState(false);
   /** La temporada que se acaba de cobrar: el servidor lo dice una sola vez. */
   const [cierre, setCierre] = useState<Cierre | null>(null);
   /** Mazo que hay que mostrar; cambia al cargar o al pasar a otro, no con cada edición. `null` = cargando. */
@@ -171,6 +173,7 @@ export function useCuentaTcg() {
         setSobres(r.sobres ?? []);
         setProgreso(r.progreso ?? null);
         setTemporada(r.temporada ?? null);
+        setTutorial(r.tutorial ?? false);
         setCierre(r.cierre ?? null);
         const q = reconciliar(local(), leerVinculo(localStorage.getItem(CLAVE_VINCULO)), r.mazos, r.coleccion);
         abrir(q.mazo, q.id);
@@ -253,6 +256,7 @@ export function useCuentaTcg() {
     setProgreso(null);
     setTemporada(null);
     setCierre(null);
+    setTutorial(false);
     abrir(null, null);
   }, [abrir, subir]);
 
@@ -264,9 +268,10 @@ export function useCuentaTcg() {
       setSobres(r.sobres ?? []);
       setProgreso(r.progreso ?? null);
       setTemporada(r.temporada ?? null);
+      setTutorial(r.tutorial ?? false);
       setCierre((c) => r.cierre ?? c);
     }
   }, []);
 
-  return { cuenta, mazos, coleccion, sobres, progreso, temporada, cierre, refrescar, abierto, activo, guardado, error, guardar, elegir, nuevo, borrar, salir };
+  return { cuenta, mazos, coleccion, sobres, progreso, temporada, cierre, tutorial, refrescar, abierto, activo, guardado, error, guardar, elegir, nuevo, borrar, salir };
 }

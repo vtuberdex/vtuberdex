@@ -1,0 +1,44 @@
+/* Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE. */
+.guia { position: absolute; inset: 0; z-index: 5; pointer-events: none; overflow: hidden; --vuelta: 2.6s; }
+.guia-estela { position: absolute; inset: 0; width: 100%; height: 100%; }
+.guia-estela path {
+  fill: none; stroke: #ffd27a; stroke-width: 7; stroke-linecap: round;
+  stroke-dasharray: 0 1; opacity: 0; filter: drop-shadow(0 0 10px #ffb85c);
+  animation: guia-estela var(--vuelta) both;
+}
+/* La punta del dedo va sobre el camino. */
+.guia-mano { position: absolute; top: 0; left: 0; width: 48px; height: 60px; offset-rotate: 0deg; offset-anchor: 17px 6px; animation: guia-viaje var(--vuelta) both; }
+.guia-mano svg { display: block; transform-origin: 17px 6px; filter: drop-shadow(0 8px 10px #0009); animation: guia-pulsa var(--vuelta) both; }
+.guia-mano i { position: absolute; left: -17px; top: -28px; width: 68px; height: 68px; border-radius: 50%; border: 4px solid #ffd27a; opacity: 0; animation: guia-onda var(--vuelta) both; }
+
+@keyframes guia-viaje {
+  0% { offset-distance: 0%; opacity: 0; }
+  12%, 24% { offset-distance: 0%; opacity: 1; animation-timing-function: cubic-bezier(.5, 0, .15, 1); }
+  66%, 82% { offset-distance: 100%; opacity: 1; }
+  92%, 100% { offset-distance: 100%; opacity: 0; }
+}
+@keyframes guia-pulsa {
+  0% { transform: translateY(26px) scale(1.25); }
+  14% { transform: scale(1.12); }
+  20%, 68% { transform: scale(.88) rotate(-7deg); }
+  78%, 100% { transform: scale(1.12); }
+}
+@keyframes guia-onda {
+  0%, 18% { transform: scale(.2); opacity: 0; }
+  20% { transform: scale(.25); opacity: 1; }
+  40%, 68% { transform: scale(1.1); opacity: 0; }
+  69% { transform: scale(.25); opacity: 1; }
+  92%, 100% { transform: scale(1.5); opacity: 0; }
+}
+@keyframes guia-estela {
+  0%, 24% { stroke-dasharray: 0 1; opacity: 0; animation-timing-function: cubic-bezier(.5, 0, .15, 1); }
+  26% { opacity: .9; }
+  66% { stroke-dasharray: 1 1; stroke-dashoffset: 0; opacity: .9; }
+  88%, 100% { stroke-dasharray: 1 1; stroke-dashoffset: -1; opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .guia *, .guia-mano svg { animation: none; }
+  .guia-mano { offset-distance: 100%; }
+  .guia-estela path { stroke-dasharray: 1 0; opacity: .6; }
+}
