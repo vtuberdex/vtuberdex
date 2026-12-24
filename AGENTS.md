@@ -534,6 +534,14 @@ pestaña «Solicitudes» en el mantenedor. **Nada se publica solo**: cada envío
   motivo, porque antes lanzaba un error suelto y el formulario lo tapaba con su aviso genérico: varios fallos distintos parecían uno.
   Al añadir un código de error nuevo que ve la persona, añádelo a `EXPLICACIONES`.
 
+- **Prueba de punta a punta de la inscripción** (`npm run build && npm run e2e:inscripcion`, corre en el CI; aquí o en otra máquina sin Chrome,
+  `E2E_NAVEGADOR=/ruta/al/chromium`): se inscribe de verdad por cuatro caminos (código tecleado, botón del correo en otra pestaña, lienzo
+  sin WebP como Safari, conexión lenta) y revisa cola, rechazos y embudo. Usa `playwright-core` (sin descargar navegadores). Un campo
+  obligatorio nuevo se añade también a `PERFIL`/`GUSTOS` del script. No es Safari: un iPhone real se prueba a mano.
+- **El formulario se ve antes de funcionar**: con mala señal el JavaScript tarda segundos, y lo escrito (o autocompletado) antes no llegaba a
+  React: al enviar decía «está vacío» y borraba el campo. Los campos del paso 1 llevan la `ref` de `useEscritoAntesDeCargar` y el botón de
+  `BotoneraPasos` no se puede pulsar hasta que la página responde.
+
 ## Correo saliente, verificación de solicitudes y acceso por enlace mágico
 
 **Diseño de los correos**: una sola plantilla (`plantilla()` en `lib/correo.mjs`) con el sistema de diseño de la web
