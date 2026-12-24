@@ -697,6 +697,31 @@ describe("inscripción: código, sesión y borrador", () => {
     expect(enviados).toHaveLength(1);
   });
 
+  test("si el acuse no sale, la inscripción queda recibida igual", async () => {
+    const { sesion } = await entrar();
+    fallaElCorreo = true;
+    const respuesta = await sol.recibirSolicitud(
+      await peticionIns({ sesion }),
+      "inscripcion",
+    );
+    await sol.acusesPendientes();
+    expect(respuesta.status).toBe(201);
+    expect(solicitudes()).toHaveLength(1);
+  });
+
+  test("al canjear el código avisa si ese correo ya tiene una inscripción en espera", async () => {
+    const primera = await entrar();
+    expect(primera).toMatchObject({ pendiente: false });
+    await sol.recibirSolicitud(
+      await peticionIns({ sesion: primera.sesion }),
+      "inscripcion",
+    );
+    await sol.acusesPendientes();
+    turso.exec("UPDATE token_correo SET creado = creado - 120000");
+    expect(await entrar()).toMatchObject({ pendiente: true });
+    expect(await entrar("otra@example.com")).toMatchObject({ pendiente: false });
+  });
+
   test("un código de cambios de ficha no abre una sesión de inscripción", async () => {
     await sol.pedirCodigo(
       peticion({ email: "luna@example.com" }),
@@ -817,7 +842,14 @@ describe("inscripción: código, sesión y borrador", () => {
     );
     expect(respuesta.status).toBe(201);
     expect(await respuesta.json()).toEqual({ ok: true, estado: "pendiente" });
-    expect(enviados).toHaveLength(1); // solo el código: no hay segundo correo
+    // El código y el acuse (sin nada que confirmar), al correo VERIFICADO.
+    await sol.acusesPendientes();
+    expect(enviados).toHaveLength(2);
+    expect(enviados[1]).toMatchObject({
+      to: "luna@example.com",
+      subject: expect.stringMatching(/recibimos tu inscripción/i),
+    });
+    expect(enviados[1].text).not.toMatch(/#t=/);
     const filas = solicitudes() as Array<{ estado: string; contacto: string }>;
     expect(filas).toHaveLength(1);
     expect(filas[0].estado).toBe("pendiente");

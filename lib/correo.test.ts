@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import {
   correoDeAcceso,
   correoDeBienvenida,
+  correoDeInscripcionRecibida,
   correoDeSolicitud,
   correoSinFicha,
   urlDelSitio,
@@ -50,6 +51,13 @@ describe("correos de solicitud", () => {
         new RegExp(`O escribe este código en [^\\n]+:\\n${token}`),
       );
     }
+  });
+
+  test("el acuse de la inscripción dice que llegó y no pide confirmar nada", () => {
+    const { asunto, texto, html } = correoDeInscripcionRecibida(env);
+    expect(asunto).toBe("Recibimos tu inscripción en VTuberDex");
+    expect(texto).toMatch(/en espera de revisión/i);
+    expect(texto + html).not.toMatch(/#t=|código/);
   });
 
   test("la inscripción cuenta que lo escrito queda como borrador", () => {

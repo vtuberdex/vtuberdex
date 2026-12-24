@@ -105,8 +105,11 @@ export type TipoImagenSolicitud = "character" | "logo";
 
 /** Lo mismo que `LIMITES` del servidor. */
 export const IMAGEN_SOLICITUD = {
-  /** Peso máximo del archivo que elige la persona. */
-  entradaMaxBytes: 15 * 1024 * 1024,
+  /**
+   * Peso máximo del archivo que elige la persona. No viaja: se reduce aquí mismo antes de subir. Era 15 MB y
+   * dejaba fuera los PNG grandes de un modelo exportado a 4K u 8K.
+   */
+  entradaMaxBytes: 40 * 1024 * 1024,
   /** Peso máximo del WebP resultante (nginx corta en 1 MB). */
   salidaMaxBytes: 900 * 1024,
   character: { ancho: 720, alto: 1008, minLado: 300 },

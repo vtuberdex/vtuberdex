@@ -104,6 +104,21 @@ describe("normalizarImagenDeSolicitud: archivos que antes se rechazaban", () => 
     );
   });
 
+  it("acepta archivos de hasta 40 MB (se reducen aquí, no viajan) y rechaza los mayores", async () => {
+    simularNavegador("image/webp");
+    const de = (mb: number) => {
+      const f = archivo();
+      Object.defineProperty(f, "size", { value: mb * 1024 * 1024 });
+      return f;
+    };
+    await expect(
+      normalizarImagenDeSolicitud(de(40), "character"),
+    ).resolves.toBeInstanceOf(Blob);
+    await expect(
+      normalizarImagenDeSolicitud(de(41), "character"),
+    ).rejects.toEqual(new ErrorDeImagen("peso"));
+  });
+
   it("un logo muy apaisado se centra en un lienzo de 64 px de alto (el mínimo del servidor)", async () => {
     const ctx = simularNavegador("image/webp");
     vi.stubGlobal(

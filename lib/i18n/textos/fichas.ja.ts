@@ -94,6 +94,9 @@ export const fichasJa: { [K in keyof typeof fichasEs]: string } = {
   "ins.recibidaTitulo": "登録を受け付けました。",
   "ins.recibidaTexto":
     "メールは確認済みで、登録は審査待ちです。まだ公開されたカードではありません。管理者が確認し、承認されると下書きのカードが作成されます（返答までの期間は保証されません）。",
+  "ins.pendienteTitulo": "登録はすでに受け付けています。",
+  "ins.pendienteTexto":
+    "このメールアドレスの登録は審査待ちのため、もう一度送る必要はありません。審査が終われば、必要に応じて別のカードを登録できます（返答までの期間は保証されません）。",
   "ins.borradorGuardando": "下書きを保存中…",
   "ins.borradorGuardado":
     "下書きを保存しました。閉じても、メールアドレスで再開できます。",
@@ -122,10 +125,10 @@ export const fichasJa: { [K in keyof typeof fichasEs]: string } = {
   "img.subiendo": "アップロード中…",
   "img.lista": "準備完了。この見た目になります。",
   "img.vista": "{nombre}のプレビュー",
-  "img.requisitosPersonaje": "PNG・JPG・WebP・GIF・AVIF ・15MBまで・300px以上・720×1008に調整（余分は下側を切り取り）",
-  "img.requisitosLogo": "PNG・JPG・WebP・GIF・AVIF ・15MBまで・64px以上・1辺900px以内に縮小（透過を保持）",
+  "img.requisitosPersonaje": "PNG・JPG・WebP・GIF・AVIF ・40MBまで・300px以上・720×1008に調整（余分は下側を切り取り）",
+  "img.requisitosLogo": "PNG・JPG・WebP・GIF・AVIF ・40MBまで・64px以上・1辺900px以内に縮小（透過を保持）",
   "img.error.tipo": "このファイルは読み取れる画像ではありません。",
-  "img.error.peso": "画像が15MBを超えています。",
+  "img.error.peso": "画像が40MBを超えています。",
   "img.error.chica": "画像が小さすぎます。",
   "img.error.grande": "縮小しても重すぎます。もっとシンプルな画像をお試しください。",
   "img.error.navegador": "お使いのブラウザでは画像を準備できません。別のブラウザをお試しください。",

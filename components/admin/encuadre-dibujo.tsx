@@ -241,7 +241,7 @@ export function EncuadreDeFicha({
 
 const MENSAJE_DE_IMAGEN: Record<string, string> = {
   tipo: "Ese archivo no es una imagen que el navegador sepa abrir.",
-  peso: "La imagen pesa más de 15 MB.",
+  peso: "La imagen pesa más de 40 MB.",
   chica: "La imagen es muy chica: necesita al menos 300 px de lado.",
   grande: "La imagen no cabe en 900 KB ni comprimida. Prueba con otra.",
   navegador: "Este navegador no puede convertir la imagen. Prueba con otro.",

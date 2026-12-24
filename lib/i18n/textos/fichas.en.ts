@@ -94,6 +94,9 @@ export const fichasEn: { [K in keyof typeof fichasEs]: string } = {
   "ins.recibidaTitulo": "Registration received.",
   "ins.recibidaTexto":
     " Your email is confirmed and the registration is waiting for review: it is not a published card yet. The maintainer will review it and, if approved, your card will be created as a draft (no guaranteed response time).",
+  "ins.pendienteTitulo": "We already have your registration.",
+  "ins.pendienteTexto":
+    " There is a registration with this email waiting for review, so there is no need to send another one. Once it is reviewed you can register another card if you need to (no guaranteed response time).",
   "ins.borradorGuardando": "Saving draft…",
   "ins.borradorGuardado":
     "Draft saved. You can close and come back with your email.",
@@ -122,10 +125,10 @@ export const fichasEn: { [K in keyof typeof fichasEs]: string } = {
   "img.subiendo": "Uploading…",
   "img.lista": "Ready. This is how it will look.",
   "img.vista": "Preview of {nombre}",
-  "img.requisitosPersonaje": "PNG, JPG, WebP, GIF or AVIF · up to 15 MB · at least 300 px · fitted to 720×1008 (extra is cropped at the bottom)",
-  "img.requisitosLogo": "PNG, JPG, WebP, GIF or AVIF · up to 15 MB · at least 64 px · reduced to at most 900 px per side, keeping transparency",
+  "img.requisitosPersonaje": "PNG, JPG, WebP, GIF or AVIF · up to 40 MB · at least 300 px · fitted to 720×1008 (extra is cropped at the bottom)",
+  "img.requisitosLogo": "PNG, JPG, WebP, GIF or AVIF · up to 40 MB · at least 64 px · reduced to at most 900 px per side, keeping transparency",
   "img.error.tipo": "That file is not an image we can read.",
-  "img.error.peso": "The image is larger than 15 MB.",
+  "img.error.peso": "The image is larger than 40 MB.",
   "img.error.chica": "The image is too small.",
   "img.error.grande": "Even reduced it is too heavy. Try a simpler image.",
   "img.error.navegador": "Your browser cannot prepare the image. Try another one.",
