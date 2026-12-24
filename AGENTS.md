@@ -1825,8 +1825,13 @@ se retiró: ya no hay nada con ese nombre en nginx, systemd ni `/var/www`.)
   de 5 filas en `asset_remoto`, porque Turso cortaba la conexión con lotes grandes de BLOB). `lib/ediciones.mjs`
   aplica pragmas (WAL, `busy_timeout`, `mmap`) solo para URLs `file:`. **Es la única copia de las ediciones** desde que se
   dejó Turso: producción en Vercel ya no recibe visitas, pero sus cambios previos al corte solo están en la copia de ese día.
-- **Respaldo**: `scripts/respaldo-db.mjs` (`VACUUM INTO`, consistente con WAL) vía `/etc/cron.d/vtuberdex-respaldo`,
-  03:30, 7 copias en `~/backups/vtuberdex/`. No copies solo el `.db`: pierdes lo que está en el `-wal`.
+- **Respaldo, avisos y correo**: todo en `docs/operacion.md` (instalar, restaurar, qué hacer si algo cae). Respaldo:
+  `scripts/respaldo-db.mjs` (`VACUUM INTO`, consistente con WAL) cada 6 h, copias en `~/backups/vtuberdex/`; cada copia se restaura
+  y se compara antes de contar como buena. No copies solo el `.db`: pierdes lo que está en el `-wal`. Restaurar:
+  `scripts/restaurar-db.mjs` (`--probar` no toca producción). Vigía: `scripts/vigilar.mjs` (dentro) y `.github/workflows/vigia.yml`
+  (fuera). **Los tres scripts y sus `scripts/lib/` no importan nada de `node_modules`**: tienen que correr cuando lo demás está roto.
+- **`console.error` avisa a mad**: 5 en 15 min, o uno solo que diga «no se pudo enviar», disparan el vigía (`lib/errores-app.mjs`).
+  Lo esperable (un dato mal escrito por una persona) va con `console.warn` o sin registro.
 - **Trampa de imports de imagen**: en Next, `import x from './a.webp'` da un OBJETO `{ src }`, no una cadena.
   El mapa del metal se pedía como `/[object Object]` (404) y NUNCA cargaba, sin error visible; vitest sí da
   cadena, por eso ningún test lo vio (`metal-env-url.ts`).
