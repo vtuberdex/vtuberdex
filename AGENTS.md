@@ -1848,11 +1848,16 @@ se retiró: ya no hay nada con ese nombre en nginx, systemd ni `/var/www`.)
   de 5 filas en `asset_remoto`, porque Turso cortaba la conexión con lotes grandes de BLOB). `lib/ediciones.mjs`
   aplica pragmas (WAL, `busy_timeout`, `mmap`) solo para URLs `file:`. **Es la única copia de las ediciones** desde que se
   dejó Turso: producción en Vercel ya no recibe visitas, pero sus cambios previos al corte solo están en la copia de ese día.
-- **Respaldo**: `scripts/respaldo-db.mjs` (`VACUUM INTO`, consistente con WAL) vía `/etc/cron.d/vtuberdex-respaldo`,
-  03:30, 7 copias en `~/backups/vtuberdex/`. No copies solo el `.db`: pierdes lo que está en el `-wal`.
+- **Respaldo, avisos y correo**: todo en `docs/operacion.md` (instalar, restaurar, qué hacer si algo cae). Respaldo:
+  `scripts/respaldo-db.mjs` (`VACUUM INTO`, consistente con WAL) cada 6 h, copias en `~/backups/vtuberdex/`; cada copia se restaura
+  y se compara antes de contar como buena. No copies solo el `.db`: pierdes lo que está en el `-wal`. Restaurar:
+  `scripts/restaurar-db.mjs` (`--probar` no toca producción). Vigía: `scripts/vigilar.mjs` (dentro) y `.github/workflows/vigia.yml`
+  (fuera). **Los tres scripts y sus `scripts/lib/` no importan nada de `node_modules`**: tienen que correr cuando lo demás está roto.
+- **`console.error` avisa a mad**: 5 en 15 min, o uno solo que diga «no se pudo enviar», disparan el vigía (`lib/errores-app.mjs`).
+  Lo esperable (un dato mal escrito por una persona) va con `console.warn` o sin registro.
 - **Trampa de imports de imagen**: en Next, `import x from './a.webp'` da un OBJETO `{ src }`, no una cadena.
   El mapa del metal se pedía como `/[object Object]` (404) y NUNCA cargaba, sin error visible; vitest sí da
-  cadena, por eso ningún test lo vio (`card-material.ts`, `metalEnvUrl`).
+  cadena, por eso ningún test lo vio (`metal-env-url.ts`).
 - **Código de donación y certificado**: `VTD-` + **número de dex** (`#016` ⇒ `VTD-016`), no el id interno (que no coincide con
   lo visible: madKoding es dex 16, id 17; las fichas nuevas tienen ids desde 100001). Los códigos viejos de 6 dígitos se
   rechazan a propósito (`dexDeCodigo`): leídos como dex apuntarían a OTRA ficha. Si el mantenedor mueve el dex, el código cambia.
@@ -1915,6 +1920,8 @@ dispositivo. El panel pone los nombres al servir y una ficha retirada sale como 
 - **En vivo** (`lib/clientes-stats.mjs`, en memoria, estado en `globalThis` porque Next compila cada ruta como entrada distinta):
   conectados, medianas de rendimiento y repartos. Valida y acota todo campo; claves de listas cerradas. Topes: 5.000 sesiones, un
   latido cada 5 s y un aviso de navegación cada 2 s por sesión (sin IP no hay otro límite).
+- **Esperas reales** (`lib/esperas.mjs`, `lib/anotar-espera.ts`): cuánto tarda cada carga en mostrar la primera carta y la mesa del juego. LCP no lo ve
+  porque es un canvas. Se lee con `npm run informe:velocidad`; condiciones y cifras en `docs/rendimiento-movil.md`.
 - **Histórico mensual** (`lib/clientes-historial.mjs`, tabla `estadistica_mes(mes, clave, n)` en la base local, así entra en el
   respaldo): por mes UTC cuenta `visitas` (cargas de página), `dispositivo:*`, `conexion:*` (por visita), `pagina:*` (vistas, contando
   cada cambio de página), `cruce:dispositivo:pagina` y `pico` de conectados. Se acumula en memoria y se vuelca cada 15 s con un UPSERT

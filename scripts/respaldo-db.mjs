@@ -1,47 +1,72 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
-// Respaldo de la base local (la única copia de las ediciones y de las imágenes del mantenedor).
-// Uso: node scripts/respaldo-db.mjs [origen.db] [carpeta] [conservar]
-// `VACUUM INTO` da una copia consistente con el servicio encendido y la base en WAL;
-// copiar solo el `.db` a mano perdería lo que aún está en el `-wal`.
-import { DatabaseSync } from "node:sqlite";
-import { mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
-import { join } from "node:path";
+// Respaldo de la base local (la única copia de las ediciones, las imágenes del mantenedor y las cuentas del juego).
+// Uso: node scripts/respaldo-db.mjs [origen.db] [carpeta] [recientes]
+//   VTD_RESPALDO_REMOTO=remoto:carpeta  sube además una copia por día con rclone (usa un remoto `crypt`: lleva correos)
+// Cada copia se PRUEBA restaurándola en una carpeta temporal. El resultado queda en `ultimo.json`, que lee
+// `scripts/vigilar.mjs` para avisar si el respaldo falla o deja de correr. Cómo restaurar: docs/operacion.md.
+import { spawnSync } from "node:child_process";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
 
-const origen =
-  process.argv[2] || `${process.env.HOME}/data/vtuberdex/turso-local.db`;
+import { RETENCION, aplicarRetencion, crearRespaldo, probarCopia } from "./lib/respaldo.mjs";
+
+const origen = process.argv[2] || `${process.env.HOME}/data/vtuberdex/turso-local.db`;
 const carpeta = process.argv[3] || `${process.env.HOME}/backups/vtuberdex`;
-const conservar = Number(process.argv[4] ?? 7);
+const recientes = Number(process.argv[4] ?? RETENCION.recientes);
+const remoto = (process.env.VTD_RESPALDO_REMOTO ?? "").replace(/\/+$/, "");
+/** Cuánto se guarda fuera. Solo se poda tras una subida buena: si el respaldo se rompe, fuera no se borra nada. */
+const DIAS_FUERA = 60;
 
-mkdirSync(carpeta, { recursive: true });
-const sello = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
-const destino = join(carpeta, `turso-local-${sello}.db`);
-
-const db = new DatabaseSync(origen, { readOnly: true });
-db.exec(`VACUUM INTO '${destino.replaceAll("'", "''")}'`);
-db.close();
-
-const check = new DatabaseSync(destino, { readOnly: true });
-const { integrity_check: ok } = check.prepare("PRAGMA integrity_check").get();
-check.close();
-if (ok !== "ok") {
-  console.error(`✖ la copia ${destino} no pasa integrity_check: ${ok}`);
-  process.exit(1);
-}
-
-/** Orden por unidades de código (el de `<`), no `localeCompare`: los sellos ISO ordenan así por fecha. */
-function compararTexto(a, b) {
-  if (a < b) {
-    return -1;
+const archivoDeEstado = join(carpeta, "ultimo.json");
+const anterior = (() => {
+  try {
+    return JSON.parse(readFileSync(archivoDeEstado, "utf8"));
+  } catch {
+    return {};
   }
-  return a > b ? 1 : 0;
+})();
+const anotar = (estado) => {
+  mkdirSync(carpeta, { recursive: true, mode: 0o700 });
+  writeFileSync(archivoDeEstado, `${JSON.stringify(estado, null, 2)}\n`, { mode: 0o600 });
+};
+
+const rclone = (...args) => {
+  const r = spawnSync("rclone", args, { encoding: "utf8", timeout: 30 * 60 * 1000 });
+  if (r.status !== 0) {
+    throw new Error(`rclone ${args[0]}: ${(r.error?.message ?? r.stderr ?? "").trim().slice(0, 300) || `salió con ${r.status}`}`);
+  }
+};
+
+function subir(ruta, ahora) {
+  try {
+    // Una por día: la de las 12 pisa a la de las 6. rclone comprueba tamaño y suma al terminar.
+    rclone("copyto", ruta, `${remoto}/${ahora.slice(0, 10)}.db`);
+    rclone("delete", remoto, "--include", "*.db", "--min-age", `${DIAS_FUERA}d`);
+    return { ok: true, cuando: ahora, ultimoBueno: ahora };
+  } catch (error) {
+    return { ok: false, cuando: ahora, ultimoBueno: anterior.remoto?.ultimoBueno ?? null, error: error.message };
+  }
 }
 
-const copias = readdirSync(carpeta)
-  .filter((f) => /^turso-local-.*\.db$/.test(f))
-  .sort(compararTexto);
-for (const f of copias.slice(0, Math.max(0, copias.length - conservar))) {
-  rmSync(join(carpeta, f));
+const ahora = new Date().toISOString();
+try {
+  const { ruta, bytes } = crearRespaldo({ origen, carpeta });
+  const { tablas, problemas } = probarCopia({ copia: ruta, viva: origen });
+  if (problemas.length) {
+    throw new Error(`la copia ${basename(ruta)} no pasa la prueba: ${problemas.join("; ")}`);
+  }
+  // Se poda DESPUÉS de probar: una copia mala no empuja fuera a ninguna buena.
+  const quedan = aplicarRetencion(carpeta, { ...RETENCION, recientes });
+  const fuera = remoto ? subir(ruta, ahora) : null;
+  anotar({ ok: true, cuando: ahora, ultimoBueno: ahora, archivo: basename(ruta), bytes, remoto: fuera });
+  const filas = Object.values(tablas).reduce((a, n) => a + n, 0);
+  console.log(`✓ ${ruta} (${(bytes / 1048576).toFixed(0)} MB, ${filas} filas), restaurada y comprobada; ${quedan} copias`);
+  if (fuera && !fuera.ok) {
+    console.error(`✖ la copia externa falló: ${fuera.error}`);
+    process.exitCode = 1;
+  }
+} catch (error) {
+  anotar({ ...anterior, ok: false, cuando: ahora, ultimoBueno: anterior.ultimoBueno ?? null, error: error.message });
+  console.error(`✖ ${error.message}`);
+  process.exitCode = 1;
 }
-console.log(
-  `✓ ${destino} (${(statSync(destino).size / 1048576).toFixed(0)} MB); ${Math.min(copias.length, conservar)} copias`,
-);

@@ -1,0 +1,12 @@
+[Unit]
+Description=VTuberDex: vigía (web, servicios, disco, certificado, respaldo, publicación, correo y errores)
+
+[Service]
+Type=oneshot
+User=madkoding
+Environment=HOME=/home/madkoding
+EnvironmentFile=-/etc/vtuberdex-vigia.env
+ExecStart=/opt/node-v22.23.3/bin/node --no-warnings /home/madkoding/.local/share/vtuberdex-auto/web/scripts/vigilar.mjs
+UMask=0077
+Nice=5
+TimeoutStartSec=2min
