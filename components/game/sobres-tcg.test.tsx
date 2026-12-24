@@ -26,7 +26,15 @@ beforeEach(() => {
     if (init.method === "GET") {
       return Response.json(conCuenta ? { cuenta: { nombre: "Luna", slug: "luna" }, mazos: [], coleccion: { vtubers: {}, apoyo: {} }, sobres } : { cuenta: null, mazos: [] });
     }
-    const { id } = JSON.parse(String(init.body));
+    const { id, codigo } = JSON.parse(String(init.body));
+    if (codigo) {
+      pedidos.push(codigo);
+      if (codigo === "MALO") {
+        return Response.json({ detail: "Ese código ya cerró." }, { status: 409 });
+      }
+      sobres = [...sobres, "regalo"];
+      return Response.json({ regalo: { nombre: "Nio Nilak", sobres: 1, carta: null }, sobres });
+    }
     pedidos.push(id);
     if (falla) {
       return Response.json({ detail: "No se pudo abrir." }, { status: 503 });
@@ -37,6 +45,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.unstubAllGlobals();
 });
 
@@ -105,4 +114,34 @@ test("sin sobres dice cómo ganarlos, y a un invitado le ofrece entrar", async (
   conCuenta = false;
   render(<SobresTcg />);
   expect(await screen.findByRole("link", { name: "Entrar con mi ficha" })).toBeTruthy();
+});
+
+test("un código del enlace llega escrito, avisa si no vale y, si vale, deja el sobre listo para abrir", async () => {
+  sobres = [];
+  window.history.replaceState(null, "", "/game/sobres?codigo=MALO");
+  render(<SobresTcg />);
+  const campo = await screen.findByLabelText("Escribe tu código");
+  expect(campo).toHaveProperty("value", "MALO");
+  fireEvent.click(screen.getByRole("button", { name: "Canjear" }));
+  expect(await screen.findByText("Ese código ya cerró.")).toBeTruthy();
+  fireEvent.change(campo, { target: { value: "nio-7kq4x" } });
+  fireEvent.click(screen.getByRole("button", { name: "Canjear" }));
+  expect(await screen.findByRole("heading", { name: "Nio Nilak te regala un sobre" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Abrir el sobre" }));
+  expect(await screen.findByRole("button", { name: "Abrir sobre" })).toBeTruthy();
+  expect(window.location.search).toBe("");
+  expect(localStorage.getItem("vtd-tcg-codigo")).toBeNull();
+  expect(pedidos).toEqual(["MALO", "nio-7kq4x"]);
+});
+
+test("sin haber entrado, el código se recuerda para después de entrar", async () => {
+  conCuenta = false;
+  window.history.replaceState(null, "", "/game/sobres?codigo=NIO-7KQ4X");
+  render(<SobresTcg />);
+  expect(await screen.findByRole("heading", { name: "Entra para canjear tu código" })).toBeTruthy();
+  cleanup();
+  conCuenta = true;
+  window.history.replaceState(null, "", "/game/sobres");
+  render(<SobresTcg />);
+  expect(await screen.findByLabelText("Escribe tu código")).toHaveProperty("value", "NIO-7KQ4X");
 });

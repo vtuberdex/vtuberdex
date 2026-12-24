@@ -17,10 +17,13 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import { CARTAS_POR_SOBRE, PROBABILIDADES, SOBRES_SIN_LEGENDARIA } from "@/lib/tcg/coleccion";
 import type { DefCarta, Rareza } from "@/lib/tcg/tipos";
 
+import { animar, espera, sinMovimiento } from "./animar";
+import { CanjeTcg } from "./canje-tcg";
 import { CartaAmpliada } from "./carta-ampliada";
 import { type ErrorDeCuenta, pedirCuenta, type RespuestaDeCuenta } from "./cuenta-tcg";
 import { centroDe, crearEfectos, type Efectos, type Punto, sacudir } from "./efectos-sobres";
 import { Dorso, MiniCarta } from "./mini-carta";
+import { Papel } from "./papel-sobre";
 import { SinCuenta } from "./sin-cuenta";
 import { conectarSonido, detenerCierre, sonar } from "./sonidos";
 import { BotonCartel } from "./ver-cartel";
@@ -43,16 +46,6 @@ const PAPEL = ["#8d5be0", "#452a7c", "#ffcc65", "#c9bdf5"];
 /** Lo que dura cada escalón de la carga. */
 const ESCALON = 480;
 
-const espera = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms));
-const sinMovimiento = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-
-/** Anima y avisa al terminar; donde no hay animaciones web, espera lo mismo para no perder el orden. */
-const animar = (nodo: Element | null | undefined, cuadros: Keyframe[], opciones: KeyframeAnimationOptions & { duration: number }) =>
-  nodo?.animate?.(cuadros, opciones).finished.then(
-    () => undefined,
-    () => undefined,
-  ) ?? espera(opciones.duration + (opciones.delay ?? 0));
-
 /** Temblor que crece hasta el final: algo está a punto de salir. */
 const tension = (px: number, pasos: number): Keyframe[] =>
   Array.from({ length: pasos + 1 }, (_, i) => {
@@ -68,58 +61,6 @@ const giro = (vueltas: number, escala: number): Keyframe[] => [
   { transform: `translateY(-4%) scale(${escala}) rotateY(${180 + 360 * vueltas}deg)`, offset: 0.86, easing: "cubic-bezier(.6,0,1,.6)" },
   { transform: `translateY(0%) scale(1) rotateY(${180 + 360 * vueltas}deg)` },
 ];
-
-/** El dibujo del sobre. Se pinta dos veces, recortado por la misma línea de rasgado: la tira y el cuerpo. */
-function Papel() {
-  return (
-    <div className="sbr-papel">
-      <svg viewBox="0 0 300 440" aria-hidden="true">
-        <defs>
-          <linearGradient id="sbr-oro" x2=".25" y2="1">
-            <stop stopColor="#fffbe2" />
-            <stop offset=".4" stopColor="#ffcc65" />
-            <stop offset=".6" stopColor="#ffeaa7" />
-            <stop offset="1" stopColor="#b35b29" />
-          </linearGradient>
-          <radialGradient id="sbr-foco" cx=".5" cy=".42" r=".6">
-            <stop stopColor="#8d5be0" />
-            <stop offset=".55" stopColor="#452a7c" />
-            <stop offset="1" stopColor="#1f1140" />
-          </radialGradient>
-          <pattern id="sbr-prensa" width="6" height="8" patternUnits="userSpaceOnUse">
-            <path d="M1.5 0V8" stroke="#fff" strokeOpacity=".28" />
-            <path d="M4 0V8" stroke="#0a0412" strokeOpacity=".5" />
-          </pattern>
-        </defs>
-        <rect width="300" height="440" fill="url(#sbr-foco)" />
-        {/* Pliegues del papel metalizado. */}
-        <path d="M0 96L300 40V74L0 168Z" fill="#fff" opacity=".07" />
-        <path d="M0 330L300 210V262L0 420Z" fill="#fff" opacity=".06" />
-        <path d="M0 236L300 150V160L0 262Z" fill="#ff5c8a" opacity=".16" />
-        <path d="M0 262L300 160V172L0 290Z" fill="#4ff0c8" opacity=".16" />
-        {/* Tres cartas que asoman, los colores del abanico del menú. */}
-        <g stroke="#120b24" strokeWidth="3">
-          <rect x="98" y="150" width="104" height="146" rx="10" fill="#4ff0c8" transform="rotate(-17 150 300)" />
-          <rect x="98" y="150" width="104" height="146" rx="10" fill="#ff5c8a" transform="rotate(17 150 300)" />
-          <rect x="98" y="142" width="104" height="146" rx="10" fill="url(#sbr-oro)" />
-        </g>
-        <rect x="106" y="150" width="88" height="130" rx="6" fill="#1b1030" />
-        <g fill="none" stroke="url(#sbr-oro)" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M122 214A28 28 0 0 1 178 214" />
-          <path d="M127 192L124 172L142 184M173 192L176 172L158 184" />
-        </g>
-        <rect x="115" y="208" width="13" height="26" rx="6" fill="url(#sbr-oro)" />
-        <rect x="172" y="208" width="13" height="26" rx="6" fill="url(#sbr-oro)" />
-        <path d="M142 205L164 219L142 233Z" fill="#4ff0c8" />
-        <rect width="300" height="30" fill="url(#sbr-prensa)" />
-        <rect y="410" width="300" height="30" fill="url(#sbr-prensa)" />
-      </svg>
-      <p className="sbr-marca">VTuberDex</p>
-      <p className="sbr-cuantas">{CARTAS_POR_SOBRE} cartas</p>
-      <div className="sbr-brillo" />
-    </div>
-  );
-}
 
 /** Grietas de luz del sobre: se alargan con cada escalón de la carga. */
 const GRIETAS = [
@@ -318,6 +259,20 @@ function Naipe({
   );
 }
 
+const CLAVE_CODIGO = "vtd-tcg-codigo";
+
+/**
+ * El código del enlace (`?codigo=`; vacío abre el boleto en blanco). Se recuerda en el navegador: quien llega desde el
+ * directo sin haber entrado pasa por su correo, vuelve en otra pestaña y lo encuentra escrito.
+ */
+function codigoPendiente(): string | null {
+  const delEnlace = new URLSearchParams(window.location.search).get("codigo");
+  if (delEnlace) {
+    localStorage.setItem(CLAVE_CODIGO, delEnlace.slice(0, 60));
+  }
+  return delEnlace || localStorage.getItem(CLAVE_CODIGO) || delEnlace;
+}
+
 export function SobresTcg() {
   /** `undefined` = cargando, `null` = invitado. */
   const [sobres, setSobres] = useState<string[] | null>();
@@ -333,6 +288,8 @@ export function SobresTcg() {
   /** La Legendaria que está en el centro, con la mesa a oscuras. */
   const [estelar, setEstelar] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** El boleto para escribir un código, con lo que ya trae escrito; `null` = cerrado. */
+  const [canje, setCanje] = useState<string | null>(null);
   const lienzo = useRef<HTMLCanvasElement>(null);
   const efectos = useRef<Efectos | null>(null);
   const centro = useRef<HTMLDivElement>(null);
@@ -348,6 +305,7 @@ export function SobresTcg() {
     if (lienzo.current && !sinMovimiento()) {
       efectos.current = crearEfectos(lienzo.current);
     }
+    setCanje(codigoPendiente());
     pedirCuenta<RespuestaDeCuenta>("GET", "/api/game/cuenta")
       .then((r) => {
         if (vivo.current) {
@@ -369,6 +327,8 @@ export function SobresTcg() {
       void animar(destello.current, [{ opacity: 0 }, { opacity: alfa, offset: 0.08 }, { opacity: 0 }], { duration: ms, easing: "ease-out" });
     }
   }, []);
+
+  const temblar = useCallback((px: number, ms: number) => sacudir(centro.current, px, ms), []);
 
   const estallarEn = useCallback((punto: Punto, rareza: Rareza) => {
     const e = efectos.current;
@@ -677,7 +637,7 @@ export function SobresTcg() {
   };
 
   if (sobres === null) {
-    return <SinCuenta titulo="Gana sobres de cartas" error={error} />;
+    return <SinCuenta titulo={canje ? "Entra para canjear tu código" : "Gana sobres de cartas"} error={error} />;
   }
   const faltan = vueltas.filter((v) => !v).length;
   const quedan = sobres?.length ?? 0;
@@ -691,6 +651,11 @@ export function SobresTcg() {
           Volver al juego
         </Link>
         {quedan ? <p>{quedan === 1 ? "1 sobre por abrir" : `${quedan} sobres por abrir`}</p> : null}
+        {sobres && canje === null && fase === "cerrado" ? (
+          <button type="button" className="sbr-boton" onClick={() => setCanje("")}>
+            Canjear un código
+          </button>
+        ) : null}
       </header>
 
       <div ref={centro} className="sbr-centro">
@@ -698,6 +663,23 @@ export function SobresTcg() {
           error ? null : (
             <p role="status">Buscando tus sobres…</p>
           )
+        ) : canje !== null ? (
+          <CanjeTcg
+            codigo={canje}
+            efectos={efectos}
+            fogonazo={fogonazo}
+            temblar={temblar}
+            alCanjear={(nuevos) => {
+              localStorage.removeItem(CLAVE_CODIGO);
+              setSobres(nuevos);
+            }}
+            cerrar={() => {
+              // Quien lo cierra no quiere volver a verlo la próxima vez.
+              localStorage.removeItem(CLAVE_CODIGO);
+              window.history.replaceState(null, "", window.location.pathname);
+              setCanje(null);
+            }}
+          />
         ) : fase === "cartas" ? (
           <>
             <ul ref={mesa} className="sbr-mesa" aria-label="Cartas del sobre">

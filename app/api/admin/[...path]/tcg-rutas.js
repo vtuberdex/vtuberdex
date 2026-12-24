@@ -28,6 +28,7 @@ import {
 
 import { balanceTcg } from "../../../../server/src/tcg-balance.mjs";
 
+import { cerrarCodigo, crearCodigo, listarCodigos } from "../../../../server/src/tcg-codigos.mjs";
 import { metasParaAdmin, ponerEvento, ponerMisiones, quitarEvento } from "../../../../server/src/tcg-metas.mjs";
 
 import { cargarFichasTcg } from "../../../game/_servidor/fichas";
@@ -95,6 +96,18 @@ export async function ponerMisionesRuta(request, usuario) {
   const cuerpo = await request.json().catch(() => null);
   return responder((e) => ponerMisiones(e, cuerpo, usuario.username), "poner misiones");
 }
+
+/** `GET /api/admin/tcg/codigos` — los códigos que regalan sobres. */
+export const codigosTcgRuta = () => responder((e) => listarCodigos(e), "codigos");
+
+/** `POST /api/admin/tcg/codigos` */
+export async function crearCodigoRuta(request, usuario) {
+  const cuerpo = await request.json().catch(() => null);
+  return responder(async (e) => crearCodigo(e, await dbConDiario(), cuerpo, usuario.username), "crear codigo");
+}
+
+/** `DELETE /api/admin/tcg/codigos/:codigo` — deja de valer; lo canjeado se queda. */
+export const cerrarCodigoRuta = (codigo) => responder((e) => cerrarCodigo(e, codigo), "cerrar codigo");
 
 /** `POST /api/admin/tcg/habilidades` */
 export async function crearHabilidadRuta(request, usuario) {

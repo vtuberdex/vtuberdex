@@ -382,6 +382,11 @@ export function JuegoTcg({
               <span className="rounded-full bg-[#120b24] px-4 py-1.5 text-sm text-[#ffd27a]">Abrir</span>
             </Link>
           ) : null}
+          {cuenta ? (
+            <Link href="/game/sobres?codigo=" className="text-center text-sm text-[#c9bdf5] underline underline-offset-4 hover:text-white">
+              ¿Te dieron un código en un directo? Canjéalo
+            </Link>
+          ) : null}
 
           <section className="rounded-2xl bg-[#24163f]/80 p-4 shadow-[inset_0_0_0_1px_rgba(201,189,245,0.14)] backdrop-blur">
             <div className="flex items-center justify-between gap-3">
