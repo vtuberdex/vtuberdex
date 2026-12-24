@@ -5,6 +5,7 @@ import { crearSala } from "@/lib/tcg/salas";
 import { exigirSesion } from "@/lib/sesion-visitante.mjs";
 
 import { mazoParaSala, puedeCrearSala, respuestaDeError } from "../../../game/_servidor/mazos";
+import { guardarSala, podarSalas } from "../../../game/_servidor/salas-guardadas";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +21,10 @@ export async function POST(request: Request) {
   try {
     const cuerpo = (await request.json().catch(() => ({}))) as { mazo?: unknown };
     const mazo = await mazoParaSala(red, cuerpo.mazo ?? null);
-    return Response.json(crearSala(mazo), { headers: { "cache-control": "no-store" } });
+    const sala = crearSala(mazo);
+    await podarSalas();
+    await guardarSala(sala.codigo);
+    return Response.json(sala, { headers: { "cache-control": "no-store" } });
   } catch (error) {
     return respuestaDeError(error);
   }
