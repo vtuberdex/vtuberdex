@@ -3,8 +3,8 @@
  * PARTIDAS del Duelo Aleatorio terminadas, una fila por cuenta que jugó. Es el único registro: las misiones, la
  * racha, el perfil y la maestría de cada carta se calculan de aquí (`lib/tcg/misiones.ts`), sin contadores aparte.
  *
- * `dia` es el de Chile y lo pone quien anota. `cartas` son las claves `v:<id de ficha>` de los VTubers que bajó a la
- * mesa, como en `tcg_sobre`. JS puro sobre un EJECUTOR `{ execute, exec }`.
+ * `dia` es el de Chile y lo pone quien anota. `cartas` son las claves de lo que jugó, como en `tcg_sobre`: `v:<id de
+ * ficha>` y `a:<código>` (las de apoyo se anotan desde el 2026-12-24; en las partidas de antes solo hay VTubers). JS puro sobre un EJECUTOR `{ execute, exec }`.
  */
 import { preparadorDeTablas } from "./db/tablas.mjs";
 
@@ -62,7 +62,7 @@ export async function cartasJugadas(ejecutor, cuenta) {
   const e = await conTablas(ejecutor);
   const { rows } = await e.execute(
     `SELECT c.value AS carta, COUNT(*) AS partidas, SUM(p.resultado = 'victoria') AS victorias
-     FROM tcg_partida p, json_each(p.cartas) c WHERE p.cuenta = ? GROUP BY c.value`,
+     FROM tcg_partida p, json_each(p.cartas) c WHERE p.cuenta = ? AND c.value LIKE 'v:%' GROUP BY c.value`,
     [cuenta],
   );
   return rows.map((r) => ({ carta: String(r.carta), partidas: Number(r.partidas), victorias: Number(r.victorias) }));
@@ -105,4 +105,28 @@ export async function historiaPorDias(ejecutor, cuenta) {
   const e = await conTablas(ejecutor);
   const { rows } = await e.execute(`SELECT ${POR_DIA} FROM tcg_partida WHERE cuenta = ? GROUP BY dia ORDER BY dia`, [cuenta]);
   return rows.map(filaPorDia);
+}
+
+/** Cuánto se usó cada carta desde `fin` (ms): partidas, victorias y cuántos jugadores la bajaron. Sin la IA fácil (`ia = 2`): ahí gana cualquiera. */
+export async function usoDeCartas(ejecutor, desde) {
+  const e = await conTablas(ejecutor);
+  const { rows } = await e.execute(
+    `SELECT c.value AS carta, COUNT(*) AS partidas, SUM(p.resultado = 'victoria') AS victorias, COUNT(DISTINCT p.cuenta) AS jugadores
+     FROM tcg_partida p, json_each(p.cartas) c WHERE p.fin >= ? AND p.ia <> 2 GROUP BY c.value`,
+    [desde],
+  );
+  return rows.map((r) => ({ carta: String(r.carta), partidas: Number(r.partidas), victorias: Number(r.victorias), jugadores: Number(r.jugadores) }));
+}
+
+/** Los duelos terminados desde `fin` (ms). Uno entre dos cuentas tiene dos filas y se cuenta una vez. */
+export async function duelosDesde(ejecutor, desde) {
+  const e = await conTablas(ejecutor);
+  const { rows } = await e.execute("SELECT MAX(ia) AS ia, MAX(turnos) AS turnos FROM tcg_partida WHERE fin >= ? GROUP BY duelo ORDER BY turnos", [desde]);
+  const jugadores = await e.execute("SELECT COUNT(DISTINCT cuenta) AS n FROM tcg_partida WHERE fin >= ?", [desde]);
+  return {
+    duelos: rows.length,
+    contraIa: rows.filter((r) => Number(r.ia)).length,
+    turnos: rows.length ? Number(rows[Math.floor(rows.length / 2)].turnos) : null,
+    jugadores: Number(jugadores.rows[0].n),
+  };
 }

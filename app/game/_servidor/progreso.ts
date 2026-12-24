@@ -20,12 +20,12 @@ export async function progresoDeCuenta(cuenta: string, hoy = hoyEnElJuego()): Pr
 }
 
 /** Anota la partida y da los sobres de las metas que cumplió. Devuelve lo que consiguió. Repetirla no da nada dos veces. */
-export async function anotarYPremiar({ cuenta, duelo, resultado, ia, turnos, conteo, slugs }: PartidaDeSala): Promise<Logro[]> {
+export async function anotarYPremiar({ cuenta, duelo, resultado, ia, turnos, conteo, slugs, apoyos }: PartidaDeSala): Promise<Logro[]> {
   const e = await ejecutorDeSolicitudes();
   const dia = hoyEnElJuego();
   const claves = await clavesDe(slugs);
   const antes = await historiaDe(cuenta);
-  await anotarPartida(e, { duelo, cuenta, dia, resultado, ia, turnos, conteo, cartas: claves });
+  await anotarPartida(e, { duelo, cuenta, dia, resultado, ia, turnos, conteo, cartas: [...claves, ...apoyos.map((codigo) => `a:${codigo}`)] });
   const premios = premiosDe(await progresoDeCuenta(cuenta, dia), dia);
   const nuevos = (await origenesPorDar(
     e,
