@@ -332,6 +332,10 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   VTuber bajado a la mesa da 1 punto por partida y otro si se gana (niveles a 5, 15, 40, 80 y 150); la maestría NO da sobres, porque una partida
   hace avanzar unas diez cartas a la vez. «Tu carta con los demás» excluye siempre lo propio. Ver un perfil pide cuenta, y la ficha pública del
   sitio no lo enlaza mientras el juego siga sin enlaces.
+- **Taller** (`lib/tcg/taller.ts`, `reciclar`/`fabricar` en `app/game/_servidor/album.ts`, `moverEnTaller` en `server/src/tcg-sobres.mjs`,
+  `taller-tcg.tsx`): reciclar copias da brillos y con brillos se fabrica la carta que falta, desde su bolsillo del álbum. `tcg_taller` es un libro
+  de movimientos (copias y brillos con signo): la colección es sobres abiertos + movimientos. Siempre quedan una copia y las que usa algún mazo. La
+  petición lleva las copias que se ven, así que un doble toque no hace nada.
 - **Logros y títulos** (`lib/tcg/logros.ts`, `app/game/_servidor/logros.ts`, `server/src/tcg-adornos.mjs`, sección del perfil): 19 metas para siempre,
   calculadas de lo ya anotado; `tcg_logro` guarda solo cuándo se consiguió cada una, para celebrarla una vez y que no se pierda. Todas dan un título
   (sin género: lo lleva cualquiera) y las que llevan `sobre`, además, un sobre `logro:<id>`. El título puesto va en `tcg_adorno`, junto al nombre en el

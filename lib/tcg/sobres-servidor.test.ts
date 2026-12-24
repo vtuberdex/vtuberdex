@@ -51,7 +51,7 @@ import { GET as verCuenta } from "@/app/api/game/cuenta/route";
 import { GET as verColeccion } from "@/app/api/game/coleccion/route";
 import { POST as duelo } from "@/app/api/game/duelo/route";
 import { POST as contraIa } from "@/app/api/game/ia/route";
-import { GET as verAlbum } from "@/app/api/game/album/route";
+import { GET as verAlbum, POST as taller } from "@/app/api/game/album/route";
 import { GET as verClasificacion } from "@/app/api/game/clasificacion/route";
 import { GET as verPerfil, POST as cambiarPerfil } from "@/app/api/game/perfil/route";
 import { POST as crear } from "@/app/api/game/salas/route";
@@ -60,13 +60,14 @@ import { POST as terminarTutorial } from "@/app/api/game/tutorial/route";
 import { POST as abrir } from "@/app/api/game/sobres/route";
 import { hoyEnElJuego } from "@/app/game/_servidor/temporadas";
 import { ejecutorSqlite } from "@/server/src/solicitudes.mjs";
-import { abrirSesionDeJuego, guardarMazoDeCuenta } from "@/server/src/tcg-cuentas.mjs";
+import { abrirSesionDeJuego, borrarMazoDeCuenta, guardarMazoDeCuenta } from "@/server/src/tcg-cuentas.mjs";
 import { anotarPartida } from "@/server/src/tcg-partidas.mjs";
-import { darSobre } from "@/server/src/tcg-sobres.mjs";
+import { darSobre, moverEnTaller } from "@/server/src/tcg-sobres.mjs";
 
 import type { Hueco } from "./album";
 import { problemasDelMazo, totalDe, type MazoGuardado } from "./mazo-guardado";
 import { __vaciarSalas, TURNOS_PARA_PREMIO, type VistaDeSala } from "./salas";
+import { FABRICAR } from "./taller";
 
 let turno = 0;
 const pedir = (method: string, cookie = "", cuerpo?: unknown, token = "") =>
@@ -346,6 +347,44 @@ describe("temporadas", () => {
   });
 });
 
+describe("taller", () => {
+  const album = async (r: Response | Promise<Response>) => (await json(r)) as { huecos: Hueco[]; brillos: number; carta?: { slug: string } };
+
+  test("no se recicla lo que usa un mazo; sin ese mazo sí, y con los brillos se fabrica una que falta", async () => {
+    const ana = await cuentaDe(1005);
+    const { mazos } = await json(verCuenta(pedir("GET", ana.cookie)));
+    // Todas las repetidas del mazo inicial las usa el mazo inicial.
+    expect((await album(verAlbum(pedir("GET", ana.cookie)))).huecos.filter((x) => x.sobran)).toEqual([]);
+    expect((await taller(pedir("POST", ana.cookie, { reciclar: "todas" }))).status).toBe(409);
+    await borrarMazoDeCuenta(h.e, { cuenta: ana.cuenta, id: mazos[0].id });
+
+    const antes = await album(verAlbum(pedir("GET", ana.cookie)));
+    const tras = await album(taller(pedir("POST", ana.cookie, { reciclar: "todas" })));
+    expect(antes.brillos).toBe(0);
+    expect(tras.brillos).toBeGreaterThan(0);
+    expect(tras.huecos.every((x) => !x.carta || x.copias === 1)).toBe(true);
+    expect(tras.huecos.filter((x) => x.carta)).toHaveLength(antes.huecos.filter((x) => x.carta).length);
+
+    await moverEnTaller(h.e, { cuenta: ana.cuenta, carta: "x", copias: 0, brillos: 5000, tenia: 0 });
+    const falta = tras.huecos.find((x) => !x.carta && x.numero)!;
+    const hecha = await album(taller(pedir("POST", ana.cookie, { fabricar: falta.clave, copias: 0 })));
+    expect(hecha.carta).toMatchObject({ slug: `v-${falta.numero}` });
+    expect(hecha.huecos.find((x) => x.clave === falta.clave)).toMatchObject({ copias: 1 });
+    expect(hecha.brillos).toBe(tras.brillos + 5000 - FABRICAR[falta.rareza]);
+    // Un doble toque trae las copias viejas: no se cobra otra vez.
+    expect((await taller(pedir("POST", ana.cookie, { fabricar: falta.clave, copias: 0 }))).status).toBe(409);
+  });
+
+  test("sin brillos dice cuántos faltan; un invitado no entra", async () => {
+    const ana = await cuentaDe(1005);
+    const { huecos } = await album(verAlbum(pedir("GET", ana.cookie)));
+    const falta = huecos.find((x) => !x.carta && x.numero)!;
+    const r = await taller(pedir("POST", ana.cookie, { fabricar: falta.clave, copias: 0 }));
+    expect([r.status, (await r.json()).detail]).toEqual([409, `Te faltan ${FABRICAR[falta.rareza]} brillos. Salen de reciclar repetidas.`]);
+    expect((await taller(pedir("POST", "", { reciclar: "todas" }))).status).toBe(401);
+  });
+});
+
 describe("logros", () => {
   test("solo se lleva el título de un logro conseguido, y sale en el perfil y en la clasificación", async () => {
     const ana = await cuentaDe(1005);
@@ -383,7 +422,7 @@ describe("álbum", () => {
     expect(huecos[4]).toMatchObject({ numero: 5, carta: { slug: "v-5" }, copias: expect.any(Number) });
     const faltan = huecos.filter((x) => !x.carta);
     expect(faltan.length).toBeGreaterThan(100);
-    expect(faltan.every((x) => Object.keys(x).sort().join() === "numero,rareza")).toBe(true);
+    expect(faltan.every((x) => Object.keys(x).every((k) => ["clave", "falta", "numero", "rareza"].includes(k)))).toBe(true);
     expect((await verAlbum(pedir("GET"))).status).toBe(401);
   });
 });

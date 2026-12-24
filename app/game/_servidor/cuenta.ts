@@ -30,7 +30,7 @@ import { ORIGEN_TUTORIAL } from "@/lib/tcg/tutorial";
 import { darSobre, origenesPorDar, sobresDeCuenta } from "@/server/src/tcg-sobres.mjs";
 import { anularToken, consumirToken, crearToken, envioPermitido } from "@/server/src/verificacion.mjs";
 
-import { albumDe } from "./album";
+import { albumDe, fabricar, reciclar } from "./album";
 import { abrirSobreDe, cartasDeLaColeccion, catalogo, coleccionDe } from "./coleccion";
 import { cobrarLogros, llevarTitulo } from "./logros";
 import { perfilDe } from "./perfil";
@@ -259,7 +259,27 @@ export function verClasificacion(request: Request): Promise<Response> {
 export function verAlbum(request: Request): Promise<Response> {
   return atender(request, async () => {
     const yo = await quienEs(request);
-    return yo ? responder({ huecos: await albumDe(yo) }) : SIN_SESION();
+    return yo ? responder(await albumDe(yo)) : SIN_SESION();
+  });
+}
+
+/**
+ * El taller del álbum. `{ reciclar: clave, copias }`, `{ reciclar: "todas" }` o `{ fabricar: clave, copias }`, con las copias
+ * que ve quien lo pide. Responde el álbum como queda y, al fabricar, la carta.
+ */
+export function usarTaller(request: Request): Promise<Response> {
+  return atender(request, async (cuerpo) => {
+    const yo = await quienEs(request);
+    if (!yo) {
+      return SIN_SESION();
+    }
+    const copias = Number(cuerpo.copias ?? 0);
+    if (typeof cuerpo.fabricar === "string") {
+      const carta = await fabricar(yo, { clave: cuerpo.fabricar, copias });
+      return typeof carta === "string" ? fallo(409, "no_se_puede", carta) : responder({ ...(await albumDe(yo)), carta });
+    }
+    const hecho = await reciclar(yo, cuerpo.reciclar === "todas" ? { clave: null } : { clave: String(cuerpo.reciclar ?? ""), copias });
+    return hecho ? responder(await albumDe(yo)) : fallo(409, "no_se_puede", "No te sobra ninguna copia de esa carta.");
   });
 }
 

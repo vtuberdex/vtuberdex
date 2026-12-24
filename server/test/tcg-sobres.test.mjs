@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { beforeEach, test } from "node:test";
 
 import { ejecutorSqlite } from "../src/solicitudes.mjs";
-import { abrirSobre, coleccionDeCuenta, darInicial, darSobre, sobresDeCuenta } from "../src/tcg-sobres.mjs";
+import { abrirSobre, brillosDe, coleccionDeCuenta, darInicial, darSobre, difusionDeCarta, duenosDeCartas, moverEnTaller, sobresDeCuenta } from "../src/tcg-sobres.mjs";
 
 const HORA = 60 * 60 * 1000;
 let e;
@@ -103,4 +103,22 @@ test("al sortear se conocen los últimos sobres abiertos, el más nuevo primero"
       return ["v:3"];
     },
   });
+});
+
+test("el taller: reciclar resta copias y da brillos, fabricar los gasta, y repetir la petición no hace nada", async () => {
+  await darInicial(e, { cuenta: "ana", cartas: ["v:1", "v:1", "v:1"] });
+  const mover = (carta, copias, brillos, tenia) => moverEnTaller(e, { cuenta: "ana", carta, copias, brillos, tenia });
+  assert.equal(await mover("v:1", -1, 5, 3), true);
+  assert.equal(await mover("v:1", -1, 5, 3), false);
+  assert.equal(await mover("v:1", -1, 5, 2), true);
+  assert.equal(await brillosDe(e, "ana"), 10);
+  // Ni a crédito ni dos veces con los mismos brillos.
+  assert.equal(await mover("v:2", 1, -30, 0), false);
+  assert.equal(await mover("v:2", 1, -10, 0), true);
+  assert.equal(await mover("v:3", 1, -10, 0), false);
+  assert.deepEqual(await coleccionDeCuenta(e, "ana"), { "v:1": 1, "v:2": 1 });
+  assert.equal(await brillosDe(e, "ana"), 0);
+  // La fabricada también cuenta como tenida, aunque no salió en ningún sobre.
+  assert.deepEqual(await duenosDeCartas(e), [{ carta: "v:1", duenos: 1 }, { carta: "v:2", duenos: 1 }]);
+  assert.deepEqual(await difusionDeCarta(e, { carta: "v:2", cuenta: "beto" }), { sobres: 0, jugadores: 1 });
 });
