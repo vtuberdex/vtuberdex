@@ -14,7 +14,9 @@ import { cartasDeApoyo, type ApoyoTcg, type FichaTcg } from "@/lib/tcg/cartas";
 import { problemaDeColeccion } from "@/lib/tcg/coleccion";
 import { mazoDesdeGuardado, problemasDelMazo, totalDe, type MazoGuardado } from "@/lib/tcg/mazo-guardado";
 import { fetchConSesion } from "@/lib/sesion-cliente";
+import { NIVELES_IA, type NivelIa } from "@/lib/tcg/niveles-ia";
 import { REGLAS_POR_DEFECTO } from "@/lib/tcg/reglas";
+import { CLAVE_TUTORIAL } from "@/lib/tcg/tutorial";
 import type { DefCarta } from "@/lib/tcg/tipos";
 
 import { adelantarMesa } from "./adelantar-mesa";
@@ -22,9 +24,11 @@ import { pedirCuenta, useCuentaTcg } from "./cuenta-tcg";
 import { Partida, type MazoPropio, type Online } from "./juego-tcg";
 import { MetasTcg } from "./metas-tcg";
 
-type Modo = { tipo: "menu" } | { tipo: "ia"; mazo: MazoPropio | null; clave: number } | { tipo: "online"; online: Online };
+type Modo = { tipo: "menu" } | { tipo: "ia"; mazo: MazoPropio | null; clave: number; nivel: NivelIa; rapida: boolean } | { tipo: "online"; online: Online };
 
-const CLAVE_SALA = "vtd-tcg-sala";
+export const CLAVE_SALA = "vtd-tcg-sala";
+const CLAVE_NIVEL = "tcg-nivel";
+const CLAVE_RAPIDA = "tcg-rapida";
 
 async function cargarMazoPropio(m: MazoGuardado, apoyos: DefCarta[]): Promise<MazoPropio> {
   const { fichas } = await pedirCuenta<{ fichas: FichaTcg[] }>("GET", "/api/game/coleccion");
@@ -36,7 +40,7 @@ async function cargarMazoPropio(m: MazoGuardado, apoyos: DefCarta[]): Promise<Ma
   return insignia ? { defs, codigos, insignia } : { defs, codigos };
 }
 
-async function postJson(url: string, cuerpo: unknown): Promise<{ codigo: string; token: string }> {
+export async function postJson(url: string, cuerpo: unknown): Promise<{ codigo: string; token: string }> {
   const r = await fetchConSesion(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(cuerpo) });
   const datos = (await r.json().catch(() => ({}))) as { codigo?: string; token?: string; detail?: string };
   if (!r.ok || !datos.codigo || !datos.token) {
@@ -66,6 +70,19 @@ export function JuegoTcg({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => adelantarMesa(), []);
+
+  const [nivel, setNivel] = useState<NivelIa>("normal");
+  const [rapida, setRapida] = useState(false);
+  useEffect(() => {
+    // Quien no ha jugado nunca empieza en Fácil; después manda lo último que eligió.
+    const guardado = NIVELES_IA.find((n) => n.id === localStorage.getItem(CLAVE_NIVEL))?.id;
+    setNivel(guardado ?? (localStorage.getItem(CLAVE_TUTORIAL) ? "normal" : "facil"));
+    setRapida(localStorage.getItem(CLAVE_RAPIDA) === "si");
+  }, []);
+  const elegirNivel = (n: NivelIa) => {
+    localStorage.setItem(CLAVE_NIVEL, n);
+    setNivel(n);
+  };
 
   useEffect(() => {
     const sala = new URLSearchParams(window.location.search).get("sala");
@@ -118,7 +135,15 @@ export function JuegoTcg({
   };
 
   if (modo.tipo === "ia") {
-    return <Partida key={modo.clave} fichas={fichas} apoyos={apoyos} mazoPropio={modo.mazo} online={null} alSalir={salir} />;
+    const siguiente = NIVELES_IA[NIVELES_IA.findIndex((n) => n.id === modo.nivel) + 1];
+    const subir = siguiente && {
+      texto: `Probar en ${siguiente.nombre}`,
+      hacer: () => {
+        elegirNivel(siguiente.id);
+        setModo({ ...modo, nivel: siguiente.id, clave: Date.now() });
+      },
+    };
+    return <Partida key={modo.clave} fichas={fichas} apoyos={apoyos} mazoPropio={modo.mazo} online={null} alSalir={salir} nivel={modo.nivel} subir={subir} rapida={modo.rapida} />;
   }
   if (modo.tipo === "online") {
     return <Partida key={modo.online.codigo} fichas={[]} mazoPropio={null} online={modo.online} alSalir={salir} />;
@@ -190,13 +215,40 @@ export function JuegoTcg({
             onClick={() =>
               void accion(async () => {
                 const propio = mazoListo ? await cargarMazoPropio(mazoListo, apoyos) : null;
-                setModo({ tipo: "ia", mazo: propio, clave: Date.now() });
+                setModo({ tipo: "ia", mazo: propio, clave: Date.now(), nivel, rapida });
               })
             }
             className="min-h-12 rounded-full font-semibold text-[#4ff0c8] shadow-[inset_0_0_0_1.5px_rgba(79,240,200,0.6)] hover:bg-[#4ff0c8]/10 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white disabled:opacity-50"
           >
             Jugar contra la IA
           </button>
+          <div className="-mt-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-1 text-sm">
+            <div role="group" aria-label="Nivel de la IA" className="flex rounded-full shadow-[inset_0_0_0_1px_rgba(201,189,245,0.25)]">
+              {NIVELES_IA.map((n) => (
+                <button
+                  key={n.id}
+                  type="button"
+                  aria-pressed={nivel === n.id}
+                  onClick={() => elegirNivel(n.id)}
+                  className="min-h-10 rounded-full px-4 text-[#c9bdf5] transition hover:text-white focus-visible:outline-2 focus-visible:outline-white aria-pressed:bg-[#4ff0c8] aria-pressed:font-bold aria-pressed:text-[#120b24]"
+                >
+                  {n.nombre}
+                </button>
+              ))}
+            </div>
+            <label className="flex min-h-10 cursor-pointer items-center gap-2" title="20 PV y 3 Viewers de inicio">
+              <input
+                type="checkbox"
+                checked={rapida}
+                onChange={(e) => {
+                  localStorage.setItem(CLAVE_RAPIDA, e.target.checked ? "si" : "no");
+                  setRapida(e.target.checked);
+                }}
+                className="h-5 w-5 accent-[#4ff0c8]"
+              />
+              Partida rápida
+            </label>
+          </div>
 
           {cuenta && sobres.length ? (
             <Link
@@ -258,10 +310,10 @@ export function JuegoTcg({
             <button
               type="button"
               disabled={bloqueado}
-              onClick={() => void accion(async () => entrarOnline(await postJson("/api/game/salas", { mazo: mazoListo })))}
+              onClick={() => void accion(async () => entrarOnline(await postJson("/api/game/salas", { mazo: mazoListo, rapida })))}
               className="min-h-11 rounded-full font-semibold text-[#ff8fb0] shadow-[inset_0_0_0_1.5px_rgba(255,92,138,0.6)] hover:bg-[#ff5c8a]/10 disabled:opacity-50"
             >
-              Crear sala
+              {rapida ? "Retar con un enlace (partida rápida)" : "Retar con un enlace"}
             </button>
             <form
               className="flex gap-2"

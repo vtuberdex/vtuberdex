@@ -1,0 +1,55 @@
+/* Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE. */
+.ret {
+  position: fixed;
+  inset: 0;
+  overflow: hidden auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  gap: 16px;
+  padding: 24px;
+  text-align: center;
+  color: #f3efff;
+  background:
+    linear-gradient(104deg, #ff5c8a40, transparent 49.7%, #4ff0c833 50.3%, transparent),
+    #120b24;
+}
+.ret h1 { margin: 0; max-width: 16em; font-size: clamp(34px, 7vw, 60px); line-height: 1.02; overflow-wrap: anywhere; }
+.ret p { margin: 0; max-width: 32em; color: #c9bdf5; }
+.ret > a:not(.ret-boton) { color: #c9bdf5; text-decoration: underline; text-underline-offset: 3px; }
+.ret-duelo { display: flex; align-items: center; justify-content: center; margin-bottom: 14px; }
+.ret-duelo > div { width: min(36vw, clamp(118px, 24dvh, 210px)); filter: drop-shadow(0 22px 30px #000a); }
+.ret-duelo > span {
+  z-index: 1;
+  margin: 0 -14px;
+  font: 400 clamp(54px, 11dvh, 96px)/1 var(--font-knewave), system-ui;
+  color: #fff6cb;
+  -webkit-text-stroke: 2px #120b24;
+  text-shadow: 0 0 34px #ffae48;
+  animation: ret-choque .5s .55s cubic-bezier(.2,1.6,.4,1) backwards;
+}
+/* Las dos cartas llegan de fuera y chocan; el VS sale del golpe. */
+.ret-suya { transform: rotate(-9deg); animation: ret-izq .62s cubic-bezier(.5,0,.75,1) backwards; }
+.ret-mia { transform: rotate(9deg); animation: ret-der .62s cubic-bezier(.5,0,.75,1) backwards; }
+.ret-boton {
+  display: grid;
+  place-items: center;
+  min-height: 56px;
+  padding: 0 34px;
+  border-radius: 99px;
+  background: #f3efff;
+  color: #120b24;
+  font-weight: 700;
+  font-size: 18px;
+  cursor: pointer;
+}
+.ret-aceptar { background: radial-gradient(circle at 30% 20%, #ffd0de, #ff5c8a 55%, #c22a5c); box-shadow: 0 0 44px #ff5c8a77; transition: transform .2s, box-shadow .2s; }
+.ret-aceptar:hover:not(:disabled) { transform: translateY(-2px) scale(1.03); box-shadow: 0 0 64px #ff5c8aaa; }
+.ret-aceptar:disabled { opacity: .5; box-shadow: none; cursor: default; }
+.ret-boton:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
+.ret-espera { min-height: 1.5em; }
+@keyframes ret-izq { from { transform: translateX(-90vw) rotate(-60deg); } 82% { transform: translateX(16px) rotate(-3deg); } }
+@keyframes ret-der { from { transform: translateX(90vw) rotate(60deg); } 82% { transform: translateX(-16px) rotate(3deg); } }
+@keyframes ret-choque { from { opacity: 0; transform: scale(4) rotate(-20deg); } }
+@media (prefers-reduced-motion: reduce) { .ret * { animation: none !important; } }

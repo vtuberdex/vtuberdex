@@ -22,6 +22,7 @@ import { actuacionVacia, contar, type Actuacion } from "./conteo";
 import { decidirAccion } from "./ia";
 import type { Logro } from "./misiones";
 import { aplicarAccion, crearPartida, eleccionActual, hayElecciones, respuestaPorDefecto } from "./motor";
+import { REGLAS_RAPIDAS } from "./reglas";
 import type { Accion, DefCarta, Estado, Evento, JugadorId } from "./tipos";
 import { eventosDe, vistaDe } from "./vista";
 
@@ -80,6 +81,10 @@ type Sala = {
   abandono: boolean;
   /** Qué pasó con el sobre de quien ganó (`null` = aún no se le da, o no le toca). */
   premio: "dado" | "tope" | null;
+  /** Con las reglas de partida rápida. */
+  rapida: boolean;
+  /** Nombre y slug de quien reta por enlace (`null` = invitado). */
+  retador: Retador | null;
   /** Lo que lleva hecho cada uno, para sus misiones y su perfil. */
   actuaciones: [Actuacion, Actuacion];
   /** Lo que cada uno consiguió con esta partida; `null` = la partida aún no se anotó. */
@@ -94,6 +99,8 @@ type Sala = {
   /** Última versión copiada a la base (0 = nunca). */
   guardada: number;
 };
+
+export type Retador = { nombre: string; slug: string };
 
 type Almacen = { salas: Map<string, Sala> };
 
@@ -137,7 +144,7 @@ type Entrada = { codigo: string; token: string };
 export function crearSala(
   mazo: MazoDeSala,
   ahora = Date.now(),
-  { azar = false, cuenta = null }: { azar?: boolean; cuenta?: string | null } = {},
+  { azar = false, cuenta = null, rapida = false, retador = null }: { azar?: boolean; cuenta?: string | null; rapida?: boolean; retador?: Retador | null } = {},
 ): Entrada {
   podar(ahora);
   if (almacen.salas.size >= SALAS_MAXIMAS) {
@@ -162,6 +169,8 @@ export function crearSala(
     cuentas: [cuenta, null],
     abandono: false,
     premio: null,
+    rapida,
+    retador,
     actuaciones: [actuacionVacia(), actuacionVacia()],
     logros: null,
     creada: ahora,
@@ -349,6 +358,7 @@ function empezar(s: Sala, suyo: MazoDeSala, mazo: MazoDeSala, semilla: number, a
       insignias: [suyo.insignia, mazo.insignia],
       semilla,
       primero: (semilla & 1) as JugadorId,
+      ...(s.rapida ? { reglas: REGLAS_RAPIDAS } : {}),
     });
   } catch (error) {
     throw new ErrorDeSala("mazo_invalido", 400, (error as Error).message);
@@ -359,6 +369,17 @@ function empezar(s: Sala, suyo: MazoDeSala, mazo: MazoDeSala, semilla: number, a
   s.visto[1] = ahora;
   anotar(s, r.eventos, ahora);
   return token;
+}
+
+// --- reto por enlace -------------------------------------------------------------------------
+
+/** `presente`: tiene la partida abierta. Con el reto aceptado y él fuera, perdería por tiempo sin enterarse. */
+export type Reto = { codigo: string; retador: Retador | null; rapida: boolean; presente: boolean };
+
+/** Lo que ve quien abre el enlace de un reto, o `null` si ya se jugó, se canceló o nunca existió. */
+export function retoDe(codigo: string, ahora = Date.now()): Reto | null {
+  const s = almacen.salas.get(normalizarCodigo(codigo));
+  return s && !s.azar && !s.tokens[1] ? { codigo: s.codigo, retador: s.retador, rapida: s.rapida, presente: conectado(s, 0, ahora) } : null;
 }
 
 // --- Duelo Aleatorio ------------------------------------------------------------------------
@@ -615,7 +636,7 @@ export function exportarSala(codigo: string): { codigo: string; version: number;
   if (!s || s.guardada === s.version) {
     return null;
   }
-  const { mazo, tokens, estado, version, eventos, conocidas, faltas, azar, ia, cuentas, abandono, premio, actuaciones, logros } = s;
+  const { mazo, tokens, estado, version, eventos, conocidas, faltas, azar, ia, cuentas, abandono, premio, rapida, retador, actuaciones, logros } = s;
   return {
     codigo: s.codigo,
     version,
@@ -634,6 +655,8 @@ export function exportarSala(codigo: string): { codigo: string; version: number;
       cuentas,
       abandono,
       premio,
+      rapida,
+      retador,
       actuaciones,
       logros,
     }),
@@ -669,7 +692,7 @@ export function importarSala(datos: string, ahora = Date.now()): boolean {
   // Las salas guardadas antes del Duelo Aleatorio y de sus premios no traen estos.
   const { azar = false, ia = false, cuentas = [null, null], abandono = false, premio = null } = g;
   // Una que ya venía a medias se cuenta desde aquí.
-  const { actuaciones = [actuacionVacia(), actuacionVacia()], logros = null } = g;
+  const { actuaciones = [actuacionVacia(), actuacionVacia()], logros = null, rapida = false, retador = null } = g;
   const s: Sala = {
     codigo,
     tokens,
@@ -684,6 +707,8 @@ export function importarSala(datos: string, ahora = Date.now()): boolean {
     cuentas,
     abandono,
     premio,
+    rapida,
+    retador,
     actuaciones,
     logros,
     creada: ahora,

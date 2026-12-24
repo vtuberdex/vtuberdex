@@ -55,6 +55,13 @@ export const REGLAS_POR_DEFECTO: Readonly<Reglas> = Object.freeze({
   primeroNoRoba: true,
 });
 
+/**
+ * Partida rápida: menos PV y más Viewers de salida, para que las cartas grandes no tarden. Medido con la IA: la mitad de
+ * las partidas acaba en 23 turnos o menos, contra 32 de la normal. El Duelo Aleatorio es siempre normal, para que las
+ * victorias de todos valgan lo mismo.
+ */
+export const REGLAS_RAPIDAS: Readonly<Partial<Reglas>> = Object.freeze({ pvInicial: 20, viewersIniciales: 3 });
+
 export function reglasCon(parcial: Partial<Reglas> = {}): Reglas {
   return { ...REGLAS_POR_DEFECTO, ...parcial };
 }

@@ -13,7 +13,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { armarMazo, armasLegendarias, CARTAS_DE_APOYO, cartaDeFicha, type FichaTcg } from "@/lib/tcg/cartas";
-import { decidirAccion } from "@/lib/tcg/ia";
+import { decidirConNivel, type NivelIa } from "@/lib/tcg/niveles-ia";
+import { REGLAS_RAPIDAS } from "@/lib/tcg/reglas";
 import { accionesLegales, aplicarAccion, buscarEnMesa, cartasConVod, costeEfectivo, crearPartida, defDe, eleccionActual, habilidadesDe, motivoParaNoJugar } from "@/lib/tcg/motor";
 import { explicacionesEnMesa, PALABRAS_CLAVE } from "@/lib/tcg/palabras-clave";
 import { NOMBRE_TIPO, type Accion, type DefCarta, type Estado, type Evento, type JugadorId } from "@/lib/tcg/tipos";
@@ -64,6 +65,20 @@ export class SalaPerdida extends Error {}
 
 const urlDeSala = (online: Online) => `/api/game/salas/${encodeURIComponent(online.codigo)}`;
 
+/** El menú de compartir del teléfono; donde no hay, al portapapeles. */
+async function compartirReto(codigo: string, avisar: (texto: string) => void) {
+  const url = `${window.location.origin}/game/reto/${codigo}`;
+  if (navigator.share && window.matchMedia("(pointer: coarse)").matches) {
+    // Cerrarlo sin elegir a nadie también lanza un error: no hay nada que decir.
+    await navigator.share({ title: "Te reto a un duelo", text: "Te reto a un duelo en el juego de cartas del VTuberDex.", url }).catch(() => undefined);
+    return;
+  }
+  await navigator.clipboard?.writeText(url).then(
+    () => avisar("Enlace copiado"),
+    () => avisar(url),
+  );
+}
+
 /** Avisa al servidor de que te vas. `keepalive`: la petición sobrevive aunque se cierre la página. */
 function dejarSala(online: Online) {
   void fetch(urlDeSala(online), { method: "DELETE", headers: { "x-sala-token": online.token }, keepalive: true }).catch(() => {
@@ -110,6 +125,7 @@ function partidaNueva(
   semilla: number,
   mazoPropio: MazoPropio | null,
   apoyos: DefCarta[] = CARTAS_DE_APOYO,
+  rapida = false,
 ): Estado {
   const azar = generador(semilla);
   const cartas = fichas.map(cartaDeFicha);
@@ -127,6 +143,7 @@ function partidaNueva(
     mazos: [mazoPropio ? [...mazoPropio.codigos] : armarMazo(mias, apoyos, azar, 40, true), armarMazo(suyas, apoyos, azar, 40, true)],
     insignias: [mazoPropio?.insignia, undefined],
     semilla,
+    ...(rapida ? { reglas: REGLAS_RAPIDAS } : {}),
   }).estado;
 }
 
@@ -288,9 +305,13 @@ type PropsPartida = {
   mazoPropio: MazoPropio | null;
   online: Online | null;
   alSalir: () => void;
+  /** Contra la IA: cómo juega, y la oferta de subir de nivel tras ganarle. */
+  nivel?: NivelIa;
+  subir?: { texto: string; hacer: () => void };
+  rapida?: boolean;
 };
 
-export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPartida) {
+export function Partida({ fichas, apoyos, mazoPropio, online, alSalir, nivel = "normal", subir, rapida = false }: PropsPartida) {
   const [estado, setEstado] = useState<Estado | null>(null);
   const [aviso, setAvisoCrudo] = useState<string | null>(null);
   const [avisoClave, setAvisoClave] = useState(0);
@@ -376,11 +397,11 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
     }
     detenerCierre();
     const semilla = Math.floor(Math.random() * 2 ** 31);
-    const e = partidaNueva(fichas, semilla, mazoPropio, apoyos);
+    const e = partidaNueva(fichas, semilla, mazoPropio, apoyos, rapida);
     eventosPendientes.current = [];
     setGolpes([null, null]);
     setEstado(e);
-  }, [fichas, mazoPropio, online, apoyos]);
+  }, [fichas, mazoPropio, online, apoyos, rapida]);
 
   useEffect(() => {
     if (suficientes && !online) {
@@ -634,13 +655,13 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
       if (!actual) {
         return;
       }
-      const accion = decidirAccion(actual, 1);
+      const accion = decidirConNivel(actual, 1, nivel);
       if (accion) {
         aplicar(accion);
       }
     }, estado.fase === "mulligan" ? 300 : PAUSA_IA_MS);
     return () => clearTimeout(t);
-  }, [estado, aplicar, online]);
+  }, [estado, aplicar, online, nivel]);
 
   useEffect(() => {
     if (!aviso) {
@@ -877,6 +898,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
               salir={alSalir}
               premio={premio}
               logros={logros}
+              subir={online || estado.ganador !== 0 ? undefined : subir}
             />
           ) : null}
 
@@ -934,22 +956,21 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
             </>
           ) : (
             <>
-              <p className="text-sm text-[#c9bdf5]">Sala online</p>
-              <p className="font-[family-name:var(--font-saira)] text-6xl font-extrabold tracking-[0.18em] text-[#4ff0c8] [text-shadow:0_0_30px_rgba(79,240,200,.45)]">{online.codigo}</p>
-              <p className="max-w-sm text-slate-300">Pásale este código a tu rival (o el enlace). La partida empieza cuando entre.</p>
+              <h1 className="font-[family-name:var(--font-knewave)] text-4xl text-[#ff8fb0] [text-shadow:0_0_30px_rgba(255,92,138,.45)] sm:text-5xl">Reto listo</h1>
+              <p className="max-w-sm text-slate-300">Manda el enlace a tu rival y deja esta página abierta: el duelo empieza en cuanto lo acepte.</p>
+              <p className="text-[#c9bdf5]">
+                Código <strong className="ml-1 font-[family-name:var(--font-saira)] text-3xl tracking-[0.14em] text-white">{online.codigo}</strong>
+              </p>
             </>
           )}
           <div className="flex flex-wrap justify-center gap-2">
             {online.azar ? null : (
               <button
                 type="button"
-                onClick={() => {
-                  const enlace = `${window.location.origin}/game?sala=${online.codigo}`;
-                  void navigator.clipboard?.writeText(enlace).then(() => setAviso("Enlace copiado"));
-                }}
+                onClick={() => void compartirReto(online.codigo, setAviso)}
                 className="min-h-11 rounded-full bg-[#4ff0c8] px-5 font-bold text-[#120b24] hover:bg-[#8ff6dc]"
               >
-                Copiar enlace
+                Compartir enlace
               </button>
             )}
             <button
