@@ -1,6 +1,7 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
 /** Misiones, racha y evento de una cuenta: las reglas están en `lib/tcg/misiones.ts`, las partidas en `tcg_partida`. */
 import { ejecutorDeSolicitudes } from "@/lib/solicitudes.mjs";
+import { origenesDelJefe } from "@/lib/tcg/jefe";
 import { nivelRecien, type Uso } from "@/lib/tcg/maestria";
 import { lunesDe, premiosDe, progresoDe, type Logro, type PartidaAnotada, type Progreso } from "@/lib/tcg/misiones";
 import { DIVISIONES, marcaDe, nivelDeDivision, temporadaDe, type DiaDeJuego } from "@/lib/tcg/temporadas";
@@ -21,13 +22,16 @@ export async function progresoDeCuenta(cuenta: string, hoy = hoyEnElJuego()): Pr
 }
 
 /** Anota la partida y da los sobres de las metas que cumplió. Devuelve lo que consiguió. Repetirla no da nada dos veces. */
-export async function anotarYPremiar({ cuenta, duelo, resultado, ia, turnos, conteo, slugs, apoyos }: PartidaDeSala): Promise<Logro[]> {
+export async function anotarYPremiar({ cuenta, duelo, resultado, ia, turnos, conteo, slugs, apoyos, jefe }: PartidaDeSala): Promise<Logro[]> {
   const e = await ejecutorDeSolicitudes();
   const dia = hoyEnElJuego();
   const claves = await clavesDe(slugs);
   const antes = await historiaDe(cuenta);
   await anotarPartida(e, { duelo, cuenta, dia, resultado, ia, turnos, conteo, cartas: [...claves, ...apoyos.map((codigo) => `a:${codigo}`)] });
   const premios = premiosDe(await progresoDeCuenta(cuenta, dia), dia);
+  if (jefe && resultado === "victoria") {
+    premios.unshift(...origenesDelJefe(jefe.lunes).map((origen) => ({ origen, texto: `Venciste a ${jefe.nombre}` })));
+  }
   const nuevos = (await origenesPorDar(
     e,
     cuenta,

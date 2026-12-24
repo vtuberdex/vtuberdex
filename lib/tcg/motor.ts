@@ -24,7 +24,7 @@
  *    no van separados; se puede atacar y jugar cartas en cualquier orden dentro del turno.
  */
 import { ATAQUES_OTORGADOS, PALABRAS_CLAVE, tiene, tieneEnMesa, valorClave } from "./palabras-clave";
-import { copiasPermitidas, reglasCon, type Reglas } from "./reglas";
+import { copiasPermitidas, pvMaximo, reglasCon, type Reglas } from "./reglas";
 import type {
   Accion,
   Activador,
@@ -269,7 +269,7 @@ export function crearPartida(op: OpcionesPartida): Resultado {
     primero: 0,
     fase: "mulligan",
     pendiente: { tipo: "mulligan" },
-    jugadores: [jugadorVacio(reglas.pvInicial), jugadorVacio(reglas.pvInicial)],
+    jugadores: [jugadorVacio(pvMaximo(reglas, 0)), jugadorVacio(pvMaximo(reglas, 1))],
     defs,
     ganador: null,
     motivoFin: null,
@@ -1050,7 +1050,7 @@ function resolverEfectos(e: Estado, efectos: Efecto[], ctx: Contexto, ev: Evento
         break;
       case "curar_jugador": {
         const antes = jug.pv;
-        jug.pv = Math.min(e.reglas.pvInicial, jug.pv + ef.n);
+        jug.pv = Math.min(pvMaximo(e.reglas, ctx.jugador), jug.pv + ef.n);
         if (jug.pv > antes) {
           ev.push({ tipo: "curar_jugador", jugador: ctx.jugador, n: jug.pv - antes });
           marcarReaccion(e, ctx.jugador, "al_curar_pv");
@@ -1614,7 +1614,7 @@ function roboDeVida(e: Estado, j: JugadorId, v: VtuberEnMesa, hecho: number, ev:
   }
   const jug = e.jugadores[j];
   const antes = jug.pv;
-  jug.pv = Math.min(e.reglas.pvInicial, jug.pv + hecho);
+  jug.pv = Math.min(pvMaximo(e.reglas, j), jug.pv + hecho);
   if (jug.pv > antes) {
     ev.push({ tipo: "curar_jugador", jugador: j, n: jug.pv - antes });
     marcarReaccion(e, j, "al_curar_pv");
@@ -1661,7 +1661,7 @@ function donar(e: Estado, j: JugadorId, n: number, objetivo: string | undefined,
   }
   const jug = e.jugadores[j];
   const antes = jug.pv;
-  jug.pv = Math.min(e.reglas.pvInicial, jug.pv + n);
+  jug.pv = Math.min(pvMaximo(e.reglas, j), jug.pv + n);
   if (jug.pv > antes) {
     ev.push({ tipo: "curar_jugador", jugador: j, n: jug.pv - antes });
     marcarReaccion(e, j, "al_curar_pv");

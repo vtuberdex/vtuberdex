@@ -24,6 +24,7 @@ import type { DefCarta } from "@/lib/tcg/tipos";
 import { adelantarMesa } from "./adelantar-mesa";
 import { pedirCuenta, useCuentaTcg } from "./cuenta-tcg";
 import { Partida, type MazoPropio, type Online } from "./juego-tcg";
+import { CartelJefe } from "./jefe-tcg";
 import { MetasTcg } from "./metas-tcg";
 
 type Modo = { tipo: "menu" } | { tipo: "aprender" } | { tipo: "ia"; mazo: MazoPropio | null; clave: number; nivel: NivelIa; rapida: boolean } | { tipo: "online"; online: Online };
@@ -76,7 +77,7 @@ export function JuegoTcg({
   const apoyos = useMemo(() => cartasDeApoyo(apoyo), [apoyo]);
   const [modo, setModo] = useState<Modo>({ tipo: "menu" });
   const cuentaTcg = useCuentaTcg();
-  const { cuenta, coleccion, sobres, progreso, temporada, cierre, titulos, refrescar } = cuentaTcg;
+  const { cuenta, coleccion, sobres, progreso, temporada, cierre, titulos, jefe, refrescar } = cuentaTcg;
   // Lo que un invitado tenga guardado en el navegador no se juega: solo cuentan las cartas de una colección.
   const mazo = cuenta ? (cuentaTcg.abierto?.mazo ?? null) : null;
   const [codigo, setCodigo] = useState("");
@@ -163,6 +164,8 @@ export function JuegoTcg({
     const propio = mazoListo ? await cargarMazoPropio(mazoListo, apoyos) : null;
     setModo({ tipo: "ia", mazo: propio, clave: claveNueva(), nivel: n, rapida: conRapida });
   };
+  const retarAlJefe = async (carta: DefCarta) =>
+    entrarOnline({ ...(await postJson("/api/game/ia", { mazo: mazoListo, jefe: true })), azar: true, ia: { nivel: "dificil", rapida: false, jefe: carta } });
   /** El botón de subir de nivel tras ganarle, si queda uno más difícil. */
   const subirDesde = (n: NivelIa, empezar: (nivel: NivelIa) => void) => {
     const siguiente = NIVELES_IA[NIVELES_IA.findIndex((x) => x.id === n) + 1];
@@ -203,7 +206,7 @@ export function JuegoTcg({
       }
       void accion(async () => {
         try {
-          await jugarContraIa(n, contraIa?.rapida ?? false);
+          await (contraIa?.jefe ? retarAlJefe(contraIa.jefe) : jugarContraIa(n, contraIa?.rapida ?? false));
         } catch (e) {
           // El mazo cambió, la sesión terminó…: el motivo se lee en el menú.
           salir();
@@ -219,7 +222,7 @@ export function JuegoTcg({
         online={modo.online}
         alSalir={salir}
         jugador={cuenta?.nombre}
-        {...(contraIa ? { otra: () => otra(contraIa.nivel), subir: subirDesde(contraIa.nivel, otra) } : {})}
+        {...(contraIa ? { otra: () => otra(contraIa.nivel), subir: contraIa.jefe ? undefined : subirDesde(contraIa.nivel, otra) } : {})}
       />
     );
   }
@@ -337,6 +340,7 @@ export function JuegoTcg({
               Partida rápida
             </label>
           </div>
+          {jefe ? <CartelJefe jefe={jefe} bloqueado={bloqueado} retar={() => void accion(() => retarAlJefe(jefe.carta))} /> : null}
 
           {cierre ? (
             <p role="status" className="rounded-2xl p-4 text-center font-semibold text-[#fff1c4] shadow-[inset_0_0_0_1.5px_#ffd27a]">

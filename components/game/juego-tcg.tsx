@@ -24,6 +24,7 @@ import type { Premio } from "@/lib/tcg/salas";
 import { textoPara } from "@/lib/tcg/vista";
 
 import { importarMesa } from "./adelantar-mesa";
+import { EntradaJefe } from "./jefe-tcg";
 import { ALTO, ANCHO, dibujarCarta } from "./dibujar-carta";
 import { siguientePaso, ultimaJugadaRival } from "@/lib/tcg/guia";
 import { arrastreDe, asegurarManoJugable, avanzarTutorial, CLAVE_TUTORIAL, partidaDeTutorial, pasoTutorial } from "@/lib/tcg/tutorial";
@@ -46,9 +47,9 @@ const CLAVE_TIPS = "tcg-tips";
 export type MazoPropio = { defs: DefCarta[]; codigos: string[]; insignia?: string };
 /**
  * Partida online: la sala y el token de quien juega. `azar` = Duelo Aleatorio (sin código que compartir); `ia` = la
- * eligió contra la IA, que con cuenta también se juega en el servidor para que pueda dar premios.
+ * eligió contra la IA, que con cuenta también se juega en el servidor para que pueda dar premios (`jefe`: la carta del de esta semana).
  */
-export type Online = { codigo: string; token: string; azar?: boolean; ia?: { nivel: NivelIa; rapida: boolean } };
+export type Online = { codigo: string; token: string; azar?: boolean; ia?: { nivel: NivelIa; rapida: boolean; jefe?: DefCarta } };
 
 /** Respuesta de la sala (ver `lib/tcg/salas.ts`). */
 type VistaSala = {
@@ -60,6 +61,7 @@ type VistaSala = {
   rivalConectado: boolean;
   rivalUnido: boolean;
   rivalIa: boolean;
+  jefe?: string;
   premio?: Premio;
   logros?: Logro[] | null;
   error?: string;
@@ -375,6 +377,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir, nivel = "
   const version = useRef(0);
   const [rivalConectado, setRivalConectado] = useState(true);
   const [rivalIa, setRivalIa] = useState(false);
+  const [jefe, setJefe] = useState<string | null>(null);
   const [premio, setPremio] = useState<Premio>();
   const [logros, setLogros] = useState<Logro[]>([]);
   const [reloj, setReloj] = useState<{ mio: boolean; vence: number } | null>(null);
@@ -441,6 +444,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir, nivel = "
   const recibir = useCallback((v: VistaSala) => {
     setRivalConectado(v.rivalConectado);
     setRivalIa(v.rivalIa);
+    setJefe(v.jefe ?? null);
     // Una respuesta vieja que llega tarde (de antes del final) no borra el premio.
     if (v.version >= version.current) {
       setPremio(v.premio);
@@ -789,7 +793,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir, nivel = "
             {aviso ? <Aviso texto={aviso} clave={avisoClave} tono={aviso === "Enlace copiado" ? "ok" : "error"} /> : null}
           </div>
           <div className="pointer-events-none absolute left-2 top-2 origin-top-left scale-[0.7] sm:left-4 sm:top-4 sm:scale-[0.76] xl:left-[17%] xl:scale-[0.82] 2xl:scale-[0.93] [@media(max-height:500px)]:scale-[0.72]">
-            <PanelJugador estado={estado} j={1} golpe={golpes[1]} nombre={online && !rivalIa ? "Rival" : "Rival (IA)"} />
+            <PanelJugador estado={estado} j={1} golpe={golpes[1]} nombre={jefe ?? (online && !rivalIa ? "Rival" : "Rival (IA)")} />
           </div>
           <div className={`${pasoTuto?.foco === "viewers" ? "tcg-foco rounded-[18px] " : ""}pointer-events-none absolute bottom-2 left-2 origin-bottom-left scale-[0.8] sm:bottom-4 sm:left-4 sm:scale-[0.76] xl:scale-[0.82] 2xl:scale-[0.93] [@media(max-height:500px)]:scale-[0.72]`}>
             <PanelJugador estado={estado} j={0} golpe={golpes[0]} nombre="Tú" />
@@ -898,7 +902,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir, nivel = "
             </div>
           ) : null}
 
-
+          {estado.fase === "mulligan" && online?.ia?.jefe ? <EntradaJefe carta={online.ia.jefe} /> : null}
           {estado.fase === "mulligan" && yo && !yo.manoAceptada ? (
             <div className="tcg-anim pointer-events-auto absolute bottom-[34%] left-1/2 flex w-[min(440px,92vw)] -translate-x-1/2 flex-col items-center gap-3 rounded-3xl border-2 border-[#eac28f] bg-linear-to-br from-[#33233ef7] to-[#0c1025fa] px-5 py-4 text-center shadow-[inset_0_0_0_1.5px_rgba(79,240,200,0.6),0_20px_50px_rgba(0,0,0,0.55)] backdrop-blur-md [animation:caer_.45s_cubic-bezier(.2,1.3,.4,1)] [@media(max-height:500px)]:bottom-[38%] [@media(max-height:500px)]:gap-2 [@media(max-height:500px)]:py-2.5">
               <p className="font-[family-name:var(--font-knewave)] text-2xl leading-none text-[#4ff0c8] sm:text-3xl [@media(max-height:500px)]:text-xl">Tu mano inicial</p>
@@ -935,7 +939,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir, nivel = "
                   ? {
                       titulo: "¡Victoria!",
                       jugador,
-                      detalle: `${online?.azar && !online.ia ? "Duelo Aleatorio" : "Duelo"} ganado en ${estado.turno === 1 ? "1 turno" : `${estado.turno} turnos`}`,
+                      detalle: `${online?.azar && !online.ia ? "Duelo Aleatorio" : jefe ? `Duelo contra ${jefe}` : "Duelo"} ganado en ${estado.turno === 1 ? "1 turno" : `${estado.turno} turnos`}`,
                       cartas: protagonistas(estado),
                       colores: ["#ffd27a", "#ff5c8a", "#4ff0c8"],
                     }
