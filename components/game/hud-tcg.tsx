@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { marcasVisibles } from "@/lib/tcg/motor";
 import type { Paso } from "@/lib/tcg/guia";
+import { pvMaximo } from "@/lib/tcg/reglas";
 import { PASOS_TUTORIAL, type PasoTutorial } from "@/lib/tcg/tutorial";
 import { PISTAS, type ControlMusica } from "./musica";
 import type { Estado, JugadorId } from "@/lib/tcg/tipos";
@@ -162,7 +163,7 @@ export function PanelJugador({
         boxShadow: `inset 0 0 0 2px #160d26, inset 0 0 18px ${color}${activo ? "44" : "12"}, 0 4px 0 #693c37, 0 9px 16px #05051cc9`,
       }}
     >
-      <AnilloPv pv={pv} max={estado.reglas.pvInicial} color={color} />
+      <AnilloPv pv={pv} max={pvMaximo(estado.reglas, j)} color={color} />
       <div className="flex min-w-0 flex-col gap-1">
         <span className="flex items-center gap-1.5 text-[13px] font-semibold leading-none sm:text-[15px]" style={{ color }}>
           {nombre}

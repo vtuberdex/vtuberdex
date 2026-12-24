@@ -52,7 +52,7 @@ export const sumarDias = (dia: string, n: number) => new Date(Date.parse(`${dia}
 export const lunesDe = (dia: string) => sumarDias(dia, -((new Date(`${dia}T00:00:00Z`).getUTCDay() + 6) % 7));
 
 /** Número estable a partir de un texto (FNV-1a): las misiones de un día son las mismas en cada petición. */
-function huella(texto: string): number {
+export function huella(texto: string): number {
   let h = 0x811c9dc5;
   for (const c of texto) {
     h = Math.imul(h ^ (c.codePointAt(0) as number), 0x01000193) >>> 0;

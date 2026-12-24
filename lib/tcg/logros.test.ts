@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 
 import { avancesDe, cumplidos, LOGROS, type Totales } from "./logros";
 
-const NADA: Totales = { duelos: 0, victorias: 0, aPersonas: 0, aDificil: 0, seguidas: 0, dias: 0, dano: 0, hiatus: 0, cartas: 0, legendarias: 0, maestrias: 0, division: 0, podios: 0 };
+const NADA: Totales = { duelos: 0, victorias: 0, aPersonas: 0, aDificil: 0, seguidas: 0, dias: 0, dano: 0, hiatus: 0, cartas: 0, legendarias: 0, maestrias: 0, division: 0, podios: 0, jefes: 0 };
 
 test("cada logro tiene un id y un título propios, y quien no ha jugado no cumple ninguno", () => {
   expect(new Set(LOGROS.map((l) => l.id)).size).toBe(LOGROS.length);

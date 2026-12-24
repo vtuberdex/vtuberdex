@@ -70,6 +70,12 @@ export async function origenesPorDar(ejecutor, cuenta, origenes) {
   return origenes.filter((o) => !dados.has(o));
 }
 
+/** Cuántos sobres recibió con un origen así (`LIKE`), abiertos o no. */
+export async function contarOrigenes(ejecutor, { cuenta, como }) {
+  const e = await conTablas(ejecutor);
+  return Number((await e.execute("SELECT COUNT(*) AS n FROM tcg_sobre WHERE cuenta = ? AND origen LIKE ?", [cuenta, como])).rows[0].n);
+}
+
 /** Las cartas del mazo inicial (con repetidas). `false` si la cuenta ya lo tenía. */
 export async function darInicial(ejecutor, { cuenta, cartas, ahora = Date.now() }) {
   const e = await conTablas(ejecutor);

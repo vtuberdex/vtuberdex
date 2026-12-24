@@ -66,8 +66,10 @@ import { darSobre, moverEnTaller } from "@/server/src/tcg-sobres.mjs";
 
 import type { Hueco } from "./album";
 import { problemasDelMazo, totalDe, type MazoGuardado } from "./mazo-guardado";
+import { PV_DEL_JEFE, SOBRES_DEL_JEFE } from "./jefe";
 import { __vaciarSalas, TURNOS_PARA_PREMIO, type VistaDeSala } from "./salas";
 import { FABRICAR } from "./taller";
+import type { Estado } from "./tipos";
 
 let turno = 0;
 const pedir = (method: string, cookie = "", cuerpo?: unknown, token = "") =>
@@ -344,6 +346,30 @@ describe("temporadas", () => {
     expect(segunda.cierre).toBeUndefined();
     expect(segunda.logros).toBeUndefined();
     expect(segunda.sobres).toHaveLength(2);
+  });
+});
+
+describe("jefe de la semana", () => {
+  test("vencerlo da sus sobres una vez por semana, además del de la victoria", async () => {
+    const ana = await cuentaDe(1005);
+    const antes = await json(verCuenta(pedir("GET", ana.cookie)));
+    expect(antes.jefe).toMatchObject({ carta: { rareza: "legendaria" }, sobres: SOBRES_DEL_JEFE, vencido: false });
+    const vencer = async () => {
+      const { codigo, token } = await json(contraIa(pedir("POST", ana.cookie, { mazo: antes.mazos[0].mazo, jefe: true })));
+      const salas = (globalThis as unknown as { __vtdSalas: { salas: Map<string, { version: number; estado: Estado }> } }).__vtdSalas.salas;
+      const s = salas.get(codigo)!;
+      expect(s.estado.jugadores.map((j) => j.pv)).toEqual([30, PV_DEL_JEFE]);
+      s.estado = { ...s.estado, fase: "fin", ganador: 0 };
+      s.version += 1;
+      return (await json(preguntar(pedir("GET", "", undefined, token), { params: Promise.resolve({ codigo }) }))) as VistaDeSala;
+    };
+    const texto = `Venciste a ${antes.jefe.carta.nombre} (${SOBRES_DEL_JEFE} sobres)`;
+    expect(await vencer()).toMatchObject({ jefe: antes.jefe.carta.nombre, premio: "dado", logros: expect.arrayContaining([{ tipo: "sobre", texto }]) });
+    const despues = await json(verCuenta(pedir("GET", ana.cookie)));
+    expect(despues.jefe.vencido).toBe(true);
+    // Los tres del jefe, el del duelo y el de la primera victoria del día.
+    expect(despues.sobres).toHaveLength(SOBRES_DEL_JEFE + 2);
+    expect((await vencer()).logros?.some((l) => l.texto === texto)).toBe(false);
   });
 });
 

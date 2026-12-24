@@ -19,6 +19,7 @@
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 
 import { actuacionVacia, contar, type Actuacion } from "./conteo";
+import { PV_DEL_JEFE, type Jefe } from "./jefe";
 import { decidirConNivel, PIENSA_EN_SERVIDOR_MS, type NivelIa } from "./niveles-ia";
 import type { Logro } from "./misiones";
 import { aplicarAccion, crearPartida, eleccionActual, hayElecciones, respuestaPorDefecto } from "./motor";
@@ -77,6 +78,8 @@ type Sala = {
   ia: boolean;
   /** Partida elegida contra la IA, y a qué nivel (`null` = la IA llegó porque no había nadie). No tiene reloj: nadie espera. */
   practica: NivelIa | null;
+  /** Contra el jefe de la semana. */
+  jefe: Jefe | null;
   /** Cuenta del juego de cada uno (`null` = invitado): nadie se empareja consigo mismo. */
   cuentas: [string | null, string | null];
   /** Hash de la red de cada uno en el Duelo Aleatorio (`null` = no se sabe). */
@@ -177,6 +180,7 @@ export function crearSala(
     azar,
     ia: false,
     practica: null,
+    jefe: null,
     cuentas: [cuenta, null],
     redes: [red, null],
     abandono: false,
@@ -378,7 +382,7 @@ function empezar(s: Sala, suyo: MazoDeSala, mazo: MazoDeSala, semilla: number, a
       insignias: [suyo.insignia, mazo.insignia],
       semilla,
       primero: (semilla & 1) as JugadorId,
-      ...(s.rapida ? { reglas: REGLAS_RAPIDAS } : {}),
+      ...(s.rapida ? { reglas: REGLAS_RAPIDAS } : s.jefe ? { reglas: { pvJefe: PV_DEL_JEFE } } : {}),
     });
   } catch (error) {
     throw new ErrorDeSala("mazo_invalido", 400, (error as Error).message);
@@ -472,12 +476,12 @@ export function sentarIa(codigo: string, mazo: MazoDeSala, ahora = Date.now(), s
 export function crearDueloIa(
   mazo: MazoDeSala,
   mazoIa: MazoDeSala,
-  { cuenta, nivel, rapida = false }: { cuenta: string; nivel: NivelIa; rapida?: boolean },
+  { cuenta, nivel, rapida = false, jefe = null }: { cuenta: string; nivel: NivelIa; rapida?: boolean; jefe?: Jefe | null },
   ahora = Date.now(),
   semilla?: number,
 ): Entrada {
   const entrada = crearSala(mazo, ahora, { azar: true, cuenta, rapida });
-  sala(entrada.codigo).practica = nivel;
+  Object.assign(sala(entrada.codigo), { practica: nivel, jefe });
   sentarIa(entrada.codigo, mazoIa, ahora, semilla);
   return entrada;
 }
@@ -561,6 +565,8 @@ export type PartidaDeSala = {
   resultado: "victoria" | "derrota" | "empate";
   ia: Rival;
   turnos: number;
+  /** El jefe de la semana, si era contra él. */
+  jefe?: Jefe;
 } & Actuacion;
 
 /**
@@ -579,7 +585,7 @@ export function partidasPorAnotar(codigo: string): PartidaDeSala[] {
   return ([0, 1] as const).flatMap((jugador) => {
     const cuenta = s.cuentas[jugador];
     const resultado = e.ganador === null ? "empate" : e.ganador === jugador ? "victoria" : "derrota";
-    return cuenta ? [{ jugador, cuenta, duelo: s.tokens[0], resultado, ia: s.ia ? RIVAL_IA[s.practica ?? "normal"] : 0, turnos: e.turno, ...s.actuaciones[jugador] }] : [];
+    return cuenta ? [{ jugador, cuenta, duelo: s.tokens[0], resultado, ia: s.ia ? RIVAL_IA[s.practica ?? "normal"] : 0, turnos: e.turno, ...(s.jefe ? { jefe: s.jefe } : {}), ...s.actuaciones[jugador] }] : [];
   });
 }
 
@@ -613,6 +619,8 @@ export type VistaDeSala = {
   rivalConectado: boolean;
   rivalUnido: boolean;
   rivalIa: boolean;
+  /** El nombre del jefe de la semana, si es contra él. */
+  jefe?: string;
   premio?: Premio;
   /** Lo que consiguió con esta partida. `null` = aún no se anota. */
   logros?: Logro[] | null;
@@ -633,6 +641,7 @@ function vista(s: Sala, j: JugadorId, desde: number, ahora: number): VistaDeSala
     rivalUnido: Boolean(s.tokens[otro]),
     rivalConectado: conectado(s, otro, ahora),
     rivalIa: s.ia && otro === 1,
+    ...(s.jefe ? { jefe: s.jefe.nombre } : {}),
     ...(s.estado?.ganador === j && premio ? { premio } : {}),
     ...(logros === undefined ? {} : { logros }),
     reloj: s.reloj ? { mio: deciden(s.estado).includes(j), restanteMs: Math.max(0, s.reloj.vence - ahora) } : null,
@@ -702,7 +711,7 @@ export function exportarSala(codigo: string): { codigo: string; version: number;
   if (!s || s.guardada === s.version) {
     return null;
   }
-  const { mazo, tokens, estado, version, eventos, conocidas, faltas, azar, ia, practica, cuentas, redes, abandono, premio, rapida, retador, actuaciones, logros } = s;
+  const { mazo, tokens, estado, version, eventos, conocidas, faltas, azar, ia, practica, jefe, cuentas, redes, abandono, premio, rapida, retador, actuaciones, logros } = s;
   return {
     codigo: s.codigo,
     version,
@@ -719,6 +728,7 @@ export function exportarSala(codigo: string): { codigo: string; version: number;
       azar,
       ia,
       practica,
+      jefe,
       cuentas,
       redes,
       abandono,
@@ -758,7 +768,7 @@ export function importarSala(datos: string, ahora = Date.now()): boolean {
   }
   const { codigo, tokens, mazo, estado, version, eventos, conocidas, faltas } = g;
   // Las salas guardadas antes del Duelo Aleatorio y de sus premios no traen estos.
-  const { azar = false, ia = false, practica = null, cuentas = [null, null], abandono = false, premio = null } = g;
+  const { azar = false, ia = false, practica = null, jefe = null, cuentas = [null, null], abandono = false, premio = null } = g;
   const { logros = null, rapida = false, retador = null, redes = [null, null] } = g;
   // A una que ya venía a medias le puede faltar lo que se cuenta desde hace poco: eso, desde aquí.
   const actuaciones = [0, 1].map((j) => ({ ...actuacionVacia(), ...g.actuaciones?.[j] })) as [Actuacion, Actuacion];
@@ -774,6 +784,7 @@ export function importarSala(datos: string, ahora = Date.now()): boolean {
     azar,
     ia,
     practica,
+    jefe,
     cuentas,
     redes,
     abandono,

@@ -32,6 +32,7 @@ import { anularToken, consumirToken, crearToken, envioPermitido } from "@/server
 
 import { albumDe, fabricar, reciclar } from "./album";
 import { abrirSobreDe, cartasDeLaColeccion, catalogo, coleccionDe } from "./coleccion";
+import { jefeParaMenu } from "./jefe";
 import { cobrarLogros, llevarTitulo } from "./logros";
 import { perfilDe } from "./perfil";
 import { progresoDeCuenta } from "./progreso";
@@ -182,6 +183,7 @@ export function verCuenta(request: Request): Promise<Response> {
       progreso: await progresoDeCuenta(yo.cuenta),
       temporada: await enTemporada(yo.cuenta, historia),
       tutorial: await tutorialPendiente(yo.cuenta),
+      jefe: await jefeParaMenu(yo.cuenta),
       ...(cierre ? { cierre } : {}),
       ...(logros.length ? { logros } : {}),
     });

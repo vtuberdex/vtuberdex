@@ -16,6 +16,7 @@ import {
   rival,
 } from "./motor";
 import { tiene, valorClave } from "./palabras-clave";
+import { pvMaximo } from "./reglas";
 import type { Accion, Alcance, DefCarta, Efecto, Estado, JugadorId, VtuberEnMesa } from "./tipos";
 
 const aguante = (v: VtuberEnMesa) => v.salud + v.defensa;
@@ -58,7 +59,7 @@ function puntuarHechizo(
   let total = 0;
   if (tiene(def, "donacion")) {
     const n = valorClave(def, "donacion", 2);
-    total += objetivo ? (objetivo.salud < defDe(e, objetivo.def).salud ? 8 : -5) : jug.pv <= e.reglas.pvInicial - n ? 9 : -5;
+    total += objetivo ? (objetivo.salud < defDe(e, objetivo.def).salud ? 8 : -5) : jug.pv <= pvMaximo(e.reglas, j) - n ? 9 : -5;
   }
   if (tiene(def, "resub")) {
     total += jug.mazo.length < 15 && jug.hiatus.length ? 6 : 1;
@@ -79,7 +80,7 @@ function puntuarHechizo(
         total += jug.mano.length <= 4 ? 10 : 2;
         break;
       case "curar_jugador":
-        total += jug.pv <= e.reglas.pvInicial - ef.n ? 9 : -5;
+        total += jug.pv <= pvMaximo(e.reglas, j) - ef.n ? 9 : -5;
         break;
       case "viewers": {
         const despues = jug.viewers - def.coste + ef.n;

@@ -7,7 +7,7 @@ import { mejorRachaDe } from "@/lib/tcg/misiones";
 import { marcaDe, nivelDeDivision, temporadaDe, type DiaDeJuego } from "@/lib/tcg/temporadas";
 import { adornoDe, anotarLogro, logrosDe, ponerTitulo } from "@/server/src/tcg-adornos.mjs";
 import { cartasJugadas, resultadosDe, sumaDeConteos } from "@/server/src/tcg-partidas.mjs";
-import { coleccionDeCuenta, darSobre } from "@/server/src/tcg-sobres.mjs";
+import { coleccionDeCuenta, contarOrigenes, darSobre } from "@/server/src/tcg-sobres.mjs";
 
 import { catalogo } from "./coleccion";
 import { historiaDe, medallasDe } from "./temporadas";
@@ -34,6 +34,8 @@ async function totalesDe(cuenta: string): Promise<Totales> {
     maestrias: ((await cartasJugadas(e, cuenta)) as Uso[]).filter((u) => maestriaDe(u).siguiente === null).length,
     division: Math.max(0, ...[...meses.values()].map((d) => nivelDeDivision(marcaDe(d).fans))),
     podios: (await medallasDe(cuenta, dias)).length,
+    // El primero de los sobres de cada jefe vencido.
+    jefes: await contarOrigenes(e, { cuenta, como: "jefe:%:1" }),
   };
 }
 
