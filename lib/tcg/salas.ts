@@ -716,8 +716,9 @@ export function importarSala(datos: string, ahora = Date.now()): boolean {
   const { codigo, tokens, mazo, estado, version, eventos, conocidas, faltas } = g;
   // Las salas guardadas antes del Duelo Aleatorio y de sus premios no traen estos.
   const { azar = false, ia = false, practica = null, cuentas = [null, null], abandono = false, premio = null } = g;
-  // Una que ya venía a medias se cuenta desde aquí.
-  const { actuaciones = [actuacionVacia(), actuacionVacia()], logros = null, rapida = false, retador = null } = g;
+  const { logros = null, rapida = false, retador = null } = g;
+  // A una que ya venía a medias le puede faltar lo que se cuenta desde hace poco: eso, desde aquí.
+  const actuaciones = [0, 1].map((j) => ({ ...actuacionVacia(), ...g.actuaciones?.[j] })) as [Actuacion, Actuacion];
   const s: Sala = {
     codigo,
     tokens,

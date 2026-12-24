@@ -73,6 +73,7 @@ import {
   quitarFondoDeFicha,
   quitarImagenDeArma,
 } from "./tcg-habilidades.mjs";
+import { balanceTcg } from "./tcg-balance.mjs";
 import { prepararModificacion } from "./modificacion.mjs";
 import {
   UPLOADABLE_KINDS,
@@ -530,6 +531,7 @@ function rutasDeSolicitudes({ router, db, imageRoot, solicitudes, requireAdmin }
       };
     }),
   );
+  router.get("/admin/tcg/balance", requireAdmin, tcg((req) => balanceTcg(solicitudes, db, { dias: req.query.dias })));
   router.post(
     "/admin/tcg/habilidades",
     requireAdmin,

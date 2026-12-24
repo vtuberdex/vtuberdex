@@ -137,3 +137,12 @@ export async function difusionDeCarta(ejecutor, { carta, cuenta }) {
   );
   return { sobres: Number(rows[0].sobres ?? 0), jugadores: Number(rows[0].jugadores) };
 }
+
+/** Cuántas cuentas tienen cada carta. */
+export async function duenosDeCartas(ejecutor) {
+  const e = await conTablas(ejecutor);
+  const { rows } = await e.execute(
+    "SELECT c.value AS carta, COUNT(DISTINCT s.cuenta) AS duenos FROM tcg_sobre s, json_each(s.cartas) c WHERE s.abierto IS NOT NULL GROUP BY c.value",
+  );
+  return rows.map((r) => ({ carta: String(r.carta), duenos: Number(r.duenos) }));
+}

@@ -26,6 +26,8 @@ import {
   quitarImagenDeArma,
 } from "../../../../server/src/tcg-habilidades.mjs";
 
+import { balanceTcg } from "../../../../server/src/tcg-balance.mjs";
+
 import { cargarFichasTcg } from "../../../game/_servidor/fichas";
 
 import { respuestaInterna } from "./respuestas.js";
@@ -69,6 +71,10 @@ async function conNombres(datos) {
 /** `GET /api/admin/tcg` — habilidades y asignaciones. */
 export const listarTcgRuta = () =>
   responder(async (e) => conNombres(await listarTcg(e)), "listar");
+
+/** `GET /api/admin/tcg/balance?dias=30` — cuánto se juega y gana cada carta; `dias=0` = desde siempre. */
+export const balanceTcgRuta = (request) =>
+  responder(async (e) => balanceTcg(e, await dbConDiario(), { dias: new URL(request.url).searchParams.get("dias") ?? undefined }), "balance");
 
 /** `POST /api/admin/tcg/habilidades` */
 export async function crearHabilidadRuta(request, usuario) {

@@ -112,6 +112,7 @@ import {
   subirArteDeFichaRuta,
   subirFondoDeFichaRuta,
   subirImagenArmaRuta,
+  balanceTcgRuta,
 } from "./tcg-rutas.js";
 
 export const dynamic = "force-dynamic";
@@ -714,6 +715,7 @@ const GET_FIJAS = new Map([
   ["solicitudes/rechazos", (request) => rechazosRuta(request)],
   ["misiones/reclamos", () => reclamosDeMisionesRuta()],
   ["tcg", () => listarTcgRuta()],
+  ["tcg/balance", (request) => balanceTcgRuta(request)],
 ]);
 
 /** Rutas GET con parámetros, después de las fijas. */

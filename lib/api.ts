@@ -484,6 +484,27 @@ export interface AsignacionTcgAdmin {
   actualizado: string;
 }
 
+/** Lo que hizo una carta en el Duelo Aleatorio (`server/src/tcg-balance.mjs`). `nombre` es `null` en las de diseño. */
+export interface CartaDeBalance {
+  clave: string;
+  nombre: string | null;
+  partidas: number;
+  victorias: number;
+  /** Cuántas personas distintas la jugaron. */
+  jugadores: number;
+  duenos: number;
+  mazos: number;
+}
+
+export interface BalanceTcg {
+  duelos: number;
+  contraIa: number;
+  /** Mediana de turnos por duelo. */
+  turnos: number | null;
+  jugadores: number;
+  cartas: CartaDeBalance[];
+}
+
 /** Tipos de carta que se crean en el mantenedor («hechizo» = Canje). */
 export type TipoCartaCreada = "vtuber" | "arma" | "escenario" | "hechizo";
 
@@ -1040,6 +1061,9 @@ export const api = {
       `/api/admin/misiones/reclamos/${vtuberId}/${encodeURIComponent(mision)}/revocar`,
       { method: "POST", headers: bearer(token) },
     );
+  },
+  balanceTcg(token: string, dias: number) {
+    return request<BalanceTcg>(`/api/admin/tcg/balance?dias=${dias}`, { headers: bearer(token) });
   },
   /** Mantenedor: habilidades del TCG y a qué cartas están asignadas. */
   tcg(token: string) {

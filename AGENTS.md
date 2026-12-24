@@ -342,6 +342,9 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
 - **Cartel para compartir** (`components/game/cartel.ts`, `ver-cartel.tsx`): 1080×1350 dibujado en el navegador al sacar una Legendaria o ganar un
   duelo. No se sube a ningún sitio ni lleva enlace al juego (sigue sin enlaces hasta el lanzamiento). Se enseña antes de compartir porque Safari
   solo abre el menú del teléfono si la imagen ya está hecha al tocar el botón.
+- **Balance de las cartas** (mantenedor, pestaña Habilidades TCG; `server/src/tcg-balance.mjs`, `lib/tcg/balance.ts`): victorias, dueños y mazos por
+  carta, solo con Duelos Aleatorios de gente con cuenta (`tcg_partida`). Se señala una carta cuando su intervalo de Wilson al 99 % no contiene lo
+  normal, y lo normal es la media de TODAS las cartas jugadas, no 50 %: quien gana baja más cartas. Con menos de 20 partidas no se juzga.
 - **Subfacciones** (`lib/tcg/facciones.ts`, mad 2026-12-16): misma regla que el catálogo (`tieneFaccion`): una subfacción CUENTA
   COMO SU MADRE. `cargarFichasTcg` manda en cada facción sus `madres` (`subfaccionesDe`, `faction.parent_id`) y `cartaDeFicha` guarda en
   `DefCarta.facciones` el LINAJE (facciones + madres), así que motor, IA y efectos comparan cruzando linajes sin saber de jerarquías:

@@ -17,6 +17,7 @@ import type { FactionRow } from "@/lib/types";
 
 import { ArmasTcg } from "./tcg-armas";
 import { AsignacionesTcg } from "./tcg-asignaciones";
+import { BalanceTcg } from "./tcg-balance";
 import { FilaEfecto } from "./tcg-fila-efecto";
 import { SelectorGlosario } from "./tcg-glosario";
 import {
@@ -145,6 +146,7 @@ export function TcgHabilidadesManager({
 
   return (
     <div className="space-y-10">
+    <BalanceTcg token={token} />
     <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <section aria-labelledby="tcg-habilidades-titulo">
         <div className="mb-3 flex items-center justify-between gap-3">
