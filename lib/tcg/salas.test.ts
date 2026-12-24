@@ -7,6 +7,7 @@ import {
   accionValida,
   actuarEnSala,
   buscarDuelo,
+  crearDueloIa,
   crearSala,
   DESCONECTADO_MS,
   ESPERA_RIVAL_MS,
@@ -437,7 +438,7 @@ describe("premio del Duelo Aleatorio", () => {
       ["ana", g === 0 ? "victoria" : "derrota"],
       ["beto", g === 1 ? "victoria" : "derrota"],
     ]);
-    expect(filas[0]).toMatchObject({ ia: false, conteo: { cartas: 0 } });
+    expect(filas[0]).toMatchObject({ ia: 0, conteo: { cartas: 0 } });
     expect(leerSala(p.codigo, p.tokens[0], 0, 500).logros).toBeNull();
     fijarLogros(p.codigo, [[{ tipo: "sobre", texto: "Primera victoria del día" }], []]);
     expect(partidasPorAnotar(p.codigo)).toEqual([]);
@@ -483,6 +484,22 @@ describe("premio del Duelo Aleatorio", () => {
     actuarEnSala(a.codigo, b.token, { tipo: "rendirse", jugador: 0 }, 0, 10);
     expect(premioPorDar(a.codigo)).toBeNull();
     expect(leerSala(a.codigo, a.token, 0, 20).premio).toBeUndefined();
+  });
+
+  it("elegida contra la IA premia según el nivel, sin reloj, y sobrevive a un reinicio", () => {
+    const ganada = (nivel: "facil" | "normal" | "dificil") => {
+      const { codigo, token } = crearDueloIa(mazo(1), mazo(50), { cuenta: "ana", nivel }, 0, 3);
+      expect(leerSala(codigo, token, 0, 60 * 60_000)).toMatchObject({ rivalIa: true, reloj: null });
+      const copia = JSON.parse(exportarSala(codigo)!.datos);
+      copia.estado = { ...copia.estado, fase: "fin", ganador: 0 };
+      __vaciarSalas();
+      expect(importarSala(JSON.stringify(copia), 60 * 60_000)).toBe(true);
+      return { premio: leerSala(codigo, token, 0, 60 * 60_000).premio, sobre: premioPorDar(codigo)?.cuenta, ia: partidasPorAnotar(codigo)[0].ia };
+    };
+    expect(ganada("normal")).toEqual({ premio: "pendiente", sobre: "ana", ia: 1 });
+    expect(ganada("dificil")).toEqual({ premio: "pendiente", sobre: "ana", ia: 3 });
+    // La fácil no da el sobre del duelo, pero la partida se anota: suma fans, misiones y la primera victoria del día.
+    expect(ganada("facil")).toEqual({ premio: "facil", sobre: undefined, ia: 2 });
   });
 
   it("si gana la IA no hay premio", () => {

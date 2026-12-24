@@ -19,13 +19,15 @@ export const NIVELES_IA: readonly { id: NivelIa; nombre: string }[] = [
 
 /** De cada cuántas jugadas buenas se le escapa una a la fácil. */
 const DESPISTE = 0.4;
-/** Lo que puede pensar la difícil por decisión: corre en el navegador, entre animaciones, y un teléfono no puede trabarse. */
+/** Lo que puede pensar la difícil por decisión, en el navegador: entre animaciones, y un teléfono no puede trabarse. */
 const PIENSA_MS = 45;
+/** Y en el servidor, donde mientras piensa espera todo el sitio. */
+export const PIENSA_EN_SERVIDOR_MS = 12;
 const PASOS = 14;
 
 const enSuTurno = (e: Estado, j: JugadorId) => e.fase === "juego" && e.activo === j && !e.pendiente && !hayElecciones(e);
 
-export function decidirConNivel(e: Estado, j: JugadorId, nivel: NivelIa, azar: () => number = Math.random): Accion | null {
+export function decidirConNivel(e: Estado, j: JugadorId, nivel: NivelIa, azar: () => number = Math.random, piensaMs = PIENSA_MS): Accion | null {
   const normal = decidirAccion(e, j);
   if (nivel === "normal" || !normal || !enSuTurno(e, j)) {
     return normal;
@@ -33,7 +35,7 @@ export function decidirConNivel(e: Estado, j: JugadorId, nivel: NivelIa, azar: (
   if (nivel === "facil") {
     return normal.tipo !== "terminar_turno" && azar() < DESPISTE ? { tipo: "terminar_turno", jugador: j } : normal;
   }
-  return pensar(e, j, normal, azar);
+  return pensar(e, j, normal, azar, piensaMs);
 }
 
 /** La misma partida sin lo que no debería saber: qué va a robar y cómo saldrá el azar. */
@@ -48,9 +50,9 @@ function sinAdivinar(e: Estado, j: JugadorId, azar: () => number): Estado {
   return { ...e, semilla: Math.floor(azar() * 2 ** 31), jugadores };
 }
 
-function pensar(real: Estado, j: JugadorId, normal: Accion, azar: () => number): Accion {
+function pensar(real: Estado, j: JugadorId, normal: Accion, azar: () => number, piensaMs: number): Accion {
   const e = sinAdivinar(real, j, azar);
-  const hasta = Date.now() + PIENSA_MS;
+  const hasta = Date.now() + piensaMs;
   let mejor = normal;
   let puntos = valorTrasTurno(e, j, normal);
   for (const a of accionesLegales(real, j)) {

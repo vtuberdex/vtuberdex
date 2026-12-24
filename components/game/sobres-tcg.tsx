@@ -729,7 +729,7 @@ export function SobresTcg() {
         ) : (
           <div className="sbr-vacio">
             <h1>No te quedan sobres</h1>
-            <p>Cada Duelo Aleatorio que ganas te da uno, también si el rival es la IA.</p>
+            <p>Cada victoria te da uno, también contra la IA en Normal y Difícil.</p>
             <Link href="/game" className="sbr-boton sbr-principal">
               Buscar un Duelo Aleatorio
             </Link>

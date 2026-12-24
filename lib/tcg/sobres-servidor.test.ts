@@ -50,6 +50,7 @@ vi.mock("@/lib/solicitudes.mjs", () => ({
 import { GET as verCuenta } from "@/app/api/game/cuenta/route";
 import { GET as verColeccion } from "@/app/api/game/coleccion/route";
 import { POST as duelo } from "@/app/api/game/duelo/route";
+import { POST as contraIa } from "@/app/api/game/ia/route";
 import { GET as verAlbum } from "@/app/api/game/album/route";
 import { GET as verClasificacion } from "@/app/api/game/clasificacion/route";
 import { GET as verPerfil } from "@/app/api/game/perfil/route";
@@ -225,6 +226,24 @@ describe("ganar el Duelo Aleatorio", () => {
     const { progreso } = await json(verCuenta(pedir("GET", ana.cookie)));
     // Si hoy toca «Juega 2 duelos», ya la cumplió.
     expect(progreso.misiones.filter((m: { id: string; hecho: number }) => m.id === "duelos" && m.hecho !== 2)).toEqual([]);
+  });
+
+  test("contra la IA elegida también: fans y sobres, y en Fácil solo el de la primera victoria", async () => {
+    const { cookie } = await cuentaDe(1005);
+    const mazo = (await json(verCuenta(pedir("GET", cookie)))).mazos[0].mazo;
+    const ganar = async (nivel: string) => {
+      const { codigo, token } = await json(contraIa(pedir("POST", cookie, { mazo, nivel })));
+      const salas = (globalThis as unknown as { __vtdSalas: { salas: Map<string, { version: number; estado: object }> } }).__vtdSalas.salas;
+      const s = salas.get(codigo)!;
+      s.estado = { ...s.estado, fase: "fin", ganador: 0 };
+      s.version += 1;
+      const v = (await json(preguntar(pedir("GET", "", undefined, token), { params: Promise.resolve({ codigo }) }))) as VistaDeSala;
+      return { premio: v.premio, logros: v.logros?.filter((l) => l.tipo !== "maestria").map((l) => l.texto) };
+    };
+    expect(await ganar("facil")).toEqual({ premio: "facil", logros: ["+10 fans", "Primera victoria del día"] });
+    expect(await ganar("normal")).toMatchObject({ premio: "dado", logros: expect.arrayContaining(["+15 fans"]) });
+    expect(await ganar("dificil")).toMatchObject({ premio: "dado", logros: expect.arrayContaining(["+20 fans"]) });
+    expect((await contraIa(pedir("POST", "", { nivel: "normal" }))).status).toBe(401);
   });
 
   test("si la base falla al terminar, el premio queda pendiente y llega después", async () => {

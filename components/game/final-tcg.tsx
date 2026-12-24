@@ -27,6 +27,7 @@ const TEXTO_PREMIO: Record<Premio, string> = {
   pendiente: "Guardando tu sobre…",
   invitado: "Con tu ficha, esta victoria te habría dado un sobre.",
   tope: `Ya ganaste ${SOBRES_POR_DIA} sobres en las últimas 24 horas. Vuelve más tarde por otro.`,
+  facil: "En Fácil solo da sobre la primera victoria del día. En Normal y Difícil, todas.",
   corta: "Tu rival abandonó demasiado pronto: este duelo no da sobre.",
 };
 

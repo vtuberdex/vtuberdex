@@ -19,7 +19,7 @@
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 
 import { actuacionVacia, contar, type Actuacion } from "./conteo";
-import { decidirAccion } from "./ia";
+import { decidirConNivel, PIENSA_EN_SERVIDOR_MS, type NivelIa } from "./niveles-ia";
 import type { Logro } from "./misiones";
 import { aplicarAccion, crearPartida, eleccionActual, hayElecciones, respuestaPorDefecto } from "./motor";
 import { REGLAS_RAPIDAS } from "./reglas";
@@ -75,6 +75,8 @@ type Sala = {
   azar: boolean;
   /** El jugador 1 es la IA. Juega en el servidor: en el navegador, ganarle se podría falsificar. */
   ia: boolean;
+  /** Partida elegida contra la IA, y a qué nivel (`null` = la IA llegó porque no había nadie). No tiene reloj: nadie espera. */
+  practica: NivelIa | null;
   /** Cuenta del juego de cada uno (`null` = invitado): nadie se empareja consigo mismo. */
   cuentas: [string | null, string | null];
   /** Terminó por rendición, tiempo o abandono, no jugando. */
@@ -166,6 +168,7 @@ export function crearSala(
     faltas: [0, 0],
     azar,
     ia: false,
+    practica: null,
     cuentas: [cuenta, null],
     abandono: false,
     premio: null,
@@ -248,7 +251,7 @@ function ajustarReloj(s: Sala, ahora: number) {
   const e = s.estado;
   const [quien] = deciden(e);
   // La IA no tiene reloj: juega cuando el rival pregunta, y si él se fue un rato no es culpa de ella.
-  if (!e || quien === undefined || (s.ia && quien === 1)) {
+  if (!e || quien === undefined || s.practica || (s.ia && quien === 1)) {
     s.reloj = null;
     return;
   }
@@ -423,6 +426,20 @@ export function sentarIa(codigo: string, mazo: MazoDeSala, ahora = Date.now(), s
   }
 }
 
+/** Una partida elegida contra la IA. Cuenta y premia como un Duelo Aleatorio, así que tampoco se entra con su código. */
+export function crearDueloIa(
+  mazo: MazoDeSala,
+  mazoIa: MazoDeSala,
+  { cuenta, nivel, rapida = false }: { cuenta: string; nivel: NivelIa; rapida?: boolean },
+  ahora = Date.now(),
+  semilla?: number,
+): Entrada {
+  const entrada = crearSala(mazo, ahora, { azar: true, cuenta, rapida });
+  sala(entrada.codigo).practica = nivel;
+  sentarIa(entrada.codigo, mazoIa, ahora, semilla);
+  return entrada;
+}
+
 /** ¿Le falta a la IA decidir si se queda su mano inicial? */
 const iaConMano = (s: Sala) => s.estado?.fase === "mulligan" && deciden(s.estado).includes(1);
 
@@ -431,7 +448,7 @@ function jugarIa(s: Sala, ahora: number) {
   if (!s.ia || !s.estado || !deciden(s.estado).includes(1)) {
     return;
   }
-  const pensada = decidirAccion(s.estado, 1);
+  const pensada = decidirConNivel(s.estado, 1, s.practica ?? "normal", undefined, PIENSA_EN_SERVIDOR_MS);
   let r = pensada && aplicarAccion(s.estado, pensada);
   if (!r || r.error) {
     // No debería pasar; si pasa, juega lo mínimo en vez de dejar la partida parada.
@@ -448,9 +465,9 @@ function jugarIa(s: Sala, ahora: number) {
 
 /**
  * Qué le toca a quien ganó: `dado` su sobre, `pendiente` de darse, `tope` diario alcanzado, `corta` si el rival
- * abandonó demasiado pronto, `invitado` si no tiene cuenta donde guardarlo.
+ * abandonó demasiado pronto, `facil` si fue contra la IA fácil, `invitado` si no tiene cuenta donde guardarlo.
  */
-export type Premio = "dado" | "pendiente" | "tope" | "corta" | "invitado";
+export type Premio = "dado" | "pendiente" | "tope" | "corta" | "facil" | "invitado";
 
 function premioDe(s: Sala): Premio | null {
   const e = s.estado;
@@ -459,6 +476,9 @@ function premioDe(s: Sala): Premio | null {
   }
   if (s.abandono && e.turno < TURNOS_PARA_PREMIO) {
     return "corta";
+  }
+  if (s.practica === "facil") {
+    return "facil";
   }
   return s.cuentas[e.ganador] ? (s.premio ?? "pendiente") : "invitado";
 }
@@ -488,12 +508,16 @@ export function fijarPremio(codigo: string, premio: "dado" | "tope") {
 
 // --- registro de la partida ---------------------------------------------------------------------
 
+/** Contra quién fue, como se guarda: 0 una persona; la IA normal, la fácil o la difícil. */
+export type Rival = 0 | 1 | 2 | 3;
+const RIVAL_IA: Record<NivelIa, Rival> = { normal: 1, facil: 2, dificil: 3 };
+
 export type PartidaDeSala = {
   jugador: JugadorId;
   cuenta: string;
   duelo: string;
   resultado: "victoria" | "derrota" | "empate";
-  ia: boolean;
+  ia: Rival;
   turnos: number;
 } & Actuacion;
 
@@ -513,7 +537,7 @@ export function partidasPorAnotar(codigo: string): PartidaDeSala[] {
   return ([0, 1] as const).flatMap((jugador) => {
     const cuenta = s.cuentas[jugador];
     const resultado = e.ganador === null ? "empate" : e.ganador === jugador ? "victoria" : "derrota";
-    return cuenta ? [{ jugador, cuenta, duelo: s.tokens[0], resultado, ia: s.ia, turnos: e.turno, ...s.actuaciones[jugador] }] : [];
+    return cuenta ? [{ jugador, cuenta, duelo: s.tokens[0], resultado, ia: s.ia ? RIVAL_IA[s.practica ?? "normal"] : 0, turnos: e.turno, ...s.actuaciones[jugador] }] : [];
   });
 }
 
@@ -636,7 +660,7 @@ export function exportarSala(codigo: string): { codigo: string; version: number;
   if (!s || s.guardada === s.version) {
     return null;
   }
-  const { mazo, tokens, estado, version, eventos, conocidas, faltas, azar, ia, cuentas, abandono, premio, rapida, retador, actuaciones, logros } = s;
+  const { mazo, tokens, estado, version, eventos, conocidas, faltas, azar, ia, practica, cuentas, abandono, premio, rapida, retador, actuaciones, logros } = s;
   return {
     codigo: s.codigo,
     version,
@@ -652,6 +676,7 @@ export function exportarSala(codigo: string): { codigo: string; version: number;
       faltas,
       azar,
       ia,
+      practica,
       cuentas,
       abandono,
       premio,
@@ -690,7 +715,7 @@ export function importarSala(datos: string, ahora = Date.now()): boolean {
   }
   const { codigo, tokens, mazo, estado, version, eventos, conocidas, faltas } = g;
   // Las salas guardadas antes del Duelo Aleatorio y de sus premios no traen estos.
-  const { azar = false, ia = false, cuentas = [null, null], abandono = false, premio = null } = g;
+  const { azar = false, ia = false, practica = null, cuentas = [null, null], abandono = false, premio = null } = g;
   // Una que ya venía a medias se cuenta desde aquí.
   const { actuaciones = [actuacionVacia(), actuacionVacia()], logros = null, rapida = false, retador = null } = g;
   const s: Sala = {
@@ -704,6 +729,7 @@ export function importarSala(datos: string, ahora = Date.now()): boolean {
     faltas,
     azar,
     ia,
+    practica,
     cuentas,
     abandono,
     premio,

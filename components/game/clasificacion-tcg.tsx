@@ -97,7 +97,7 @@ export function ClasificacionTcg() {
         <>
           <div className="cla-titulo">
             <h1>Temporada de {mesDe(datos.temporada)}</h1>
-            <p>{datos.diasRestantes === 1 ? "Termina hoy." : `Quedan ${datos.diasRestantes} días.`} Los fans se ganan en el Duelo Aleatorio.</p>
+            <p>{datos.diasRestantes === 1 ? "Termina hoy." : `Quedan ${datos.diasRestantes} días.`} Los fans se ganan en el Duelo Aleatorio y contra la IA.</p>
           </div>
           {datos.yo ? <MiTemporada fila={datos.yo} /> : null}
           {tabla.length ? (
@@ -128,7 +128,7 @@ export function ClasificacionTcg() {
               ) : null}
             </>
           ) : (
-            <p className="cla-vacio">Nadie ha jugado todavía este mes. El primer Duelo Aleatorio se lleva el primer puesto.</p>
+            <p className="cla-vacio">Nadie ha jugado todavía este mes. La primera partida se lleva el primer puesto.</p>
           )}
 
           <section className="cla-reglas">
@@ -136,7 +136,9 @@ export function ClasificacionTcg() {
               <h2>Cómo se ganan fans</h2>
               <ul>
                 <li>Ganarle a una persona: {FANS.persona}</li>
-                <li>Ganarle a la IA: {FANS.ia}</li>
+                <li>
+                  Ganarle a la IA: {FANS.facil} en Fácil, {FANS.ia} en Normal y {FANS.dificil} en Difícil
+                </li>
                 <li>Empatar: {FANS.empate}</li>
                 <li>Perder: {FANS.derrota}</li>
               </ul>

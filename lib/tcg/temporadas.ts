@@ -7,9 +7,10 @@
  * convendría dejar de jugar. Contra una persona vale el doble. El tope diario está para que dos cómplices no se turnen
  * las victorias.
  */
-export type DiaDeJuego = { dia: string; persona: number; ia: number; empates: number; derrotas: number };
+/** Las victorias van por rival: una persona, la IA normal, la fácil y la difícil. */
+export type DiaDeJuego = { dia: string; persona: number; ia: number; facil?: number; dificil?: number; empates: number; derrotas: number };
 
-export const FANS = { persona: 30, ia: 15, empate: 10, derrota: 5 } as const;
+export const FANS = { persona: 30, dificil: 20, ia: 15, facil: 10, empate: 10, derrota: 5 } as const;
 export const FANS_POR_DIA = 200;
 
 /** `sobres`: lo que da al cerrar el mes. */
@@ -37,12 +38,21 @@ export function diasDeTemporada(hoy: string): number {
 }
 
 const fansDelDia = (d: DiaDeJuego) =>
-  Math.min(FANS_POR_DIA, d.persona * FANS.persona + d.ia * FANS.ia + d.empates * FANS.empate + d.derrotas * FANS.derrota);
+  Math.min(
+    FANS_POR_DIA,
+    d.persona * FANS.persona +
+      (d.dificil ?? 0) * FANS.dificil +
+      d.ia * FANS.ia +
+      (d.facil ?? 0) * FANS.facil +
+      d.empates * FANS.empate +
+      d.derrotas * FANS.derrota,
+  );
+const victorias = (d: DiaDeJuego) => d.persona + d.ia + (d.facil ?? 0) + (d.dificil ?? 0);
 
 export type Marca = { fans: number; victorias: number };
 
 export function marcaDe(dias: DiaDeJuego[]): Marca {
-  return dias.reduce((m, d) => ({ fans: m.fans + fansDelDia(d), victorias: m.victorias + d.persona + d.ia }), { fans: 0, victorias: 0 });
+  return dias.reduce((m, d) => ({ fans: m.fans + fansDelDia(d), victorias: m.victorias + victorias(d) }), { fans: 0, victorias: 0 });
 }
 
 export type Puesto = Marca & { cuenta: string; puesto: number };

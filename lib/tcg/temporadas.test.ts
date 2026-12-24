@@ -7,6 +7,8 @@ const dia = (d: string, p: Partial<DiaDeJuego> = {}): DiaDeJuego => ({ dia: d, p
 
 test("ganar a una persona vale el doble que a la IA, y perder también suma", () => {
   expect(marcaDe([dia("2026-12-01", { persona: 1, ia: 1, empates: 1, derrotas: 1 })])).toEqual({ fans: 60, victorias: 2 });
+  // La IA fácil suma menos que la normal, y la difícil más.
+  expect(marcaDe([dia("2026-12-01", { facil: 1, dificil: 1 })])).toEqual({ fans: 30, victorias: 2 });
 });
 
 test("hay un tope de fans por día, no por temporada", () => {

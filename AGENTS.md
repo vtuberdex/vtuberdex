@@ -292,11 +292,14 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   3 veces seguidas sin jugar = pierdes. Salir = `DELETE` = rendirse. Sala inactiva 2 h = se borra.
 - **Duelo Aleatorio** (`POST /api/game/duelo`, `buscarDuelo`): es una sala con `azar`; empareja con quien esté buscando y vivo (preguntó hace
   menos de 5 s), nunca a una cuenta consigo misma. A los 20 s sin nadie, el sondeo sienta a la IA (`sentarIa`), que juega EN EL SERVIDOR, una
-  jugada por consulta: lo que se gane ahí no se puede falsificar, a diferencia de «Jugar contra la IA» (todo en el navegador, sin premio).
+  jugada por consulta: lo que se gane ahí no se puede falsificar.
+- **Jugar contra la IA** (`POST /api/game/ia`, `crearDueloIa`; mad, 2026-12-24): con cuenta también va en el servidor y premia como un Duelo Aleatorio,
+  con el mismo tope de sobres al día. En Fácil solo cuenta el sobre de la primera victoria. Sin reloj: nadie espera. Un invitado juega en su
+  navegador, sin premio, igual que la primera partida de cualquiera (lleva el tutorial). `tcg_partida.ia`: 0 persona, 1 normal, 2 fácil, 3 difícil.
 - **Reto por enlace** (`/game/reto/:codigo`, `retoDe`): la sala con un amigo, con el nombre de quien reta en el título para la vista previa. No se
   puede aceptar mientras quien reta no tenga la página abierta (al pasar a WhatsApp deja de sondear): le correría el reloj sin verlo.
 - **Niveles de la IA** (`lib/tcg/niveles-ia.ts`): Fácil (la primera partida), Normal (`ia.ts`, también la del Duelo Aleatorio) y Difícil (prueba
-  cada jugada en una copia rebarajada, hasta 45 ms). Medido: la fácil gana 18 de cada 100 a la normal; la difícil, 75. **Partida rápida**
+  cada jugada en una copia rebarajada, hasta 45 ms en el navegador y 12 en el servidor). Medido: la fácil gana 18 de cada 100 a la normal; la difícil, 75. **Partida rápida**
   (`REGLAS_RAPIDAS`): 20 PV y 3 Viewers, contra la IA y en retos; mediana de 23 turnos contra 32. El Duelo Aleatorio es siempre normal.
 - **Cuenta** (`server/src/tcg-cuentas.mjs`, HTTP en `app/game/_servidor/cuenta.ts`, pantalla `/game/entrar`): SOLO VTubers inscritos (mad,
   2026-12-24); el resto juega como invitado. Código al correo de la ficha (propósito `juego`, 1 h, un uso; el correo lleva botón y código porque
@@ -329,7 +332,7 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   manda número y rareza, nunca qué carta es (no reparte el catálogo). Cada hoja es un nodo con dos caras que gira por el lomo y solo se montan
   las vecinas: así las cartas no se repintan a mitad del giro.
 - **Temporadas** (`/game/clasificacion`, `lib/tcg/temporadas.ts`, `app/game/_servidor/temporadas.ts`): una por mes (día de Chile), también calculada de
-  `tcg_partida`. Los fans solo suman (30 a una persona, 15 a la IA, 10 empate, 5 derrota) con tope de 200 al día, para que no gane quien más horas
+  `tcg_partida`. Los fans solo suman (`FANS`: 30 a una persona, 20, 15 o 10 a la IA según el nivel, 10 empate, 5 derrota) con tope de 200 al día, para que no gane quien más horas
   tiene. La división con la que se cierra el mes da de 0 a 5 sobres (`temporada:<mes>:n`), que se cobran al volver a entrar, no con un proceso
   programado. La tabla del mes se guarda 30 s en memoria; quien ya no tiene ficha activa no sale.
 - **Subfacciones** (`lib/tcg/facciones.ts`, mad 2026-12-16): misma regla que el catálogo (`tieneFaccion`): una subfacción CUENTA
