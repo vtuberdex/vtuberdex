@@ -30,7 +30,7 @@ export async function GET(request: Request, { params }: Ctx) {
     }
     // Preguntar también puede cambiar la partida: aquí se comprueba si a alguien se le acabó el tiempo.
     await guardarSala(codigo);
-    vista = await conPremio(codigo, vista);
+    vista = await conPremio(codigo, vista, token);
     return Response.json(vista, { headers: { "cache-control": "no-store" } });
   } catch (error) {
     return respuestaDeError(error);

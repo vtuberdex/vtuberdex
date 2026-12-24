@@ -47,6 +47,20 @@ export async function darSobre(ejecutor, { cuenta, origen, tope, ahora = Date.no
   return rows.length ? "dado" : "tope";
 }
 
+/** De esos orígenes, los que aún no dieron su sobre a la cuenta. */
+export async function origenesPorDar(ejecutor, cuenta, origenes) {
+  if (!origenes.length) {
+    return [];
+  }
+  const e = await conTablas(ejecutor);
+  const { rows } = await e.execute(`SELECT origen FROM tcg_sobre WHERE cuenta = ? AND origen IN (${origenes.map(() => "?").join(",")})`, [
+    cuenta,
+    ...origenes,
+  ]);
+  const dados = new Set(rows.map((r) => String(r.origen)));
+  return origenes.filter((o) => !dados.has(o));
+}
+
 /** Las cartas del mazo inicial (con repetidas). `false` si la cuenta ya lo tenía. */
 export async function darInicial(ejecutor, { cuenta, cartas, ahora = Date.now() }) {
   const e = await conTablas(ejecutor);

@@ -29,6 +29,7 @@ import { sobresDeCuenta } from "@/server/src/tcg-sobres.mjs";
 import { anularToken, consumirToken, crearToken, envioPermitido } from "@/server/src/verificacion.mjs";
 
 import { abrirSobreDe, cartasDeLaColeccion, coleccionDe } from "./coleccion";
+import { progresoDeCuenta } from "./progreso";
 
 const COOKIE = "vtd_tcg";
 
@@ -164,6 +165,7 @@ export function verCuenta(request: Request): Promise<Response> {
       mazos,
       coleccion,
       sobres: await sobresDeCuenta(await ejecutorDeSolicitudes(), yo.cuenta),
+      progreso: await progresoDeCuenta(yo.cuenta),
     });
   });
 }

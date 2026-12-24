@@ -12,12 +12,14 @@ import {
   ESPERA_RIVAL_MS,
   esperaIa,
   exportarSala,
+  fijarLogros,
   fijarPremio,
   FALTAS_MAXIMAS,
   importarSala,
   leerSala,
   marcarGuardada,
   PAUSA_IA_MS,
+  partidasPorAnotar,
   premioPorDar,
   salirDeSala,
   sentarIa,
@@ -394,6 +396,37 @@ describe("premio del Duelo Aleatorio", () => {
     importarSala(copia.datos, 400);
     expect(premioPorDar(p.codigo)).toBeNull();
     expect(p.premio(p.ganador())).toBe("tope");
+  });
+
+  it("la partida terminada se anota para los dos, con lo que hizo cada uno, y sobrevive a un reinicio", () => {
+    const p = jugar(["ana", "beto"]);
+    marcarGuardada(p.codigo, leerSala(p.codigo, p.tokens[0], 0, 300).version - 1);
+    const copia = exportarSala(p.codigo)!;
+    __vaciarSalas();
+    importarSala(copia.datos, 400);
+    const g = p.ganador();
+    const filas = partidasPorAnotar(p.codigo);
+    expect(filas.map((f) => [f.cuenta, f.resultado])).toEqual([
+      ["ana", g === 0 ? "victoria" : "derrota"],
+      ["beto", g === 1 ? "victoria" : "derrota"],
+    ]);
+    expect(filas[0]).toMatchObject({ ia: false, conteo: { cartas: 0 } });
+    expect(leerSala(p.codigo, p.tokens[0], 0, 500).logros).toBeNull();
+    fijarLogros(p.codigo, [["Primera victoria del día"], []]);
+    expect(partidasPorAnotar(p.codigo)).toEqual([]);
+    expect(leerSala(p.codigo, p.tokens[0], 0, 500).logros).toEqual(["Primera victoria del día"]);
+  });
+
+  it("no se anota ni para un invitado, ni si alguien abandonó enseguida, ni en salas de amigos", () => {
+    expect(partidasPorAnotar(jugar([null, null]).codigo)).toEqual([]);
+    const corta = jugar(["ana", "beto"], 2);
+    actuarEnSala(corta.codigo, corta.tokens[1], { tipo: "rendirse", jugador: 0 }, 0, 250);
+    expect(partidasPorAnotar(corta.codigo)).toEqual([]);
+    expect(leerSala(corta.codigo, corta.tokens[0], 0, 300).logros).toBeUndefined();
+    const a = crearSala(mazo(1), 0, { cuenta: "ana" });
+    const b = unirseASala(a.codigo, mazo(50), 0, 3, "beto");
+    actuarEnSala(a.codigo, b.token, { tipo: "rendirse", jugador: 0 }, 0, 10);
+    expect(partidasPorAnotar(a.codigo)).toEqual([]);
   });
 
   it("a un invitado que gana se le dice qué se perdió, sin dar nada", () => {

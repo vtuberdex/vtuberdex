@@ -309,6 +309,13 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   Las fichas de grado 1 y Black Label NO son cartas (`GRADOS_FUERA_DEL_JUEGO`, mad 2026-12-24; los grados 5 a 2 sí): ni en sobres, mazos o
   partidas nuevas, ni su Arma con portador, ni un VTuber creado en /admin con su mismo nombre. Si el grado cambia con la carta ya entregada
   (`fichasRetiradas`, leído al momento), desaparece de la colección y se da UN sobre a cambio (`retirada:<clave>`); el tope de 24 h es por clase de origen. Sonidos sintetizados con Web Audio (`sonidos.ts`), sin archivos.
+- **Misiones, racha y evento** (`lib/tcg/misiones.ts` puro, `server/src/tcg-partidas.mjs`, puente `app/game/_servidor/progreso.ts`, panel
+  `metas-tcg.tsx`): `tcg_partida` guarda UNA fila por Duelo Aleatorio terminado y cuenta, con lo que hizo (`conteo.ts` lo suma de los eventos del
+  motor en `anotar`) y los VTubers que bajó; todo lo demás se CALCULA de ahí, sin contadores guardados. Un abandono antes del turno 8 no se anota para
+  nadie. Dan sobre la primera victoria del día, las 3 misiones del día (iguales para todos), cada 7 días seguidos y el evento semanal (2 sobres); lo
+  que impide repetirlos es su `origen` (`primera:`, `diaria:`, `racha:` + día, `evento:<lunes>:n`). Día de Chile, semana desde el lunes. Las metas
+  están medidas con partidas simuladas (medianas por partida: 26 cartas, 16 VTubers, 9 de apoyo, 21 ataques, 21 PV, 12 al Hiatus): si cambia el
+  balance del juego, hay que volver a medirlas.
 - **Subfacciones** (`lib/tcg/facciones.ts`, mad 2026-12-16): misma regla que el catálogo (`tieneFaccion`): una subfacción CUENTA
   COMO SU MADRE. `cargarFichasTcg` manda en cada facción sus `madres` (`subfaccionesDe`, `faction.parent_id`) y `cartaDeFicha` guarda en
   `DefCarta.facciones` el LINAJE (facciones + madres), así que motor, IA y efectos comparan cruzando linajes sin saber de jerarquías:
