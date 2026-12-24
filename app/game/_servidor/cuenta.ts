@@ -62,7 +62,7 @@ async function atender(request: Request, fn: (cuerpo: Record<string, unknown>) =
 }
 
 /** Quién hace la petición: su cuenta y la ficha con que se la nombra. `null` = invitado. */
-async function quienEs(request: Request): Promise<{ cuenta: string; ficha: Ficha } | null> {
+export async function quienEs(request: Request): Promise<{ cuenta: string; ficha: Ficha } | null> {
   const token = tokenDe(request);
   if (!token) {
     return null;

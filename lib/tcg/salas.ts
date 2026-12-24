@@ -18,6 +18,7 @@
  */
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 
+import { decidirAccion } from "./ia";
 import { aplicarAccion, crearPartida, eleccionActual, hayElecciones, respuestaPorDefecto } from "./motor";
 import type { Accion, DefCarta, Estado, Evento, JugadorId } from "./tipos";
 import { eventosDe, vistaDe } from "./vista";
@@ -32,6 +33,12 @@ const EVENTOS_GUARDADOS = 300;
  * jugada. `minimoTurno` es lo que queda al volver a tu turno tras una respuesta larga del rival.
  */
 export const TIEMPOS = { turno: 90_000, respuesta: 30_000, mulligan: 60_000, minimoTurno: 15_000, gracia: 1_500 };
+/** Duelo Aleatorio: lo que se busca a una persona antes de sentar a la IA. */
+export const ESPERA_RIVAL_MS = 20_000;
+/** Quien busca y no pregunta en este tiempo ya cerró la página: no se empareja a nadie con una sala vacía. */
+const BUSCANDO_VIVO_MS = 5_000;
+/** Pausa entre jugadas de la IA, para que se vea qué hace. */
+export const PAUSA_IA_MS = 700;
 /** Veces seguidas que se puede dejar pasar el tiempo; en la última se pierde la partida. */
 export const FALTAS_MAXIMAS = 3;
 /** Versión de lo que se guarda en la base: si cambia la forma de `Sala`, súbela y las salas viejas se descartan. */
@@ -56,6 +63,15 @@ type Sala = {
   /** Veces seguidas que a cada uno se le acabó el tiempo. */
   faltas: [number, number];
   reloj: Reloj | null;
+  /** Sala del Duelo Aleatorio: no se comparte su código, la empareja `buscarDuelo`. */
+  azar: boolean;
+  /** El jugador 1 es la IA. Juega en el servidor: en el navegador, ganarle se podría falsificar. */
+  ia: boolean;
+  /** Cuenta del juego de cada uno (`null` = invitado): nadie se empareja consigo mismo. */
+  cuentas: [string | null, string | null];
+  creada: number;
+  /** Cuándo cambió la partida por última vez (el ritmo de la IA). */
+  movida: number;
   /** Lo que quedaba del turno cuando el rival tuvo que responder. */
   turnoEnPausa: { clave: string; ms: number } | null;
   visto: [number, number];
@@ -101,7 +117,13 @@ export class ErrorDeSala extends Error {
   }
 }
 
-export function crearSala(mazo: MazoDeSala, ahora = Date.now()): { codigo: string; token: string } {
+type Entrada = { codigo: string; token: string };
+
+export function crearSala(
+  mazo: MazoDeSala,
+  ahora = Date.now(),
+  { azar = false, cuenta = null }: { azar?: boolean; cuenta?: string | null } = {},
+): Entrada {
   podar(ahora);
   if (almacen.salas.size >= SALAS_MAXIMAS) {
     throw new ErrorDeSala("demasiadas_salas", 503, "Hay muchas partidas abiertas. Prueba en unos minutos.");
@@ -120,6 +142,11 @@ export function crearSala(mazo: MazoDeSala, ahora = Date.now()): { codigo: strin
     eventos: [],
     conocidas: [{}, {}],
     faltas: [0, 0],
+    azar,
+    ia: false,
+    cuentas: [cuenta, null],
+    creada: ahora,
+    movida: ahora,
     reloj: null,
     turnoEnPausa: null,
     visto: [ahora, 0],
@@ -160,6 +187,7 @@ function anotar(s: Sala, eventos: Evento[], ahora: number) {
     s.eventos.splice(0, s.eventos.length - EVENTOS_GUARDADOS);
   }
   s.tocada = ahora;
+  s.movida = ahora;
   if (s.estado) {
     for (const j of [0, 1] as const) {
       for (const codigo of Object.keys(vistaDe(s.estado, j).defs)) {
@@ -190,7 +218,8 @@ function deciden(e: Estado | null): JugadorId[] {
 function ajustarReloj(s: Sala, ahora: number) {
   const e = s.estado;
   const [quien] = deciden(e);
-  if (!e || quien === undefined) {
+  // La IA no tiene reloj: juega cuando el rival pregunta, y si él se fue un rato no es culpa de ella.
+  if (!e || quien === undefined || (s.ia && quien === 1)) {
     s.reloj = null;
     return;
   }
@@ -274,12 +303,18 @@ export function unirseASala(
   // Semilla del barajado: no es un secreto criptográfico (nunca sale del servidor: `vistaDe` la borra)
   // y el motor la mezcla con sumas (mulberry32), que CodeQL marca como «sesgo» si viene de crypto.
   semilla = Math.floor(Math.random() * 2 ** 31),
-): { codigo: string; token: string } {
+  cuenta: string | null = null,
+): Entrada {
   const s = sala(codigo);
-  const suyo = s.mazo;
-  if (s.tokens[1] || !suyo) {
+  if (s.tokens[1] || !s.mazo) {
     throw new ErrorDeSala("sala_llena", 409, "Esa sala ya tiene dos jugadores.");
   }
+  s.cuentas[1] = cuenta;
+  return { codigo: s.codigo, token: empezar(s, s.mazo, mazo, semilla, ahora) };
+}
+
+/** Sienta al segundo jugador y reparte. Devuelve su token (el de la IA no lo usa nadie). */
+function empezar(s: Sala, suyo: MazoDeSala, mazo: MazoDeSala, semilla: number, ahora: number): string {
   const token = tokenNuevo();
   const defs = new Map<string, DefCarta>();
   for (const d of [...suyo.defs, ...mazo.defs]) {
@@ -302,7 +337,69 @@ export function unirseASala(
   s.estado = r.estado;
   s.visto[1] = ahora;
   anotar(s, r.eventos, ahora);
-  return { codigo: s.codigo, token };
+  return token;
+}
+
+// --- Duelo Aleatorio ------------------------------------------------------------------------
+
+/**
+ * Empareja con quien lleve más tiempo buscando o abre una sala para esperar. Es síncrono a propósito: con el
+ * mazo ya listo, dos personas que buscan a la vez no se pueden cruzar sin verse.
+ */
+export function buscarDuelo(mazo: MazoDeSala, cuenta: string | null = null, ahora = Date.now()): Entrada {
+  for (const s of almacen.salas.values()) {
+    const libre = s.azar && !s.estado && ahora - s.visto[0] < BUSCANDO_VIVO_MS;
+    if (libre && (cuenta === null || s.cuentas[0] !== cuenta)) {
+      return unirseASala(s.codigo, mazo, ahora, undefined, cuenta);
+    }
+  }
+  return crearSala(mazo, ahora, { azar: true, cuenta });
+}
+
+/** ¿Lleva ya demasiado buscando? Entonces la ruta prepara un mazo y llama a `sentarIa`. */
+export function esperaIa(codigo: string, ahora = Date.now()): boolean {
+  const s = sala(codigo);
+  return s.azar && !s.estado && ahora - s.creada >= ESPERA_RIVAL_MS;
+}
+
+/** Sienta a la IA. Si mientras se preparaba su mazo llegó una persona, no hace nada. */
+export function sentarIa(codigo: string, mazo: MazoDeSala, ahora = Date.now(), semilla = Math.floor(Math.random() * 2 ** 31)) {
+  const s = sala(codigo);
+  if (s.estado || !s.mazo) {
+    return;
+  }
+  s.ia = true;
+  try {
+    empezar(s, s.mazo, mazo, semilla, ahora);
+  } catch (error) {
+    s.ia = false;
+    throw error;
+  }
+  // Decide su mano ya: así el reloj de la mano inicial es solo del jugador.
+  for (let i = 0; i < 10 && iaConMano(s); i++) {
+    jugarIa(s, ahora);
+  }
+}
+
+/** ¿Le falta a la IA decidir si se queda su mano inicial? */
+const iaConMano = (s: Sala) => s.estado?.fase === "mulligan" && deciden(s.estado).includes(1);
+
+/** Una jugada de la IA, si le toca. */
+function jugarIa(s: Sala, ahora: number) {
+  if (!s.ia || !s.estado || !deciden(s.estado).includes(1)) {
+    return;
+  }
+  const pensada = decidirAccion(s.estado, 1);
+  let r = pensada && aplicarAccion(s.estado, pensada);
+  if (!r || r.error) {
+    // No debería pasar; si pasa, juega lo mínimo en vez de dejar la partida parada.
+    const minima = jugadaPorTiempo(s.estado, 1);
+    r = minima && aplicarAccion(s.estado, minima);
+  }
+  if (r && !r.error) {
+    s.estado = r.estado;
+    anotar(s, r.eventos, ahora);
+  }
 }
 
 export type VistaDeSala = {
@@ -318,9 +415,13 @@ export type VistaDeSala = {
   eventos: Evento[];
   rivalConectado: boolean;
   rivalUnido: boolean;
+  rivalIa: boolean;
   /** Tiempo para decidir: `mio` = le toca a quien pregunta. null sin partida en curso. */
   reloj: { mio: boolean; restanteMs: number } | null;
 };
+
+const conectado = (s: Sala, j: JugadorId, ahora: number) =>
+  Boolean(s.tokens[j]) && ((s.ia && j === 1) || ahora - s.visto[j] < DESCONECTADO_MS);
 
 function vista(s: Sala, j: JugadorId, desde: number, ahora: number): VistaDeSala {
   const otro: JugadorId = j === 0 ? 1 : 0;
@@ -328,7 +429,8 @@ function vista(s: Sala, j: JugadorId, desde: number, ahora: number): VistaDeSala
     codigo: s.codigo,
     version: s.version,
     rivalUnido: Boolean(s.tokens[otro]),
-    rivalConectado: Boolean(s.tokens[otro]) && ahora - s.visto[otro] < DESCONECTADO_MS,
+    rivalConectado: conectado(s, otro, ahora),
+    rivalIa: s.ia && otro === 1,
     reloj: s.reloj ? { mio: deciden(s.estado).includes(j), restanteMs: Math.max(0, s.reloj.vence - ahora) } : null,
   };
   if (!s.estado) {
@@ -362,6 +464,9 @@ export function leerSala(codigo: string, token: string, desde = 0, ahora = Date.
   s.visto[j] = ahora;
   s.tocada = ahora;
   vencerReloj(s, ahora);
+  if (ahora - s.movida >= PAUSA_IA_MS) {
+    jugarIa(s, ahora);
+  }
   return vista(s, j, desde, ahora);
 }
 
@@ -393,11 +498,24 @@ export function exportarSala(codigo: string): { codigo: string; version: number;
   if (!s || s.guardada === s.version) {
     return null;
   }
-  const { mazo, tokens, estado, version, eventos, conocidas, faltas } = s;
+  const { mazo, tokens, estado, version, eventos, conocidas, faltas, azar, ia, cuentas } = s;
   return {
     codigo: s.codigo,
     version,
-    datos: JSON.stringify({ formato: FORMATO, codigo: s.codigo, mazo, tokens, estado, version, eventos, conocidas, faltas }),
+    datos: JSON.stringify({
+      formato: FORMATO,
+      codigo: s.codigo,
+      mazo,
+      tokens,
+      estado,
+      version,
+      eventos,
+      conocidas,
+      faltas,
+      azar,
+      ia,
+      cuentas,
+    }),
   };
 }
 
@@ -413,7 +531,7 @@ export function marcarGuardada(codigo: string, version: number) {
  * el rato que el servidor estuvo caído no se le cobra a nadie. `false` si no se pudo leer.
  */
 export function importarSala(datos: string, ahora = Date.now()): boolean {
-  let g: (Omit<Sala, "reloj" | "turnoEnPausa" | "visto" | "tocada" | "guardada"> & { formato?: number }) | null;
+  let g: (Omit<Sala, "reloj" | "turnoEnPausa" | "visto" | "tocada" | "guardada" | "creada" | "movida"> & { formato?: number }) | null;
   try {
     g = JSON.parse(datos);
   } catch {
@@ -427,6 +545,8 @@ export function importarSala(datos: string, ahora = Date.now()): boolean {
     return true;
   }
   const { codigo, tokens, mazo, estado, version, eventos, conocidas, faltas } = g;
+  // Las salas guardadas antes del Duelo Aleatorio no traen estos tres.
+  const { azar = false, ia = false, cuentas = [null, null] } = g;
   const s: Sala = {
     codigo,
     tokens,
@@ -436,6 +556,11 @@ export function importarSala(datos: string, ahora = Date.now()): boolean {
     eventos,
     conocidas,
     faltas,
+    azar,
+    ia,
+    cuentas,
+    creada: ahora,
+    movida: ahora,
     reloj: null,
     turnoEnPausa: null,
     visto: [ahora, tokens[1] ? ahora : 0],
@@ -468,7 +593,7 @@ export function actuarEnSala(
   const otro: JugadorId = j === 0 ? 1 : 0;
   let real: Accion;
   if (accion.tipo === "reclamar") {
-    if (ahora - s.visto[otro] < DESCONECTADO_MS) {
+    if (conectado(s, otro, ahora)) {
       throw new ErrorDeSala("rival_conectado", 409, "Tu rival sigue conectado.");
     }
     real = { tipo: "rendirse", jugador: otro };

@@ -12,7 +12,7 @@ import { ErrorDeSala, type MazoDeSala } from "@/lib/tcg/salas";
 
 import { cargarApoyoTcg, cargarFichasTcg } from "./fichas";
 
-export async function mazoParaSala(red: string, mazoCrudo: unknown): Promise<MazoDeSala> {
+export async function mazoParaSala(red: string | null, mazoCrudo: unknown): Promise<MazoDeSala> {
   const apoyos = cartasDeApoyo(await cargarApoyoTcg());
   if (mazoCrudo) {
     const mazo = leerMazo(JSON.stringify(mazoCrudo));

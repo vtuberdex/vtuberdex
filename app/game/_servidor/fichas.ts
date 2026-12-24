@@ -61,7 +61,7 @@ export type RespuestaFichas = { fichas: FichaTcg[]; total: number; esperaS: numb
 
 /**
  * `red` en `null` = el mantenedor (vista previa de una carta): no gasta el cupo anti-scraping, que es
- * para visitantes. Solo lo usan rutas con sesión de admin.
+ * para visitantes. También el mazo de la IA del Duelo Aleatorio: el jugador solo ve las cartas que ella baja.
  */
 export async function cargarFichasTcg(red: string | null, pedido: PedidoFichas): Promise<RespuestaFichas> {
   const db = await dbConDiario({ ttlMs: 2000 });

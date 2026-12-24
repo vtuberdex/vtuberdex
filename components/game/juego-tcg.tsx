@@ -37,8 +37,8 @@ const CLAVE_TIPS = "tcg-tips";
 /** Mazo propio ya resuelto (del constructor). */
 /** `insignia`: código de la carta insignia del mazo de Facción (requisito «Insignia»). */
 export type MazoPropio = { defs: DefCarta[]; codigos: string[]; insignia?: string };
-/** Partida online: la sala y el token de quien juega. */
-export type Online = { codigo: string; token: string };
+/** Partida online: la sala y el token de quien juega. `azar` = Duelo Aleatorio (sin código que compartir). */
+export type Online = { codigo: string; token: string; azar?: boolean };
 
 /** Respuesta de la sala (ver `lib/tcg/salas.ts`). */
 type VistaSala = {
@@ -49,6 +49,7 @@ type VistaSala = {
   eventos: Evento[];
   rivalConectado: boolean;
   rivalUnido: boolean;
+  rivalIa: boolean;
   error?: string;
   detail?: string;
 };
@@ -86,6 +87,8 @@ export async function pedirSala(online: Online, desde: number, accion?: unknown)
 }
 
 const SONDEO_MS = 1000;
+/** Lo que el servidor busca a una persona antes de sentar a la IA (`ESPERA_RIVAL_MS` en `lib/tcg/salas.ts`). */
+const ESPERA_RIVAL_S = 20;
 /** Con la red caída se pregunta cada vez menos, hasta este tope. */
 const SONDEO_MAXIMO_MS = 8000;
 const ESPERA_SALA_MS = 10_000;
@@ -333,6 +336,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
   const eventosPendientes = useRef<Evento[]>([]);
   const version = useRef(0);
   const [rivalConectado, setRivalConectado] = useState(true);
+  const [rivalIa, setRivalIa] = useState(false);
   const [reloj, setReloj] = useState<{ mio: boolean; vence: number } | null>(null);
   const [salaPerdida, setSalaPerdida] = useState(false);
   const [saliendo, setSaliendo] = useState(false);
@@ -380,6 +384,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
   /** Aplica lo que respondió la sala si es más nuevo que lo que ya se ve. */
   const recibir = useCallback((v: VistaSala) => {
     setRivalConectado(v.rivalConectado);
+    setRivalIa(v.rivalIa);
     const vence = v.reloj ? Date.now() + v.reloj.restanteMs : 0;
     // El viaje por la red mueve la hora unos milisegundos en cada respuesta: solo se cambia si es otro reloj.
     setReloj((r) => (!v.reloj ? null : r && r.mio === v.reloj.mio && Math.abs(r.vence - vence) < 700 ? r : { mio: v.reloj.mio, vence }));
@@ -717,7 +722,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
             {aviso ? <Aviso texto={aviso} clave={avisoClave} tono={aviso === "Enlace copiado" ? "ok" : "error"} /> : null}
           </div>
           <div className="pointer-events-none absolute left-2 top-2 origin-top-left scale-[0.7] sm:left-4 sm:top-4 sm:scale-[0.76] xl:left-[17%] xl:scale-[0.82] 2xl:scale-[0.93] [@media(max-height:500px)]:scale-[0.72]">
-            <PanelJugador estado={estado} j={1} golpe={golpes[1]} nombre={online ? "Rival" : "Rival (IA)"} />
+            <PanelJugador estado={estado} j={1} golpe={golpes[1]} nombre={online && !rivalIa ? "Rival" : "Rival (IA)"} />
           </div>
           <div className={`${pasoTuto?.foco === "viewers" ? "tcg-foco rounded-[18px] " : ""}pointer-events-none absolute bottom-2 left-2 origin-bottom-left scale-[0.8] sm:bottom-4 sm:left-4 sm:scale-[0.76] xl:scale-[0.82] 2xl:scale-[0.93] [@media(max-height:500px)]:scale-[0.72]`}>
             <PanelJugador estado={estado} j={0} golpe={golpes[0]} nombre="Tú" />
@@ -901,20 +906,36 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
 
       {online && !estado ? (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-black/70 p-6 text-center backdrop-blur-sm">
-          <p className="text-sm text-[#c9bdf5]">Sala online</p>
-          <p className="font-[family-name:var(--font-saira)] text-6xl font-extrabold tracking-[0.18em] text-[#4ff0c8] [text-shadow:0_0_30px_rgba(79,240,200,.45)]">{online.codigo}</p>
-          <p className="max-w-sm text-slate-300">Pásale este código a tu rival (o el enlace). La partida empieza cuando entre.</p>
+          {online.azar ? (
+            <>
+              <h1 className="font-[family-name:var(--font-knewave)] text-4xl text-[#4ff0c8] [text-shadow:0_0_30px_rgba(79,240,200,.45)] sm:text-5xl">Buscando rival</h1>
+              <div className="h-1.5 w-56 overflow-hidden rounded-full bg-white/10" aria-hidden="true">
+                <div className="h-full w-full origin-left bg-[#4ff0c8]" style={{ animation: `buscar ${ESPERA_RIVAL_S}s linear forwards` }} />
+              </div>
+              <p role="status" className="max-w-sm text-slate-300">
+                En cuanto alguien más busque duelo, empiezan. Si en {ESPERA_RIVAL_S} segundos no aparece nadie, juegas contra la IA.
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="text-sm text-[#c9bdf5]">Sala online</p>
+              <p className="font-[family-name:var(--font-saira)] text-6xl font-extrabold tracking-[0.18em] text-[#4ff0c8] [text-shadow:0_0_30px_rgba(79,240,200,.45)]">{online.codigo}</p>
+              <p className="max-w-sm text-slate-300">Pásale este código a tu rival (o el enlace). La partida empieza cuando entre.</p>
+            </>
+          )}
           <div className="flex flex-wrap justify-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                const enlace = `${window.location.origin}/game?sala=${online.codigo}`;
-                void navigator.clipboard?.writeText(enlace).then(() => setAviso("Enlace copiado"));
-              }}
-              className="min-h-11 rounded-full bg-[#4ff0c8] px-5 font-bold text-[#120b24] hover:bg-[#8ff6dc]"
-            >
-              Copiar enlace
-            </button>
+            {online.azar ? null : (
+              <button
+                type="button"
+                onClick={() => {
+                  const enlace = `${window.location.origin}/game?sala=${online.codigo}`;
+                  void navigator.clipboard?.writeText(enlace).then(() => setAviso("Enlace copiado"));
+                }}
+                className="min-h-11 rounded-full bg-[#4ff0c8] px-5 font-bold text-[#120b24] hover:bg-[#8ff6dc]"
+              >
+                Copiar enlace
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -926,7 +947,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
               Cancelar
             </button>
           </div>
-          <p className="animate-pulse text-sm text-slate-400">Esperando rival…</p>
+          {online.azar ? null : <p className="animate-pulse text-sm text-slate-400">Esperando rival…</p>}
           {aviso ? <p className="text-sm text-[#ffd27a]">{aviso}</p> : null}
         </div>
       ) : null}

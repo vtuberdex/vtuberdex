@@ -1,7 +1,7 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
 "use client";
 /**
- * Entrada de `/game`: menú (contra la IA, sala online, constructor de mazos) y la partida elegida.
+ * Entrada de `/game`: menú (Duelo Aleatorio, contra la IA, sala online, constructor de mazos) y la partida elegida.
  *
  * El mazo sale de la cuenta o, para un invitado, del navegador (`cuenta-tcg.ts`); para jugarlo se piden sus fichas a
  * `/api/game/cartas?slugs=…` y se recalculan las cartas aquí (contra la IA) o en el servidor (online:
@@ -167,6 +167,15 @@ export function JuegoTcg({
 
           <button
             type="button"
+            disabled={ocupado}
+            onClick={() => void accion(async () => entrarOnline({ ...(await postJson("/api/game/duelo", { mazo: conMio ? mazoListo : null })), azar: true }))}
+            className="group relative flex min-h-20 flex-col items-center justify-center overflow-hidden rounded-2xl bg-[radial-gradient(circle_at_30%_20%,#b8ffeb,#4ff0c8_45%,#1a9e82)] text-[#120b24] shadow-[0_0_40px_rgba(79,240,200,0.35)] transition hover:-translate-y-0.5 hover:shadow-[0_0_56px_rgba(79,240,200,0.55)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white disabled:opacity-50"
+          >
+            <span className="text-xl font-bold">{ocupado ? "Preparando la mesa…" : "Duelo Aleatorio"}</span>
+            <span className="text-sm">Contra quien esté buscando rival ahora</span>
+          </button>
+          <button
+            type="button"
             disabled={ocupado || (!conMio && fichas.length < 4)}
             onClick={() =>
               void accion(async () => {
@@ -174,9 +183,9 @@ export function JuegoTcg({
                 setModo({ tipo: "ia", mazo: propio, clave: Date.now() });
               })
             }
-            className="group relative min-h-16 overflow-hidden rounded-2xl bg-[radial-gradient(circle_at_30%_20%,#b8ffeb,#4ff0c8_45%,#1a9e82)] text-xl font-bold text-[#120b24] shadow-[0_0_40px_rgba(79,240,200,0.35)] transition hover:-translate-y-0.5 hover:shadow-[0_0_56px_rgba(79,240,200,0.55)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white disabled:opacity-50"
+            className="min-h-12 rounded-full font-semibold text-[#4ff0c8] shadow-[inset_0_0_0_1.5px_rgba(79,240,200,0.6)] hover:bg-[#4ff0c8]/10 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white disabled:opacity-50"
           >
-            {ocupado ? "Preparando la mesa…" : "Jugar contra la IA"}
+            Jugar contra la IA
           </button>
 
           <section className="rounded-2xl bg-[#24163f]/80 p-4 shadow-[inset_0_0_0_1px_rgba(201,189,245,0.14)] backdrop-blur">
@@ -221,7 +230,7 @@ export function JuegoTcg({
           <section className="flex flex-col gap-3 rounded-2xl bg-[#24163f]/80 p-4 shadow-[inset_0_0_0_1px_rgba(201,189,245,0.14)] backdrop-blur">
             <h2 className="flex items-center gap-2 font-semibold">
               <span className="tcg-vivo h-2 w-2 rounded-full bg-[#ff5c8a]" aria-hidden="true" />
-              Partida online
+              Con un amigo
             </h2>
             <button
               type="button"

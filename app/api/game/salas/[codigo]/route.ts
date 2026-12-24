@@ -7,7 +7,7 @@
  */
 import { redDeLaPeticion } from "@/lib/anti-scraping.mjs";
 import { exigirSesion } from "@/lib/sesion-visitante.mjs";
-import { leerSala, salirDeSala, unirseASala } from "@/lib/tcg/salas";
+import { esperaIa, leerSala, salirDeSala, sentarIa, unirseASala } from "@/lib/tcg/salas";
 
 import { mazoParaSala, respuestaDeError } from "../../../../game/_servidor/mazos";
 import { guardarSala, olvidarSala, recuperarSala } from "../../../../game/_servidor/salas-guardadas";
@@ -21,7 +21,12 @@ export async function GET(request: Request, { params }: Ctx) {
   try {
     const desde = Number(new URL(request.url).searchParams.get("desde")) || 0;
     await recuperarSala(codigo);
-    const vista = leerSala(codigo, request.headers.get("x-sala-token") ?? "", desde);
+    const token = request.headers.get("x-sala-token") ?? "";
+    let vista = leerSala(codigo, token, desde);
+    if (esperaIa(codigo)) {
+      sentarIa(codigo, await mazoParaSala(null, null));
+      vista = leerSala(codigo, token, desde);
+    }
     // Preguntar también puede cambiar la partida: aquí se comprueba si a alguien se le acabó el tiempo.
     await guardarSala(codigo);
     return Response.json(vista, { headers: { "cache-control": "no-store" } });
