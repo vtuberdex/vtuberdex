@@ -207,6 +207,22 @@ export async function crearToken(
 }
 
 /**
+ * Borra un token cuyo correo NO salió. Sin esto contaba como enviado: el reintento respondía «ya te enviamos un
+ * código hace un momento» (falso) y cuatro fallos del servidor de correo dejaban a la persona fuera todo el día.
+ */
+export async function anularToken(ejecutor, token, proposito) {
+  const clave = claveDelToken(token, proposito);
+  if (!clave) {
+    return;
+  }
+  const e = await conTablas(ejecutor);
+  await e.execute("DELETE FROM token_correo WHERE hash = ? AND proposito = ?", [
+    hashDe(clave),
+    proposito,
+  ]);
+}
+
+/**
  * Mira de quién es un token vigente SIN gastarlo. Sirve para validar un formulario con el correo ya
  * verificado y gastar el token solo cuando todo lo demás pasó (un error de validación no lo quema).
  * Devuelve `{ email }` o `null`.
