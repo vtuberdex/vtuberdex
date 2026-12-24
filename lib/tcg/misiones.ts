@@ -11,6 +11,9 @@ import type { Conteo, Metrica } from "./conteo";
 
 export type PartidaAnotada = { dia: string; resultado: "victoria" | "derrota" | "empate"; conteo: Conteo };
 
+/** Algo que se consigue al terminar una partida: una meta que dio sobre, o un nivel de maestría. */
+export type Logro = { tipo: "sobre" | "maestria"; texto: string };
+
 type Meta = { id: string; texto: string; metrica: Metrica | "duelos" | "victorias"; meta: number };
 export type Avance = { id: string; texto: string; meta: number; hecho: number };
 

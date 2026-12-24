@@ -18,6 +18,7 @@ import { leerMazo } from "@/lib/tcg/mazo-guardado";
 import {
   abrirSesionDeJuego,
   borrarMazoDeCuenta,
+  cuentaDeFicha,
   cerrarSesionDeJuego,
   guardarMazoDeCuenta,
   mazosDeCuenta,
@@ -28,7 +29,8 @@ import {
 import { sobresDeCuenta } from "@/server/src/tcg-sobres.mjs";
 import { anularToken, consumirToken, crearToken, envioPermitido } from "@/server/src/verificacion.mjs";
 
-import { abrirSobreDe, cartasDeLaColeccion, coleccionDe } from "./coleccion";
+import { abrirSobreDe, cartasDeLaColeccion, catalogo, coleccionDe } from "./coleccion";
+import { perfilDe } from "./perfil";
 import { progresoDeCuenta } from "./progreso";
 
 const COOKIE = "vtd_tcg";
@@ -210,6 +212,27 @@ export function verColeccion(request: Request): Promise<Response> {
   return atender(request, async () => {
     const yo = await quienEs(request);
     return yo ? responder(await cartasDeLaColeccion(yo)) : SIN_SESION();
+  });
+}
+
+/** Tu perfil, o el de otro jugador con `?de=<slug>`. Pide cuenta: así no es otra puerta para copiar el catálogo. */
+export function verPerfil(request: Request): Promise<Response> {
+  return atender(request, async () => {
+    const yo = await quienEs(request);
+    if (!yo) {
+      return SIN_SESION();
+    }
+    const slug = new URL(request.url).searchParams.get("de") ?? yo.ficha.slug;
+    if (slug === yo.ficha.slug) {
+      return responder({ nombre: yo.ficha.name, slug, propio: true, perfil: await perfilDe(yo.cuenta) });
+    }
+    const { cartas, claveDe } = await catalogo();
+    const clave = claveDe.get(slug);
+    const cuenta = clave ? ((await cuentaDeFicha(await ejecutorDeSolicitudes(), Number(clave.slice(2)))) as string | null) : null;
+    if (!clave || !cuenta) {
+      return fallo(404, "sin_perfil", "Ese VTuber todavía no juega.");
+    }
+    return responder({ nombre: cartas.get(clave)?.def.nombre, slug, propio: cuenta === yo.cuenta, perfil: await perfilDe(cuenta) });
   });
 }
 
