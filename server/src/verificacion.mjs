@@ -45,9 +45,11 @@ export const PROPOSITOS = [
   "inscripcion",
   "sesion",
   "ficha",
+  "juego",
 ];
 // `ficha`: el enlace mágico de «Mi ficha» (subir los puntos de habilidad). A diferencia del resto NO se gasta:
 // se MIRA (`correoDelToken`) cada vez que se usa la página y simplemente caduca.
+// `juego`: el código para entrar al TCG. Se gasta al entrar: lo que dura es la sesión (`tcg-cuentas.mjs`).
 
 /** Vida del token: 24 h para confirmar una solicitud, 15 min para un enlace de acceso. */
 export const TTL_MS = {
@@ -61,6 +63,7 @@ export const TTL_MS = {
   sesion: 24 * 60 * 60 * 1000,
   // Los puntos se reparten con calma y en varias visitas: una semana, sin gastarse. Pedir otro enlace es gratis.
   ficha: 7 * 24 * 60 * 60 * 1000,
+  juego: 60 * 60 * 1000,
 };
 
 /** Entre dos correos al mismo destinatario, y cuántos como máximo por día. */
@@ -97,7 +100,7 @@ const hashDe = (token) =>
  * importar mayúsculas, espacios ni guiones. 30^12 ≈ 5·10^17 (59 bits): con el límite de peticiones de nginx
  * no se adivina, aunque se compare contra todos los códigos vigentes a la vez.
  */
-export const PROPOSITOS_CON_CODIGO = ["inscripcion", "modificacion", "solicitud"];
+export const PROPOSITOS_CON_CODIGO = ["inscripcion", "modificacion", "solicitud", "juego"];
 const ALFABETO_CODIGO = "ABCDEFGHJKMNPQRSTWXYZ23456789";
 export const LARGO_CODIGO = 12;
 

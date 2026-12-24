@@ -3,7 +3,7 @@
 /**
  * Entrada de `/game`: menú (contra la IA, sala online, constructor de mazos) y la partida elegida.
  *
- * El mazo guardado vive en el navegador (`CLAVE_MAZO`); para jugarlo se piden sus fichas a
+ * El mazo sale de la cuenta o, para un invitado, del navegador (`cuenta-tcg.ts`); para jugarlo se piden sus fichas a
  * `/api/game/cartas?slugs=…` y se recalculan las cartas aquí (contra la IA) o en el servidor (online:
  * la sala vuelve a validarlo todo). `?sala=CÓDIGO` en la URL abre el menú con el código puesto.
  */
@@ -11,11 +11,12 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
 import { cartasDeApoyo, type ApoyoTcg, type FichaTcg } from "@/lib/tcg/cartas";
-import { CLAVE_MAZO, leerMazo, mazoDesdeGuardado, problemasDelMazo, totalDe, type MazoGuardado } from "@/lib/tcg/mazo-guardado";
+import { mazoDesdeGuardado, problemasDelMazo, totalDe, type MazoGuardado } from "@/lib/tcg/mazo-guardado";
 import { fetchConSesion } from "@/lib/sesion-cliente";
 import { REGLAS_POR_DEFECTO } from "@/lib/tcg/reglas";
 import type { DefCarta } from "@/lib/tcg/tipos";
 
+import { useCuentaTcg } from "./cuenta-tcg";
 import { Partida, type MazoPropio, type Online } from "./juego-tcg";
 
 type Modo = { tipo: "menu" } | { tipo: "ia"; mazo: MazoPropio | null; clave: number } | { tipo: "online"; online: Online };
@@ -61,18 +62,15 @@ export function JuegoTcg({
 }) {
   const apoyos = useMemo(() => cartasDeApoyo(apoyo), [apoyo]);
   const [modo, setModo] = useState<Modo>({ tipo: "menu" });
-  const [mazo, setMazo] = useState<MazoGuardado | null>(null);
+  const cuentaTcg = useCuentaTcg();
+  const { cuenta } = cuentaTcg;
+  const mazo = cuentaTcg.abierto?.mazo ?? null;
   const [usarMio, setUsarMio] = useState(true);
   const [codigo, setCodigo] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    try {
-      setMazo(leerMazo(localStorage.getItem(CLAVE_MAZO)));
-    } catch {
-      setMazo(null);
-    }
     const sala = new URLSearchParams(window.location.search).get("sala");
     if (sala) {
       setCodigo(sala.toUpperCase());
@@ -139,6 +137,28 @@ export function JuegoTcg({
         </header>
 
         <div className="flex flex-col gap-4">
+          {cuentaTcg.abierto ? (
+            <p className="flex items-center justify-between gap-3 text-sm text-[#c9bdf5]">
+              {cuenta ? (
+                <>
+                  <span className="min-w-0 truncate">
+                    Juegas como <strong className="text-[#f3efff]">{cuenta.nombre}</strong>
+                  </span>
+                  <button type="button" onClick={() => void cuentaTcg.salir()} className="shrink-0 underline hover:text-white">
+                    Salir
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span>Juegas como invitado.</span>
+                  <Link href="/game/entrar" className="shrink-0 font-semibold text-[#4ff0c8] underline hover:text-white">
+                    Entrar con mi ficha
+                  </Link>
+                </>
+              )}
+            </p>
+          ) : null}
+
           {esperaS ? (
             <p className="rounded-xl border border-[#ffd27a]/30 bg-[#ffd27a]/10 p-3 text-sm text-[#ffe2a6]">
               Tu red ya vio muchas fichas en poco tiempo. Vuelve en unos {Math.ceil(esperaS / 60)} minutos para jugar contra la IA.
@@ -162,7 +182,22 @@ export function JuegoTcg({
           <section className="rounded-2xl bg-[#24163f]/80 p-4 shadow-[inset_0_0_0_1px_rgba(201,189,245,0.14)] backdrop-blur">
             <div className="flex items-center justify-between gap-3">
               <div className="text-sm">
-                <p className="font-semibold">{mazo ? mazo.nombre : "Sin mazo propio"}</p>
+                {cuentaTcg.mazos.length > 1 && cuentaTcg.activo ? (
+                  <select
+                    aria-label="Mazo con el que juegas"
+                    value={cuentaTcg.activo}
+                    onChange={(e) => void cuentaTcg.elegir(e.target.value)}
+                    className="mb-1 min-h-9 w-full max-w-56 rounded-lg bg-[#120b24] px-2 font-semibold shadow-[inset_0_0_0_1px_rgba(201,189,245,0.3)]"
+                  >
+                    {cuentaTcg.mazos.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.mazo.nombre}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <p className="font-semibold">{mazo ? mazo.nombre : "Sin mazo propio"}</p>
+                )}
                 <p className="text-[#c9bdf5]/80">
                   {mazoListo
                     ? `${totalDe(mazoListo)} cartas, listo para jugar`
@@ -223,9 +258,9 @@ export function JuegoTcg({
             </form>
           </section>
 
-          {error ? (
+          {(error ?? cuentaTcg.error) ? (
             <p role="alert" className="rounded-xl bg-[#ff5c8a]/15 p-3 text-sm text-[#ffc2d3]">
-              {error}
+              {error ?? cuentaTcg.error}
             </p>
           ) : null}
 

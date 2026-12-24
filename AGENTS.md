@@ -290,7 +290,12 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   uses `barajar` con un mazo): numerados por la lista delataban la mano. El cliente sondea cada 1 s, sin WebSockets, con «sin cambios» y cada
   definición una sola vez, y para al terminar. Reloj sin temporizadores (`vencerReloj`, en cada petición): 90 s por turno, 30 s por respuesta;
   3 veces seguidas sin jugar = pierdes. Salir = `DELETE` = rendirse. Sala inactiva 2 h = se borra.
-- **Mazos** (`/game/mazo`): se guardan en `localStorage` por slug/código (`mazo-guardado.ts`) y el servidor los revalida al crear o
+- **Cuenta** (`server/src/tcg-cuentas.mjs`, HTTP en `app/game/_servidor/cuenta.ts`, pantalla `/game/entrar`): SOLO VTubers inscritos (mad,
+  2026-12-24); el resto juega como invitado. Código al correo de la ficha (propósito `juego`, 1 h, un uso; el correo lleva botón y código porque
+  se lee en el teléfono y se juega en el ordenador) → cookie `vtd_tcg` de 90 días. La cuenta cuelga de la FICHA (`tcg_cuenta_ficha`), no del
+  correo: corregirlo no pierde los mazos y cierra las sesiones del anterior. Lo que se le dé a un jugador va por `cuenta`, nunca por correo.
+- **Mazos** (`/game/mazo`): copia de trabajo en `localStorage` por slug/código (`mazo-guardado.ts`) y, con cuenta, hasta 10 en `tcg_mazo`
+  (`cuenta-tcg.ts` los sube solo; `mazos-cuenta.ts` decide qué copia manda). El servidor los revalida al crear o
   unirse a una sala. Sonidos sintetizados con Web Audio (`sonidos.ts`), sin archivos.
 - **Subfacciones** (`lib/tcg/facciones.ts`, mad 2026-12-16): misma regla que el catálogo (`tieneFaccion`): una subfacción CUENTA
   COMO SU MADRE. `cargarFichasTcg` manda en cada facción sus `madres` (`subfaccionesDe`, `faction.parent_id`) y `cartaDeFicha` guarda en
