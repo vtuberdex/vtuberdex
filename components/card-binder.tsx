@@ -35,10 +35,10 @@
  * arrastre) sobre el libro. Un toque corto sobre una carta abre su ficha (lo decide
  * `delta` del evento de R3F: si el puntero se movió más de `tapSlopPx`, fue un gesto).
  *
- * SIEMPRE 3D: el producto asume un equipo con GPU, así que NO hay vista 2D de respaldo (el
- * libro en CSS con `CardTile` y la detección de WebGL se retiraron: eran DOM y un probe de
- * contexto cargados para un caso que no existe). Si el contexto se pierde, el canvas se REMONTA
- * (`webgl-recovery.ts`); si tras varios intentos no vuelve, se avisa y se ofrece recargar.
+ * SIN WEBGL (GPU apagada o bloqueada en el navegador) el libro se ve en 2D: `libro-plano.tsx`, con las
+ * mismas cartas en los mismos huecos. No se detecta de antemano: se intenta la escena y, si no se puede
+ * crear, se baja el respaldo en su propio chunk, así quien tiene GPU no paga nada por él. Si el contexto
+ * se PIERDE, el canvas se remonta (`webgl-recovery.ts`) y solo tras varios intentos se pasa al 2D.
  *
  * ACCESIBILIDAD: el canvas no expone las cartas al lector de pantalla, así que se añade una lista
  * `sr-only` de enlaces (también es lo que ve un rastreador sin JS).
@@ -74,6 +74,7 @@ import {
  */
 const importarEscena = () => import("@/components/card-binder-escena");
 const BinderLienzo = dynamic(importarEscena, { ssr: false });
+const LibroPlano = dynamic(() => import("@/components/libro-plano"), { ssr: false });
 
 /**
  * Pide la escena y el reflejo del metal en el PRIMER render del navegador. Antes la escena salía al montar el
@@ -120,28 +121,6 @@ export interface Flip {
    */
   pending: VtuberCard[];
   token: number;
-}
-
-/** Último recurso: el contexto no volvió tras los remontes. Recargar crea uno limpio. */
-function BinderUnavailable() {
-  const { t } = useI18n();
-  return (
-    <div
-      role="alert"
-      data-testid="binder-unavailable"
-      className="absolute inset-0 flex flex-col items-center justify-center gap-3 rounded-2xl text-center text-sm text-dex-muted"
-      style={{ background: BINDER.coverColor }}
-    >
-      <p>{t("libro.noDisponible")}</p>
-      <button
-        type="button"
-        onClick={() => window.location.reload()}
-        className="rounded-full border border-dex-line px-4 py-1.5 text-dex-ink hover:border-dex-accent/60"
-      >
-        {t("libro.recargar")}
-      </button>
-    </div>
-  );
 }
 
 /* ----------------------------------------------------------------------------
@@ -199,7 +178,10 @@ export function CardBinder({
   const recovery = useWebGLRecovery();
   // Calidad FIJA: ancho de textura constante y `dpr={[1, RENDER.dprMax]}` (el DPR del dispositivo, acotado). Sin medición.
   const textureWidth = CFG.TEXTURAS.ancho;
-  const threeD = mounted && recovery.canRender;
+  /** No se pudo crear la escena: el navegador no da WebGL. */
+  const [sinWebgl, setSinWebgl] = useState(false);
+  const plano = sinWebgl || recovery.failed;
+  const threeD = mounted && recovery.canRender && !plano;
 
   // En una hoja, la cámara mira siempre la derecha: ahí viven las 4 cartas de la página.
   const focus: Focus = single ? "right" : null;
@@ -303,9 +285,12 @@ export function CardBinder({
       id: event.pointerId,
     };
   };
+  /** El último gesto pasó de página: el `click` que el navegador manda detrás no abre la carta (solo en 2D). */
+  const pasoPagina = useRef(false);
   const onPointerUp = (event: React.PointerEvent) => {
     const start = gesture.current;
     gesture.current = null;
+    pasoPagina.current = false;
     if (start?.id !== event.pointerId) {
       return;
     }
@@ -317,6 +302,7 @@ export function CardBinder({
     ) {
       return;
     }
+    pasoPagina.current = true;
     go(dx < 0 ? 1 : -1);
   };
   const onPointerCancel = () => {
@@ -382,10 +368,21 @@ export function CardBinder({
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerCancel}
       >
-        {recovery.failed ? (
-          <BinderUnavailable />
+        {plano ? (
+          <LibroPlano
+            items={items}
+            single={single}
+            columnas={columnas}
+            seAbre={() => {
+              if (pasoPagina.current) {
+                return false;
+              }
+              marcarAbriendo();
+              return true;
+            }}
+          />
         ) : (
-          <WebGLBoundary fallback={<BinderUnavailable />}>
+          <WebGLBoundary fallback={null} alFallar={() => setSinWebgl(true)}>
             {threeD && (
               <BinderLienzo
                 key={recovery.canvasKey}
@@ -403,21 +400,24 @@ export function CardBinder({
             )}
           </WebGLBoundary>
         )}
-        <ul className="sr-only">
-          {items
-            .filter((card) => !esFichaDeteriorada(card))
-            .map((card) => (
-              <li key={card.id}>
-                <Link
-                  href={`/v/${card.slug}`}
-                  data-testid="binder-link"
-                  data-dex={card.dexNumber}
-                >
-                  {card.name}, VTuber número {card.dexNumber}
-                </Link>
-              </li>
-            ))}
-        </ul>
+        {/* En 2D las cartas ya son enlaces: la lista los anunciaría dos veces. */}
+        {plano ? null : (
+          <ul className="sr-only">
+            {items
+              .filter((card) => !esFichaDeteriorada(card))
+              .map((card) => (
+                <li key={card.id}>
+                  <Link
+                    href={`/v/${card.slug}`}
+                    data-testid="binder-link"
+                    data-dex={card.dexNumber}
+                  >
+                    {card.name}, VTuber número {card.dexNumber}
+                  </Link>
+                </li>
+              ))}
+          </ul>
+        )}
 
         <button
           type="button"
@@ -445,6 +445,18 @@ export function CardBinder({
           · ← → o desliza para pasar de página
         </span>
       </p>
+      {plano ? (
+        <p role="status" className="mt-1 text-center text-xs text-dex-muted">
+          {t("libro.plano")}{" "}
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="text-dex-ink underline underline-offset-2 hover:text-dex-accent"
+          >
+            {t("libro.recargar")}
+          </button>
+        </p>
+      ) : null}
     </section>
   );
 }

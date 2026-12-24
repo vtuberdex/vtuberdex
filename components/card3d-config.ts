@@ -1284,11 +1284,7 @@ export const BINDER = {
    * mayor dejaría una rendija visible entre las dos hojas durante el giro.
    */
   sheetZ: 0.012,
-  /**
-   * No hay tapa, hojas ni fundas: las cartas flotan sobre el fondo del sitio. `coverColor`
-   * queda solo como fondo del aviso «No se pudo mostrar el libro 3D».
-   */
-  coverColor: "#080b11",
+  // No hay tapa, hojas ni fundas: las cartas flotan sobre el fondo del sitio.
   /** Duración del paso de página, en ms (una hoja de cartón, sin curvarse). */
   flipMs: 1100,
   /**

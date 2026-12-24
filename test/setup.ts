@@ -11,8 +11,8 @@ import { registrarDiccionario } from "@/lib/i18n/mensajes";
 registrarDiccionario("en", en);
 registrarDiccionario("ja", ja);
 
-// jsdom no tiene WebGL y el producto ya no tiene vista 2D de respaldo: el libro y la ficha
-// montan SIEMPRE un `<Canvas>`. Aquí es una caja inerte (los hijos son mallas de three, no
+// jsdom no tiene WebGL y el libro y la ficha intentan SIEMPRE montar un `<Canvas>` (el caso sin
+// WebGL está en `components/sin-webgl.test.tsx`). Aquí es una caja inerte (los hijos son mallas de three, no
 // DOM): los tests fijan lo que el usuario hace sin ver la escena. La escena y el shader los
 // cubren sus propios tests (layout, shaders) y la sonda en navegador.
 vi.mock("@react-three/fiber", async (importOriginal) => ({

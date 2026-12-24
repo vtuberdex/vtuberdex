@@ -29,6 +29,7 @@ import * as CFG from "@/components/card3d-config";
 import { RenderGovernor } from "@/components/render-governor";
 import { glAttributes } from "@/components/render-pacing";
 import { useMenosMovimiento } from "@/lib/menos-movimiento";
+import { CartaPlana } from "@/components/carta-plana";
 import { useWebGLRecovery } from "@/components/webgl-recovery";
 import { WebGLBoundary } from "@/components/webgl-boundary";
 import { usarTimer } from "@/components/reloj-timer";
@@ -314,6 +315,8 @@ export function HoloCard({
     textureWidth: textureWidth ?? CARD_TEXTURE_FULL_WIDTH,
   };
   const { attach } = recovery;
+  /** Sin WebGL la carta se ve igual, solo que quieta y sin foil. */
+  const plana = <CartaPlana card={card} width={plan.textureWidth} className="absolute inset-[4%]" />;
   const onCanvasCreated = useCallback(
     (state: RootState) => {
       usarTimer(state);
@@ -359,7 +362,8 @@ export function HoloCard({
       className={className ? `relative ${className}` : "relative"}
       data-testid="holo-card"
     >
-      <WebGLBoundary fallback={null}>
+      <WebGLBoundary fallback={plana}>
+        {recovery.failed && plana}
         {recovery.canRender && (
           <Canvas
             style={CANVAS_FUERA_DE_FLUJO}

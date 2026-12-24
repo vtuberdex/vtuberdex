@@ -80,7 +80,7 @@ export const en: Mensajes = {
   "libro.anterior": "Previous page",
   "libro.siguiente": "Next page",
   "libro.pagina": "Page {page} of {total}",
-  "libro.noDisponible": "The 3D binder could not be displayed.",
+  "libro.plano": "Your browser cannot show 3D, so the cards look flat. Turn on hardware acceleration in its settings and restart it.",
   "libro.recargar": "Reload",
 
   "detalle.noEncontrado": "VTuber not found",

@@ -1403,13 +1403,13 @@ estructurados que genera el servidor (`lib/seo.ts` puro y probado; `lib/seo-dato
   página. Las etapas emiten `performance.measure` (`textura-rapida:*`,
   `textura-completa:*`, `textura-completa-cpu:*`, `textura-cache`) para leerlas en la
   pestaña Performance sin tocar el código.
-- **NO hay vista 2D de respaldo: el producto asume que quien lo ve tiene GPU.** Se retiraron
-  `BinderFallback`/`FallbackPage`, `CardTile`, `CardFallback`, `supportsWebGL` y la prop `active` de
-  `HoloCard`: eran DOM y un probe de contexto cargados para un caso que no existe. El libro y la ficha
-  montan SIEMPRE un `<Canvas>` (tras hidratar: antes es solo la caja con la proporción del libro). Si el
-  contexto se pierde, `webgl-recovery.ts` remonta; si agota los intentos, el libro muestra
-  `BinderUnavailable` («No se pudo mostrar el libro 3D», botón Recargar). La lista `sr-only` de enlaces
-  (`data-testid="binder-link"`) queda SIEMPRE en el DOM: es la accesibilidad y lo que ve un rastreador.
+- **Sin WebGL, el libro y la ficha se ven en 2D** (`libro-plano.tsx`, `carta-plana.tsx`). Hasta 2026-12-24 no había respaldo porque se asumía GPU, y a quien
+  Chrome le apagó la aceleración (error «A WebGL context could not be created») le salía el catálogo vacío. La carta plana apila las MISMAS capas
+  de `card-texture/fabrica.ts`, que se dibujan sin GPU, más el logo y los emblemas que en 3D pone el shader: si se añade algo a la carta en el shader,
+  hay que añadirlo también ahí. No se detecta de antemano (abrir un contexto de prueba gasta uno): se monta el `<Canvas>` tras hidratar y, si lanza,
+  `WebGLBoundary` avisa y se baja el respaldo en su chunk. Si el contexto se PIERDE, `webgl-recovery.ts` remonta y solo al agotar los intentos pasa al 2D.
+  En 3D, la lista `sr-only` de enlaces (`data-testid="binder-link"`) queda en el DOM: es la accesibilidad y lo que ve un rastreador; en 2D las
+  cartas ya son enlaces. Para probarlo: Chromium con `--disable-gpu --disable-software-rasterizer --disable-3d-apis`.
   `prefers-reduced-motion` ya no cambia nada de la carta (no hay niveles de calidad). jsdom no tiene WebGL, así que `test/setup.ts` sustituye el `<Canvas>` de R3F por una caja
   inerte (`data-testid="r3f-canvas"`); lo que se prueba es el contrato de DOM, no la escena.
 - **El canvas NO corre a 60 fps continuos, y un `contextlost` ya no es permanente.** Antes el
@@ -2045,7 +2045,7 @@ Copias versionadas en `infra/` (la fuente viva está en `/etc/nginx` y `/etc/fai
 2. `npm test` en el paquete que tocaste; si cambiaste el esquema o la búsqueda,
    corre también `server` y, si aplica, `scraper`.
 3. Si tocaste la carta 3D o el shader, **no basta con que compile**: mira la
-   carta renderizada (no existe vista 2D de respaldo: se ve el canvas o no se ve nada) — los
+   carta renderizada, también sin WebGL (`carta-plana.tsx`) — los
    fallos de WebGL no aparecen en los tests, que corren sin WebGL a propósito
    (`test/setup.ts` anula `getContext`).
 4. Si cambiaste el seed o el scraper, re-ejecuta `verifySeed()` y confirma

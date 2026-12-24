@@ -79,7 +79,7 @@ export const ja: Mensajes = {
   "libro.anterior": "前のページ",
   "libro.siguiente": "次のページ",
   "libro.pagina": "{page} / {total} ページ",
-  "libro.noDisponible": "3Dバインダーを表示できませんでした。",
+  "libro.plano": "お使いのブラウザでは3D表示ができないため、カードを平面で表示しています。設定でハードウェアアクセラレーションを有効にし、ブラウザを再起動してください。",
   "libro.recargar": "再読み込み",
 
   "detalle.noEncontrado": "VTuberが見つかりません",
