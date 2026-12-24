@@ -21,6 +21,7 @@ import {
   PAUSA_IA_MS,
   partidasPorAnotar,
   premioPorDar,
+  retoDe,
   salirDeSala,
   sentarIa,
   TIEMPOS,
@@ -257,6 +258,32 @@ describe("guardar y recuperar una sala (reinicio del servidor)", () => {
     expect(leerSala(s.codigo, s.activo, 0, 130).version).toBe(v);
     expect(importarSala('{"formato":0}', 0)).toBe(false);
     expect(importarSala("no es json", 0)).toBe(false);
+  });
+});
+
+describe("reto por enlace", () => {
+  it("dice quién reta y si está; se conserva tras un reinicio y desaparece al aceptarse", () => {
+    const retador = { nombre: "Ana", slug: "ana" };
+    const a = crearSala(mazo(1), 1000, { rapida: true, retador });
+    expect(retoDe(a.codigo.toLowerCase(), 1500)).toEqual({ codigo: a.codigo, retador, rapida: true, presente: true });
+    expect(retoDe(a.codigo, 1000 + DESCONECTADO_MS + 1)?.presente).toBe(false);
+    const copia = exportarSala(a.codigo)!;
+    __vaciarSalas();
+    expect(retoDe(a.codigo)).toBeNull();
+    importarSala(copia.datos, 2000);
+    expect(retoDe(a.codigo, 2100)).toMatchObject({ retador, rapida: true });
+
+    const b = unirseASala(a.codigo, mazo(50), 3000, 3);
+    expect(retoDe(a.codigo, 3000)).toBeNull();
+    // Rápida: 20 PV y 3 Viewers en el primer turno.
+    expect(leerSala(a.codigo, b.token, 0, 3100).estado?.jugadores.map((j) => j.pv)).toEqual([20, 20]);
+  });
+
+  it("quien busca Duelo Aleatorio no aparece como reto, y su partida es normal", () => {
+    const a = buscarDuelo(mazo(1), "ana", 0);
+    expect(retoDe(a.codigo, 10)).toBeNull();
+    buscarDuelo(mazo(50), "beto", 20);
+    expect(leerSala(a.codigo, a.token, 0, 30).estado?.jugadores[0].pv).toBe(30);
   });
 });
 
