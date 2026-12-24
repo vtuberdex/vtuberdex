@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import type { FichaTcg } from "./cartas";
 
-const h = vi.hoisted(() => ({ e: null as unknown, activas: new Set<number>(), falla: false }));
+const h = vi.hoisted(() => ({ e: null as unknown, activas: new Set<number>(), falla: false, fuera: new Set<number>() }));
 
 const ficha = (i: number): FichaTcg => ({
   slug: `v-${i}`,
@@ -24,9 +24,11 @@ const TODAS = Array.from({ length: 230 }, (_, i) => ficha(i + 1));
 
 vi.mock("@/app/game/_servidor/fichas", () => ({
   cargarApoyoTcg: async () => ({ asignaciones: {}, armas: [] }),
+  fichasRetiradas: async () => ({ ids: h.fuera }),
   cargarFichasTcg: async (_red: string | null, p: { tipo: string; page: number; perPage: number; slugs: string[]; cantidad: number }) => {
-    const fichas =
+    const pagina =
       p.tipo === "slugs" ? TODAS.filter((f) => p.slugs.includes(f.slug)) : p.tipo === "azar" ? TODAS.slice(100, 100 + p.cantidad) : TODAS.slice((p.page - 1) * p.perPage, p.page * p.perPage);
+    const fichas = pagina.filter((f) => !h.fuera.has(f.dex + 1000));
     return { fichas, ids: fichas.map((f) => f.dex + 1000), total: TODAS.length, esperaS: null };
   },
 }));
@@ -77,6 +79,7 @@ beforeEach(() => {
   h.e = ejecutorSqlite(new DatabaseSync(":memory:"));
   h.activas.clear();
   h.falla = false;
+  h.fuera.clear();
   __vaciarSalas();
 });
 
@@ -124,6 +127,56 @@ describe("solo se juega con cartas propias", () => {
     const v = (await json(preguntar(pedir("GET", "", undefined, r.token), { params: Promise.resolve({ codigo: r.codigo }) }))) as VistaDeSala;
     const mias = v.estado!.jugadores[0].mano.map((c) => v.estado!.defs[c.def]).filter((d) => d.tipo === "vtuber");
     expect(mias.every((d) => Number(d.slug!.slice(2)) > 100)).toBe(true);
+  });
+});
+
+describe("cartas que salen del juego (grado 1 y Black Label)", () => {
+  /** Una carta ajena del mazo inicial, retirada después de entregarla. */
+  async function retirada() {
+    const yo = await cuentaDe(1005);
+    const antes = await json(verCuenta(pedir("GET", yo.cookie)));
+    const mazo = antes.mazos[0].mazo as MazoGuardado;
+    const slug = Object.keys(mazo.vtubers).find((s) => s !== "v-5")!;
+    h.fuera.add(Number(slug.slice(2)) + 1000);
+    return { ...yo, mazo, slug };
+  }
+
+  test("desaparece al momento de la colección y deja un sobre a cambio, uno solo", async () => {
+    const { cookie, slug } = await retirada();
+    for (let i = 0; i < 2; i++) {
+      const r = await json(verCuenta(pedir("GET", cookie)));
+      expect(r.coleccion.vtubers[slug]).toBeUndefined();
+      expect(r.sobres).toHaveLength(1);
+    }
+    const { fichas } = await json(verColeccion(pedir("GET", cookie)));
+    expect(fichas.map((f: FichaTcg) => f.slug)).not.toContain(slug);
+  });
+
+  test("un mazo guardado que la lleve no se puede jugar, y dice qué hacer", async () => {
+    const { cookie, mazo } = await retirada();
+    for (const ruta of [duelo, crear]) {
+      const r = await ruta(pedir("POST", cookie, { mazo }));
+      expect(r.status).toBe(400);
+      expect((await r.json()).detail).toBe("Este mazo tiene 1 VTuber que ya no está en el juego. Ábrelo en Armar mazo y complétalo con otras cartas.");
+    }
+  });
+
+  test("no sale en ningún sobre aunque el catálogo ya estuviera cargado", async () => {
+    const { cookie, cuenta } = await cuentaDe(1005);
+    await verCuenta(pedir("GET", cookie));
+    for (let id = 1011; id <= 1230; id++) {
+      h.fuera.add(id);
+    }
+    for (let i = 0; i < 12; i++) {
+      await darSobre(h.e, { cuenta, origen: `duelo:${i}`, tope: 99 });
+    }
+    const { sobres } = await json(verCuenta(pedir("GET", cookie)));
+    for (const id of sobres.slice(0, 12)) {
+      const r = await json(abrir(pedir("POST", cookie, { id })));
+      for (const { carta } of r.cartas) {
+        expect(carta.slug ? Number(carta.slug.slice(2)) : 0).toBeLessThanOrEqual(10);
+      }
+    }
   });
 });
 

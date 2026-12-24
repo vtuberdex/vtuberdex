@@ -305,7 +305,10 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   abrir es una escritura y no se pierde ni se duplica nada. Las cartas se guardan como `v:<id de ficha>` / `a:<código>`. Mazo inicial de 40 al
   primer `GET /api/game/cuenta`, con la carta propia y sin Legendarias (sin Épicas tampoco, perdía 71 de cada 100). Un sobre por Duelo Aleatorio
   ganado (`premioPorDar` → `darPremio`, idempotente por duelo): máximo 10 en 24 h, y si el rival abandona solo desde el turno 8. Sobre: 5 cartas,
-  60/28/10/2 %, una Rara o mejor garantizada y Legendaria segura tras 19 sin ella; no salen cartas ya al tope de copias. El sorteo es SIEMPRE del servidor. Sonidos sintetizados con Web Audio (`sonidos.ts`), sin archivos.
+  60/28/10/2 %, una Rara o mejor garantizada y Legendaria segura tras 19 sin ella; no salen cartas ya al tope de copias. El sorteo es SIEMPRE del servidor.
+  Las fichas de grado 1 y Black Label NO son cartas (`GRADOS_FUERA_DEL_JUEGO`, mad 2026-12-24; los grados 5 a 2 sí): ni en sobres, mazos o
+  partidas nuevas, ni su Arma con portador, ni un VTuber creado en /admin con su mismo nombre. Si el grado cambia con la carta ya entregada
+  (`fichasRetiradas`, leído al momento), desaparece de la colección y se da UN sobre a cambio (`retirada:<clave>`); el tope de 24 h es por clase de origen. Sonidos sintetizados con Web Audio (`sonidos.ts`), sin archivos.
 - **Subfacciones** (`lib/tcg/facciones.ts`, mad 2026-12-16): misma regla que el catálogo (`tieneFaccion`): una subfacción CUENTA
   COMO SU MADRE. `cargarFichasTcg` manda en cada facción sus `madres` (`subfaccionesDe`, `faction.parent_id`) y `cartaDeFicha` guarda en
   `DefCarta.facciones` el LINAJE (facciones + madres), así que motor, IA y efectos comparan cruzando linajes sin saber de jerarquías:

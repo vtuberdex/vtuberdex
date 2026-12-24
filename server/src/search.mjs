@@ -55,6 +55,20 @@ export function tienePremium(db) {
   return hay;
 }
 
+/** Las fichas que tienen uno de esos grados, con su slug y nombre REALES: es para el servidor, no para el público. */
+export function fichasConGrado(db, grados) {
+  if (!tienePremium(db)) {
+    return [];
+  }
+  return db
+    .prepare(
+      `SELECT v.id, v.slug, v.name FROM premium p JOIN vtuber v ON v.id = p.vtuber_id
+        WHERE p.grade IN (${grados.map(() => "?").join(",")})`,
+    )
+    .all(...grados)
+    .map((f) => ({ id: Number(f.id), slug: String(f.slug), name: String(f.name) }));
+}
+
 /**
  * ¿Tiene esta base la columna `vtuber.art_frame` (encuadre del dibujo, `shared/encuadre.mjs`)? Una base
  * empaquetada anterior se abre en SOLO LECTURA y no recibe la migración: sin esta pregunta, el `SELECT`
