@@ -1,10 +1,13 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
 import { CARTAS_POR_SOBRE } from "@/lib/tcg/coleccion";
+import type { DefCarta } from "@/lib/tcg/tipos";
+
+import { MiniCarta } from "./mini-carta";
 
 import "./sobres-tcg.css";
 
-/** El dibujo del sobre, a la medida de quien lo contiene. Al abrirlo se pinta dos veces, recortado por la misma línea de rasgado: la tira y el cuerpo. */
-export function Papel() {
+/** El dibujo del sobre, a la medida de quien lo contiene. Al abrirlo se pinta dos veces, recortado por la misma línea de rasgado: la tira y el cuerpo. Con `destacada`, la carta de la semana va en la portada. */
+export function Papel({ destacada }: Readonly<{ destacada?: DefCarta | null }>) {
   return (
     <div className="sbr-papel">
       <svg viewBox="0 0 300 440" aria-hidden="true">
@@ -48,6 +51,11 @@ export function Papel() {
         <rect width="300" height="30" fill="url(#sbr-prensa)" />
         <rect y="410" width="300" height="30" fill="url(#sbr-prensa)" />
       </svg>
+      {destacada ? (
+        <div className="sbr-portada" aria-hidden="true">
+          <MiniCarta def={destacada} />
+        </div>
+      ) : null}
       <p className="sbr-marca">VTuberDex</p>
       <p className="sbr-cuantas">{CARTAS_POR_SOBRE} cartas</p>
       <div className="sbr-brillo" />

@@ -56,6 +56,17 @@ describe("sobre", () => {
     expect(Math.abs(vtubers - 0.7)).toBeLessThan(0.03);
   });
 
+  test("la destacada sale mucho más dentro de su rareza, sin cambiar cuánto sale cada rareza", () => {
+    const con = sobres(2000, { destacada: "v:rara3" });
+    const raras = con.flat().filter((c) => rarezaDe.get(c) === "rara");
+    const suyas = raras.filter((c) => c === "v:rara3").length;
+    // Una vez por sobre como mucho, así que queda algo por debajo de 1 de cada 4.
+    expect(suyas / raras.length).toBeGreaterThan(0.17);
+    expect(suyas / raras.length).toBeLessThan(0.27);
+    expect(Math.abs(raras.length / 10_000 - sobres(2000).flat().filter((c) => rarezaDe.get(c) === "rara").length / 10_000)).toBeLessThan(0.02);
+    // Quien ya tiene todas sus copias no la recibe más.
+    expect(sobres(200, { destacada: "v:rara3", tengo: { "v:rara3": copiasPermitidas("rara") } }).flat()).not.toContain("v:rara3");
+  });
   test("con la Legendaria segura siempre trae una", () => {
     for (const s of sobres(200, { legendariaSegura: true })) {
       expect(s.some((c) => rarezaDe.get(c) === "legendaria")).toBe(true);

@@ -133,7 +133,7 @@ export async function cartasDeLaColeccion(yo: Yo): Promise<{ fichas: FichaTcg[];
 export type CartaDeSobre = { carta: DefCarta; copias: number; nueva: boolean };
 
 /** Abre un sobre: `null` si no es de la cuenta, vacío si ya tiene todas las cartas (el sobre no se gasta). */
-export async function abrirSobreDe(cuenta: string, id: string): Promise<CartaDeSobre[] | null> {
+export async function abrirSobreDe(cuenta: string, id: string, destacada?: string): Promise<CartaDeSobre[] | null> {
   const { cartas, claveDe } = await catalogo();
   const sorteables: CartaSorteable[] = [...cartas].map(([clave, { def, ficha }]) => ({
     clave,
@@ -149,7 +149,7 @@ export async function abrirSobreDe(cuenta: string, id: string): Promise<CartaDeS
     sortear: async ({ tengo, ultimos }: { tengo: Record<string, number>; ultimos: string[][] }) => {
       const recientes = ultimos.slice(0, SOBRES_SIN_LEGENDARIA);
       const legendariaSegura = recientes.length === SOBRES_SIN_LEGENDARIA && !recientes.flat().some(esLegendaria);
-      return sortearSobre({ catalogo: sorteables, tengo, legendariaSegura, azar });
+      return sortearSobre({ catalogo: sorteables, tengo, legendariaSegura, destacada, azar });
     },
   })) as { cartas: string[]; tengo: Record<string, number> } | null;
   return (

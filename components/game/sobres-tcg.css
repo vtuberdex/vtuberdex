@@ -88,6 +88,7 @@
 .sbr-sobre > div { position: absolute; inset: 0; }
 .sbr-papel { position: absolute; inset: 0; overflow: hidden; border-radius: 3px; container-type: inline-size; }
 .sbr-papel svg { display: block; width: 100%; height: 100%; }
+.sbr-portada { position: absolute; left: 25%; top: 29.5%; width: 50%; rotate: -4deg; border-radius: 3cqw; box-shadow: 0 0 0 1cqw #ffcc65, 0 0 9cqw #ffd27a99, 0 5cqw 8cqw #0a0412b3; }
 .sbr-marca, .sbr-cuantas { position: absolute; inset-inline: 0; margin: 0; text-align: center; }
 .sbr-marca { top: 15.5%; font: 400 16.5cqw/1 var(--font-knewave), sans-serif; color: #fff6cb; text-shadow: 0 .06em #a4521f, 0 .18em .3em #0a0412; }
 .sbr-cuantas { bottom: 11.5%; font: 800 10cqw/1 var(--font-saira), sans-serif; color: #f3efff; text-shadow: 0 2px 4px #0a0412; }
@@ -284,6 +285,9 @@
 @keyframes sbr-rayos { from { opacity: 0; transform: scale(.4) } 25% { opacity: .9 } 75% { opacity: .55 } to { opacity: 0; transform: scale(1.1) rotate(38deg) } }
 
 @media (max-width: 700px) {
+  .sbr-cabecera { flex-wrap: wrap; gap: 8px 10px; }
+  .sbr-cabecera .sbr-boton { padding: 0 16px; font-size: 15px; white-space: nowrap; }
+  .sbr-cabecera p:not(:last-child) { order: 1; width: 100%; text-align: center; }
   .sbr-naipe { width: min(30%, 24dvh); }
   .sbr-pie { flex-direction: column; gap: 0; margin-top: 6px; line-height: 1.3; min-height: 2.6em; }
 }

@@ -515,6 +515,9 @@ export type MetasTcgAdmin = { hoy: string; eventos: EventoTcgAdmin[]; misionesHo
 export type CodigoTcgAdmin = { codigo: string; nombre: string; sobres: number; personas: number; canjes: number; creado: number; vence: number };
 export type CodigosTcgAdmin = { codigos: CodigoTcgAdmin[]; nuevo?: string };
 
+/** Las cartas destacadas elegidas a mano (`server/src/tcg-destacada.mjs`); las semanas que faltan salen al azar. */
+export type DestacadasTcgAdmin = { hoy: string; destacadas: { semana: string; slug: string; nombre: string }[] };
+
 /** Tipos de carta que se crean en el mantenedor («hechizo» = Canje). */
 export type TipoCartaCreada = "vtuber" | "arma" | "escenario" | "hechizo";
 
@@ -1096,6 +1099,13 @@ export const api = {
   },
   cerrarCodigoTcg(token: string, codigo: string) {
     return request<CodigosTcgAdmin>(`/api/admin/tcg/codigos/${codigo}`, { method: "DELETE", headers: bearer(token) });
+  },
+  destacadasTcg(token: string) {
+    return request<DestacadasTcgAdmin>("/api/admin/tcg/destacadas", { headers: bearer(token) });
+  },
+  /** `slug: null` = que esa semana salga al azar. */
+  ponerDestacadaTcg(token: string, semana: string, slug: string | null) {
+    return request<DestacadasTcgAdmin>(`/api/admin/tcg/destacadas/${semana}`, { method: "PUT", headers: bearer(token), body: JSON.stringify({ slug }) });
   },
   /** Mantenedor: habilidades del TCG y a qué cartas están asignadas. */
   tcg(token: string) {

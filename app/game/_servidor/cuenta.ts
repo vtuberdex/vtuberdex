@@ -36,6 +36,7 @@ import { albumDe, fabricar, reciclar } from "./album";
 import { abrirSobreDe, cartasDeLaColeccion, catalogo, coleccionDe } from "./coleccion";
 import { regaloDe } from "./codigos";
 import { apuntarse, borrarse, copaDeLaSemana, copaParaMenu, entrarEnDuelo } from "./copa";
+import { destacadaDeHoy } from "./destacada";
 import { draftDeHoy, draftParaMenu, elegirCarta, empezarDuelo } from "./draft";
 import { cerrarGuerras, guerraParaMenu, llevarMarco, unirse } from "./guerra";
 import { jefeParaMenu } from "./jefe";
@@ -198,6 +199,7 @@ export function verCuenta(request: Request): Promise<Response> {
       guerra: await guerraParaMenu(yo),
       draft: await draftParaMenu(yo.cuenta),
       copa: await copaParaMenu(yo.cuenta),
+      destacada: (await destacadaDeHoy())?.def ?? null,
       ...(cierre ? { cierre } : {}),
       ...(finDeGuerra ? { finDeGuerra } : {}),
       ...(logros.length ? { logros } : {}),
@@ -419,7 +421,7 @@ export function abrirSobre(request: Request): Promise<Response> {
     if (!yo) {
       return SIN_SESION();
     }
-    const cartas = await abrirSobreDe(yo.cuenta, String(cuerpo.id ?? ""));
+    const cartas = await abrirSobreDe(yo.cuenta, String(cuerpo.id ?? ""), `v:${(await destacadaDeHoy())?.id}`);
     if (!cartas) {
       return fallo(404, "sin_sobre", "Ese sobre no está en tu cuenta.");
     }

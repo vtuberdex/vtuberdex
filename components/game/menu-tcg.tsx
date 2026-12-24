@@ -25,6 +25,7 @@ import type { DefCarta } from "@/lib/tcg/tipos";
 import { adelantarMesa } from "./adelantar-mesa";
 import { CLAVE_SALA, pedirCuenta, useCuentaTcg } from "./cuenta-tcg";
 import { AccesoCopa } from "./copa-tcg";
+import { DestacadaTcg } from "./destacada-tcg";
 import { AccesoDraft } from "./draft-tcg";
 import { Partida, type MazoPropio, type Online } from "./juego-tcg";
 import { AvisoDeGuerra, GuerraTcg } from "./guerra-tcg";
@@ -81,7 +82,7 @@ export function JuegoTcg({
   const router = useRouter();
   const [modo, setModo] = useState<Modo>({ tipo: "menu" });
   const cuentaTcg = useCuentaTcg();
-  const { cuenta, coleccion, sobres, progreso, temporada, cierre, titulos, jefe, guerra, finDeGuerra, draft, copa, refrescar } = cuentaTcg;
+  const { cuenta, coleccion, sobres, progreso, temporada, cierre, titulos, jefe, guerra, finDeGuerra, draft, copa, destacada, refrescar } = cuentaTcg;
   // Lo que un invitado tenga guardado en el navegador no se juega: solo cuentan las cartas de una colección.
   const mazo = cuenta ? (cuentaTcg.abierto?.mazo ?? null) : null;
   const [codigo, setCodigo] = useState("");
@@ -355,6 +356,8 @@ export function JuegoTcg({
           {copa ? <AccesoCopa copa={copa} /> : null}
           {draft ? <AccesoDraft draft={draft} /> : null}
           {guerra ? <GuerraTcg inicial={guerra} /> : null}
+
+          {destacada ? <DestacadaTcg carta={destacada} copias={coleccion?.vtubers[destacada.slug ?? ""] ?? 0} /> : null}
 
           {finDeGuerra ? <AvisoDeGuerra fin={finDeGuerra} /> : null}
           {cierre ? (

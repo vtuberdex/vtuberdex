@@ -116,7 +116,9 @@ import {
   cerrarCodigoRuta,
   codigosTcgRuta,
   crearCodigoRuta,
+  destacadasTcgRuta,
   metasTcgRuta,
+  ponerDestacadaRuta,
   ponerEventoRuta,
   ponerMisionesRuta,
   quitarEventoRuta,
@@ -725,6 +727,7 @@ const GET_FIJAS = new Map([
   ["tcg/balance", (request) => balanceTcgRuta(request)],
   ["tcg/metas", () => metasTcgRuta()],
   ["tcg/codigos", () => codigosTcgRuta()],
+  ["tcg/destacadas", () => destacadasTcgRuta()],
 ]);
 
 /** Rutas GET con parámetros, después de las fijas. */
@@ -829,6 +832,9 @@ export async function PUT(request, context) {
   }
   if (coincide(partes, ["tcg", "metas", "misiones"])) {
     return ponerMisionesRuta(request, usuario);
+  }
+  if (coincide(partes, ["tcg", "destacadas", "*"])) {
+    return ponerDestacadaRuta(request, partes[2], usuario);
   }
   return noSoportada(partes);
 }
