@@ -214,7 +214,7 @@ export async function dibujarCartel({ titulo, jugador, detalle, cartas, colores 
     ctx.fillStyle = "#ffe2a6";
     ctx.fillText(t, 0, 0);
   });
-  rotulo(ctx, "VTuberDex TCG", 1316, 38, letrero, 600, (t) => {
+  rotulo(ctx, "vtuberdex.com/game", 1316, 38, letrero, 600, (t) => {
     ctx.strokeStyle = "#0a0412d0";
     ctx.lineWidth = 12;
     ctx.strokeText(t, 0, 0);

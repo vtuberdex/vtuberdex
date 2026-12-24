@@ -275,9 +275,10 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   (sin `continue` antes de muestrear: derivadas indefinidas = ruido en el borde). El engarce mide
   100 px del lienzo (`FACTION_SOCKET`) para que el detalle se alcance a ver.
 
-## Juego de cartas `/game` (TCG, beta)
+## Juego de cartas `/game` (TCG)
 
-- **Sin enlaces todavía** (decisión de mad, 2026-12-15): ni menú ni sitemap, y `noindex`; se prueba a mano en `/game`.
+- **Enlazado** desde el menú lateral, cada ficha con carta en el juego y el sitemap. Solo `/game` se indexa: `/game/*` son pantallas de cada cuenta
+  y siguen con `noindex`. Los enlaces llevan `prefetch={false}` porque abrir `/game` gasta cupo de fichas de la red.
 - **Motor puro** en `lib/tcg/` (`motor.ts`, determinista por semilla; reglas configurables en `reglas.ts`: PV 30, mesa 5, mazo 40-50,
   3 copias). La vista (`components/game/`, three.js en chunk diferido) solo anima estados y eventos. Las cartas salen de las fichas
   (`cartas.ts`, mismo slug = misma carta); `app/game/_servidor/fichas.ts` es la ÚNICA carga de fichas del juego y gasta el cupo anti-scraping (salvo las cartas propias).
@@ -330,8 +331,8 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   balance del juego, hay que volver a medirlas.
 - **Perfil y maestría** (`/game/perfil[/:slug]`, `lib/tcg/maestria.ts`, `app/game/_servidor/perfil.ts`): también se calcula de `tcg_partida`. Cada
   VTuber bajado a la mesa da 1 punto por partida y otro si se gana (niveles a 5, 15, 40, 80 y 150); la maestría NO da sobres, porque una partida
-  hace avanzar unas diez cartas a la vez. «Tu carta con los demás» excluye siempre lo propio. Ver un perfil pide cuenta, y la ficha pública del
-  sitio no lo enlaza mientras el juego siga sin enlaces.
+  hace avanzar unas diez cartas a la vez. «Tu carta con los demás» excluye siempre lo propio. Ver un perfil pide cuenta; por eso la ficha
+  pública enlaza a `/game` y no al perfil.
 - **Jefe de la semana** (`lib/tcg/jefe.ts`, `app/game/_servidor/jefe.ts`, `jefe-tcg.tsx`): una Legendaria distinta cada lunes, sorteada con la fecha (sin
   tabla ni proceso programado), con 40 PV (`Reglas.pvJefe`, siempre el jugador 1) y un mazo de su facción que juega la IA difícil. Se entra por
   `/api/game/ia` con `jefe: true`. Vencerlo da tres sobres una vez por semana (`jefe:<lunes>:n`); repetirlo, lo de cualquier victoria.
@@ -363,7 +364,7 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   tiene. La división con la que se cierra el mes da de 0 a 5 sobres (`temporada:<mes>:n`), que se cobran al volver a entrar, no con un proceso
   programado. La tabla del mes se guarda 30 s en memoria; quien ya no tiene ficha activa no sale.
 - **Cartel para compartir** (`components/game/cartel.ts`, `ver-cartel.tsx`): 1080×1350 dibujado en el navegador al sacar una Legendaria o ganar un
-  duelo. No se sube a ningún sitio ni lleva enlace al juego (sigue sin enlaces hasta el lanzamiento). Se enseña antes de compartir porque Safari
+  duelo. No se sube a ningún sitio. Se enseña antes de compartir porque Safari
   solo abre el menú del teléfono si la imagen ya está hecha al tocar el botón.
 - **Eventos y misiones a mano** (mantenedor, pestaña Juego TCG; `shared/tcg-metas.mjs`, `server/src/tcg-metas.mjs`, `tcg-eventos.tsx`): el evento de cada semana
   y la lista de donde salen las tres misiones del día. Sin nada guardado valen los del código. El texto de una meta sale de su métrica y su número, no se

@@ -14,27 +14,15 @@
  *    aquí arriba para ajustarlas sin tocar la lógica.
  */
 import { BONOS_DE_FACCION } from "@/shared/atributos.mjs";
-import { GRADO_DE_BAJA, GRADO_MAXIMO } from "@/shared/premium.mjs";
 
 import { linajeDeFicha, nombreDeFaccion, raizDe } from "./facciones";
+import { fichaJugable } from "./jugable";
 import { PALABRAS_CLAVE } from "./palabras-clave";
 import { copiasPermitidas } from "./reglas";
 import type { Encuadre } from "@/lib/types";
 import type { Alcance, DefCarta, Efecto, Habilidad, PalabraClave, Rareza, Requisito } from "./tipos";
 
-/** Grados que no son cartas del juego: el 1 (bajas) y la Black Label (mad, 2026-12-15 y 2026-12-24). Los demás degradados sí juegan. */
-export const GRADOS_FUERA_DEL_JUEGO: readonly string[] = [GRADO_DE_BAJA, GRADO_MAXIMO as string];
-
-/**
- * Si una ficha del catálogo puede ser carta del juego. Quedan fuera:
- *  - las que no tienen arte de personaje;
- *  - las de baja (grado 1 o slug `deteriorada-*`);
- *  - las Black Label: es el grado de los VTubers fallecidos y mad pidió sacarlas del juego (2026-12-15).
- * Se aplica en el servidor al cargar fichas, así que no llegan a la IA, al constructor ni a las salas.
- */
-export function fichaJugable(f: { slug: string; grado: string | null; conImagen: boolean }): boolean {
-  return f.conImagen && !f.slug.startsWith("deteriorada-") && !(f.grado && GRADOS_FUERA_DEL_JUEGO.includes(f.grado));
-}
+export { fichaJugable, GRADOS_FUERA_DEL_JUEGO } from "./jugable";
 
 /** Lo que `filasJugables` necesita de una fila del catálogo (`searchVtubers`). */
 type FilaDelCatalogo = { slug: string; premium: { grade: string } | null; images: { character: string | null } };

@@ -30,6 +30,7 @@ export const ja: Mensajes = {
   "menu.grupo.explorar": "探す",
   "menu.grupo.fichas": "マイカード",
   "menu.grupo.juego": "ゲームとコミュニティ",
+  "menu.cartas": "カードゲーム",
   "menu.grupo.legal": "規約",
 
   "abriendo.detalle": "詳細を開いています",
@@ -90,6 +91,7 @@ export const ja: Mensajes = {
   "detalle.fichaCompleta": "詳細プロフィール",
   "detalle.fichaBasica": "基本プロフィール",
   "detalle.graduado": "卒業",
+  "detalle.juego": "カードゲームで遊ぶ",
   "detalle.sinCorreoTitulo": "メールアドレス未登録",
   "detalle.sinCorreoAyuda": "{correo} までご連絡ください",
   "detalle.premiumDesde": "{fecha}からプレミアム",

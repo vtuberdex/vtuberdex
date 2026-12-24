@@ -18,12 +18,14 @@ import { cargarApoyoTcg, cargarFichasTcg } from "./_servidor/fichas";
 
 export const dynamic = "force-dynamic";
 
+const DESCRIPCION = "Duelo de cartas con las VTubers del VTuberDex: arma tu mesa, gasta tus Viewers y gana el directo.";
+
+// Las demás pantallas de `/game/*` siguen con `noindex`: son de cada cuenta, no contenido que buscar.
 export const metadata: Metadata = {
   title: "Juego de cartas",
-  description: "Duelo de cartas con las VTubers del VTuberDex: arma tu mesa, gasta tus Viewers y gana el directo.",
-  // Beta sin enlaces: accesible a mano en /game, fuera de buscadores hasta que se publique.
-  robots: { index: false, follow: false },
+  description: DESCRIPCION,
   alternates: { canonical: "/game" },
+  openGraph: { title: "Juego de cartas del VTuberDex", description: DESCRIPCION, url: "/game" },
 };
 
 const FICHAS_POR_PARTIDA = 24;

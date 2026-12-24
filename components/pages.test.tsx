@@ -578,6 +578,38 @@ describe("DetailPage", () => {
     );
   });
 
+  it("la ficha enlaza al juego de cartas solo si tiene carta en él", () => {
+    const pintar = (extra: Parameters<typeof makeDetail>[0]) => {
+      const { unmount } = render(
+        <DetailPage
+          slug="gkuro-monochrome"
+          inicial={{
+            ...makeDetail(extra),
+            neighbors: { prev: null, next: null },
+          }}
+        />,
+      );
+      const href = screen.queryByTestId("en-el-juego")?.getAttribute("href");
+      unmount();
+      return href;
+    };
+    const premium = { since: "2026-05-01", gradedAt: "2026-09-01", cert: "V" };
+    const conArte = { ...makeDetail().images, character: "a.webp" };
+    expect(pintar({ images: conArte })).toBe("/game");
+    expect(
+      pintar({ images: conArte, premium: { ...premium, grade: "10" } }),
+    ).toBe("/game");
+    expect(
+      pintar({ images: conArte, premium: { ...premium, grade: "BL" } }),
+    ).toBeUndefined();
+    expect(
+      pintar({ images: conArte, premium: { ...premium, grade: "1" } }),
+    ).toBeUndefined();
+    expect(
+      pintar({ images: { ...conArte, character: null } }),
+    ).toBeUndefined();
+  });
+
   it("la ficha trae el like y el botón de PayPal, y los likes mueven nivel y experiencia", async () => {
     mockedApi.detail.mockResolvedValue({
       ...makeDetail({

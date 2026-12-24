@@ -34,6 +34,7 @@ import { SocialLinks } from "@/components/social-links";
 import { DirectoEnVivo } from "@/components/directo-en-vivo";
 import { PremiumBadge } from "@/components/premium-badge";
 import { DonatePayPal } from "@/components/donate-paypal";
+import { fichaJugable } from "@/lib/tcg/jugable";
 import { LikeButton } from "@/components/like-button";
 import { TextoTraducible } from "@/components/texto-traducible";
 
@@ -291,6 +292,7 @@ export function DetailPage({
                     likes={data.likes ?? 0}
                     onChange={aplicarLikes}
                   />
+                  <EnElJuego data={data} />
                 </div>
 
                 <TextosDeLaFicha data={data} acento={palette.accent} />
@@ -390,6 +392,24 @@ function PaisDeLaFicha({ data }: Readonly<{ data: Ficha }>) {
       )}
       {!primary && <span>{t("detalle.sinPais")}</span>}
     </>
+  );
+}
+
+/** Enlace al juego de cartas, si esta ficha tiene carta en él (`fichaJugable`). */
+function EnElJuego({ data }: Readonly<{ data: Ficha }>) {
+  const { t } = useI18n();
+  if (!fichaJugable({ slug: data.slug, grado: data.premium?.grade ?? null, conImagen: Boolean(data.images.character) })) {
+    return null;
+  }
+  return (
+    <Link
+      href="/game"
+      prefetch={false}
+      data-testid="en-el-juego"
+      className="inline-flex items-center gap-2 rounded-xl border border-dex-line bg-dex-panel px-4 py-2 text-sm font-bold text-dex-ink transition-colors hover:border-dex-accent/60 hover:text-dex-accent"
+    >
+      {t("detalle.juego")}
+    </Link>
   );
 }
 
