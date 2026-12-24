@@ -1,0 +1,284 @@
+// Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
+"use client";
+/**
+ * `/game/album`: la colección en un álbum de bolsillos. Cada carta del juego tiene su sitio; las que faltan son un
+ * bolsillo vacío con su número.
+ *
+ * El libro es de hojas de verdad: cada una tiene dos caras y gira por el lomo, así que pasar la página solo cambia un
+ * ángulo y las cartas no se vuelven a pintar a mitad del giro. Solo existen las hojas vecinas a la que se ve. En un
+ * teléfono se ve una página, y el dorso de la hoja es papel.
+ */
+import Link from "next/link";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+
+import { avancePorRareza, enPaginas, filtrar, HUECOS_POR_PAGINA, type Hueco, type Muestra } from "@/lib/tcg/album";
+import type { Rareza } from "@/lib/tcg/tipos";
+
+import { CartaAmpliada } from "./carta-ampliada";
+import { type ErrorDeCuenta, pedirCuenta } from "./cuenta-tcg";
+import { Estrellas } from "./estrellas";
+import { MiniCarta } from "./mini-carta";
+import { SinCuenta } from "./sin-cuenta";
+import { conectarSonido, sonar } from "./sonidos";
+import "./album-tcg.css";
+
+const RAREZAS: { id: Rareza; nombre: string; color: string }[] = [
+  { id: "normal", nombre: "Comunes", color: "#c9bdf5" },
+  { id: "rara", nombre: "Raras", color: "#4ff0c8" },
+  { id: "epica", nombre: "Épicas", color: "#ff5c8a" },
+  { id: "legendaria", nombre: "Legendarias", color: "#ffd27a" },
+];
+const COLOR = Object.fromEntries(RAREZAS.map((r) => [r.id, r.color])) as Record<Rareza, string>;
+const MUESTRAS: { id: Muestra; nombre: string }[] = [
+  { id: "todas", nombre: "Todas" },
+  { id: "tengo", nombre: "Las que tengo" },
+  { id: "faltan", nombre: "Las que faltan" },
+];
+/** Un arrastre más corto que esto es un toque. */
+const ARRASTRE_PX = 45;
+const ESPERA_PORTADA_MS = 500;
+
+function Bolsillo({ hueco, ver, activo }: Readonly<{ hueco: Hueco; ver: (h: Hueco) => void; activo: boolean }>) {
+  const { carta, copias = 0, maestria = 0, numero } = hueco;
+  const estilo = { "--color": COLOR[hueco.rareza] } as CSSProperties;
+  if (!carta) {
+    return (
+      <li className="alb-hueco" style={estilo}>
+        <span>{numero === null ? "Apoyo" : String(numero).padStart(3, "0")}</span>
+      </li>
+    );
+  }
+  return (
+    <li className="alb-carta" style={estilo} data-rareza={hueco.rareza}>
+      <button type="button" onClick={() => ver(hueco)} tabIndex={activo ? 0 : -1} aria-label={`Ver ${carta.nombre}, ${copias === 1 ? "1 copia" : `${copias} copias`}`}>
+        <MiniCarta def={carta} />
+      </button>
+      {copias > 1 ? <b aria-hidden="true">×{copias}</b> : null}
+      {maestria ? <Estrellas nivel={maestria} /> : null}
+    </li>
+  );
+}
+
+function Pagina({ huecos, n, ver, activo }: Readonly<{ huecos?: Hueco[]; n: number; ver: (h: Hueco) => void; activo: boolean }>) {
+  if (!huecos) {
+    return null;
+  }
+  const completa = huecos.length === HUECOS_POR_PAGINA && huecos.every((h) => h.carta);
+  return (
+    <div className="alb-pagina" data-completa={completa || undefined}>
+      <ul>
+        {huecos.map((h, i) => (
+          <Bolsillo key={i} hueco={h} ver={ver} activo={activo} />
+        ))}
+      </ul>
+      <p>{completa ? `Página ${n + 1} completa` : n + 1}</p>
+    </div>
+  );
+}
+
+/** Por delante de la primera hoja: la portada, que se abre al llegar. */
+function Portada() {
+  return (
+    <div className="alb-portada" aria-hidden="true">
+      <svg viewBox="-12 -16 24 32">
+        <path d="M0 -15Q2 -2 11 0Q2 2 0 15Q-2 2 -11 0Q-2 -2 0 -15Z" />
+      </svg>
+      <span>VTuberDex</span>
+    </div>
+  );
+}
+
+/** `vista` es el pliego abierto (-1 = cerrado). `doble`: dos páginas a la vez. */
+function Libro({ paginas, vista, doble, ver }: Readonly<{ paginas: Hueco[][]; vista: number; doble: boolean; ver: (h: Hueco) => void }>) {
+  // La hoja `k` está entre el pliego k-1 y el k: por delante, la página derecha del anterior; por detrás, la izquierda de este.
+  const hojas = [vista - 1, vista, vista + 1, vista + 2].filter((k) => k >= 0 && (doble ? 2 * k - 1 : k - 1) < paginas.length);
+  return (
+    <div className="alb-libro" data-doble={doble || undefined}>
+      {hojas.map((k) => {
+        const [frente, dorso] = doble ? [2 * k - 1, 2 * k] : [k - 1, -1];
+        const pasada = k <= vista;
+        return (
+          <div key={k} className="alb-hoja" data-pasada={pasada || undefined} style={{ "--z": pasada ? k - vista - 1 : vista - k } as CSSProperties}>
+            <div className="alb-cara" inert={pasada || k !== vista + 1}>
+              {frente < 0 ? <Portada /> : <Pagina huecos={paginas[frente]} n={frente} ver={ver} activo={k === vista + 1} />}
+            </div>
+            <div className="alb-cara alb-dorso" inert={k !== vista}>
+              <Pagina huecos={paginas[dorso]} n={dorso} ver={ver} activo={k === vista} />
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export function AlbumTcg() {
+  /** `undefined` = cargando, `null` = invitado. */
+  const [huecos, setHuecos] = useState<Hueco[] | null>();
+  const [error, setError] = useState<string | null>(null);
+  const [muestra, setMuestra] = useState<Muestra>("todas");
+  const [rareza, setRareza] = useState<Rareza | null>(null);
+  const [vista, setVista] = useState(0);
+  const [abierto, setAbierto] = useState(false);
+  const [doble, setDoble] = useState(true);
+  const [ampliada, setAmpliada] = useState<Hueco | null>(null);
+  const arrastre = useRef<number | null>(null);
+  const arrastrado = useRef(false);
+
+  useEffect(() => {
+    let vivo = true;
+    const soltar = conectarSonido();
+    const ancho = window.matchMedia("(min-width: 900px)");
+    const medir = () => {
+      setDoble(ancho.matches);
+      // El mismo sitio del álbum, contado en pliegos o en páginas.
+      setVista((v) => (ancho.matches ? Math.floor(v / 2) : v * 2));
+    };
+    setDoble(ancho.matches);
+    ancho.addEventListener("change", medir);
+    pedirCuenta<{ huecos: Hueco[] }>("GET", "/api/game/album")
+      .then((r) => vivo && setHuecos(r.huecos))
+      .catch((e: ErrorDeCuenta) => {
+        if (vivo && e.status === 401) {
+          setHuecos(null);
+        } else if (vivo) {
+          setError(e.message);
+        }
+      });
+    return () => {
+      vivo = false;
+      soltar();
+      ancho.removeEventListener("change", medir);
+    };
+  }, []);
+
+  const listo = Boolean(huecos);
+  useEffect(() => {
+    if (listo) {
+      const t = setTimeout(() => {
+        sonar("giro");
+        setAbierto(true);
+      }, ESPERA_PORTADA_MS);
+      return () => clearTimeout(t);
+    }
+  }, [listo]);
+
+  const avance = useMemo(() => avancePorRareza(huecos ?? []), [huecos]);
+  const paginas = useMemo(() => enPaginas(filtrar(huecos ?? [], muestra, rareza)), [huecos, muestra, rareza]);
+  const ultima = Math.max(0, Math.ceil(paginas.length / (doble ? 2 : 1)) - 1);
+
+  const ir = (a: number) => {
+    const destino = Math.min(ultima, Math.max(0, a));
+    if (destino !== vista) {
+      sonar("giro");
+      setVista(destino);
+    }
+  };
+  const irRef = useRef(ir);
+  useEffect(() => {
+    irRef.current = ir;
+  });
+  useEffect(() => {
+    const tecla = (e: KeyboardEvent) => {
+      const paso = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+      if (paso && !(e.target instanceof HTMLInputElement) && !document.querySelector('[role="dialog"]')) {
+        irRef.current(vista + paso);
+      }
+    };
+    window.addEventListener("keydown", tecla);
+    return () => window.removeEventListener("keydown", tecla);
+  }, [vista]);
+
+  if (huecos === null) {
+    return <SinCuenta titulo="Tu álbum de cartas" />;
+  }
+  const tengo = huecos?.filter((h) => h.carta).length ?? 0;
+  const elegir = (m: Muestra, r: Rareza | null) => {
+    setMuestra(m);
+    setRareza(r);
+    setVista(0);
+  };
+  return (
+    <main className="alb">
+      <header className="alb-cabecera">
+        <Link href="/game">Volver al juego</Link>
+        <h1>Álbum</h1>
+        {huecos ? (
+          <p>
+            <strong>{tengo}</strong> de {huecos.length} cartas
+          </p>
+        ) : null}
+      </header>
+      {error ? <p role="alert">{error}</p> : !huecos ? <p role="status">Abriendo el álbum…</p> : null}
+      {huecos ? (
+        <>
+          <div className="alb-filtros">
+            <div className="alb-rarezas" role="group" aria-label="Rareza">
+              {RAREZAS.filter((r) => avance[r.id].total).map((r) => (
+                <button key={r.id} type="button" aria-pressed={rareza === r.id} style={{ "--color": r.color, "--p": avance[r.id].tengo / avance[r.id].total } as CSSProperties} onClick={() => elegir(muestra, rareza === r.id ? null : r.id)}>
+                  {r.nombre}
+                  <span>
+                    {avance[r.id].tengo} de {avance[r.id].total}
+                  </span>
+                </button>
+              ))}
+            </div>
+            <div className="alb-muestra" role="group" aria-label="Qué cartas ver">
+              {MUESTRAS.map((m) => (
+                <button key={m.id} type="button" aria-pressed={muestra === m.id} onClick={() => elegir(m.id, rareza)}>
+                  {m.nombre}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {paginas.length ? (
+            <>
+              <div
+                className="alb-mesa"
+                onPointerDown={(e) => {
+                  arrastre.current = e.clientX;
+                  arrastrado.current = false;
+                }}
+                onPointerUp={(e) => {
+                  const dx = arrastre.current === null ? 0 : e.clientX - arrastre.current;
+                  arrastre.current = null;
+                  if (Math.abs(dx) > ARRASTRE_PX) {
+                    arrastrado.current = true;
+                    ir(vista + (dx < 0 ? 1 : -1));
+                  }
+                }}
+                onPointerCancel={() => {
+                  arrastre.current = null;
+                }}
+                onClickCapture={(e) => {
+                  // Pasar la página arrastrando sobre una carta no la abre.
+                  if (arrastrado.current) {
+                    arrastrado.current = false;
+                    e.stopPropagation();
+                  }
+                }}
+              >
+                <Libro key={`${muestra}-${rareza}-${doble}`} paginas={paginas} vista={abierto ? vista : -1} doble={doble} ver={setAmpliada} />
+              </div>
+              <nav className="alb-paso" aria-label="Páginas del álbum">
+                <button type="button" onClick={() => ir(vista - 1)} disabled={vista === 0} aria-label="Página anterior">
+                  <svg viewBox="0 0 24 24" width="22" aria-hidden="true"><path d="M15 4l-8 8 8 8" /></svg>
+                </button>
+                <input type="range" min={0} max={ultima} value={vista} onChange={(e) => ir(Number(e.target.value))} aria-label="Ir a una página" aria-valuetext={`${vista + 1} de ${ultima + 1}`} />
+                <button type="button" onClick={() => ir(vista + 1)} disabled={vista === ultima} aria-label="Página siguiente">
+                  <svg viewBox="0 0 24 24" width="22" aria-hidden="true"><path d="M9 4l8 8-8 8" /></svg>
+                </button>
+              </nav>
+            </>
+          ) : (
+            <p className="alb-nada">{muestra === "faltan" ? "No te falta ninguna de estas. Colección completa." : "Todavía no tienes ninguna de estas. Salen en los sobres."}</p>
+          )}
+        </>
+      ) : null}
+      {ampliada?.carta ? (
+        <CartaAmpliada def={ampliada.carta} cerrar={() => setAmpliada(null)} nota={ampliada.copias === 1 ? "Tienes 1 copia" : `Tienes ${ampliada.copias} copias`} />
+      ) : null}
+    </main>
+  );
+}

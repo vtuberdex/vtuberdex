@@ -29,6 +29,7 @@ import {
 import { sobresDeCuenta } from "@/server/src/tcg-sobres.mjs";
 import { anularToken, consumirToken, crearToken, envioPermitido } from "@/server/src/verificacion.mjs";
 
+import { albumDe } from "./album";
 import { abrirSobreDe, cartasDeLaColeccion, catalogo, coleccionDe } from "./coleccion";
 import { perfilDe } from "./perfil";
 import { progresoDeCuenta } from "./progreso";
@@ -212,6 +213,14 @@ export function verColeccion(request: Request): Promise<Response> {
   return atender(request, async () => {
     const yo = await quienEs(request);
     return yo ? responder(await cartasDeLaColeccion(yo)) : SIN_SESION();
+  });
+}
+
+/** Todas las cartas del juego en orden, con las que tiene puestas. */
+export function verAlbum(request: Request): Promise<Response> {
+  return atender(request, async () => {
+    const yo = await quienEs(request);
+    return yo ? responder({ huecos: await albumDe(yo) }) : SIN_SESION();
   });
 }
 

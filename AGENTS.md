@@ -320,6 +320,9 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   VTuber bajado a la mesa da 1 punto por partida y otro si se gana (niveles a 5, 15, 40, 80 y 150); la maestría NO da sobres, porque una partida
   hace avanzar unas diez cartas a la vez. «Tu carta con los demás» excluye siempre lo propio. Ver un perfil pide cuenta, y la ficha pública del
   sitio no lo enlaza mientras el juego siga sin enlaces.
+- **Álbum** (`/game/album`, `lib/tcg/album.ts`, `album-tcg.tsx`): un hueco por carta del juego, 9 por página. De las que faltan el servidor solo
+  manda número y rareza, nunca qué carta es (no reparte el catálogo). Cada hoja es un nodo con dos caras que gira por el lomo y solo se montan
+  las vecinas: así las cartas no se repintan a mitad del giro.
 - **Subfacciones** (`lib/tcg/facciones.ts`, mad 2026-12-16): misma regla que el catálogo (`tieneFaccion`): una subfacción CUENTA
   COMO SU MADRE. `cargarFichasTcg` manda en cada facción sus `madres` (`subfaccionesDe`, `faction.parent_id`) y `cartaDeFicha` guarda en
   `DefCarta.facciones` el LINAJE (facciones + madres), así que motor, IA y efectos comparan cruzando linajes sin saber de jerarquías:
