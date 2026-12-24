@@ -5,7 +5,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 
 import type { DefCarta } from "@/lib/tcg/tipos";
 
-import { ALTO, ANCHO, dibujarCarta, dibujarDorso } from "./dibujar-carta";
+import { ALTO, ANCHO, dibujarCarta, dibujarDorso, type Vivo } from "./dibujar-carta";
 import { imagenesDeCarta } from "./imagenes";
 
 /**
@@ -14,7 +14,8 @@ import { imagenesDeCarta } from "./imagenes";
  */
 const ESCALA_MINI = 1;
 
-export function MiniCarta({ def }: { def: DefCarta }) {
+/** `vivo`: cómo está en la mesa; se dibuja con la cara de mesa, de números grandes. */
+export function MiniCarta({ def, vivo }: { def: DefCarta; vivo?: Vivo }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [, setCargadas] = useState(0);
   // Antes de pintar la página: si no, la carta aparece un instante en blanco (se nota en el álbum y los sobres).
@@ -24,7 +25,7 @@ export function MiniCarta({ def }: { def: DefCarta }) {
       return;
     }
     const imgs = imagenesDeCarta(def, () => setCargadas((n) => n + 1));
-    dibujarCarta(c.getContext("2d") as CanvasRenderingContext2D, def, imgs, undefined, ESCALA_MINI);
+    dibujarCarta(c.getContext("2d") as CanvasRenderingContext2D, def, imgs, vivo, ESCALA_MINI, vivo ? "mesa" : "completa");
   });
   return (
     <canvas

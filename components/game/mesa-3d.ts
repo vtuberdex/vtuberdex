@@ -15,7 +15,7 @@
  */
 import * as THREE from "three";
 
-import { ataqueEfectivo, blancosDeAtaque, bloqueantes, defDe, estadosVisibles, rival as rivalDe } from "@/lib/tcg/motor";
+import { ataqueEfectivo, blancosDeAtaque, defDe } from "@/lib/tcg/motor";
 import type { Estado, Evento } from "@/lib/tcg/tipos";
 
 import { ALTO, ANCHO, dibujarCarta, dibujarDorso } from "./dibujar-carta";
@@ -25,6 +25,7 @@ import { Magia } from "./magia-3d";
 import { crearEscritorio } from "./escritorio-3d";
 import { imagenesDeCarta, imagenLista } from "./imagenes";
 import { curvaVuelo, duracionVuelo, type Ruta } from "./vuelo";
+import { vivoEnMesa } from "./vivo";
 
 type Vuelo = {
   ruta: Ruta;
@@ -582,15 +583,7 @@ export class MesaTres {
     if (o.puesto.zona === "mesa") {
       const v = e.jugadores[o.puesto.dueno].mesa.find((x) => x.uid === o.uid);
       if (v) {
-        vivo = {
-          salud: v.salud,
-          ataque: v.ataque + v.ataqueTemporal,
-          defensa: v.defensa,
-          base: { salud: def.salud, ataque: def.ataque, defensa: def.defensa },
-          reposo: e.activo !== o.puesto.dueno ? null : v.agotado ? "agotado" : v.enPreparacion ? "preparando" : null,
-          bloqueo: this.estadoDeBloqueo(o.puesto.dueno, v.uid),
-          estados: estadosVisibles(e, v),
-        };
+        vivo = vivoEnMesa(e, o.puesto.dueno, v, this.ui.arrastrando);
       }
     }
     const arte = imagenLista(def.imagen);
@@ -605,27 +598,6 @@ export class MesaTres {
     const ctx = o.lienzo.getContext("2d") as CanvasRenderingContext2D;
     dibujarCarta(ctx, def, imagenesDeCarta(def, () => this.repintarTodo()), vivo, ESCALA_TEXTURA, modo);
     o.textura.needsUpdate = true;
-  }
-
-  /**
-   * Marco de metal: en el lado que NO juega, los bloqueantes (VTubers sin agotar) que protegen a
-   * su dueño. Mientras arrastras un ataque, los que puedes golpear se doran.
-   */
-  private estadoDeBloqueo(dueno: 0 | 1, uid: string): "elegible" | "no" | "listo" | "sin" | null {
-    const e = this.estado;
-    if (!e || e.fase !== "juego") {
-      return null;
-    }
-    const atacante = e.pendiente?.tipo === "respuesta" ? e.pendiente.atacante : this.ui.arrastrando;
-    const activo = e.pendiente?.tipo === "respuesta" ? rivalDe(e.pendiente.defensor) : e.activo;
-    if (activo === dueno) {
-      return null;
-    }
-    if (!bloqueantes(e, dueno).some((v) => v.uid === uid)) {
-      return "sin";
-    }
-    const enMesaPropia = atacante ? e.jugadores[activo].mesa.some((v) => v.uid === atacante) : false;
-    return enMesaPropia && atacante && blancosDeAtaque(e, atacante).includes(uid) ? "elegible" : "listo";
   }
 
   private repintarTodo() {

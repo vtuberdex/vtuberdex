@@ -85,7 +85,7 @@ export const es = {
   "libro.anterior": "Página anterior",
   "libro.siguiente": "Página siguiente",
   "libro.pagina": "Página {page} de {total}",
-  "libro.noDisponible": "No se pudo mostrar el libro 3D.",
+  "libro.plano": "Tu navegador no puede mostrar el 3D, así que ves las cartas planas. Activa la aceleración por hardware en sus ajustes y reinícialo.",
   "libro.recargar": "Recargar",
 
   "detalle.noEncontrado": "VTuber no encontrado",

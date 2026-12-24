@@ -9,6 +9,7 @@
  * se vea cada jugada. La partida se crea en un efecto (semilla del navegador): el HTML del
  * servidor no puede depender del azar o la hidratación no coincidiría.
  */
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -38,6 +39,9 @@ import { SelectorEleccion } from "./selector-eleccion";
 import { imagenesDeCarta } from "./imagenes";
 import type { MesaTres } from "./mesa-3d";
 import { conectarSonido, detenerCierre, fijarSilencio, silenciado, sonarEventos, sonarInteraccion } from "./sonidos";
+
+/** La mesa sin WebGL: solo se baja donde la 3D no pudo abrirse. */
+const MesaPlana = dynamic(() => import("./mesa-plana").then((m) => m.MesaPlana), { ssr: false });
 
 /** localStorage: "no" si el jugador ocultó los tips (guía de jugada y tutorial). */
 const CLAVE_TIPS = "tcg-tips";
@@ -369,7 +373,8 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir, nivel = "
   const [golpes, setGolpes] = useState<[{ n: number; clave: number } | null, { n: number; clave: number } | null]>([null, null]);
   const [ayuda, setAyuda] = useState(false);
   const [registro, setRegistro] = useState(false);
-  const [errorWebgl, setErrorWebgl] = useState(false);
+  /** `plana`: sin WebGL se juega en 2D. `error`: no se pudo bajar la mesa. */
+  const [respaldo, setRespaldo] = useState<"plana" | "error" | null>(null);
   const contenedor = useRef<HTMLDivElement>(null);
   const mesa = useRef<MesaTres | null>(null);
   const estadoRef = useRef<Estado | null>(null);
@@ -645,11 +650,11 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir, nivel = "
             };
           }
         } catch (error) {
-          console.error("[game] sin WebGL", error);
-          setErrorWebgl(true);
+          console.warn("[game] sin WebGL: mesa en 2D", error);
+          setRespaldo("plana");
         }
       })
-      .catch(() => setErrorWebgl(true));
+      .catch(() => !cancelado && setRespaldo("error"));
     return () => {
       cancelado = true;
       mesa.current?.destruir();
@@ -752,10 +757,11 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir, nivel = "
 
       {gesto ? <ManoGuia key={`${gesto.carta}>${gesto.hasta}`} mesa={mesa} {...gesto} /> : null}
 
-      {errorWebgl ? (
+      {respaldo === "plana" && estado ? <MesaPlana estado={estado} aplicar={aplicar} inspeccionar={setInspeccion} /> : null}
+      {respaldo === "error" ? (
         <Pantalla>
-          <h1 className="text-2xl font-black">No se pudo abrir la mesa 3D</h1>
-          <p className="max-w-md text-slate-300">El juego necesita WebGL. Prueba con otro navegador o activa la aceleración por hardware.</p>
+          <h1 className="text-2xl font-black">No se pudo cargar la mesa</h1>
+          <p className="max-w-md text-slate-300">Revisa tu conexión y recarga la página.</p>
         </Pantalla>
       ) : null}
 

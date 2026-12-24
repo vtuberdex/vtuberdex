@@ -9,7 +9,7 @@
 import { Component, type ReactNode } from "react";
 
 export class WebGLBoundary extends Component<
-  { fallback: ReactNode; children: ReactNode },
+  { fallback: ReactNode; children: ReactNode; /** Para quien tiene que cambiar algo más que el hueco de la escena. */ alFallar?: () => void },
   { failed: boolean }
 > {
   state = { failed: false };
@@ -18,6 +18,7 @@ export class WebGLBoundary extends Component<
   }
   componentDidCatch(error: unknown) {
     console.warn("[holo-card] fallo al dibujar la escena 3D", error);
+    this.props.alFallar?.();
   }
   render() {
     return this.state.failed ? this.props.fallback : this.props.children;
