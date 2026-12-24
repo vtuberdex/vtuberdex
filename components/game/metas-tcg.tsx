@@ -2,7 +2,7 @@
 /** Panel del menú con lo que da sobres hoy: racha, primera victoria, misiones y evento de la semana. */
 import type { CSSProperties } from "react";
 
-import { DIAS_DE_RACHA, SOBRES_POR_EVENTO, type Avance, type Progreso } from "@/lib/tcg/misiones";
+import { DIAS_DE_RACHA, type Avance, type Progreso } from "@/lib/tcg/misiones";
 
 import "./metas-tcg.css";
 
@@ -80,7 +80,7 @@ export function MetasTcg({ progreso }: { progreso: Progreso }) {
             {evento.nombre}
             <small>{evento.diasRestantes === 1 ? "Termina hoy" : `Quedan ${evento.diasRestantes} días`}</small>
           </h2>
-          {premio(evento.hecho >= evento.meta, SOBRES_POR_EVENTO)}
+          {premio(evento.hecho >= evento.meta, evento.sobres)}
         </div>
         <ul>
           <Meta avance={evento} />

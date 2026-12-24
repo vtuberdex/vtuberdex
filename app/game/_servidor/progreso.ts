@@ -3,9 +3,10 @@
 import { ejecutorDeSolicitudes } from "@/lib/solicitudes.mjs";
 import { origenesDelJefe } from "@/lib/tcg/jefe";
 import { nivelRecien, type Uso } from "@/lib/tcg/maestria";
-import { lunesDe, premiosDe, progresoDe, type Logro, type PartidaAnotada, type Progreso } from "@/lib/tcg/misiones";
+import { lunesDe, premiosDe, progresoDe, type Logro, type MetasPropias, type PartidaAnotada, type Progreso } from "@/lib/tcg/misiones";
 import { DIVISIONES, marcaDe, nivelDeDivision, temporadaDe, type DiaDeJuego } from "@/lib/tcg/temporadas";
 import type { PartidaDeSala } from "@/lib/tcg/salas";
+import { metasDelDia } from "@/server/src/tcg-metas.mjs";
 import { anotarPartida, cartasJugadas, diasJugados, partidasDesde } from "@/server/src/tcg-partidas.mjs";
 import { darSobre, origenesPorDar } from "@/server/src/tcg-sobres.mjs";
 
@@ -19,7 +20,7 @@ const MAESTRIAS_A_LA_VEZ = 3;
 export async function progresoDeCuenta(cuenta: string, hoy = hoyEnElJuego()): Promise<Progreso> {
   const e = await ejecutorDeSolicitudes();
   const partidas = (await partidasDesde(e, cuenta, lunesDe(hoy))) as PartidaAnotada[];
-  return progresoDe(partidas, await diasJugados(e, cuenta), hoy);
+  return progresoDe(partidas, await diasJugados(e, cuenta), hoy, (await metasDelDia(e, hoy)) as MetasPropias);
 }
 
 /** Anota la partida y da los sobres de las metas que cumplió. Devuelve lo que consiguió. Repetirla no da nada dos veces. */

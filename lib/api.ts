@@ -22,6 +22,7 @@ import type {
 import { searchParamsToQuery } from "@/lib/query";
 import { asegurarSesion } from "@/lib/sesion-cliente";
 import type { FichaTcg } from "@/lib/tcg/cartas";
+import type { EventoSemanal, Meta } from "@/lib/tcg/misiones";
 
 /**
  * Base de la API.
@@ -504,6 +505,11 @@ export interface BalanceTcg {
   jugadores: number;
   cartas: CartaDeBalance[];
 }
+
+/** Un evento de la semana preparado en el mantenedor (`server/src/tcg-metas.mjs`). `semana` es su lunes. */
+export type EventoTcgAdmin = EventoSemanal & { semana: string };
+/** `misiones` son las que valen mañana; `null` = las de siempre. */
+export type MetasTcgAdmin = { hoy: string; eventos: EventoTcgAdmin[]; misionesHoy: Meta[] | null; misiones: Meta[] | null };
 
 /** Tipos de carta que se crean en el mantenedor («hechizo» = Canje). */
 export type TipoCartaCreada = "vtuber" | "arma" | "escenario" | "hechizo";
@@ -1064,6 +1070,18 @@ export const api = {
   },
   balanceTcg(token: string, dias: number) {
     return request<BalanceTcg>(`/api/admin/tcg/balance?dias=${dias}`, { headers: bearer(token) });
+  },
+  metasTcg(token: string) {
+    return request<MetasTcgAdmin>("/api/admin/tcg/metas", { headers: bearer(token) });
+  },
+  guardarEventoTcg(token: string, semana: string, evento: EventoSemanal) {
+    return request<MetasTcgAdmin>(`/api/admin/tcg/metas/evento/${semana}`, { method: "PUT", headers: bearer(token), body: JSON.stringify(evento) });
+  },
+  quitarEventoTcg(token: string, semana: string) {
+    return request<MetasTcgAdmin>(`/api/admin/tcg/metas/evento/${semana}`, { method: "DELETE", headers: bearer(token) });
+  },
+  guardarMisionesTcg(token: string, misiones: Meta[]) {
+    return request<MetasTcgAdmin>("/api/admin/tcg/metas/misiones", { method: "PUT", headers: bearer(token), body: JSON.stringify({ misiones }) });
   },
   /** Mantenedor: habilidades del TCG y a qué cartas están asignadas. */
   tcg(token: string) {
