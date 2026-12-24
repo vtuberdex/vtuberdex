@@ -47,6 +47,7 @@ function Podio({ filas }: { filas: FilaDeTabla[] }) {
             <span className="cla-peana">
               <b>{f.puesto}</b>
               <strong>{f.nombre}</strong>
+              {f.titulo ? <i>{f.titulo}</i> : null}
               <span>{fans(f.fans)}</span>
             </span>
           </Link>
@@ -63,6 +64,7 @@ function Fila({ f, tope }: { f: FilaDeTabla; tope: number }) {
       <td>{f.puesto}</td>
       <th scope="row">
         <Link href={`/game/perfil/${encodeURIComponent(f.slug)}`}>{f.nombre}</Link>
+        {f.titulo ? <i>{f.titulo}</i> : null}
       </th>
       <td className="cla-division">{d.nombre}</td>
       <td>{f.victorias}</td>

@@ -11,8 +11,8 @@ import type { Conteo, Metrica } from "./conteo";
 
 export type PartidaAnotada = { dia: string; resultado: "victoria" | "derrota" | "empate"; conteo: Conteo };
 
-/** Algo que se consigue al terminar una partida: una meta que dio sobre, un nivel de maestría o los fans de la temporada. */
-export type Logro = { tipo: "sobre" | "maestria" | "fans"; texto: string };
+/** Algo que se consigue al terminar una partida: una meta que dio sobre, un nivel de maestría, los fans de la temporada o un título. */
+export type Logro = { tipo: "sobre" | "maestria" | "fans" | "titulo"; texto: string };
 
 type Meta = { id: string; texto: string; metrica: Metrica | "duelos" | "victorias"; meta: number };
 export type Avance = { id: string; texto: string; meta: number; hecho: number };
@@ -86,6 +86,23 @@ export function rachaDe(dias: string[], hoy: string): number {
     dia = sumarDias(dia, -1);
   }
   return n;
+}
+
+/** Su mejor marca de días seguidos. `dias` puede venir en cualquier orden. */
+export function mejorRachaDe(dias: string[]): number {
+  const jugados = new Set(dias);
+  let mejor = 0;
+  for (const dia of jugados) {
+    // Solo se cuenta desde el primer día de cada racha.
+    if (!jugados.has(sumarDias(dia, -1))) {
+      let n = 1;
+      while (jugados.has(sumarDias(dia, n))) {
+        n += 1;
+      }
+      mejor = Math.max(mejor, n);
+    }
+  }
+  return mejor;
 }
 
 export type Progreso = {

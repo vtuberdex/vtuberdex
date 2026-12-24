@@ -204,7 +204,7 @@ function Particulas({ resultado }: { resultado: Resultado }) {
 /** Cierre de partida local y en sala. El diálogo mantiene el foco fuera de la mesa. */
 export function FinalTcg({ ganador, turno, motivo, revancha, subir, salir, premio, logros = [], cartel }: Props) {
   const dialogo = useRef<HTMLDialogElement>(null);
-  const masSobres = logros.some((l) => l.tipo === "sobre");
+  const masSobres = logros.some((l) => l.tipo === "sobre" || (l.tipo === "titulo" && l.texto.endsWith("un sobre")));
   const resultado = ganador === 0 ? "victoria" : ganador === 1 ? "derrota" : "empate";
   useEffect(() => {
     const nodo = dialogo.current;
@@ -225,7 +225,7 @@ export function FinalTcg({ ganador, turno, motivo, revancha, subir, salir, premi
           <ul className="vtd-logros" aria-label="Lo que conseguiste">
             {logros.map((l, i) => (
               <li key={l.texto} data-tipo={l.tipo} style={{"--i": i} as CSSProperties}>
-                {l.tipo === "fans" ? null : l.tipo === "sobre" ? <SobreSvg ancho={20}/> : <svg viewBox="-12 -16 24 32" width="18" aria-hidden="true"><path d={estrella} fill="currentColor"/></svg>}
+                {l.tipo === "fans" || l.tipo === "titulo" ? null : l.tipo === "sobre" ? <SobreSvg ancho={20}/> : <svg viewBox="-12 -16 24 32" width="18" aria-hidden="true"><path d={estrella} fill="currentColor"/></svg>}
                 {l.texto}
               </li>
             ))}

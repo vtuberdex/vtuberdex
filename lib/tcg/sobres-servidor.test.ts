@@ -53,7 +53,7 @@ import { POST as duelo } from "@/app/api/game/duelo/route";
 import { POST as contraIa } from "@/app/api/game/ia/route";
 import { GET as verAlbum } from "@/app/api/game/album/route";
 import { GET as verClasificacion } from "@/app/api/game/clasificacion/route";
-import { GET as verPerfil } from "@/app/api/game/perfil/route";
+import { GET as verPerfil, POST as cambiarPerfil } from "@/app/api/game/perfil/route";
 import { POST as crear } from "@/app/api/game/salas/route";
 import { DELETE as dejar, GET as preguntar, POST as entrarEnSala } from "@/app/api/game/salas/[codigo]/route";
 import { POST as terminarTutorial } from "@/app/api/game/tutorial/route";
@@ -201,6 +201,14 @@ describe("cartas que salen del juego (grado 1 y Black Label)", () => {
   });
 });
 
+/** Lo que consigue quien gana su primer duelo. */
+const DE_ESTRENO = [
+  { tipo: "fans", texto: "+30 fans" },
+  { tipo: "sobre", texto: "Primera victoria del día" },
+  { tipo: "titulo", texto: "Título «Recién debutado»" },
+  { tipo: "titulo", texto: "Título «Primer clip»" },
+];
+
 describe("ganar el Duelo Aleatorio", () => {
   /** Duelo entre dos cuentas donde el segundo abandona ya avanzada la partida. */
   async function ganado(ana: string, beto: string) {
@@ -219,9 +227,9 @@ describe("ganar el Duelo Aleatorio", () => {
     const d = await ganado(ana.cookie, beto.cookie);
     await d.rendirse();
     expect((await json(verCuenta(pedir("GET", ana.cookie)))).sobres).toHaveLength(2);
-    expect(await d.mirar(d.a.token)).toMatchObject({ premio: "dado", logros: [{ tipo: "fans", texto: "+30 fans" }, { tipo: "sobre", texto: "Primera victoria del día" }] });
+    expect(await d.mirar(d.a.token)).toMatchObject({ premio: "dado", logros: DE_ESTRENO });
     const deBeto = await d.mirar(d.b.token);
-    expect([deBeto.premio, deBeto.logros]).toEqual([undefined, [{ tipo: "fans", texto: "+5 fans" }]]);
+    expect([deBeto.premio, deBeto.logros]).toEqual([undefined, [{ tipo: "fans", texto: "+5 fans" }, { tipo: "titulo", texto: "Título «Recién debutado»" }]]);
     const cuenta = await json(verCuenta(pedir("GET", ana.cookie)));
     expect(cuenta.sobres).toHaveLength(2);
     expect(cuenta.progreso).toMatchObject({ primeraVictoria: true, racha: { dias: 1, hoy: true } });
@@ -252,7 +260,7 @@ describe("ganar el Duelo Aleatorio", () => {
       const v = (await json(preguntar(pedir("GET", "", undefined, token), { params: Promise.resolve({ codigo }) }))) as VistaDeSala;
       return { premio: v.premio, logros: v.logros?.filter((l) => l.tipo !== "maestria").map((l) => l.texto) };
     };
-    expect(await ganar("facil")).toEqual({ premio: "facil", logros: ["+10 fans", "Primera victoria del día"] });
+    expect(await ganar("facil")).toEqual({ premio: "facil", logros: ["+10 fans", "Primera victoria del día", "Título «Recién debutado»", "Título «Primer clip»"] });
     expect(await ganar("normal")).toMatchObject({ premio: "dado", logros: expect.arrayContaining(["+15 fans"]) });
     expect(await ganar("dificil")).toMatchObject({ premio: "dado", logros: expect.arrayContaining(["+20 fans"]) });
     expect((await contraIa(pedir("POST", "", { nivel: "normal" }))).status).toBe(401);
@@ -296,7 +304,7 @@ describe("ganar el Duelo Aleatorio", () => {
     await d.rendirse();
     expect(await d.mirar(d.a.token)).toMatchObject({ premio: "pendiente", logros: null });
     h.falla = false;
-    expect(await d.mirar(d.a.token)).toMatchObject({ premio: "dado", logros: [{ tipo: "fans", texto: "+30 fans" }, { tipo: "sobre", texto: "Primera victoria del día" }] });
+    expect(await d.mirar(d.a.token)).toMatchObject({ premio: "dado", logros: DE_ESTRENO });
     expect((await json(verCuenta(pedir("GET", ana.cookie)))).sobres).toHaveLength(2);
     vi.restoreAllMocks();
   });
@@ -328,10 +336,42 @@ describe("temporadas", () => {
     }
     const primera = await json(verCuenta(pedir("GET", ana.cookie)));
     expect(primera.cierre).toEqual({ temporada: "2026-01", division: "Indie", sobres: 1 });
-    expect(primera.sobres).toHaveLength(1);
+    // Uno por la división y otro por el logro de cerrar en el podio.
+    expect(primera.sobres).toHaveLength(2);
+    expect(primera.logros).toContainEqual({ titulo: "Sangre de podio", sobre: true });
     const segunda = await json(verCuenta(pedir("GET", ana.cookie)));
     expect(segunda.cierre).toBeUndefined();
-    expect(segunda.sobres).toHaveLength(1);
+    expect(segunda.logros).toBeUndefined();
+    expect(segunda.sobres).toHaveLength(2);
+  });
+});
+
+describe("logros", () => {
+  test("solo se lleva el título de un logro conseguido, y sale en el perfil y en la clasificación", async () => {
+    const ana = await cuentaDe(1005);
+    await anotarPartida(h.e, { duelo: "d1", cuenta: ana.cuenta, dia: hoyEnElJuego(), resultado: "victoria", ia: 0, turnos: 20, conteo: {}, cartas: [] });
+    expect((await json(verCuenta(pedir("GET", ana.cookie)))).logros).toEqual([
+      { titulo: "Recién debutado", sobre: false },
+      { titulo: "Primer clip", sobre: false },
+    ]);
+    expect((await cambiarPerfil(pedir("POST", ana.cookie, { titulo: "veterano" }))).status).toBe(403);
+    expect((await cambiarPerfil(pedir("POST", "", { titulo: "clip" }))).status).toBe(401);
+    expect(await json(cambiarPerfil(pedir("POST", ana.cookie, { titulo: "clip" })))).toEqual({ titulo: "clip" });
+    const { perfil } = await json(verPerfil(pedir("GET", ana.cookie)));
+    expect(perfil.titulo).toBe("clip");
+    expect(perfil.logros.filter((l: { desde: number | null }) => l.desde).map((l: { id: string }) => l.id).sort()).toEqual(["clip", "debut"]);
+    expect((await json(verClasificacion(pedir("GET")))).tabla[0]).toMatchObject({ nombre: "V5", titulo: "Primer clip" });
+    expect(await json(cambiarPerfil(pedir("POST", ana.cookie, { titulo: null })))).toEqual({ titulo: null });
+  });
+
+  test("un logro con sobre lo da una sola vez", async () => {
+    const ana = await cuentaDe(1005);
+    for (let i = 0; i < 25; i++) {
+      await anotarPartida(h.e, { duelo: `d${i}`, cuenta: ana.cuenta, dia: "2026-12-01", resultado: i % 2 ? "victoria" : "derrota", ia: 2, turnos: 20, conteo: { dano: 40, hiatus: 1 }, cartas: [] });
+    }
+    // Líder de raid: 25 × 40 PV.
+    expect((await json(verCuenta(pedir("GET", ana.cookie)))).sobres).toHaveLength(1);
+    expect((await json(verCuenta(pedir("GET", ana.cookie)))).sobres).toHaveLength(1);
   });
 });
 

@@ -1,5 +1,5 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 vi.mock("./mini-carta", () => ({ MiniCarta: () => null }));
@@ -27,6 +27,11 @@ const perfil = {
   empates: 0,
   rachas: { actual: 2, mejor: 2 },
   temporada: { temporada: "2026-12", fans: 120, puesto: 4 },
+  titulo: null,
+  logros: [
+    { id: "clip", titulo: "Primer clip", texto: "Gana un duelo", meta: 1, hecho: 1, desde: 5 },
+    { id: "habitual", titulo: "De la casa", texto: "Gana 25 duelos", meta: 25, hecho: 9, desde: null, sobre: true },
+  ],
   medallas: [{ temporada: "2026-11", puesto: 1 }],
   ultimas: ["derrota", "victoria", "victoria"],
   cartas: [{ carta, partidas: 10, victorias: 6, puntos: 16, nivel: 2, siguiente: 40 }],
@@ -44,6 +49,19 @@ test("enseña la marca, la carta propia con los demás y la maestría", async ()
   expect(screen.getByText(/jugador más la tiene/)).toBeTruthy();
   expect(screen.getByRole("img", { name: "Maestría 2 de 5" })).toBeTruthy();
   expect(screen.getByText("24 puntos para otra")).toBeTruthy();
+});
+
+test("tocar un logro conseguido pone su título; los que faltan solo enseñan cuánto llevan", async () => {
+  respuesta = Response.json({ nombre: "Luna", slug: "luna", propio: true, perfil });
+  render(<PerfilTcg />);
+  const insignia = await screen.findByRole("button", { name: /Primer clip/ });
+  expect(screen.queryByRole("button", { name: /De la casa/ })).toBeNull();
+  expect(screen.getByText("9 de 25")).toBeTruthy();
+  respuesta = Response.json({ titulo: "clip" });
+  fireEvent.click(insignia);
+  expect(insignia.getAttribute("aria-pressed")).toBe("true");
+  expect(pedido).toHaveBeenLastCalledWith("/api/game/perfil");
+  expect(screen.getAllByText("Primer clip")).toHaveLength(2);
 });
 
 test("el de otro se pide por su slug; sin sesión invita a entrar", async () => {

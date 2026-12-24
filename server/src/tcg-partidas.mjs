@@ -130,3 +130,13 @@ export async function duelosDesde(ejecutor, desde) {
     jugadores: Number(jugadores.rows[0].n),
   };
 }
+
+/** Lo que suma una cuenta en todos sus duelos: PV quitados y VTubers rivales al Hiatus. */
+export async function sumaDeConteos(ejecutor, cuenta) {
+  const e = await conTablas(ejecutor);
+  const { rows } = await e.execute(
+    "SELECT SUM(json_extract(conteo, '$.dano')) AS dano, SUM(json_extract(conteo, '$.hiatus')) AS hiatus FROM tcg_partida WHERE cuenta = ?",
+    [cuenta],
+  );
+  return { dano: Number(rows[0].dano ?? 0), hiatus: Number(rows[0].hiatus ?? 0) };
+}
