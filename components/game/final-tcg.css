@@ -184,6 +184,18 @@
   font: 500 clamp(14px,2dvh,18px)/1.45 system-ui,sans-serif;
   animation: vtd-subir .52s 1.03s both;
 }
+.vtd-premio {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: clamp(8px,1.8dvh,18px);
+  color: #e4dcfb;
+  font: 500 clamp(14px,1.9dvh,17px)/1.4 system-ui,sans-serif;
+  animation: vtd-subir .5s 1.15s both;
+}
+.vtd-premio p { margin: 0; max-width: 32em; }
+.vtd-premio[data-premio=dado] { color: #ffe9b0; font-weight: 750; font-size: clamp(17px,2.5dvh,23px); }
+.vtd-premio svg { filter: drop-shadow(0 6px 14px #ffae4866); animation: vtd-sobre .9s 1.25s cubic-bezier(.2,1.3,.4,1) both; }
 .vtd-acciones {
   display: flex;
   justify-content: center;
@@ -193,7 +205,9 @@
   animation: vtd-subir .4s .25s both;
 }
 .vtd-acciones:focus-within:has(:focus-visible) { animation: none; }
-.vtd-acciones button {
+.vtd-acciones button, .vtd-acciones a {
+  display: grid;
+  place-items: center;
   border-radius: 99px;
   border: 1px solid #c9bdf58f;
   min-height: 46px;
@@ -204,14 +218,14 @@
   cursor: pointer;
   transition: transform .2s, filter .2s;
 }
-.vtd-acciones button:first-child {
+.vtd-acciones > :first-child {
   background: linear-gradient(#acffef,#4ff0c8);
   border-color: #bbfff0;
   color: #110d28;
   box-shadow: 0 3px #198879,0 0 28px #40ffc344;
 }
-.vtd-acciones button:hover { transform: translateY(-3px); filter: brightness(1.13); }
-.vtd-acciones button:focus-visible { outline: 3px solid white; outline-offset: 5px; }
+.vtd-acciones > :hover { transform: translateY(-3px); filter: brightness(1.13); }
+.vtd-acciones > :focus-visible { outline: 3px solid white; outline-offset: 5px; }
 @keyframes vtd-oscurecer { from { opacity: 0 } }
 @keyframes vtd-impacto { 0%,100% { opacity: 0 } 14% { opacity: .56 } }
 @keyframes vtd-rayos { from { opacity: 0; transform: scale(.45) } 36% { opacity: 1 } to { opacity: .52; transform: scale(1.1) } }
@@ -239,6 +253,7 @@
 @keyframes vtd-titulo { from { opacity: 0; transform: scale(1.7) translateY(-20%) } 39% {opacity: 1;transform: scale(.93)} 68% {transform: scale(1.035)} }
 @keyframes vtd-reflejo { from {background-position: 135% 0,0 0} to {background-position: -35% 0,0 0} }
 @keyframes vtd-corte { from {opacity: 0;transform: translateY(-18px);clip-path: inset(45% 0)} 25% {opacity: 1;clip-path: inset(0);transform: translateX(-5px);text-shadow: 10px 0 #f33482,-8px 0 #5ddaf6} 40% {transform: translateX(3px)} }
+@keyframes vtd-sobre { from { opacity: 0; transform: translateY(-70px) rotate(-38deg) scale(.6) } 60% { opacity: 1; transform: translateY(5px) rotate(9deg) } }
 @keyframes vtd-subir { from {opacity: 0; transform: translateY(14px)} }
 @media (max-height: 520px) {
   .vtd-cierre { padding: 10px 6px; width: 100%; }

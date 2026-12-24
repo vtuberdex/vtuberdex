@@ -41,6 +41,11 @@ const BUSCANDO_VIVO_MS = 5_000;
 export const PAUSA_IA_MS = 700;
 /** Veces seguidas que se puede dejar pasar el tiempo; en la última se pierde la partida. */
 export const FALTAS_MAXIMAS = 3;
+/**
+ * Una partida que acaba porque el rival abandona solo da sobre desde este turno: si no, bastaría con un
+ * cómplice que se rindiera al empezar.
+ */
+export const TURNOS_PARA_PREMIO = 8;
 /** Versión de lo que se guarda en la base: si cambia la forma de `Sala`, súbela y las salas viejas se descartan. */
 const FORMATO = 1;
 
@@ -69,6 +74,10 @@ type Sala = {
   ia: boolean;
   /** Cuenta del juego de cada uno (`null` = invitado): nadie se empareja consigo mismo. */
   cuentas: [string | null, string | null];
+  /** Terminó por rendición, tiempo o abandono, no jugando. */
+  abandono: boolean;
+  /** Qué pasó con el sobre de quien ganó (`null` = aún no se le da, o no le toca). */
+  premio: "dado" | "tope" | null;
   creada: number;
   /** Cuándo cambió la partida por última vez (el ritmo de la IA). */
   movida: number;
@@ -145,6 +154,8 @@ export function crearSala(
     azar,
     ia: false,
     cuentas: [cuenta, null],
+    abandono: false,
+    premio: null,
     creada: ahora,
     movida: ahora,
     reloj: null,
@@ -249,6 +260,7 @@ function perder(s: Sala, j: JugadorId, motivo: string, ahora: number) {
     return;
   }
   const r = aplicarAccion(s.estado, { tipo: "rendirse", jugador: j });
+  s.abandono = true;
   s.estado = { ...r.estado, motivoFin: motivo };
   anotar(
     s,
@@ -402,6 +414,48 @@ function jugarIa(s: Sala, ahora: number) {
   }
 }
 
+// --- premio del Duelo Aleatorio -----------------------------------------------------------------
+
+/**
+ * Qué le toca a quien ganó: `dado` su sobre, `pendiente` de darse, `tope` diario alcanzado, `corta` si el rival
+ * abandonó demasiado pronto, `invitado` si no tiene cuenta donde guardarlo.
+ */
+export type Premio = "dado" | "pendiente" | "tope" | "corta" | "invitado";
+
+function premioDe(s: Sala): Premio | null {
+  const e = s.estado;
+  if (!s.azar || e?.fase !== "fin" || e.ganador === null || (s.ia && e.ganador === 1)) {
+    return null;
+  }
+  if (s.abandono && e.turno < TURNOS_PARA_PREMIO) {
+    return "corta";
+  }
+  return s.cuentas[e.ganador] ? (s.premio ?? "pendiente") : "invitado";
+}
+
+/** El sobre que falta darle a quien ganó. `origen` identifica el duelo: el código de la sala se puede repetir. */
+export function premioPorDar(codigo: string): { cuenta: string; origen: string } | null {
+  const s = almacen.salas.get(normalizarCodigo(codigo));
+  if (!s || premioDe(s) !== "pendiente") {
+    return null;
+  }
+  return { cuenta: s.cuentas[s.estado?.ganador as JugadorId] as string, origen: `duelo:${s.tokens[0]}` };
+}
+
+export function premioDeSala(codigo: string): Premio | undefined {
+  const s = almacen.salas.get(normalizarCodigo(codigo));
+  return (s && premioDe(s)) ?? undefined;
+}
+
+export function fijarPremio(codigo: string, premio: "dado" | "tope") {
+  const s = almacen.salas.get(normalizarCodigo(codigo));
+  if (s) {
+    s.premio = premio;
+    // La partida no cambió de versión, pero esto también hay que copiarlo a la base.
+    s.guardada = Math.min(s.guardada, s.version - 1);
+  }
+}
+
 export type VistaDeSala = {
   codigo: string;
   version: number;
@@ -416,6 +470,7 @@ export type VistaDeSala = {
   rivalConectado: boolean;
   rivalUnido: boolean;
   rivalIa: boolean;
+  premio?: Premio;
   /** Tiempo para decidir: `mio` = le toca a quien pregunta. null sin partida en curso. */
   reloj: { mio: boolean; restanteMs: number } | null;
 };
@@ -425,12 +480,14 @@ const conectado = (s: Sala, j: JugadorId, ahora: number) =>
 
 function vista(s: Sala, j: JugadorId, desde: number, ahora: number): VistaDeSala {
   const otro: JugadorId = j === 0 ? 1 : 0;
+  const premio = premioDe(s);
   const comun = {
     codigo: s.codigo,
     version: s.version,
     rivalUnido: Boolean(s.tokens[otro]),
     rivalConectado: conectado(s, otro, ahora),
     rivalIa: s.ia && otro === 1,
+    ...(s.estado?.ganador === j && premio ? { premio } : {}),
     reloj: s.reloj ? { mio: deciden(s.estado).includes(j), restanteMs: Math.max(0, s.reloj.vence - ahora) } : null,
   };
   if (!s.estado) {
@@ -498,7 +555,7 @@ export function exportarSala(codigo: string): { codigo: string; version: number;
   if (!s || s.guardada === s.version) {
     return null;
   }
-  const { mazo, tokens, estado, version, eventos, conocidas, faltas, azar, ia, cuentas } = s;
+  const { mazo, tokens, estado, version, eventos, conocidas, faltas, azar, ia, cuentas, abandono, premio } = s;
   return {
     codigo: s.codigo,
     version,
@@ -515,6 +572,8 @@ export function exportarSala(codigo: string): { codigo: string; version: number;
       azar,
       ia,
       cuentas,
+      abandono,
+      premio,
     }),
   };
 }
@@ -545,8 +604,8 @@ export function importarSala(datos: string, ahora = Date.now()): boolean {
     return true;
   }
   const { codigo, tokens, mazo, estado, version, eventos, conocidas, faltas } = g;
-  // Las salas guardadas antes del Duelo Aleatorio no traen estos tres.
-  const { azar = false, ia = false, cuentas = [null, null] } = g;
+  // Las salas guardadas antes del Duelo Aleatorio y de sus premios no traen estos.
+  const { azar = false, ia = false, cuentas = [null, null], abandono = false, premio = null } = g;
   const s: Sala = {
     codigo,
     tokens,
@@ -559,6 +618,8 @@ export function importarSala(datos: string, ahora = Date.now()): boolean {
     azar,
     ia,
     cuentas,
+    abandono,
+    premio,
     creada: ahora,
     movida: ahora,
     reloj: null,
@@ -605,6 +666,7 @@ export function actuarEnSala(
     return { ...vista(s, j, desde, ahora), error: r.error };
   }
   s.estado = r.estado;
+  s.abandono = real.tipo === "rendirse";
   s.faltas[j] = 0;
   anotar(s, r.eventos, ahora);
   return vista(s, j, desde, ahora);

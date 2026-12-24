@@ -2,7 +2,7 @@
 /**
  * Fichas del catálogo para el TCG (solo servidor: lee la base y gasta el cupo anti-scraping).
  *
- * Lo comparten la página `/game`, la API del constructor de mazos y las salas online: UNA forma de
+ * Lo comparten la página `/game`, la colección (`coleccion.ts`) y las salas online: UNA forma de
  * pasar de fila del catálogo a `FichaTcg`, así que una VTuber es la misma carta en todas partes.
  * Cada consulta gasta el MISMO cupo de fichas por red que el libro (`gastarFichas`): el juego no
  * abre una puerta al scraping. Las fichas de baja (grado 1, `deteriorada-*`) no entran al juego, ni
@@ -50,18 +50,15 @@ export type PedidoFichas =
       q: string;
       page: number;
       perPage: number;
-      /** Solo las que tienen alguna de estas facciones (slugs): mazo de Facción. */
-      facciones?: string[];
-      /** Solo las que tienen facción: elegir la carta insignia. */
-      conFaccion?: boolean;
     }
   | { tipo: "slugs"; slugs: string[] };
 
-export type RespuestaFichas = { fichas: FichaTcg[]; total: number; esperaS: number | null };
+/** `ids`: el id de cada ficha, en el mismo orden (no viaja al navegador). */
+export type RespuestaFichas = { fichas: FichaTcg[]; ids: number[]; total: number; esperaS: number | null };
 
 /**
- * `red` en `null` = el mantenedor (vista previa de una carta): no gasta el cupo anti-scraping, que es
- * para visitantes. También el mazo de la IA del Duelo Aleatorio: el jugador solo ve las cartas que ella baja.
+ * `red` en `null` = no gasta el cupo anti-scraping, que es para visitantes: el mantenedor (vista previa de una
+ * carta), el mazo de la IA del Duelo Aleatorio (el jugador solo ve las que ella baja) y las cartas propias.
  */
 export async function cargarFichasTcg(red: string | null, pedido: PedidoFichas): Promise<RespuestaFichas> {
   const db = await dbConDiario({ ttlMs: 2000 });
@@ -81,10 +78,6 @@ export async function cargarFichasTcg(red: string | null, pedido: PedidoFichas):
       perPage: pedido.perPage,
       page: pedido.page,
       sort: "dex",
-      // El constructor manda el linaje de la insignia (facciones + madres) y la búsqueda suma las
-      // subfacciones de cada una (`filtroDeFacciones`): lo mismo que `compartenFaccion`.
-      factions: pedido.facciones ?? [],
-      withFaction: Boolean(pedido.conFaccion),
     });
     items = r.items as Item[];
     total = Number(r.total);
@@ -105,7 +98,7 @@ export async function cargarFichasTcg(red: string | null, pedido: PedidoFichas):
           conImagenes.map((c) => c.id),
         );
   if (!cupo.permitido) {
-    return { fichas: [], total, esperaS: cupo.reintentarEnS ?? 60 };
+    return { fichas: [], ids: [], total, esperaS: cupo.reintentarEnS ?? 60 };
   }
   const ids = conImagenes.map((c) => c.id);
   const marcas = ids.map(() => "?").join(",");
@@ -164,7 +157,7 @@ export async function cargarFichasTcg(red: string | null, pedido: PedidoFichas):
       tcg: asignacionConMatriz(c.slug, (asignaciones.get(c.slug) as AsignacionTcg | undefined) ?? null),
     };
   });
-  return { fichas, total, esperaS: null };
+  return { fichas, ids, total, esperaS: null };
 }
 
 /**

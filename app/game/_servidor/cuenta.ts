@@ -1,6 +1,6 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
 /**
- * Cuenta del juego por HTTP: pedir el código, entrar, salir y los mazos. Las tablas y sus reglas están en
+ * Cuenta del juego por HTTP: pedir el código, entrar, salir, los mazos y los sobres. Las tablas y sus reglas están en
  * `server/src/tcg-cuentas.mjs`; qué fichas tiene un correo lo decide «Mi ficha» (`fichasDelCorreo`).
  *
  * La sesión va en una cookie `HttpOnly` (no en `localStorage`, que lee cualquier script de la página) y
@@ -25,7 +25,10 @@ import {
   sesionDeJuego,
   VIDA_SESION_JUEGO_MS,
 } from "@/server/src/tcg-cuentas.mjs";
+import { sobresDeCuenta } from "@/server/src/tcg-sobres.mjs";
 import { anularToken, consumirToken, crearToken, envioPermitido } from "@/server/src/verificacion.mjs";
+
+import { abrirSobreDe, cartasDeLaColeccion, coleccionDe } from "./coleccion";
 
 const COOKIE = "vtd_tcg";
 
@@ -61,8 +64,8 @@ async function atender(request: Request, fn: (cuerpo: Record<string, unknown>) =
   }
 }
 
-/** Quién hace la petición: su cuenta y la ficha con que se la nombra. `null` = invitado. */
-export async function quienEs(request: Request): Promise<{ cuenta: string; ficha: Ficha } | null> {
+/** Quién hace la petición: su cuenta, la ficha con que se la nombra y los ids de todas las suyas. `null` = invitado. */
+export async function quienEs(request: Request): Promise<{ cuenta: string; ficha: Ficha; fichas: number[] } | null> {
   const token = tokenDe(request);
   if (!token) {
     return null;
@@ -76,7 +79,7 @@ export async function quienEs(request: Request): Promise<{ cuenta: string; ficha
   for (const id of sesion.fichas) {
     const ficha = fichaActivaPorId(db, id) as Ficha | null;
     if (ficha) {
-      return { cuenta: sesion.cuenta, ficha };
+      return { cuenta: sesion.cuenta, ficha, fichas: sesion.fichas };
     }
   }
   return null;
@@ -147,6 +150,8 @@ export function verCuenta(request: Request): Promise<Response> {
     if (!yo) {
       return responder({ cuenta: null, mazos: [] });
     }
+    // Antes de leer los mazos: la primera vez crea el inicial, también para las cuentas anteriores a los sobres.
+    const coleccion = await coleccionDe(yo);
     const mazos: MazoRemoto[] = [];
     for (const { id, datos } of await mazosDeCuenta(await ejecutorDeSolicitudes(), yo.cuenta)) {
       const mazo = leerMazo(datos);
@@ -154,7 +159,12 @@ export function verCuenta(request: Request): Promise<Response> {
         mazos.push({ id, mazo });
       }
     }
-    return responder({ cuenta: { nombre: yo.ficha.name, slug: yo.ficha.slug }, mazos });
+    return responder({
+      cuenta: { nombre: yo.ficha.name, slug: yo.ficha.slug },
+      mazos,
+      coleccion,
+      sobres: await sobresDeCuenta(await ejecutorDeSolicitudes(), yo.cuenta),
+    });
   });
 }
 
@@ -190,5 +200,31 @@ export function borrarMazo(request: Request): Promise<Response> {
     }
     await borrarMazoDeCuenta(await ejecutorDeSolicitudes(), { cuenta: yo.cuenta, id: String(cuerpo.id ?? "") });
     return responder({ ok: true });
+  });
+}
+
+/** Las cartas de la colección, para el constructor. No gasta el cupo anti-scraping: son las suyas. */
+export function verColeccion(request: Request): Promise<Response> {
+  return atender(request, async () => {
+    const yo = await quienEs(request);
+    return yo ? responder(await cartasDeLaColeccion(yo)) : SIN_SESION();
+  });
+}
+
+/** `{ id }`: abre un sobre. Repetir la petición devuelve lo mismo que salió. */
+export function abrirSobre(request: Request): Promise<Response> {
+  return atender(request, async (cuerpo) => {
+    const yo = await quienEs(request);
+    if (!yo) {
+      return SIN_SESION();
+    }
+    const cartas = await abrirSobreDe(yo.cuenta, String(cuerpo.id ?? ""));
+    if (!cartas) {
+      return fallo(404, "sin_sobre", "Ese sobre no está en tu cuenta.");
+    }
+    if (!cartas.length) {
+      return fallo(409, "coleccion_completa", "Ya tienes todas las cartas del juego. Guarda este sobre para las próximas.");
+    }
+    return responder({ cartas, sobres: await sobresDeCuenta(await ejecutorDeSolicitudes(), yo.cuenta) });
   });
 }

@@ -17,6 +17,7 @@ import { decidirAccion } from "@/lib/tcg/ia";
 import { accionesLegales, aplicarAccion, buscarEnMesa, cartasConVod, costeEfectivo, crearPartida, defDe, eleccionActual, habilidadesDe, motivoParaNoJugar } from "@/lib/tcg/motor";
 import { explicacionesEnMesa, PALABRAS_CLAVE } from "@/lib/tcg/palabras-clave";
 import { NOMBRE_TIPO, type Accion, type DefCarta, type Estado, type Evento, type JugadorId } from "@/lib/tcg/tipos";
+import type { Premio } from "@/lib/tcg/salas";
 import { textoPara } from "@/lib/tcg/vista";
 
 import { ALTO, ANCHO, dibujarCarta } from "./dibujar-carta";
@@ -50,6 +51,7 @@ type VistaSala = {
   rivalConectado: boolean;
   rivalUnido: boolean;
   rivalIa: boolean;
+  premio?: Premio;
   error?: string;
   detail?: string;
 };
@@ -337,6 +339,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
   const version = useRef(0);
   const [rivalConectado, setRivalConectado] = useState(true);
   const [rivalIa, setRivalIa] = useState(false);
+  const [premio, setPremio] = useState<Premio>();
   const [reloj, setReloj] = useState<{ mio: boolean; vence: number } | null>(null);
   const [salaPerdida, setSalaPerdida] = useState(false);
   const [saliendo, setSaliendo] = useState(false);
@@ -381,10 +384,16 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
     }
   }, [nueva, suficientes, online]);
 
+  const premioPendiente = useRef(false);
   /** Aplica lo que respondió la sala si es más nuevo que lo que ya se ve. */
   const recibir = useCallback((v: VistaSala) => {
     setRivalConectado(v.rivalConectado);
     setRivalIa(v.rivalIa);
+    // Una respuesta vieja que llega tarde (de antes del final) no borra el premio.
+    if (v.version >= version.current) {
+      setPremio(v.premio);
+      premioPendiente.current = v.premio === "pendiente";
+    }
     const vence = v.reloj ? Date.now() + v.reloj.restanteMs : 0;
     // El viaje por la red mueve la hora unos milisegundos en cada respuesta: solo se cambia si es otro reloj.
     setReloj((r) => (!v.reloj ? null : r && r.mio === v.reloj.mio && Math.abs(r.vence - vence) < 700 ? r : { mio: v.reloj.mio, vence }));
@@ -410,7 +419,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
   }, []);
 
   // Online: se pregunta a la sala cada segundo (la jugada propia responde al instante) hasta que la partida
-  // termina o la sala se pierde.
+  // termina (y el sobre ganado queda guardado) o la sala se pierde.
   useEffect(() => {
     if (!online) {
       return;
@@ -439,7 +448,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
           setAviso("Sin conexión con la sala. Reintentando…");
         }
       }
-      if (vivo && estadoRef.current?.fase !== "fin") {
+      if (vivo && (estadoRef.current?.fase !== "fin" || premioPendiente.current)) {
         t = setTimeout(sondear, Math.min(SONDEO_MS * 2 ** fallos, SONDEO_MAXIMO_MS));
       }
     };
@@ -861,6 +870,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
               turno={estado.turno}
               revancha={online ? undefined : nueva}
               salir={alSalir}
+              premio={premio}
             />
           ) : null}
 

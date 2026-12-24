@@ -4,7 +4,7 @@
  * Agrupa sonidos repetidos y separa los impactos de defensa y salud.
  * La preferencia de silencio persiste en localStorage cuando está disponible.
  */
-import type { Evento, JugadorId } from "@/lib/tcg/tipos";
+import type { Evento, JugadorId, Rareza } from "@/lib/tcg/tipos";
 
 const CLAVE_SILENCIO = "vtd-tcg-silencio";
 
@@ -261,6 +261,39 @@ export const SONIDOS = {
       ...[1047, 1319, 1568, 2093, 1568, 2637].map((f, i) => ({ f, t: 0.94 + i * 0.115, dur: 0.83, vol: 0.065 })),
     ], true);
   },
+  /** Un tirón del papel metalizado; se repite mientras se rasga el sobre. */
+  rasgar: () => ruido(0.07, 4200 + Math.random() * 1800, 0.3),
+  /** El sobre se abre: soplo de aire y luz que sube. */
+  sobreAbierto: () => {
+    ruido(0.5, 1500, 0.35);
+    tocar([
+      { f: 196, f2: 784, t: 0, dur: 0.6, tipo: "triangle", vol: 0.2 },
+      { f: 98, f2: 60, t: 0.02, dur: 0.5, vol: 0.4 },
+    ]);
+  },
+  /** Al descubrir una carta, cuanto más rara más larga y más aguda la respuesta. */
+  revelar_normal: () => {
+    ruido(0.1, 2400, 0.28);
+    cristales([587]);
+  },
+  revelar_rara: () => {
+    ruido(0.1, 2400, 0.28);
+    cristales([659, 880, 1318], 0.06);
+  },
+  revelar_epica: () => {
+    ruido(0.14, 1800, 0.35);
+    tocar([{ f: 110, f2: 55, t: 0, dur: 0.5, vol: 0.45 }]);
+    cristales([523, 659, 784, 1046, 1568], 0.07);
+  },
+  /** Silencio y golpe; el acorde entra cuando la carta termina de girar. */
+  revelar_legendaria: () => {
+    tocar([
+      { f: 73, f2: 36, t: 0, dur: 1.1, vol: 0.6 },
+      { f: 220, f2: 880, t: 0.05, dur: 0.6, tipo: "triangle", vol: 0.16 },
+      ...[196, 392, 493.88, 587.33, 783.99, 987.77].map((f) => ({ f, t: 0.62, dur: 2.6, tipo: "triangle" as const, vol: 0.13 })),
+      ...[1175, 1568, 1976, 2349, 3136, 2349, 3136].map((f, i) => ({ f, t: 0.74 + i * 0.1, dur: 0.9, vol: 0.07 })),
+    ], true);
+  },
   /** Caída de señal, golpe grave al partirse la gema y resonancia en re menor. */
   derrota: () => {
     tocar([
@@ -273,6 +306,13 @@ export const SONIDOS = {
 };
 
 export function sonarInteraccion(tipo: "tomar" | "confirmar" | "error") {
+  if (!silenciado() && contexto) {
+    SONIDOS[tipo]();
+  }
+}
+
+/** Un sonido suelto, fuera de la partida (abrir sobres). */
+export function sonar(tipo: "rasgar" | "sobreAbierto" | `revelar_${Rareza}`) {
   if (!silenciado() && contexto) {
     SONIDOS[tipo]();
   }

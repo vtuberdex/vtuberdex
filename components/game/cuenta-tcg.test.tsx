@@ -11,6 +11,7 @@ const m = (nombre: string): MazoGuardado => ({ nombre, vtubers: { luna: 1 }, apo
 let cuenta: { nombre: string; slug: string } | null;
 let remotos: { id: string; mazo: MazoGuardado }[];
 let caido: boolean;
+let sobres: string[];
 const subidas: { id: string | null; mazo: MazoGuardado }[] = [];
 
 beforeEach(() => {
@@ -18,10 +19,11 @@ beforeEach(() => {
   cuenta = { nombre: "Luna", slug: "luna" };
   remotos = [];
   caido = false;
+  sobres = [];
   subidas.length = 0;
   vi.stubGlobal("fetch", async (ruta: string, init: RequestInit) => {
     if (init.method === "GET") {
-      return Response.json({ cuenta, mazos: cuenta ? remotos : [] });
+      return Response.json(cuenta ? { cuenta, mazos: remotos, coleccion: { vtubers: { luna: 3 }, apoyo: {} }, sobres } : { cuenta, mazos: [] });
     }
     if (caido) {
       return Response.json({ detail: "sin base" }, { status: 503 });
@@ -86,4 +88,16 @@ test("al salir de la página se sube lo que faltaba, y al cerrar sesión se quit
   await act(() => dos.result.current.salir());
   expect(dos.result.current.cuenta).toBeNull();
   expect(localStorage.getItem(CLAVE_MAZO)).toBeNull();
+});
+
+test("la colección y los sobres llegan con la cuenta y se vuelven a pedir al terminar un duelo", async () => {
+  sobres = ["s1"];
+  const { result } = renderHook(() => useCuentaTcg());
+  await waitFor(() => expect(result.current.sobres).toEqual(["s1"]));
+  expect(result.current.coleccion).toEqual({ vtubers: { luna: 3 }, apoyo: {} });
+  sobres = ["s1", "s2"];
+  await act(() => result.current.refrescar());
+  expect(result.current.sobres).toEqual(["s1", "s2"]);
+  await act(() => result.current.salir());
+  expect(result.current).toMatchObject({ coleccion: null, sobres: [] });
 });

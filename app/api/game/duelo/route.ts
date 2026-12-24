@@ -25,8 +25,9 @@ export async function POST(request: Request) {
   }
   try {
     const cuerpo = (await request.json().catch(() => ({}))) as { mazo?: unknown };
-    const mazo = await mazoParaSala(red, cuerpo.mazo ?? null);
-    const entrada = buscarDuelo(mazo, (await quienEs(request))?.cuenta ?? null);
+    const yo = await quienEs(request);
+    const mazo = await mazoParaSala(red, cuerpo.mazo ?? null, yo);
+    const entrada = buscarDuelo(mazo, yo?.cuenta ?? null);
     await podarSalas();
     await guardarSala(entrada.codigo);
     return Response.json(entrada, { headers: { "cache-control": "no-store" } });

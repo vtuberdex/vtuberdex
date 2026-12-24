@@ -3,20 +3,21 @@
 /**
  * Entrada de `/game`: menú (Duelo Aleatorio, contra la IA, sala online, constructor de mazos) y la partida elegida.
  *
- * El mazo sale de la cuenta o, para un invitado, del navegador (`cuenta-tcg.ts`); para jugarlo se piden sus fichas a
- * `/api/game/cartas?slugs=…` y se recalculan las cartas aquí (contra la IA) o en el servidor (online:
- * la sala vuelve a validarlo todo). `?sala=CÓDIGO` en la URL abre el menú con el código puesto.
+ * Con cuenta se juega con un mazo propio, hecho solo con cartas de la colección; un invitado, con uno prestado al
+ * azar. Las cartas del mazo propio se recalculan aquí (contra la IA) o en el servidor (online: la sala vuelve a
+ * validarlo todo). `?sala=CÓDIGO` en la URL abre el menú con el código puesto.
  */
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
 import { cartasDeApoyo, type ApoyoTcg, type FichaTcg } from "@/lib/tcg/cartas";
+import { problemaDeColeccion } from "@/lib/tcg/coleccion";
 import { mazoDesdeGuardado, problemasDelMazo, totalDe, type MazoGuardado } from "@/lib/tcg/mazo-guardado";
 import { fetchConSesion } from "@/lib/sesion-cliente";
 import { REGLAS_POR_DEFECTO } from "@/lib/tcg/reglas";
 import type { DefCarta } from "@/lib/tcg/tipos";
 
-import { useCuentaTcg } from "./cuenta-tcg";
+import { pedirCuenta, useCuentaTcg } from "./cuenta-tcg";
 import { Partida, type MazoPropio, type Online } from "./juego-tcg";
 
 type Modo = { tipo: "menu" } | { tipo: "ia"; mazo: MazoPropio | null; clave: number } | { tipo: "online"; online: Online };
@@ -24,20 +25,12 @@ type Modo = { tipo: "menu" } | { tipo: "ia"; mazo: MazoPropio | null; clave: num
 const CLAVE_SALA = "vtd-tcg-sala";
 
 async function cargarMazoPropio(m: MazoGuardado, apoyos: DefCarta[]): Promise<MazoPropio> {
-  const r = await fetchConSesion(`/api/game/cartas?slugs=${encodeURIComponent(Object.keys(m.vtubers).join(","))}`, { cache: "no-store" });
-  const datos = (await r.json().catch(() => ({}))) as { fichas?: FichaTcg[]; detail?: string };
-  if (!r.ok || !datos.fichas) {
-    throw new Error(r.status === 429 ? "Tu red vio muchas fichas en poco tiempo. Prueba en unos minutos." : "No se pudo cargar tu mazo.");
-  }
-  const problemas = problemasDelMazo(m, REGLAS_POR_DEFECTO, apoyos, datos.fichas);
+  const { fichas } = await pedirCuenta<{ fichas: FichaTcg[] }>("GET", "/api/game/coleccion");
+  const problemas = problemasDelMazo(m, REGLAS_POR_DEFECTO, apoyos, fichas);
   if (problemas.length) {
     throw new Error(`${problemas[0]} Corrígelo en el constructor.`);
   }
-  const { defs, codigos, faltan, insignia } = mazoDesdeGuardado(m, datos.fichas, apoyos);
-  // Cartas que salieron del juego (p. ej. Black Label): si el mazo queda corto, hay que rehacerlo.
-  if (faltan && codigos.length < REGLAS_POR_DEFECTO.mazoMinimo) {
-    throw new Error(`A tu mazo le faltan ${faltan} cartas que ya no están en el juego. Complétalo en el constructor.`);
-  }
+  const { defs, codigos, insignia } = mazoDesdeGuardado(m, fichas, apoyos);
   return insignia ? { defs, codigos, insignia } : { defs, codigos };
 }
 
@@ -63,9 +56,9 @@ export function JuegoTcg({
   const apoyos = useMemo(() => cartasDeApoyo(apoyo), [apoyo]);
   const [modo, setModo] = useState<Modo>({ tipo: "menu" });
   const cuentaTcg = useCuentaTcg();
-  const { cuenta } = cuentaTcg;
-  const mazo = cuentaTcg.abierto?.mazo ?? null;
-  const [usarMio, setUsarMio] = useState(true);
+  const { cuenta, coleccion, sobres, refrescar } = cuentaTcg;
+  // Lo que un invitado tenga guardado en el navegador no se juega: solo cuentan las cartas de una colección.
+  const mazo = cuenta ? (cuentaTcg.abierto?.mazo ?? null) : null;
   const [codigo, setCodigo] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -88,12 +81,19 @@ export function JuegoTcg({
 
   // Con las cartas de apoyo VIGENTES (las Armas creadas en el mantenedor incluidas): con las de diseño
   // solas, un mazo con un Arma del admin se daba por «incompleto» y se jugaba con VTubers al azar.
-  const mazoListo = mazo && problemasDelMazo(mazo, REGLAS_POR_DEFECTO, apoyos).length === 0 ? mazo : null;
-  const conMio = Boolean(usarMio && mazoListo);
+  const nombreDe = (codigo: string) => apoyos.find((c) => c.codigo === codigo)?.nombre;
+  const problema = mazo ? ((coleccion && problemaDeColeccion(mazo, coleccion, nombreDe)) ?? problemasDelMazo(mazo, REGLAS_POR_DEFECTO, apoyos)[0]) : null;
+  const mazoListo = mazo && !problema ? mazo : null;
+  // Con cuenta hace falta un mazo propio que valga; un invitado siempre puede jugar con uno prestado.
+  const cargando = !cuentaTcg.abierto;
+  const bloqueado = ocupado || cargando || (cuenta !== null && !mazoListo);
 
   const salir = () => {
     sessionStorage.removeItem(CLAVE_SALA);
     setModo({ tipo: "menu" });
+    if (cuenta) {
+      void refrescar();
+    }
   };
 
   const entrarOnline = (online: Online) => {
@@ -167,19 +167,19 @@ export function JuegoTcg({
 
           <button
             type="button"
-            disabled={ocupado}
-            onClick={() => void accion(async () => entrarOnline({ ...(await postJson("/api/game/duelo", { mazo: conMio ? mazoListo : null })), azar: true }))}
+            disabled={bloqueado}
+            onClick={() => void accion(async () => entrarOnline({ ...(await postJson("/api/game/duelo", { mazo: mazoListo })), azar: true }))}
             className="group relative flex min-h-20 flex-col items-center justify-center overflow-hidden rounded-2xl bg-[radial-gradient(circle_at_30%_20%,#b8ffeb,#4ff0c8_45%,#1a9e82)] text-[#120b24] shadow-[0_0_40px_rgba(79,240,200,0.35)] transition hover:-translate-y-0.5 hover:shadow-[0_0_56px_rgba(79,240,200,0.55)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white disabled:opacity-50"
           >
             <span className="text-xl font-bold">{ocupado ? "Preparando la mesa…" : "Duelo Aleatorio"}</span>
-            <span className="text-sm">Contra quien esté buscando rival ahora</span>
+            <span className="text-sm">{cuenta ? "Si ganas, te llevas un sobre de cartas" : "Contra quien esté buscando rival ahora"}</span>
           </button>
           <button
             type="button"
-            disabled={ocupado || (!conMio && fichas.length < 4)}
+            disabled={bloqueado || (!mazoListo && fichas.length < 4)}
             onClick={() =>
               void accion(async () => {
-                const propio = conMio && mazoListo ? await cargarMazoPropio(mazoListo, apoyos) : null;
+                const propio = mazoListo ? await cargarMazoPropio(mazoListo, apoyos) : null;
                 setModo({ tipo: "ia", mazo: propio, clave: Date.now() });
               })
             }
@@ -187,6 +187,16 @@ export function JuegoTcg({
           >
             Jugar contra la IA
           </button>
+
+          {cuenta && sobres.length ? (
+            <Link
+              href="/game/sobres"
+              className="flex min-h-14 items-center justify-between gap-3 rounded-2xl bg-[linear-gradient(100deg,#ffd27a,#fff1c4_48%,#ffb85c)] px-5 font-bold text-[#120b24] shadow-[0_0_34px_rgba(255,210,122,0.35)] transition hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+            >
+              <span>{sobres.length === 1 ? "Tienes 1 sobre por abrir" : `Tienes ${sobres.length} sobres por abrir`}</span>
+              <span className="rounded-full bg-[#120b24] px-4 py-1.5 text-sm text-[#ffd27a]">Abrir</span>
+            </Link>
+          ) : null}
 
           <section className="rounded-2xl bg-[#24163f]/80 p-4 shadow-[inset_0_0_0_1px_rgba(201,189,245,0.14)] backdrop-blur">
             <div className="flex items-center justify-between gap-3">
@@ -205,26 +215,20 @@ export function JuegoTcg({
                     ))}
                   </select>
                 ) : (
-                  <p className="font-semibold">{mazo ? mazo.nombre : "Sin mazo propio"}</p>
+                  <p className="font-semibold">{cuenta ? (mazo?.nombre ?? "Sin mazo") : "Mazo prestado"}</p>
                 )}
                 <p className="text-[#c9bdf5]/80">
                   {mazoListo
                     ? `${totalDe(mazoListo)} cartas, listo para jugar`
-                    : mazo
-                      ? `Incompleto: ${problemasDelMazo(mazo, REGLAS_POR_DEFECTO, apoyos)[0]}`
-                      : "Juegas con VTubers al azar."}
+                    : cuenta
+                      ? (problema ?? "Arma uno con tus cartas para jugar.")
+                      : "Uno distinto cada vez. Con tu ficha tienes el tuyo y ganas sobres."}
                 </p>
               </div>
-              <Link href="/game/mazo" className="shrink-0 rounded-full px-4 py-2 text-sm font-semibold shadow-[inset_0_0_0_1px_rgba(201,189,245,0.3)] hover:bg-white/10">
-                {mazo ? "Editar mazo" : "Armar mazo"}
+              <Link href={cuenta ? "/game/mazo" : "/game/entrar"} className="shrink-0 rounded-full px-4 py-2 text-sm font-semibold shadow-[inset_0_0_0_1px_rgba(201,189,245,0.3)] hover:bg-white/10">
+                {cuenta ? (mazo ? "Editar mazo" : "Armar mazo") : "Entrar"}
               </Link>
             </div>
-            {mazoListo ? (
-              <label className="mt-3 flex items-center gap-2 text-sm text-[#c9bdf5]">
-                <input type="checkbox" checked={usarMio} onChange={(e) => setUsarMio(e.target.checked)} className="h-4 w-4 accent-[#4ff0c8]" />
-                Jugar con mi mazo
-              </label>
-            ) : null}
           </section>
 
           <section className="flex flex-col gap-3 rounded-2xl bg-[#24163f]/80 p-4 shadow-[inset_0_0_0_1px_rgba(201,189,245,0.14)] backdrop-blur">
@@ -234,8 +238,8 @@ export function JuegoTcg({
             </h2>
             <button
               type="button"
-              disabled={ocupado}
-              onClick={() => void accion(async () => entrarOnline(await postJson("/api/game/salas", { mazo: conMio ? mazoListo : null })))}
+              disabled={bloqueado}
+              onClick={() => void accion(async () => entrarOnline(await postJson("/api/game/salas", { mazo: mazoListo })))}
               className="min-h-11 rounded-full font-semibold text-[#ff8fb0] shadow-[inset_0_0_0_1.5px_rgba(255,92,138,0.6)] hover:bg-[#ff5c8a]/10 disabled:opacity-50"
             >
               Crear sala
@@ -245,7 +249,7 @@ export function JuegoTcg({
               onSubmit={(e) => {
                 e.preventDefault();
                 void accion(async () =>
-                  entrarOnline(await postJson(`/api/game/salas/${encodeURIComponent(codigo.trim())}`, { mazo: conMio ? mazoListo : null })),
+                  entrarOnline(await postJson(`/api/game/salas/${encodeURIComponent(codigo.trim())}`, { mazo: mazoListo })),
                 );
               }}
             >
@@ -261,7 +265,7 @@ export function JuegoTcg({
                 autoComplete="off"
                 className="min-h-11 min-w-0 flex-1 rounded-full bg-[#120b24] px-4 font-[family-name:var(--font-saira)] text-lg font-semibold tracking-widest uppercase shadow-[inset_0_0_0_1px_rgba(201,189,245,0.2)] placeholder:text-sm placeholder:font-normal placeholder:tracking-normal placeholder:normal-case placeholder:text-[#c9bdf5]/50 focus:outline-none focus:shadow-[inset_0_0_0_1.5px_#4ff0c8]"
               />
-              <button type="submit" disabled={ocupado || codigo.trim().length < 4} className="min-h-11 rounded-full bg-[#f3efff] px-5 font-semibold text-[#120b24] hover:bg-white disabled:opacity-40">
+              <button type="submit" disabled={bloqueado || codigo.trim().length < 4} className="min-h-11 rounded-full bg-[#f3efff] px-5 font-semibold text-[#120b24] hover:bg-white disabled:opacity-40">
                 Unirme
               </button>
             </form>

@@ -10,6 +10,12 @@ vi.mock("@/server/src/search.mjs", () => ({ getVtuberBySlug: (_db: unknown, slug
 vi.mock("@/lib/diario.mjs", () => ({
   dbConDiario: async () => ({ prepare: () => ({ get: (id: number) => Object.values(h.fichas).find((f) => f.id === id) }) }),
 }));
+// Los sobres y la colección se prueban en `sobres-servidor.test.ts`.
+vi.mock("@/app/game/_servidor/coleccion", () => ({
+  coleccionDe: async () => ({ vtubers: {}, apoyo: {} }),
+  cartasDeLaColeccion: async () => ({}),
+  abrirSobreDe: async () => null,
+}));
 vi.mock("@/lib/solicitudes.mjs", () => ({ ejecutorDeSolicitudes: async () => h.e }));
 
 import { DELETE as salir, GET as ver, POST as entrar } from "@/app/api/game/cuenta/route";
@@ -73,7 +79,12 @@ describe("entrar", () => {
     const r = await entrar(peticion("POST", { codigo: (await codigoPara("luna@example.com")).toLowerCase() }));
     const cookie = r.headers.get("set-cookie")!;
     expect(cookie).toMatch(/HttpOnly; SameSite=Lax/);
-    expect(await (await ver(peticion("GET", undefined, cookie.split(";")[0]))).json()).toEqual({ cuenta: { nombre: "Luna", slug: "luna" }, mazos: [] });
+    expect(await (await ver(peticion("GET", undefined, cookie.split(";")[0]))).json()).toEqual({
+      cuenta: { nombre: "Luna", slug: "luna" },
+      mazos: [],
+      coleccion: { vtubers: {}, apoyo: {} },
+      sobres: [],
+    });
   });
 
   test("detrás de HTTPS la cookie es Secure", async () => {

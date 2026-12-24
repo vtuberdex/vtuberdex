@@ -2,6 +2,9 @@
 "use client";
 
 import { useEffect, useRef, type CSSProperties } from "react";
+import Link from "next/link";
+import { SOBRES_POR_DIA } from "@/lib/tcg/coleccion";
+import type { Premio } from "@/lib/tcg/salas";
 import type { Estado } from "@/lib/tcg/tipos";
 import "./final-tcg.css";
 
@@ -10,7 +13,38 @@ type Props = Pick<Estado, "ganador" | "turno"> & {
   motivo: string | null;
   revancha?: () => void;
   salir: () => void;
+  /** Duelo Aleatorio ganado: qué pasó con el sobre. */
+  premio?: Premio;
 };
+
+const TEXTO_PREMIO: Record<Premio, string> = {
+  dado: "Ganaste un sobre",
+  pendiente: "Guardando tu sobre…",
+  invitado: "Con tu ficha, esta victoria te habría dado un sobre.",
+  tope: `Ya ganaste ${SOBRES_POR_DIA} sobres en las últimas 24 horas. Vuelve más tarde por otro.`,
+  corta: "Tu rival abandonó demasiado pronto: este duelo no da sobre.",
+};
+
+/** El sobre cae sobre la cinta del resultado; con los demás casos solo se explica por qué no hay. */
+function PremioDelDuelo({ premio }: { premio: Premio }) {
+  return (
+    <div className="vtd-premio" data-premio={premio} role="status">
+      {premio === "dado" && (
+        <svg viewBox="0 0 60 84" width="44" aria-hidden="true">
+          <path d="M3 5l4-3 4 3 4-3 4 3 4-3 4 3 4-3 4 3 4-3 4 3 4-3 4 3 4-3 2 3V80l-2 2-4-3-4 3-4-3-4 3-4-3-4 3-4-3-4 3-4-3-4 3-4-3-4 3-4-3-4 3-2-2Z" fill="url(#vtd-sobre)" stroke="#ffeaa7" strokeWidth="1.5"/>
+          <path d="M3 13H57M3 72H57" stroke="#ffeaa7" opacity=".6"/>
+          <path d={estrella} fill="#fff6cb" transform="translate(30 42) scale(1.25)"/>
+          <defs>
+            <linearGradient id="vtd-sobre" x2="1" y2="1">
+              <stop stopColor="#4ff0c8"/><stop offset=".45" stopColor="#6b3fa0"/><stop offset="1" stopColor="#ff5c8a"/>
+            </linearGradient>
+          </defs>
+        </svg>
+      )}
+      <p>{TEXTO_PREMIO[premio]}</p>
+    </div>
+  );
+}
 
 const estrella = "M0 -15 Q2 -2 11 0 Q2 2 0 15 Q-2 2 -11 0 Q-2 -2 0 -15Z";
 
@@ -153,7 +187,7 @@ function Particulas({ resultado }: { resultado: Resultado }) {
 }
 
 /** Cierre de partida local y en sala. El diálogo mantiene el foco fuera de la mesa. */
-export function FinalTcg({ ganador, turno, motivo, revancha, salir }: Props) {
+export function FinalTcg({ ganador, turno, motivo, revancha, salir, premio }: Props) {
   const dialogo = useRef<HTMLDialogElement>(null);
   const resultado = ganador === 0 ? "victoria" : ganador === 1 ? "derrota" : "empate";
   useEffect(() => {
@@ -170,7 +204,10 @@ export function FinalTcg({ ganador, turno, motivo, revancha, salir }: Props) {
         <h2 id="vtd-titulo" aria-label={resultado} className="vtd-titulo" data-texto={resultado}>{resultado}</h2>
         <div className="vtd-cinta">Fin del directo <span>✦</span> Turno {turno}</div>
         {motivo && <p className="vtd-motivo">{motivo}</p>}
+        {premio && <PremioDelDuelo premio={premio}/>}
         <div className="vtd-acciones">
+          {premio === "dado" && <Link href="/game/sobres" onClick={salir}>Abrir sobre</Link>}
+          {premio === "invitado" && <Link href="/game/entrar" onClick={salir}>Entrar con mi ficha</Link>}
           {revancha && <button type="button" onClick={revancha}>Revancha</button>}
           <button type="button" onClick={salir}>Volver al menú</button>
         </div>

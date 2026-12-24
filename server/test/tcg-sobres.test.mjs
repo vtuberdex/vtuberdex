@@ -1,0 +1,100 @@
+// Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
+/** Sobres y colección del juego: un premio por duelo, tope diario, abrir una sola vez y qué se tiene. */
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import { beforeEach, test } from "node:test";
+
+import { ejecutorSqlite } from "../src/solicitudes.mjs";
+import { abrirSobre, coleccionDeCuenta, darInicial, darSobre, sobresDeCuenta } from "../src/tcg-sobres.mjs";
+
+const HORA = 60 * 60 * 1000;
+let e;
+beforeEach(() => {
+  e = ejecutorSqlite(new DatabaseSync(":memory:"));
+});
+
+const dar = (origen, extra = {}) => darSobre(e, { cuenta: "ana", origen, tope: 3, ahora: 1000, ...extra });
+const abrir = (id, cartas = ["v:1", "a:x"], cuenta = "ana") => abrirSobre(e, { cuenta, id, sortear: async () => cartas });
+
+test("un duelo da un solo sobre aunque se pida dos veces", async () => {
+  assert.equal(await dar("duelo:a"), "dado");
+  assert.equal(await dar("duelo:a"), "dado");
+  assert.equal((await sobresDeCuenta(e, "ana")).length, 1);
+  assert.deepEqual(await sobresDeCuenta(e, "beto"), []);
+});
+
+test("el tope es de 24 horas y no le quita su sobre a un duelo ya premiado", async () => {
+  for (const o of ["a", "b", "c"]) {
+    await dar(o);
+  }
+  assert.equal(await dar("d"), "tope");
+  assert.equal(await dar("a"), "dado");
+  assert.equal(await dar("d", { ahora: 1000 + 25 * HORA }), "dado");
+  assert.equal((await sobresDeCuenta(e, "ana")).length, 4);
+});
+
+test("abrir un sobre suma sus cartas; abrirlo otra vez devuelve las mismas sin sumar", async () => {
+  await dar("a");
+  const [id] = await sobresDeCuenta(e, "ana");
+  assert.deepEqual(await abrir(id), { cartas: ["v:1", "a:x"], tengo: { "v:1": 1, "a:x": 1 } });
+  assert.deepEqual(await abrir(id, ["v:9"]), { cartas: ["v:1", "a:x"], tengo: { "v:1": 1, "a:x": 1 } });
+  assert.deepEqual(await sobresDeCuenta(e, "ana"), []);
+  assert.deepEqual(await coleccionDeCuenta(e, "ana"), { "v:1": 1, "a:x": 1 });
+});
+
+test("dos aperturas a la vez del mismo sobre dan un solo resultado", async () => {
+  await dar("a");
+  const [id] = await sobresDeCuenta(e, "ana");
+  const [r1, r2] = await Promise.all([abrir(id, ["v:1"]), abrir(id, ["v:2"])]);
+  assert.deepEqual(r1, r2);
+  assert.equal(Object.keys(await coleccionDeCuenta(e, "ana")).length, 1);
+});
+
+test("nadie abre el sobre de otro", async () => {
+  await dar("a");
+  const [id] = await sobresDeCuenta(e, "ana");
+  assert.equal(await abrir(id, ["v:1"], "beto"), null);
+  assert.equal((await sobresDeCuenta(e, "ana")).length, 1);
+});
+
+test("si no sale ninguna carta (colección completa) el sobre no se gasta", async () => {
+  await dar("a");
+  const [id] = await sobresDeCuenta(e, "ana");
+  assert.deepEqual((await abrir(id, [])).cartas, []);
+  assert.deepEqual(await sobresDeCuenta(e, "ana"), [id]);
+});
+
+test("el mazo inicial entra una vez, con sus copias, y no cuenta como sobre", async () => {
+  assert.equal(await darInicial(e, { cuenta: "ana", cartas: ["v:1", "v:1", "a:x"] }), true);
+  assert.equal(await darInicial(e, { cuenta: "ana", cartas: ["v:7"] }), false);
+  assert.deepEqual(await coleccionDeCuenta(e, "ana"), { "v:1": 2, "a:x": 1 });
+  assert.deepEqual(await sobresDeCuenta(e, "ana"), []);
+  await dar("a");
+  await abrirSobre(e, {
+    cuenta: "ana",
+    id: (await sobresDeCuenta(e, "ana"))[0],
+    sortear: async ({ tengo, ultimos }) => {
+      assert.deepEqual(tengo, { "v:1": 2, "a:x": 1 });
+      assert.deepEqual(ultimos, []);
+      return ["v:1"];
+    },
+  });
+  assert.deepEqual(await coleccionDeCuenta(e, "ana"), { "v:1": 3, "a:x": 1 });
+});
+
+test("al sortear se conocen los últimos sobres abiertos, el más nuevo primero", async () => {
+  for (const o of ["a", "b", "c"]) {
+    await dar(o);
+  }
+  const ids = await sobresDeCuenta(e, "ana");
+  await abrirSobre(e, { cuenta: "ana", id: ids[0], ahora: 10, sortear: async () => ["v:1"] });
+  await abrirSobre(e, { cuenta: "ana", id: ids[1], ahora: 20, sortear: async () => ["v:2"] });
+  await abrirSobre(e, {
+    cuenta: "ana",
+    id: ids[2],
+    sortear: async ({ ultimos }) => {
+      assert.deepEqual(ultimos, [["v:2"], ["v:1"]]);
+      return ["v:3"];
+    },
+  });
+});

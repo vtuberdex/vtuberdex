@@ -1,7 +1,7 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
 /**
- * `/game/mazo` — constructor de mazos del TCG. Todo en el cliente: las fichas llegan por
- * `/api/game/cartas` (sesión de visitante + cupo por red) y el mazo se guarda en el navegador.
+ * `/game/mazo` — constructor de mazos del TCG, con las cartas de tu colección. Todo en el cliente: llegan por
+ * `/api/game/coleccion` y el mazo se guarda en la cuenta.
  */
 import type { Metadata } from "next";
 

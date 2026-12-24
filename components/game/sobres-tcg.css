@@ -1,0 +1,203 @@
+/* Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE. */
+/* Apertura de sobres. `--p` (0 a 1) es lo rasgado y `--luz` el color de la mejor carta; los pone `sobres-tcg.tsx`. */
+.sbr-escena {
+  position: relative;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  isolation: isolate;
+  color: #f3efff;
+  background:
+    radial-gradient(ellipse 46% 9% at 50% 84%, #6b3fa066, transparent 72%),
+    radial-gradient(ellipse 75% 60% at 50% 0%, #46307a, transparent 72%),
+    #120b24;
+}
+.sbr-cono {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(#d6c8ff38, #b9a5ff12 62%, transparent 86%);
+  clip-path: polygon(44% 0, 56% 0, 78% 88%, 22% 88%);
+  mask: linear-gradient(90deg, transparent 24%, #000 46% 54%, transparent 76%);
+}
+.sbr-cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px clamp(14px, 3vw, 32px);
+  color: #c9bdf5;
+}
+.sbr-cabecera p { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.sbr-centro {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(14px, 3dvh, 30px);
+  padding: 0 14px;
+}
+.sbr-boton {
+  display: inline-grid;
+  place-items: center;
+  min-height: 46px;
+  padding: 0 24px;
+  border-radius: 99px;
+  box-shadow: inset 0 0 0 1.5px #c9bdf566;
+  color: #f3efff;
+  font-weight: 650;
+  cursor: pointer;
+  transition: transform .2s, background-color .2s;
+}
+.sbr-boton:hover { transform: translateY(-2px); background: #ffffff14; }
+.sbr-boton:active { transform: scale(.97); }
+.sbr-boton:focus-visible, .sbr-carta:focus-visible, .sbr-detalle summary:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
+.sbr-principal { background: linear-gradient(#acffef, #4ff0c8); color: #120b24; box-shadow: 0 3px #198879, 0 0 34px #4ff0c84d; }
+.sbr-principal:hover { background: linear-gradient(#d0fff6, #6ff5d5); }
+
+/* --- el sobre --- */
+.sbr-sitio { display: flex; flex-direction: column; align-items: center; gap: clamp(16px, 3.4dvh, 34px); perspective: 1100px; }
+.sbr-sobre {
+  --p: 0;
+  --mx: 0;
+  --my: 0;
+  position: relative;
+  width: min(290px, 62vw, 39dvh);
+  aspect-ratio: 300 / 440;
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+  transform-style: preserve-3d;
+  transform: rotateY(calc(var(--mx) * 26deg)) rotateX(calc(var(--my) * -18deg));
+  transition: transform .25s ease-out;
+  filter: drop-shadow(0 34px 34px #05020ccc);
+  animation: sbr-llega .8s cubic-bezier(.2, 1.15, .35, 1) both;
+}
+.sbr-sobre:active { cursor: grabbing; }
+.sbr-sobre > div { position: absolute; inset: 0; }
+.sbr-papel { position: absolute; inset: 0; overflow: hidden; border-radius: 3px; container-type: inline-size; }
+.sbr-papel svg { display: block; width: 100%; height: 100%; }
+.sbr-marca, .sbr-cuantas { position: absolute; inset-inline: 0; margin: 0; text-align: center; }
+.sbr-marca { top: 15.5%; font: 400 16.5cqw/1 var(--font-knewave), sans-serif; color: #fff6cb; text-shadow: 0 .06em #a4521f, 0 .18em .3em #0a0412; }
+.sbr-cuantas { bottom: 11.5%; font: 800 10cqw/1 var(--font-saira), sans-serif; color: #f3efff; text-shadow: 0 2px 4px #0a0412; }
+.sbr-brillo {
+  position: absolute;
+  inset: -20%;
+  mix-blend-mode: color-dodge;
+  background: linear-gradient(112deg, transparent 34%, #4ff0c855 42%, #fff8 49%, #ff5c8a55 56%, transparent 65%);
+  transform: translateX(calc(var(--mx) * 90% - 6%));
+}
+.sbr-cuerpo { clip-path: polygon(0.0% 11.34%, 3.8% 12.92%, 7.7% 11.46%, 11.5% 13.06%, 15.4% 11.42%, 19.2% 13.05%, 23.1% 10.92%, 26.9% 12.73%, 30.8% 11.56%, 34.6% 12.85%, 38.5% 11.53%, 42.3% 12.48%, 46.2% 11.23%, 50.0% 12.57%, 53.8% 11.28%, 57.7% 12.8%, 61.5% 10.91%, 65.4% 12.55%, 69.2% 11.1%, 73.1% 13.04%, 76.9% 11.44%, 80.8% 12.51%, 84.6% 11.46%, 88.5% 12.5%, 92.3% 11.33%, 96.2% 12.49%, 100.0% 10.9%, 100% 100%, 0% 100%); }
+.sbr-tira { clip-path: inset(-40% -40% 0 -40%); pointer-events: none; }
+.sbr-tira .sbr-papel { clip-path: polygon(0% 0%, 100% 0%, 100.0% 10.9%, 96.2% 12.49%, 92.3% 11.33%, 88.5% 12.5%, 84.6% 11.46%, 80.8% 12.51%, 76.9% 11.44%, 73.1% 13.04%, 69.2% 11.1%, 65.4% 12.55%, 61.5% 10.91%, 57.7% 12.8%, 53.8% 11.28%, 50.0% 12.57%, 46.2% 11.23%, 42.3% 12.48%, 38.5% 11.53%, 34.6% 12.85%, 30.8% 11.56%, 26.9% 12.73%, 23.1% 10.92%, 19.2% 13.05%, 15.4% 11.42%, 11.5% 13.06%, 7.7% 11.46%, 3.8% 12.92%, 0.0% 11.34%); }
+.sbr-unida { clip-path: inset(0 0 0 calc(var(--p) * 100%)); }
+/* La parte rasgada gira sobre el punto por donde va el dedo y se levanta más cuanto más larga es. */
+.sbr-suelta {
+  transform-origin: calc(var(--p) * 100%) 12%;
+  transform: rotate(calc(var(--p) * 17deg)) translateY(calc(var(--p) * -5px));
+}
+.sbr-suelta .sbr-papel { translate: 0 0; mask: linear-gradient(90deg, #000 calc(var(--p) * 100%), transparent calc(var(--p) * 100%)); filter: brightness(calc(1 + var(--p) * .35)); }
+.sbr-sobre > .sbr-rendija {
+  inset: 9.5% auto auto 0;
+  width: calc(var(--p) * 100%);
+  height: 5%;
+  background: radial-gradient(ellipse 60% 50%, #fff, #fff6cbcc 34%, transparent 72%);
+  filter: blur(3px);
+  opacity: calc(var(--p) * 3);
+}
+.sbr-sobre > .sbr-haz {
+  inset: auto -55% 87% -55%;
+  height: 78dvh;
+  z-index: -1;
+  background: linear-gradient(to top, #fff, var(--luz) 12%, color-mix(in srgb, var(--luz) 35%, transparent) 46%, transparent 88%);
+  clip-path: polygon(27% 100%, 73% 100%, 100% 0, 0 0);
+  mask: radial-gradient(ellipse 50% 130% at 50% 100%, #000 45%, transparent);
+  transform-origin: 50% 100%;
+  transform: scaleY(0);
+  opacity: 0;
+}
+.sbr-sobre[data-fase=abriendo] { animation: sbr-tiembla .16s linear infinite; }
+.sbr-sobre[data-fase=abriendo] .sbr-suelta, .sbr-sobre[data-fase=abierto] .sbr-suelta { animation: sbr-vuela .7s cubic-bezier(.3, 0, .7, .6) forwards; }
+.sbr-sobre[data-fase=abierto] { animation: sbr-cae .9s cubic-bezier(.6, 0, .9, .5) forwards; }
+.sbr-sobre[data-fase=abierto] .sbr-haz { animation: sbr-haz .9s ease-out forwards; }
+.sbr-abrir { display: grid; justify-items: center; gap: 10px; animation: sbr-sube .5s .45s both; }
+.sbr-abrir p { margin: 0; color: #c9bdf5; font-size: 14px; }
+
+/* --- las cartas --- */
+.sbr-mesa {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: clamp(10px, 1.5vw, 22px);
+  width: 100%;
+  max-width: 1180px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sbr-naipe { position: relative; width: min(17.5%, 212px, 39dvh); perspective: 900px; }
+.sbr-carta { display: block; position: relative; width: 100%; aspect-ratio: 360 / 504; border-radius: 6%; cursor: pointer; transform-style: preserve-3d; transition: transform .62s cubic-bezier(.3, .1, .2, 1.12); }
+.sbr-cara { position: absolute; inset: 0; backface-visibility: hidden; border-radius: 6%; overflow: hidden; box-shadow: 0 16px 26px #05020ca6; }
+.sbr-frente { transform: rotateY(180deg); }
+.sbr-naipe[data-vuelta=false] .sbr-carta:hover { transform: translateY(-9px) rotateY(-11deg); }
+.sbr-naipe[data-vuelta=true] .sbr-carta { transform: rotateY(180deg); }
+.sbr-naipe[data-vuelta=true] .sbr-frente { box-shadow: 0 16px 26px #05020ca6, 0 0 26px color-mix(in srgb, var(--color) 55%, transparent); }
+.sbr-naipe[data-rareza=normal][data-vuelta=true] .sbr-frente { box-shadow: 0 16px 26px #05020ca6; }
+/* La última es la mejor: si es Épica o Legendaria, no se está quieta. */
+.sbr-naipe:last-child:is([data-rareza=epica], [data-rareza=legendaria])[data-vuelta=false] .sbr-carta { animation: sbr-inquieta 2.4s 1.4s infinite; }
+.sbr-reflejo { position: absolute; inset: 0; background: linear-gradient(115deg, transparent 38%, #fffb 50%, transparent 62%) 160% 0 / 260% 100% no-repeat; }
+.sbr-naipe[data-vuelta=true]:not([data-rareza=normal]) .sbr-reflejo { animation: sbr-reflejo .8s .45s ease-out both; }
+.sbr-rayos {
+  position: absolute;
+  inset: -45% -75%;
+  opacity: 0;
+  background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--color) 60%, transparent) 0 5deg, transparent 9deg 18deg);
+  mask: radial-gradient(closest-side, #000 25%, transparent 92%);
+  pointer-events: none;
+}
+.sbr-naipe[data-rareza=epica][data-vuelta=true] .sbr-rayos { animation: sbr-rayos 1.5s .2s ease-out both; }
+.sbr-naipe[data-rareza=legendaria][data-vuelta=true] .sbr-rayos { animation: sbr-rayos 2.9s .35s ease-out both; }
+.sbr-pie { display: flex; justify-content: space-between; gap: 6px; min-height: 1.5em; margin: 10px 2px 0; font-size: clamp(12px, 1.1vw, 15px); color: #c9bdf5; }
+.sbr-pie strong { color: var(--color); }
+.sbr-pie > * { animation: sbr-sube .35s .4s both; }
+.sbr-acciones { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; min-height: 46px; animation: sbr-sube .4s .9s both; }
+.sbr-velo { position: fixed; inset: 0; z-index: 1; background: #05020ce0; opacity: 0; pointer-events: none; transition: opacity .45s; }
+.sbr-escena[data-estelar=true] .sbr-velo { opacity: 1; }
+.sbr-escena[data-estelar=true] .sbr-centro { position: relative; z-index: 2; pointer-events: none; }
+.sbr-escena[data-estelar=true] :is(.sbr-naipe:not([data-rareza=legendaria][data-vuelta=true]), .sbr-acciones, .sbr-pie) { opacity: .06; transition: opacity .45s; }
+.sbr-escena[data-estelar=true] .sbr-naipe[data-rareza=legendaria] { z-index: 3; }
+.sbr-chispas { position: fixed; inset: 0; z-index: 3; width: 100%; height: 100%; pointer-events: none; }
+
+.sbr-vacio { display: grid; justify-items: center; gap: 14px; max-width: 30em; text-align: center; color: #c9bdf5; }
+.sbr-vacio h1 { margin: 0; font: 400 clamp(30px, 5vw, 46px)/1.05 var(--font-knewave), sans-serif; color: #f3efff; }
+.sbr-vacio p { margin: 0 0 8px; }
+.sbr-error { margin: 0; padding: 12px 18px; border-radius: 14px; background: #ff5c8a26; color: #ffc2d3; }
+.sbr-detalle { margin: 0 auto; max-width: 62ch; padding: 18px 16px 22px; color: #c9bdf5; font-size: 14px; line-height: 1.55; text-align: center; }
+.sbr-detalle summary { cursor: pointer; font-weight: 600; }
+.sbr-detalle p { margin: 8px 0 0; }
+
+@keyframes sbr-llega { from { opacity: 0; translate: 0 -60px; rotate: -9deg; scale: .8 } }
+@keyframes sbr-tiembla { 25% { translate: -2px 1px; rotate: -.5deg } 75% { translate: 2px -1px; rotate: .5deg } }
+@keyframes sbr-vuela { to { transform: translate(70%, -85%) rotate(74deg); opacity: 0 } }
+@keyframes sbr-cae { 0%, 35% { translate: 0 0; opacity: 1 } to { translate: 0 45dvh; rotate: 7deg; opacity: 0 } }
+@keyframes sbr-haz { 25% { transform: scaleY(1); opacity: .95 } 70% { transform: scaleY(1.05); opacity: .8 } to { transform: scaleY(1.1); opacity: 0 } }
+@keyframes sbr-sube { from { opacity: 0; transform: translateY(12px) } }
+@keyframes sbr-inquieta { 0%, 78%, 100% { transform: none } 82% { transform: rotate(-3deg) scale(1.03) } 87% { transform: rotate(3deg) scale(1.03) } 92% { transform: rotate(-2deg) } }
+@keyframes sbr-reflejo { to { background-position: -90% 0 } }
+@keyframes sbr-rayos { from { opacity: 0; transform: scale(.4) } 25% { opacity: .9 } 75% { opacity: .55 } to { opacity: 0; transform: scale(1.1) rotate(38deg) } }
+
+@media (max-width: 700px) {
+  .sbr-naipe { width: min(30%, 24dvh); }
+  .sbr-pie { flex-direction: column; gap: 0; margin-top: 6px; line-height: 1.3; min-height: 2.6em; }
+}
+@media (max-height: 520px) {
+  .sbr-sitio { flex-direction: row; }
+  .sbr-sobre { width: 40dvh; }
+  .sbr-detalle { padding: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sbr-escena *, .sbr-escena *::before { animation: none !important; transition: none !important; }
+  .sbr-sobre { transform: none; }
+}
