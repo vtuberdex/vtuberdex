@@ -656,8 +656,11 @@ describe("taller", () => {
     expect(hueco(cambio).extra).toBeUndefined();
     const { fragmentos, coleccion } = await json(verCuenta(pedir("GET", ana.cookie)));
     expect([fragmentos.lunar, coleccion.vtubers["v-50"], coleccion.mejoradas]).toEqual([cambio.lunares, 3, ["v-50"]]);
-    // Ya mejorada, no se fabrica otra que no cabe en un mazo.
+    // Otra copia de una mejorada se ve mejorada también al hacerla.
+    await album(taller(pedir("POST", ana.cookie, { reciclar: clave, copias: 3 })));
     await moverEnTaller(h.e, { cuenta: ana.cuenta, carta: "x", copias: 0, brillos: 5000, tenia: 0 });
+    expect((await album(taller(pedir("POST", ana.cookie, { fabricar: clave, copias: 2 })))).carta).toMatchObject({ slug: "v-50", mejorada: true });
+    // Ya mejorada, no se fabrica otra que no cabe en un mazo.
     expect(await json(taller(pedir("POST", ana.cookie, { fabricar: clave, copias: 3 })))).toMatchObject({ detail: "Ya tienes todas las copias que caben en un mazo." });
     expect((await taller(pedir("POST", "", { mejorar: clave, copias: 3 }))).status).toBe(401);
   });
@@ -841,6 +844,12 @@ describe("abrir un sobre", () => {
     }
     expect(await json(abrir(pedir("POST", cookie, { id })))).toEqual(r);
     expect(totalDe((await json(verCuenta(pedir("GET", cookie)))).coleccion)).toBe(45);
+    // Si ya mejoró una de esas cartas, la copia nueva sale con ese aspecto.
+    const [{ carta }] = r.cartas;
+    const clave = carta.slug ? `v:${Number(carta.slug.slice(2)) + 1000}` : `a:${carta.codigo}`;
+    await (h.e as { execute: (sql: string, args: unknown[]) => Promise<unknown> }).execute("INSERT INTO tcg_extra (cuenta, carta, fecha) VALUES (?, ?, 1)", [cuenta, clave]);
+    const otra = (await json(abrir(pedir("POST", cookie, { id })))).cartas as typeof r.cartas;
+    expect(otra.map((c: { carta: { mejorada?: boolean } }) => c.carta.mejorada)).toEqual([true, undefined, undefined, undefined, undefined]);
   });
 
   test("la Carta Legendaria nunca trae otra cosa: sin ninguna que dar, el sobre se guarda y lo dice", async () => {

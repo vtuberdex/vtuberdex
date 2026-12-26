@@ -49,7 +49,7 @@ export type CartaSorteable = { clave: string; rareza: Rareza; vtuber: boolean; p
  * copias: las que caben en un mazo y una extra, que sirve para mejorar la carta o para cambiarla por lunares. Por eso, a
  * quien le falta muy poco por conseguir, le salen menos de las que promete. Una Legendaria no sale repetida mientras falte
  * alguna, y un hueco que sube de rareza porque la suya se agotó nunca trae una extra: con la colección casi completa, un
- * sobre daría más lunares de los que cuesta. Los de una sola carta (los regalos de la tienda) prometen una rareza: dan una que quepa en el mazo de esa o
+ * sobre daría más lunares de los que cuesta. Solo si por eso el sobre quedaría vacío trae una, de lo menos raro. Los de una sola carta (los regalos de la tienda) prometen una rareza: dan una que quepa en el mazo de esa o
  * mejor y, si no queda, una extra; si tampoco, no traen nada y el sobre se guarda.
  */
 export function sortearSobre({
@@ -123,6 +123,9 @@ export function sortearSobre({
     rarezas[0] = "legendaria";
   }
   rarezas.forEach(sacar);
+  if (cartas > 1) {
+    ORDEN.forEach((r) => salen.length || sacar(r));
+  }
   return salen.sort((a, b) => ORDEN.indexOf(a.rareza) - ORDEN.indexOf(b.rareza)).map((c) => c.clave);
 }
 

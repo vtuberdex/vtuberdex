@@ -51,7 +51,7 @@ export function rotar(e: Estado): Estado {
   const r: Estado = structuredClone(e);
   r.jugadores = [r.jugadores[1], r.jugadores[0]];
   for (const jug of r.jugadores) {
-    for (const c of [...jug.mazo, ...jug.mano, ...jug.hiatus, ...(jug.escenario ? [jug.escenario] : [])]) {
+    for (const c of [...jug.mazo, ...jug.mano, ...jug.hiatus, ...(jug.desterradas ?? []), ...(jug.escenario ? [jug.escenario] : [])]) {
       c.dueno = otro(c.dueno);
     }
   }

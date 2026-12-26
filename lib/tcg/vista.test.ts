@@ -131,4 +131,18 @@ describe("vista de un jugador", () => {
     e.jugadores[1].hiatus.push({ ...e.jugadores[0].mano[0], uid: "x" });
     expect(vistaDe(e, 0).jugadores[1].mejoradas).toEqual([suya.def].filter((d) => todas.includes(d)));
   });
+
+  it("tampoco una mía desterrada, desde ninguno de los dos lados", () => {
+    for (const yo of [0, 1] as const) {
+      const e = partida();
+      const mia = e.jugadores[yo].mano.pop()!;
+      e.jugadores[yo].desterradas = [mia];
+      const rival = e.jugadores[1 - yo];
+      rival.mejoradas = [mia.def];
+      rival.insignia = mia.def;
+      const v = vistaDe(e, yo);
+      expect(v.jugadores[0].desterradas?.[0].dueno).toBe(0);
+      expect([v.jugadores[1].mejoradas, v.jugadores[1].insignia]).toEqual([undefined, undefined]);
+    }
+  });
 });

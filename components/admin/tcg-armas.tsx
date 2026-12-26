@@ -361,7 +361,7 @@ export function ArmasTcg({
       </div>
       <p className="mb-4 text-xs text-dex-muted">
         VTubers, Armas, Escenarios y Canjes nuevos. Entran al juego como las demás cartas: se pueden poner en el
-        mazo y salen en las partidas al azar. Las Armas con portador solo las equipa ese VTuber (y solo entran al
+        mazo y, salvo las de evento, salen en las partidas al azar. Las Armas con portador solo las equipa ese VTuber (y solo entran al
         azar si él está en el mazo). Los VTubers creados cuentan como VTubers del mazo.
       </p>
 
@@ -901,7 +901,7 @@ function EditorArma({
                 </div>
                 <p className="text-xs text-dex-muted">
                   Lleva el marco negro y rojo. Solo se consigue esos días, en los sobres o fabricándola (hora de Chile), y dentro de su rareza sale una de
-                  cada {1 / PARTE_DE_EVENTO} veces. Hasta su primer evento nadie la ve. Quien la consiga se la queda y la juega siempre, también si después repites el evento con otras fechas.
+                  cada {1 / PARTE_DE_EVENTO} veces. Hasta su primer evento nadie la ve y nunca sale en los mazos al azar ni prestados. Quien la consiga se la queda y la juega siempre, también si después repites el evento con otras fechas.
                 </p>
               </>
             )}

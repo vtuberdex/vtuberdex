@@ -162,7 +162,8 @@ export async function abrirSobreDe(cuenta: string, id: string, destacada?: strin
     ...(def.evento ? { evento: true } : {}),
   }));
   const esLegendaria = (clave: string) => cartas.get(clave)?.def.rareza === "legendaria";
-  const r = (await abrirSobre(await ejecutorDeSolicitudes(), {
+  const e = await ejecutorDeSolicitudes();
+  const r = (await abrirSobre(e, {
     cuenta,
     id,
     sortear: async ({ clase, tengo, ultimos }: { clase: ClaseDeSobre; tengo: Record<string, number>; ultimos: string[][] }) => {
@@ -171,11 +172,12 @@ export async function abrirSobreDe(cuenta: string, id: string, destacada?: strin
       return sortearSobre({ clase, catalogo: sorteables, tengo, legendariaSegura, destacada, azar });
     },
   })) as { cartas: string[]; tengo: Record<string, number> } | null;
-  return (
-    r &&
-    r.cartas.flatMap((clave) => {
-      const carta = cartas.get(clave);
-      return carta ? [{ carta: carta.def, copias: r.tengo[clave], nueva: r.tengo[clave] === 1 }] : [];
-    })
-  );
+  if (!r) {
+    return null;
+  }
+  const mejoradas = new Set(await mejoradasDe(e, cuenta));
+  return r.cartas.flatMap((clave) => {
+    const def = cartas.get(clave)?.def;
+    return def ? [{ carta: mejoradas.has(clave) ? { ...def, mejorada: true } : def, copias: r.tengo[clave], nueva: r.tengo[clave] === 1 }] : [];
+  });
 }

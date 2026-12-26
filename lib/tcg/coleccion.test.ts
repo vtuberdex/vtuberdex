@@ -143,13 +143,17 @@ describe("sobre", () => {
   });
 
   test("un hueco que sube de rareza no trae una extra: con lo demás al tope, un sobre no se paga solo en lunares", () => {
-    const tope = (r: Rareza) => copiasPermitidas(r) + (r === "legendaria" ? 0 : 1);
-    const tengo = Object.fromEntries(catalogo.map((c) => [c.clave, tope(c.rareza)]));
-    // Solo quedan Legendarias, y todas serían extra: salen cuando toca una Legendaria, no en cada hueco.
-    const salen = sobres(3000, { tengo }).flat();
-    const lunares = salen.reduce((n, c) => n + LUNARES_POR_COPIA[rarezaDe.get(c) as Rareza], 0) / 3000;
-    expect(salen.every((c) => rarezaDe.get(c) === "legendaria")).toBe(true);
-    expect(lunares).toBeLessThan(FRAGMENTOS_POR_SOBRE.lunar / 4);
+    // Cuáles admiten todavía una extra, de más a menos raras: el peor caso es que solo queden Legendarias.
+    for (const [abiertas, tope] of [[["legendaria"], 0.9], [["legendaria", "epica"], 0.4]] as [Rareza[], number][]) {
+      const tengo = Object.fromEntries(catalogo.map((c) => [c.clave, copiasPermitidas(c.rareza) + (abiertas.includes(c.rareza) ? 0 : 1)]));
+      const abiertos = sobres(3000, { tengo });
+      const salen = abiertos.flat();
+      expect(salen.every((c) => abiertas.includes(rarezaDe.get(c) as Rareza))).toBe(true);
+      // Ninguno sale vacío: sería un sobre que no se gasta y se puede volver a tirar.
+      expect(abiertos.every((s) => s.length > 0)).toBe(true);
+      const lunares = salen.reduce((n, c) => n + LUNARES_POR_COPIA[rarezaDe.get(c) as Rareza], 0) / abiertos.length;
+      expect(lunares).toBeLessThan(FRAGMENTOS_POR_SOBRE.lunar * tope);
+    }
   });
 
   test("con la colección completa sale vacío", () => {

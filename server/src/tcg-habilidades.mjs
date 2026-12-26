@@ -630,6 +630,8 @@ export async function armasParaJuego(ejecutor) {
     }
     salida.push({
       ...v.carta,
+      // Las fechas de la base, no las validadas: llevan `yaSalio`, que no se acepta de fuera.
+      evento: a.evento,
       id: a.id,
       codigo: a.codigo,
       imagen: a.imagen,

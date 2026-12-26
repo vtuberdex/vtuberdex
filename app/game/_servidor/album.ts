@@ -95,7 +95,7 @@ export async function fabricar(yo: Yo, { clave, copias }: { clave: string; copia
   if (brillos < coste || !(await moverEnTaller(await ejecutorDeSolicitudes(), { cuenta: yo.cuenta, carta: clave, copias: 1, brillos: -coste, tenia: copias }))) {
     return `Te faltan ${Math.max(1, coste - brillos)} brillos. Salen de reciclar repetidas.`;
   }
-  return def;
+  return h.carta?.mejorada ? { ...def, mejorada: true } : def;
 }
 
 /** Gasta una copia que no cabe en un mazo: mejora la carta o la cambia por lunares. `false` si no sobra, ya la mejoró o el álbum había cambiado. */
