@@ -71,6 +71,7 @@ import { hoyEnElJuego } from "@/app/game/_servidor/temporadas";
 import { ejecutorSqlite } from "@/server/src/solicitudes.mjs";
 import { abrirSesionDeJuego, borrarMazoDeCuenta, guardarMazoDeCuenta } from "@/server/src/tcg-cuentas.mjs";
 import { ponerDestacada } from "@/server/src/tcg-destacada.mjs";
+import { ganarLunares } from "@/server/src/tcg-fragmentos.mjs";
 import { elegirBando } from "@/server/src/tcg-guerra.mjs";
 import { anotarPartida } from "@/server/src/tcg-partidas.mjs";
 import { darSobre, moverEnTaller } from "@/server/src/tcg-sobres.mjs";
@@ -214,7 +215,7 @@ describe("cartas que salen del juego (grado 1 y Black Label)", () => {
       await darSobre(h.e, { cuenta, origen: `duelo:${i}`, tope: 99 });
     }
     const { sobres } = await json(verCuenta(pedir("GET", cookie)));
-    for (const id of sobres.slice(0, 12)) {
+    for (const { id } of sobres.slice(0, 12)) {
       const r = await json(abrir(pedir("POST", cookie, { id })));
       for (const { carta } of r.cartas) {
         expect(carta.slug ? Number(carta.slug.slice(2)) : 0).toBeLessThanOrEqual(10);
@@ -226,6 +227,7 @@ describe("cartas que salen del juego (grado 1 y Black Label)", () => {
 /** Lo que consigue quien gana su primer duelo. */
 const DE_ESTRENO = [
   { tipo: "fans", texto: "+30 fans" },
+  { tipo: "lunar", texto: "+20 fragmentos lunares" },
   { tipo: "sobre", texto: "Primera victoria del día" },
   { tipo: "titulo", texto: "Título «Recién debutado»" },
   { tipo: "titulo", texto: "Título «Primer clip»" },
@@ -271,7 +273,7 @@ describe("ganar el Duelo Aleatorio", () => {
   });
 
   test("contra la IA elegida también: fans y sobres, y en Fácil solo el de la primera victoria", async () => {
-    const { cookie } = await cuentaDe(1005);
+    const { cookie, cuenta } = await cuentaDe(1005);
     const mazo = (await json(verCuenta(pedir("GET", cookie)))).mazos[0].mazo;
     const ganar = async (nivel: string) => {
       const { codigo, token } = await json(contraIa(pedir("POST", cookie, { mazo, nivel })));
@@ -282,9 +284,13 @@ describe("ganar el Duelo Aleatorio", () => {
       const v = (await json(preguntar(pedir("GET", "", undefined, token), { params: Promise.resolve({ codigo }) }))) as VistaDeSala;
       return { premio: v.premio, logros: v.logros?.filter((l) => l.tipo !== "maestria").map((l) => l.texto) };
     };
-    expect(await ganar("facil")).toEqual({ premio: "facil", logros: ["+10 fans", "Primera victoria del día", "Título «Recién debutado»", "Título «Primer clip»"] });
-    expect(await ganar("normal")).toMatchObject({ premio: "dado", logros: expect.arrayContaining(["+15 fans"]) });
-    expect(await ganar("dificil")).toMatchObject({ premio: "dado", logros: expect.arrayContaining(["+20 fans"]) });
+    expect(await ganar("facil")).toEqual({ premio: "facil", logros: ["+10 fans", "+5 fragmentos lunares", "Primera victoria del día", "Título «Recién debutado»", "Título «Primer clip»"] });
+    expect(await ganar("normal")).toMatchObject({ premio: "dado", logros: expect.arrayContaining(["+15 fans", "+10 fragmentos lunares"]) });
+    expect(await ganar("dificil")).toMatchObject({ premio: "dado", logros: expect.arrayContaining(["+20 fans", "+15 fragmentos lunares"]) });
+    expect((await json(verCuenta(pedir("GET", cookie)))).fragmentos).toEqual({ lunar: 30, solar: 0, venta: false });
+    // Con lo de antes ya llega a 100: el final de la partida lo dice.
+    await ganarLunares(h.e, { cuenta, duelo: "antes", cantidad: 60 });
+    expect((await ganar("normal")).logros).toContain("+10 fragmentos lunares. Ya puedes cambiarlos por un sobre");
     expect((await contraIa(pedir("POST", "", { nivel: "normal" }))).status).toBe(401);
   });
 
@@ -710,7 +716,7 @@ describe("abrir un sobre", () => {
     await verCuenta(pedir("GET", cookie));
     await darSobre(h.e, { cuenta, origen: "duelo:x", tope: 10 });
     const antes = await json(verCuenta(pedir("GET", cookie)));
-    const id = antes.sobres[0];
+    const { id } = antes.sobres[0];
     const r = await json(abrir(pedir("POST", cookie, { id })));
     expect(r.cartas).toHaveLength(5);
     expect(r.sobres).toEqual([]);
@@ -725,9 +731,9 @@ describe("abrir un sobre", () => {
   test("sin sesión o con el sobre de otro no se abre nada", async () => {
     const [ana, beto] = [await cuentaDe(1005), await cuentaDe(1006)];
     await darSobre(h.e, { cuenta: ana.cuenta, origen: "duelo:x", tope: 10 });
-    const id = (await json(verCuenta(pedir("GET", ana.cookie)))).sobres[0];
+    const [{ id }] = (await json(verCuenta(pedir("GET", ana.cookie)))).sobres;
     expect((await abrir(pedir("POST", "", { id }))).status).toBe(401);
     expect((await abrir(pedir("POST", beto.cookie, { id }))).status).toBe(404);
-    expect((await json(verCuenta(pedir("GET", ana.cookie)))).sobres).toEqual([id]);
+    expect((await json(verCuenta(pedir("GET", ana.cookie)))).sobres).toEqual([{ id, clase: "estandar" }]);
   });
 });

@@ -29,8 +29,11 @@ import {
   VIDA_SESION_JUEGO_MS,
 } from "@/server/src/tcg-cuentas.mjs";
 import { ORIGEN_TUTORIAL } from "@/lib/tcg/tutorial";
+import { saldoDe } from "@/server/src/tcg-fragmentos.mjs";
 import { darSobre, origenesPorDar, sobresDeCuenta } from "@/server/src/tcg-sobres.mjs";
 import { anularToken, consumirToken, crearToken, envioPermitido } from "@/server/src/verificacion.mjs";
+import { esCompraValida } from "@/shared/tcg-fragmentos.mjs";
+import { TERMINOS_VERSION } from "@/shared/terminos-version.mjs";
 
 import { albumDe, fabricar, reciclar } from "./album";
 import { abrirSobreDe, cartasDeLaColeccion, catalogo, coleccionDe } from "./coleccion";
@@ -42,10 +45,12 @@ import { cerrarGuerras, guerraParaMenu, llevarMarco, unirse } from "./guerra";
 import { jefeParaMenu } from "./jefe";
 import { cobrarLogros, llevarTitulo } from "./logros";
 import { puedeCrearSala, respuestaDeError } from "./mazos";
+import { pasarela } from "./paypal";
 import { perfilDe } from "./perfil";
 import { progresoDeCuenta } from "./progreso";
 import { guardarSala, podarSalas } from "./salas-guardadas";
 import { cerrarTemporadas, clasificacionPara, enTemporada, historiaDe } from "./temporadas";
+import { atenderAviso, canjear as canjearFragmentos, empezarCompra, estadoDeTienda, terminarCompra, type NoCobrada } from "./tienda";
 
 const COOKIE = "vtd_tcg";
 
@@ -65,11 +70,14 @@ export const cookieDeSesion = (request: Request, token: string) => cookie(reques
 
 const tokenDe = (request: Request) => new RegExp(`(?:^|;\\s*)${COOKIE}=([\\w-]+)`).exec(request.headers.get("cookie") ?? "")?.[1] ?? null;
 
-const mapas = globalThis as unknown as { __vtdTcgPedir?: Map<string, number[]>; __vtdTcgEntrar?: Map<string, number[]>; __vtdTcgCanjear?: Map<string, number[]> };
+const mapas = globalThis as unknown as { __vtdTcgPedir?: Map<string, number[]>; __vtdTcgEntrar?: Map<string, number[]>; __vtdTcgCanjear?: Map<string, number[]>; __vtdTcgComprar?: Map<string, number[]>; __vtdTcgAvisos?: Map<string, number[]> };
 const pedidosAgotados = limitePorRed((mapas.__vtdTcgPedir ??= new Map()));
 export const entradasAgotadas = limitePorRed((mapas.__vtdTcgEntrar ??= new Map()));
 /** Más holgado que entrar: en un directo escriben muchos desde la misma red (una convención, una universidad). */
 const canjesAgotados = limitePorRed((mapas.__vtdTcgCanjear ??= new Map()), { maximo: 30 });
+/** Por cuenta: cada compra empezada es una orden en PayPal. */
+const comprasAgotadas = limitePorRed((mapas.__vtdTcgComprar ??= new Map()));
+const avisosAgotados = limitePorRed((mapas.__vtdTcgAvisos ??= new Map()), { maximo: 120 });
 const DEMASIADOS = () => fallo(429, "demasiados_intentos", "Demasiados intentos desde esta red. Espera unos minutos.");
 
 /** Envuelve una ruta: origen permitido, cuerpo JSON y 503 si falla la base. */
@@ -192,6 +200,7 @@ export function verCuenta(request: Request): Promise<Response> {
       mazos,
       coleccion,
       sobres: await sobresDeCuenta(await ejecutorDeSolicitudes(), yo.cuenta),
+      fragmentos: { ...(await saldoDe(await ejecutorDeSolicitudes(), yo.cuenta)), venta: pasarela() !== "apagada" },
       progreso: await progresoDeCuenta(yo.cuenta),
       temporada: await enTemporada(yo.cuenta, historia),
       tutorial: await tutorialPendiente(yo.cuenta),
@@ -430,4 +439,84 @@ export function abrirSobre(request: Request): Promise<Response> {
     }
     return responder({ cartas, sobres: await sobresDeCuenta(await ejecutorDeSolicitudes(), yo.cuenta) });
   });
+}
+
+const NO_SE_COBRO: Record<NoCobrada, string> = {
+  sin_aprobar: "Volviste sin terminar el pago. No se te cobró nada.",
+  rechazada: "PayPal no aceptó el pago y no se te cobró nada. Prueba con otra forma de pago.",
+  caducada: "Esa compra caducó antes de pagarse. No se te cobró nada: empieza otra.",
+};
+
+/**
+ * La tienda. `GET` da los saldos y los sobres. `{ canjear, tenia }` cambia fragmentos por un sobre (`tenia` es el saldo que
+ * ve quien lo pide). `{ comprar, terminos }` abre una compra por esos centavos y responde a qué página de PayPal ir;
+ * `{ cobrar }` la termina al volver. Las dos primeras formas y el `GET` responden la tienda como queda.
+ */
+export function usarTienda(request: Request): Promise<Response> {
+  return atender(request, async (cuerpo) => {
+    const yo = await quienEs(request);
+    if (!yo) {
+      return SIN_SESION();
+    }
+    if (cuerpo.canjear === "lunar" || cuerpo.canjear === "solar") {
+      const hecho = await canjearFragmentos(yo.cuenta, cuerpo.canjear, Number(cuerpo.tenia));
+      return hecho
+        ? responder(await estadoDeTienda(yo.cuenta))
+        : fallo(409, "no_se_puede", "Tus fragmentos cambiaron. Mira tu saldo y prueba otra vez.");
+    }
+    if ("cobrar" in cuerpo) {
+      const compra = await terminarCompra(yo.cuenta, String(cuerpo.cobrar)).catch((error: Error) => {
+        console.warn(`[game] tienda: sin confirmar ${String(cuerpo.cobrar).slice(0, 40)}: ${error.message}`);
+        return "sin_confirmar" as const;
+      });
+      if (!compra) {
+        return fallo(404, "sin_compra", "Esa compra no es de esta cuenta.");
+      }
+      if (compra === "sin_confirmar") {
+        return fallo(503, "sin_confirmar", "PayPal no nos confirmó el pago todavía. Si se cobró, tus fragmentos llegarán solos: no pagues otra vez.");
+      }
+      return typeof compra === "string" ? fallo(409, compra, NO_SE_COBRO[compra]) : responder({ compra, tienda: await estadoDeTienda(yo.cuenta) });
+    }
+    if ("comprar" in cuerpo) {
+      if (pasarela() === "apagada") {
+        return fallo(409, "sin_venta", "La tienda todavía no vende fragmentos.");
+      }
+      if (!esCompraValida(cuerpo.comprar)) {
+        return fallo(400, "importe_invalido", "Elige uno de los importes de la tienda.");
+      }
+      if (cuerpo.terminos !== TERMINOS_VERSION) {
+        return fallo(409, "terminos", "Los términos cambiaron. Recarga la página y vuelve a aceptarlos.");
+      }
+      if (comprasAgotadas(yo.cuenta)) {
+        return fallo(429, "demasiados_intentos", "Empezaste muchas compras seguidas. Espera unos minutos.");
+      }
+      try {
+        return responder(await empezarCompra(yo.cuenta, cuerpo.comprar, TERMINOS_VERSION));
+      } catch (error) {
+        console.error(`[game] tienda: no se pudo empezar una compra: ${(error as Error).message}`);
+        return fallo(503, "paypal", "PayPal no responde ahora mismo. No se te cobró nada: prueba en un momento.");
+      }
+    }
+    return responder(await estadoDeTienda(yo.cuenta, { revisar: true }));
+  });
+}
+
+const AVISO_MAXIMO = 200_000;
+
+/** Aviso de PayPal (webhook). No trae sesión ni se le cree nada: ver `atenderAviso`. Con un 503, PayPal lo repite más tarde. */
+export async function recibirAviso(request: Request): Promise<Response> {
+  if (avisosAgotados(ipDelCliente(request.headers))) {
+    return DEMASIADOS();
+  }
+  const texto = await request.text();
+  if (texto.length > AVISO_MAXIMO) {
+    return fallo(413, "aviso_grande", "Demasiado grande.");
+  }
+  try {
+    await atenderAviso(texto);
+    return responder({ ok: true });
+  } catch (error) {
+    console.warn(`[game] tienda: aviso de PayPal sin atender: ${(error as Error).message}`);
+    return fallo(503, "no_disponible", "Prueba más tarde.");
+  }
 }
