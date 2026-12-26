@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { beforeEach, test } from "node:test";
 
 import { ejecutorSqlite } from "../src/solicitudes.mjs";
-import { abrirSobre, brillosDe, coleccionDeCuenta, darInicial, darSobre, difusionDeCarta, duenosDeCartas, moverEnTaller, sobresDeCuenta } from "../src/tcg-sobres.mjs";
+import { abrirSobre, aperturasPorHora, brillosDe, coleccionDeCuenta, darInicial, darSobre, difusionDeCarta, duenosDeCartas, moverEnTaller, retirarSobres, sobresDeCuenta } from "../src/tcg-sobres.mjs";
 
 const HORA = 60 * 60 * 1000;
 let e;
@@ -41,7 +41,7 @@ test("el tope es por clase de premio: una compensación no gasta los sobres de l
 
 test("abrir un sobre suma sus cartas; abrirlo otra vez devuelve las mismas sin sumar", async () => {
   await dar("a");
-  const [id] = await sobresDeCuenta(e, "ana");
+  const [{ id }] = await sobresDeCuenta(e, "ana");
   assert.deepEqual(await abrir(id), { cartas: ["v:1", "a:x"], tengo: { "v:1": 1, "a:x": 1 } });
   assert.deepEqual(await abrir(id, ["v:9"]), { cartas: ["v:1", "a:x"], tengo: { "v:1": 1, "a:x": 1 } });
   assert.deepEqual(await sobresDeCuenta(e, "ana"), []);
@@ -50,7 +50,7 @@ test("abrir un sobre suma sus cartas; abrirlo otra vez devuelve las mismas sin s
 
 test("dos aperturas a la vez del mismo sobre dan un solo resultado", async () => {
   await dar("a");
-  const [id] = await sobresDeCuenta(e, "ana");
+  const [{ id }] = await sobresDeCuenta(e, "ana");
   const [r1, r2] = await Promise.all([abrir(id, ["v:1"]), abrir(id, ["v:2"])]);
   assert.deepEqual(r1, r2);
   assert.equal(Object.keys(await coleccionDeCuenta(e, "ana")).length, 1);
@@ -58,16 +58,16 @@ test("dos aperturas a la vez del mismo sobre dan un solo resultado", async () =>
 
 test("nadie abre el sobre de otro", async () => {
   await dar("a");
-  const [id] = await sobresDeCuenta(e, "ana");
+  const [{ id }] = await sobresDeCuenta(e, "ana");
   assert.equal(await abrir(id, ["v:1"], "beto"), null);
   assert.equal((await sobresDeCuenta(e, "ana")).length, 1);
 });
 
 test("si no sale ninguna carta (colección completa) el sobre no se gasta", async () => {
   await dar("a");
-  const [id] = await sobresDeCuenta(e, "ana");
+  const [{ id }] = await sobresDeCuenta(e, "ana");
   assert.deepEqual((await abrir(id, [])).cartas, []);
-  assert.deepEqual(await sobresDeCuenta(e, "ana"), [id]);
+  assert.deepEqual(await sobresDeCuenta(e, "ana"), [{ id, clase: "estandar" }]);
 });
 
 test("el mazo inicial entra una vez, con sus copias, y no cuenta como sobre", async () => {
@@ -78,7 +78,7 @@ test("el mazo inicial entra una vez, con sus copias, y no cuenta como sobre", as
   await dar("a");
   await abrirSobre(e, {
     cuenta: "ana",
-    id: (await sobresDeCuenta(e, "ana"))[0],
+    id: (await sobresDeCuenta(e, "ana"))[0].id,
     sortear: async ({ tengo, ultimos }) => {
       assert.deepEqual(tengo, { "v:1": 2, "a:x": 1 });
       assert.deepEqual(ultimos, []);
@@ -92,7 +92,7 @@ test("al sortear se conocen los últimos sobres abiertos, el más nuevo primero"
   for (const o of ["a", "b", "c"]) {
     await dar(o);
   }
-  const ids = await sobresDeCuenta(e, "ana");
+  const ids = (await sobresDeCuenta(e, "ana")).map((s) => s.id);
   await abrirSobre(e, { cuenta: "ana", id: ids[0], ahora: 10, sortear: async () => ["v:1"] });
   await abrirSobre(e, { cuenta: "ana", id: ids[1], ahora: 20, sortear: async () => ["v:2"] });
   await abrirSobre(e, {
@@ -103,6 +103,53 @@ test("al sortear se conocen los últimos sobres abiertos, el más nuevo primero"
       return ["v:3"];
     },
   });
+});
+
+test("los especiales van primero y dicen su clase; los de una carta no cuentan entre los últimos abiertos", async () => {
+  for (const [i, o] of ["duelo:a", "epica:O", "duelo:b", "solar:1", "legendaria:O"].entries()) {
+    await dar(o, { ahora: 1000 + i });
+  }
+  const sobres = await sobresDeCuenta(e, "ana");
+  assert.deepEqual(
+    sobres.map((s) => s.clase),
+    ["epica", "solar", "legendaria", "estandar", "estandar"],
+  );
+  const vistos = [];
+  for (const [i, { id }] of sobres.entries()) {
+    await abrirSobre(e, {
+      cuenta: "ana",
+      id,
+      ahora: 2000 + i,
+      sortear: async ({ clase, ultimos }) => {
+        vistos.push([clase, ultimos.flat()]);
+        return [`v:${i}`];
+      },
+    });
+  }
+  assert.deepEqual(vistos, [
+    ["epica", []],
+    ["solar", []],
+    ["legendaria", ["v:1"]],
+    ["estandar", ["v:1"]],
+    ["estandar", ["v:3", "v:1"]],
+  ]);
+});
+
+test("un sobre retirado no se abre, no se vuelve a dar y no cuenta como abierto", async () => {
+  await dar("compra:O:1");
+  await dar("compra:O:2");
+  const [a, b] = await sobresDeCuenta(e, "ana");
+  await abrir(a.id);
+  await retirarSobres(e, { cuenta: "ana", origenes: ["compra:O:1", "compra:O:2"], ahora: 1000 });
+  await retirarSobres(e, { cuenta: "ana", origenes: [] });
+  assert.equal(await abrir(b.id), null);
+  assert.deepEqual((await abrir(a.id)).cartas, ["v:1", "a:x"]);
+  assert.equal(await dar("compra:O:2"), "dado");
+  assert.deepEqual(await sobresDeCuenta(e, "ana"), []);
+  assert.equal(
+    (await aperturasPorHora(e, 0)).reduce((n, h) => n + h.abiertos, 0),
+    1,
+  );
 });
 
 test("el taller: reciclar resta copias y da brillos, fabricar los gasta, y repetir la petición no hace nada", async () => {

@@ -9,6 +9,7 @@ import {
   CARTAS_POR_SOBRE,
   PROBABILIDADES,
   problemaDeColeccion,
+  SOBRES,
   soloPropias,
   sortearSobre,
   type CartaSorteable,
@@ -71,6 +72,33 @@ describe("sobre", () => {
     for (const s of sobres(200, { legendariaSegura: true })) {
       expect(s.some((c) => rarezaDe.get(c) === "legendaria")).toBe(true);
     }
+  });
+
+  test("el solar trae más Épicas y Legendarias que el estándar, según lo publicado", () => {
+    const solares = sobres(6000, { clase: "solar" });
+    const parte = (lista: string[][], r: Rareza) => lista.flat().filter((c) => rarezaDe.get(c) === r).length / lista.flat().length;
+    expect(Math.abs(parte(solares, "epica") - SOBRES.solar.probabilidades.epica)).toBeLessThan(0.012);
+    expect(Math.abs(parte(solares, "legendaria") - SOBRES.solar.probabilidades.legendaria)).toBeLessThan(0.005);
+    expect(solares.every((s) => s.length === 5 && s.some((c) => rarezaDe.get(c) !== "normal"))).toBe(true);
+    for (const r of ["epica", "legendaria"] as const) {
+      expect(SOBRES.solar.probabilidades[r]).toBeGreaterThan(PROBABILIDADES[r]);
+    }
+  });
+
+  test("lo publicado de cada clase suma 100 %", () => {
+    for (const { probabilidades } of Object.values(SOBRES)) {
+      expect(Object.values(probabilidades).reduce((a, b) => a + b, 0)).toBeCloseTo(1, 10);
+    }
+  });
+
+  test("los de regalo traen una carta de su rareza, y la Legendaria segura no los toca", () => {
+    for (const clase of ["epica", "legendaria"] as const) {
+      const cartas = sobres(100, { clase, legendariaSegura: true });
+      expect(cartas.every((s) => s.length === 1 && rarezaDe.get(s[0]) === clase)).toBe(true);
+    }
+    // Quien ya tiene todas las Épicas recibe algo mejor, no nada.
+    const tengo = Object.fromEntries(catalogo.filter((c) => c.rareza === "epica").map((c) => [c.clave, copiasPermitidas("epica")]));
+    expect(rarezaDe.get(sobres(1, { clase: "epica", tengo })[0][0])).toBe("legendaria");
   });
 
   test("no trae cartas de las que ya tienes todas las copias que caben en un mazo", () => {

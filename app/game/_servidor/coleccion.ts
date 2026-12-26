@@ -11,6 +11,7 @@ import { cartaDeFicha, cartasDeApoyo, type ApoyoTcg, type FichaTcg } from "@/lib
 import { armarInicial, SOBRES_SIN_LEGENDARIA, sortearSobre, type CartaSorteable, type Coleccion } from "@/lib/tcg/coleccion";
 import type { DefCarta } from "@/lib/tcg/tipos";
 import { guardarMazoDeCuenta } from "@/server/src/tcg-cuentas.mjs";
+import type { ClaseDeSobre } from "@/shared/tcg-fragmentos.mjs";
 import { abrirSobre, coleccionDeCuenta, darInicial, darSobre } from "@/server/src/tcg-sobres.mjs";
 
 import { cargarApoyoTcg, cargarFichasTcg, fichasRetiradas } from "./fichas";
@@ -146,10 +147,10 @@ export async function abrirSobreDe(cuenta: string, id: string, destacada?: strin
   const r = (await abrirSobre(await ejecutorDeSolicitudes(), {
     cuenta,
     id,
-    sortear: async ({ tengo, ultimos }: { tengo: Record<string, number>; ultimos: string[][] }) => {
+    sortear: async ({ clase, tengo, ultimos }: { clase: ClaseDeSobre; tengo: Record<string, number>; ultimos: string[][] }) => {
       const recientes = ultimos.slice(0, SOBRES_SIN_LEGENDARIA);
       const legendariaSegura = recientes.length === SOBRES_SIN_LEGENDARIA && !recientes.flat().some(esLegendaria);
-      return sortearSobre({ catalogo: sorteables, tengo, legendariaSegura, destacada, azar });
+      return sortearSobre({ clase, catalogo: sorteables, tengo, legendariaSegura, destacada, azar });
     },
   })) as { cartas: string[]; tengo: Record<string, number> } | null;
   return (

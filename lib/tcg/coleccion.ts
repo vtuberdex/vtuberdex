@@ -5,6 +5,8 @@
  *
  * Con cuenta se juega SOLO con cartas propias, también en salas con amigos (mad, 2026-12-24).
  */
+import type { ClaseDeSobre } from "@/shared/tcg-fragmentos.mjs";
+
 import { armarMazo } from "./cartas";
 import type { MazoGuardado } from "./mazo-guardado";
 import { copiasPermitidas } from "./reglas";
@@ -20,6 +22,16 @@ export const PARTE_DESTACADA = 0.25;
 export const PROBABILIDADES: Readonly<Record<Rareza, number>> = { normal: 0.6, rara: 0.28, epica: 0.1, legendaria: 0.02 };
 /** Tras este número de sobres seguidos sin Legendaria, el siguiente trae una. */
 export const SOBRES_SIN_LEGENDARIA = 19;
+/**
+ * Qué trae cada clase de sobre. El solar se compra con fragmentos solares; los de una sola carta son el regalo de las
+ * compras grandes y no pasan por la Legendaria segura: ni la gastan ni la acercan.
+ */
+export const SOBRES: Readonly<Record<ClaseDeSobre, { nombre: string; cartas: number; probabilidades: Readonly<Record<Rareza, number>> }>> = {
+  estandar: { nombre: "Sobre estándar", cartas: CARTAS_POR_SOBRE, probabilidades: PROBABILIDADES },
+  solar: { nombre: "Sobre solar", cartas: CARTAS_POR_SOBRE, probabilidades: { normal: 0.35, rara: 0.37, epica: 0.25, legendaria: 0.03 } },
+  epica: { nombre: "Carta Épica", cartas: 1, probabilidades: { normal: 0, rara: 0, epica: 1, legendaria: 0 } },
+  legendaria: { nombre: "Carta Legendaria", cartas: 1, probabilidades: { normal: 0, rara: 0, epica: 0, legendaria: 1 } },
+};
 /** Sobres que se pueden ganar en 24 horas: sin tope, dos cómplices fabricarían colecciones enteras. */
 export const SOBRES_POR_DIA = 10;
 const PARTE_VTUBERS = 0.7;
@@ -31,15 +43,17 @@ export type CartaSorteable = { clave: string; rareza: Rareza; vtuber: boolean; p
 
 /**
  * Las claves de un sobre, de menor a mayor rareza. No repite cartas ni trae las que ya se tienen al tope de
- * copias; por eso, a quien le falta muy poco por conseguir, le salen menos de 5.
+ * copias; por eso, a quien le falta muy poco por conseguir, le salen menos de las que promete.
  */
 export function sortearSobre({
+  clase = "estandar",
   catalogo,
   tengo,
   legendariaSegura,
   destacada,
   azar,
 }: {
+  clase?: ClaseDeSobre;
   catalogo: CartaSorteable[];
   tengo: Record<string, number>;
   legendariaSegura: boolean;
@@ -70,14 +84,15 @@ export function sortearSobre({
       }
     }
   };
-  const rarezas: Rareza[] = Array.from({ length: CARTAS_POR_SOBRE }, () => {
+  const { cartas, probabilidades } = SOBRES[clase];
+  const rarezas: Rareza[] = Array.from({ length: cartas }, () => {
     let tirada = azar();
-    return ORDEN.find((r) => (tirada -= PROBABILIDADES[r]) < 0) ?? "normal";
+    return ORDEN.find((r) => (tirada -= probabilidades[r]) < 0) ?? "normal";
   });
   if (!rarezas.some((r) => r !== "normal")) {
     rarezas[0] = "rara";
   }
-  if (legendariaSegura && !rarezas.includes("legendaria")) {
+  if (legendariaSegura && cartas > 1 && !rarezas.includes("legendaria")) {
     rarezas[0] = "legendaria";
   }
   rarezas.forEach(sacar);
