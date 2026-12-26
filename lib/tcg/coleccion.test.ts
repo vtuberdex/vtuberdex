@@ -2,6 +2,8 @@
 /** Colección del jugador: qué sale en un sobre, el mazo inicial y qué cartas de un mazo no tiene. */
 import { describe, expect, test } from "vitest";
 
+import { FRAGMENTOS_POR_SOBRE, LUNARES_POR_COPIA } from "@/shared/tcg-fragmentos.mjs";
+
 import { cartaDeFicha, CARTAS_DE_APOYO, type FichaTcg } from "./cartas";
 import {
   armarInicial,
@@ -138,6 +140,16 @@ describe("sobre", () => {
     );
     const s = sobres(1, { tengo })[0];
     expect([...s].sort()).toEqual(["v:normal0", "v:rara0"]);
+  });
+
+  test("un hueco que sube de rareza no trae una extra: con lo demás al tope, un sobre no se paga solo en lunares", () => {
+    const tope = (r: Rareza) => copiasPermitidas(r) + (r === "legendaria" ? 0 : 1);
+    const tengo = Object.fromEntries(catalogo.map((c) => [c.clave, tope(c.rareza)]));
+    // Solo quedan Legendarias, y todas serían extra: salen cuando toca una Legendaria, no en cada hueco.
+    const salen = sobres(3000, { tengo }).flat();
+    const lunares = salen.reduce((n, c) => n + LUNARES_POR_COPIA[rarezaDe.get(c) as Rareza], 0) / 3000;
+    expect(salen.every((c) => rarezaDe.get(c) === "legendaria")).toBe(true);
+    expect(lunares).toBeLessThan(FRAGMENTOS_POR_SOBRE.lunar / 4);
   });
 
   test("con la colección completa sale vacío", () => {

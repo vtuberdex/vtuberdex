@@ -9,6 +9,7 @@ import { extras, FABRICAR, RECICLAR, sePuedeFabricar, sobrantes, usoEnMazos } fr
 import { mazosDeCuenta } from "@/server/src/tcg-cuentas.mjs";
 import { cartasJugadas } from "@/server/src/tcg-partidas.mjs";
 import { brillosDe, gastarExtra, moverEnTaller } from "@/server/src/tcg-sobres.mjs";
+import { diaDe, fechaLarga } from "@/shared/tcg-dias.mjs";
 import { LUNARES_POR_COPIA } from "@/shared/tcg-fragmentos.mjs";
 
 import { catalogo, coleccionDe, seConsigue, type Yo } from "./coleccion";
@@ -23,7 +24,7 @@ export async function albumDe(yo: Yo): Promise<Album> {
   const huecos = [...cartas].flatMap(([clave, { def, ficha }]): Hueco[] => {
     const copias = (ficha ? vtubers[ficha.slug] : apoyo[def.codigo]) ?? 0;
     const abierta = seConsigue(def);
-    // Una carta de un evento que ya pasó no deja un hueco imposible de llenar.
+    // Una carta de evento fuera de sus fechas no deja un hueco imposible de llenar.
     if (!copias && !abierta) {
       return [];
     }
@@ -33,7 +34,9 @@ export async function albumDe(yo: Yo): Promise<Album> {
     // Un Arma con portador no se puede jugar sin él: antes hay que tenerlo.
     const portador = def.portador && !vtubers[def.portador] ? (cartas.get(claveDe.get(def.portador) ?? "")?.ficha?.dex ?? 0) : null;
     const falta = !abierta
-      ? "Su evento ya terminó."
+      ? def.evento && def.evento.desde > diaDe(Date.now())
+        ? `Se vuelve a conseguir el ${fechaLarga(def.evento.desde)}.`
+        : "Su evento ya terminó."
       : portador === null
         ? null
         : portador

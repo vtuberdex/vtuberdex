@@ -944,6 +944,17 @@ function validarEvento(crudo, reemplaza, errores) {
 }
 
 /**
+ * Las fechas que se guardan al editar una carta: `yaSalio` si estuvo en el juego antes de ellas. Así se puede repetir un
+ * evento, o hacer de evento una carta de siempre, sin quitársela a quien la tiene.
+ */
+export const fechasTrasEditar = (evento, antes, hoy) =>
+  evento && (!antes || antes.yaSalio || antes.desde <= hoy) ? { ...evento, yaSalio: true } : evento;
+/** Todavía no la puede ver nadie. */
+export const sinEstrenar = (evento, hoy) => Boolean(evento && !evento.yaSalio && hoy < evento.desde);
+/** Ese día se puede conseguir: una de evento, dentro de sus fechas; las demás, siempre. */
+export const enFechas = (evento, hoy) => !evento || (evento.desde <= hoy && hoy <= evento.hasta);
+
+/**
  * Cartas de DISEÑO (las de `APOYO_BASE` en `lib/tcg/cartas.ts`): `SUP-A…` Armas, `SUP-E…` Escenarios y
  * `SUP-H…` Canjes. Una carta creada con `reemplaza: "SUP-H1"` TOMA el lugar de esa carta de diseño
  * (mad, 2026-12-18: «necesito crear y editar las cartas antiguas de canjes y escenario»): mismo código,

@@ -32,6 +32,7 @@
 import {
   codigoDeCartaCreada,
   esSlugDeFicha,
+  fechasTrasEditar,
   motivoHabilidadDeEscenario,
   validarAsignacion,
   validarCartaCreada,
@@ -39,6 +40,7 @@ import {
 } from "../../shared/tcg-habilidades.mjs";
 
 import { encuadreDeTexto, textoDeEncuadre } from "../../shared/encuadre.mjs";
+import { diaDe } from "../../shared/tcg-dias.mjs";
 import { preparadorDeTablas } from "./db/tablas.mjs";
 import { validarWebp } from "./imagenes-solicitud.mjs";
 
@@ -110,7 +112,7 @@ const COLUMNAS_NUEVAS = [
   // Carta de DISEÑO que esta fila reemplaza (`SUP-H1`, 2026-12-18); NULL = carta nueva. Una por código.
   "ALTER TABLE tcg_arma ADD COLUMN reemplaza TEXT",
   "CREATE UNIQUE INDEX IF NOT EXISTS tcg_arma_reemplaza ON tcg_arma (reemplaza) WHERE reemplaza IS NOT NULL",
-  // Carta de evento (2026-12-26): JSON {desde, hasta}, los días en que se consigue; NULL = carta normal.
+  // Carta de evento (2026-12-26): JSON {desde, hasta, yaSalio?}, los días en que se consigue; NULL = carta normal.
   "ALTER TABLE tcg_arma ADD COLUMN evento TEXT",
 ];
 
@@ -483,7 +485,7 @@ export async function crearArma(ejecutor, cuerpo, autor = null, ahora = new Date
 export async function editarArma(ejecutor, id, cuerpo, autor = null, ahora = new Date()) {
   const n = idDeArma(id);
   const e = await conTablas(ejecutor);
-  const { rows } = await e.execute("SELECT tipo, reemplaza FROM tcg_arma WHERE id = ?", [n]);
+  const { rows } = await e.execute("SELECT tipo, reemplaza, evento FROM tcg_arma WHERE id = ?", [n]);
   if (!rows[0]) {
     throw new TcgError("no_encontrado", 404, "Esa carta ya no existe.");
   }
@@ -501,12 +503,13 @@ export async function editarArma(ejecutor, id, cuerpo, autor = null, ahora = new
   });
   exigirValida(r);
   await exigirHabilidades(e, r.carta.habilidades, tipo);
+  const carta = { ...r.carta, evento: fechasTrasEditar(r.carta.evento, json(rows[0].evento, null), diaDe(ahora.getTime())) };
   const res = await e.execute(
     `UPDATE tcg_arma SET nombre = ?, rareza = ?, coste = ?, salud = ?, ataque = ?, defensa = ?, efectos = ?,
        habilidades = ?, claves = ?, portador = ?, portador_nombre = ?, facciones = ?, encuadre = ?, evento = ?,
        actualizado = ?, autor = ?
        WHERE id = ?`,
-    [...valoresDeArma(r.carta), ahora.toISOString(), autor, n],
+    [...valoresDeArma(carta), ahora.toISOString(), autor, n],
   );
   if (!Number(res.rowsAffected)) {
     throw new TcgError("no_encontrado", 404, "Esa carta ya no existe.");
@@ -596,14 +599,14 @@ export async function leerImagenDeArma(ejecutor, id) {
     return null;
   }
   const e = await conTablas(ejecutor);
-  const { rows } = await e.execute("SELECT imagen, imagen_version FROM tcg_arma WHERE id = ?", [n]);
+  const { rows } = await e.execute("SELECT imagen, imagen_version, evento FROM tcg_arma WHERE id = ?", [n]);
   const f = rows[0];
   if (!f?.imagen) {
     return null;
   }
   const v = f.imagen;
   const bytes = Buffer.isBuffer(v) ? v : Buffer.from(v instanceof ArrayBuffer ? new Uint8Array(v) : v);
-  return { bytes, version: String(f.imagen_version ?? "") };
+  return { bytes, version: String(f.imagen_version ?? ""), evento: json(f.evento, null) };
 }
 
 /**

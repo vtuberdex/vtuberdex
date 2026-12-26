@@ -8,8 +8,10 @@ import { describe, expect, it } from "vitest";
 
 import {
   codigoDeCartaCreada,
+  enFechas,
   motivoHabilidadDeEscenario,
   rarezaDeCoste,
+  sinEstrenar,
   validarCartaCreada,
 } from "@/shared/tcg-habilidades.mjs";
 
@@ -110,6 +112,15 @@ describe("validarCartaCreada (shared)", () => {
       const r = con(mal);
       expect(r.ok ? [] : r.errores.map((e) => e.ruta)).toContain("evento");
     }
+  });
+
+  it("evento: se consigue del primer al último día, y solo se esconde la que nunca salió", () => {
+    const evento = { desde: "2026-12-28", hasta: "2027-01-10" };
+    const dias = ["2026-12-27", "2026-12-28", "2027-01-10", "2027-01-11"];
+    expect(dias.map((d) => enFechas(evento, d))).toEqual([false, true, true, false]);
+    expect(dias.map((d) => sinEstrenar(evento, d))).toEqual([true, false, false, false]);
+    expect(sinEstrenar({ ...evento, yaSalio: true }, dias[0])).toBe(false);
+    expect([enFechas(null, dias[0]), sinEstrenar(null, dias[0])]).toEqual([true, false]);
   });
 
   it("una carta de evento no entra en los mazos al azar", () => {

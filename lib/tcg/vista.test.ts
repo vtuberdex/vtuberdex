@@ -116,4 +116,19 @@ describe("vista de un jugador", () => {
     expect(v.jugadores[0].mejoradas).toEqual(e.jugadores[0].mejoradas);
     expect([defParaDibujar(v, jugada, 1).mejorada, defParaDibujar(v, jugada, 0).mejorada]).toEqual([true, undefined]);
   });
+
+  it("que yo lleve o haya mejorado la misma carta no dice nada de la del rival, ni de su insignia", () => {
+    const e = partida();
+    const todas = [...new Set([...e.jugadores[0].mano, ...e.jugadores[0].mazo].map((c) => c.def))];
+    e.jugadores[0].mejoradas = todas;
+    e.jugadores[1].mejoradas = todas;
+    e.jugadores[1].insignia = e.jugadores[0].mano[0].def;
+    const v = vistaDe(e, 0);
+    expect([v.jugadores[1].mejoradas, v.jugadores[1].insignia]).toEqual([undefined, undefined]);
+    // Una carta suya en mi Hiatus (o en mi mesa) sigue siendo suya; una mía en el suyo, mía.
+    const [suya] = e.jugadores[1].mazo.splice(0, 1);
+    e.jugadores[0].hiatus.push(suya);
+    e.jugadores[1].hiatus.push({ ...e.jugadores[0].mano[0], uid: "x" });
+    expect(vistaDe(e, 0).jugadores[1].mejoradas).toEqual([suya.def].filter((d) => todas.includes(d)));
+  });
 });

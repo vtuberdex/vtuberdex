@@ -7,6 +7,8 @@
  */
 import { ejecutorDeSolicitudes } from "@/lib/solicitudes.mjs";
 import { leerImagenDeArma } from "@/server/src/tcg-habilidades.mjs";
+import { diaDe } from "@/shared/tcg-dias.mjs";
+import { sinEstrenar } from "@/shared/tcg-habilidades.mjs";
 
 export const dynamic = "force-dynamic";
 
@@ -16,10 +18,11 @@ export async function GET(request: Request, { params }: Ctx) {
   const { id } = await params;
   try {
     const imagen = await leerImagenDeArma(await ejecutorDeSolicitudes(), id);
-    if (!imagen) {
+    const conVersion = new URL(request.url).searchParams.get("v") === imagen?.version;
+    // El dibujo de una carta de evento sin estrenar solo lo pide el mantenedor, que conoce su versión.
+    if (!imagen || (!conVersion && sinEstrenar(imagen.evento, diaDe(Date.now())))) {
       return Response.json({ error: "no_encontrado" }, { status: 404, headers: { "cache-control": "no-store" } });
     }
-    const conVersion = new URL(request.url).searchParams.get("v") === imagen.version;
     return new Response(new Uint8Array(imagen.bytes), {
       headers: {
         "content-type": "image/webp",

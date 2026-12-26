@@ -53,6 +53,7 @@ vi.mock("@/lib/solicitudes.mjs", () => ({
   },
 }));
 
+import { GET as verImagen } from "@/app/api/game/armas/[id]/imagen/route";
 import { GET as verCuenta } from "@/app/api/game/cuenta/route";
 import { GET as verColeccion } from "@/app/api/game/coleccion/route";
 import { POST as duelo } from "@/app/api/game/duelo/route";
@@ -75,6 +76,8 @@ import { ganarLunares } from "@/server/src/tcg-fragmentos.mjs";
 import { elegirBando } from "@/server/src/tcg-guerra.mjs";
 import { anotarPartida } from "@/server/src/tcg-partidas.mjs";
 import { darSobre, moverEnTaller } from "@/server/src/tcg-sobres.mjs";
+import { crearArma } from "@/server/src/tcg-habilidades.mjs";
+import { fechaLarga } from "@/shared/tcg-dias.mjs";
 import { LUNARES_POR_COPIA } from "@/shared/tcg-fragmentos.mjs";
 
 import type { CopaDeLaSemana } from "@/app/game/_servidor/copa";
@@ -759,6 +762,34 @@ describe("cartas de evento", () => {
       }
     }
     expect([salieron.has("CNJ-901"), salieron.has("CNJ-902")]).toEqual([true, false]);
+  });
+
+  test("la que vuelve otro año no se consigue todavía, pero quien la tiene la conserva y sabe cuándo vuelve", async () => {
+    const vuelve = deEvento(903, 30, 40);
+    h.armas = [{ ...vuelve, evento: { ...vuelve.evento, yaSalio: true } }];
+    const [ana, beto] = [await cuentaDe(1005), await cuentaDe(1006)];
+    expect((await json(verCuenta(pedir("GET", ana.cookie)))).eventos).toEqual([]);
+    await json(verCuenta(pedir("GET", beto.cookie)));
+    await moverEnTaller(h.e, { cuenta: beto.cuenta, carta: "a:CNJ-903", copias: 1, brillos: 0, tenia: 0 });
+    const huecoDe = async (cookie: string) => ((await json(verAlbum(pedir("GET", cookie)))).huecos as Hueco[]).find((x) => x.clave === "a:CNJ-903");
+    expect(await huecoDe(ana.cookie)).toBeUndefined();
+    expect(await huecoDe(beto.cookie)).toMatchObject({ copias: 1, falta: `Se vuelve a conseguir el ${fechaLarga(vuelve.evento.desde)}.` });
+    expect((await json(verCuenta(pedir("GET", beto.cookie)))).coleccion.apoyo["CNJ-903"]).toBe(1);
+  });
+
+  test("el dibujo de una sin estrenar solo sale con su versión, que conoce el mantenedor", async () => {
+    const hoy = hoyEnElJuego();
+    const carta = { tipo: "hechizo", nombre: "Secreta", rareza: "rara", coste: 2, efectos: [{ tipo: "robar", n: 1 }] };
+    const webp = Buffer.from("UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAwA0JaQAA3AA/vuUAAA=", "base64");
+    const poner = async (desde: number) => {
+      const { id } = await crearArma(h.e, { ...carta, evento: { desde: sumarDias(hoy, desde), hasta: sumarDias(hoy, 9) } });
+      // El arte se guarda a mano: lo que se prueba es quién lo puede pedir.
+      await (h.e as { execute: (sql: string, args: unknown[]) => Promise<unknown> }).execute("UPDATE tcg_arma SET imagen = ?, imagen_version = 'v1' WHERE id = ?", [webp, id]);
+      return String(id);
+    };
+    const pide = async (id: string, v = "") => (await verImagen(new Request(`http://localhost/api/game/armas/${id}/imagen${v}`), { params: Promise.resolve({ id }) })).status;
+    const [secreta, abierta] = [await poner(5), await poner(0)];
+    expect([await pide(secreta), await pide(secreta, "?v=v0"), await pide(secreta, "?v=v1"), await pide(abierta)]).toEqual([404, 404, 200, 200]);
   });
 });
 

@@ -441,9 +441,15 @@ test('una carta de evento guarda sus fechas, llega con ellas al juego y se le pu
   const creada = await crearArma(e, { ...microfono, evento });
   assert.deepEqual(creada.evento, evento);
   assert.deepEqual((await armasParaJuego(e))[0].evento, evento);
+  const editar = async (cambio, dia) => (await editarArma(e, creada.id, { ...microfono, ...cambio }, null, new Date(`${dia}T15:00:00Z`))).evento;
   const despues = { ...evento, hasta: '2027-01-20' };
-  assert.deepEqual((await editarArma(e, creada.id, { ...microfono, evento: despues })).evento, despues);
-  assert.equal((await editarArma(e, creada.id, microfono)).evento, null);
+  assert.deepEqual(await editar({ evento: despues }, '2026-12-27'), despues, 'antes de empezar sigue sin estrenar');
+  // Repetir el evento, o marcar una carta de siempre, no se la quita a quien ya la tiene.
+  const otroAno = { desde: '2027-12-28', hasta: '2028-01-10' };
+  assert.deepEqual(await editar({ evento: otroAno }, '2027-02-01'), { ...otroAno, yaSalio: true });
+  assert.deepEqual(await editar({ evento: { ...otroAno, yaSalio: false } }, '2027-02-02'), { ...otroAno, yaSalio: true });
+  assert.equal(await editar({}, '2027-02-03'), null);
+  assert.deepEqual(await editar({ evento: otroAno }, '2027-02-04'), { ...otroAno, yaSalio: true });
   await assert.rejects(crearArma(e, { ...microfono, evento: { desde: '2027-01-10', hasta: '2026-12-28' } }), (err) => err.status === 400);
 });
 

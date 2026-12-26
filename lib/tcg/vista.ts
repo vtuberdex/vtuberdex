@@ -135,15 +135,16 @@ export function vistaDe(e: Estado, j: JugadorId): Estado {
   const { insignia, mejoradas } = r.jugadores[1];
   delete r.jugadores[1].insignia;
   delete r.jugadores[1].mejoradas;
-  const visibles = codigosALaVista(r);
-  if (insignia && visibles.has(insignia)) {
+  const suyas = codigosDelRival(r);
+  if (insignia && suyas.has(insignia)) {
     r.jugadores[1].insignia = insignia;
   }
-  const aLaVista = mejoradas?.filter((c) => visibles.has(c));
+  const aLaVista = mejoradas?.filter((c) => suyas.has(c));
   if (aLaVista?.length) {
     r.jugadores[1].mejoradas = aLaVista;
   }
   // Solo las cartas a la vista: `defs` trae los DOS mazos enteros y contaba qué lleva el rival desde el turno 1.
+  const visibles = codigosALaVista(r);
   r.defs = Object.fromEntries([...visibles].filter((c) => r.defs[c]).map((c) => [c, r.defs[c]]));
   r.defs[CARTA_OCULTA] = DEF_OCULTA;
   return r;
@@ -167,6 +168,23 @@ function codigosALaVista(r: Estado): Set<string> {
   };
   mirar(r.jugadores);
   mirar(r.elecciones);
+  return vistos;
+}
+
+/** Las cartas DEL RIVAL que se ven: que yo lleve la misma no dice nada de la suya. */
+function codigosDelRival(r: Estado): Set<string> {
+  const vistos = new Set<string>();
+  const mirar = (x: unknown, dueno: unknown) => {
+    if (x && typeof x === "object") {
+      const { dueno: suDueno = dueno, def, armaDef } = x as { dueno?: unknown; def?: unknown; armaDef?: unknown };
+      if (suDueno === 1) {
+        [def, armaDef].forEach((c) => typeof c === "string" && vistos.add(c));
+      }
+      Object.values(x).forEach((y) => mirar(y, suDueno));
+    }
+  };
+  r.jugadores.forEach(mirar);
+  r.elecciones?.forEach((el) => mirar(el, el.jugador));
   return vistos;
 }
 

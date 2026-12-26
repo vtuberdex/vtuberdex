@@ -48,7 +48,8 @@ export type CartaSorteable = { clave: string; rareza: Rareza; vtuber: boolean; p
  * Las claves de un sobre, de menor a mayor rareza. No repite cartas ni trae las que ya se tienen al tope de
  * copias: las que caben en un mazo y una extra, que sirve para mejorar la carta o para cambiarla por lunares. Por eso, a
  * quien le falta muy poco por conseguir, le salen menos de las que promete. Una Legendaria no sale repetida mientras falte
- * alguna. Los de una sola carta (los regalos de la tienda) prometen una rareza: dan una que quepa en el mazo de esa o
+ * alguna, y un hueco que sube de rareza porque la suya se agotó nunca trae una extra: con la colección casi completa, un
+ * sobre daría más lunares de los que cuesta. Los de una sola carta (los regalos de la tienda) prometen una rareza: dan una que quepa en el mazo de esa o
  * mejor y, si no queda, una extra; si tampoco, no traen nada y el sobre se guarda.
  */
 export function sortearSobre({
@@ -77,9 +78,11 @@ export function sortearSobre({
     const i = ORDEN.indexOf(rareza);
     const vtuber = azar() < PARTE_VTUBERS;
     const una = (lista: CartaSorteable[]) => salen.push(lista[Math.floor(azar() * lista.length)]);
+    const mejores = ORDEN.slice(i + 1).map((r): [Rareza, boolean] => [r, true]);
+    const peores = ORDEN.slice(0, i).reverse().map((r): [Rareza, boolean] => [r, false]);
     const grupos: [Rareza, boolean][] =
       cartas > 1
-        ? [...ORDEN.slice(i), ...ORDEN.slice(0, i).reverse()].flatMap((r): [Rareza, boolean][] => (r === "legendaria" ? [[r, true], [r, false]] : [[r, false]]))
+        ? [...(rareza === "legendaria" ? [[rareza, true] as [Rareza, boolean]] : []), [rareza, false], ...mejores, ...peores]
         : [true, false].flatMap((soloNuevas) => ORDEN.slice(i).map((r): [Rareza, boolean] => [r, soloNuevas]));
     for (const [r, soloNuevas] of grupos) {
       const libres = caben.filter(

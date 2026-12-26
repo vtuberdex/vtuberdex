@@ -318,8 +318,8 @@ export type Habilidad = {
 /** Qué objetivo pide la carta al jugarla. */
 export type Objetivo = "ninguno" | "vtuber_propio" | "vtuber_rival" | "vtuber_cualquiera";
 
-/** Primer y último día (`AAAA-MM-DD`, en Chile) en que se consigue una carta de evento. */
-export type FechasDeEvento = { desde: string; hasta: string };
+/** Primer y último día (`AAAA-MM-DD`, en Chile) en que se consigue una carta de evento. `yaSalio`: estaba en el juego antes de estas fechas. */
+export type FechasDeEvento = { desde: string; hasta: string; yaSalio?: boolean };
 
 export type DefCarta = {
   /** Código único (`VTD-016` para fichas, `SUP-…` para cartas de apoyo). */

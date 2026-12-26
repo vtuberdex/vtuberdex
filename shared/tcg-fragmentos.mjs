@@ -20,7 +20,7 @@ export const LUNARES_POR_DIA = 200;
 
 /**
  * Lo que da cambiar una copia que ya no cabe en un mazo. Siempre lunares: los solares valen dinero. Un sobre estándar
- * lleno de copias así devuelve unos 32, un tercio de lo que cuesta.
+ * lleno de copias así devuelve unos 32, un tercio de lo que cuesta, y ni con la colección completa llega a costearse solo.
  */
 export const LUNARES_POR_COPIA = Object.freeze({ normal: 2, rara: 6, epica: 20, legendaria: 80 });
 

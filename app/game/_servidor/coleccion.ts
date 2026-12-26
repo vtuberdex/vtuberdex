@@ -13,6 +13,7 @@ import type { DefCarta } from "@/lib/tcg/tipos";
 import { guardarMazoDeCuenta } from "@/server/src/tcg-cuentas.mjs";
 import { diaDe } from "@/shared/tcg-dias.mjs";
 import type { ClaseDeSobre } from "@/shared/tcg-fragmentos.mjs";
+import { enFechas } from "@/shared/tcg-habilidades.mjs";
 import { abrirSobre, coleccionDeCuenta, darInicial, darSobre, mejoradasDe } from "@/server/src/tcg-sobres.mjs";
 
 import { cargarApoyoTcg, cargarFichasTcg, fichasRetiradas } from "./fichas";
@@ -65,8 +66,8 @@ async function montarCatalogo(): Promise<Catalogo> {
   return { cartas, claveDe, apoyo };
 }
 
-/** Si hoy se puede conseguir. Las de un evento, hasta su último día; las de uno que no empezó ni están en el catálogo. */
-export const seConsigue = (def: DefCarta) => !def.evento || diaDe(Date.now()) <= def.evento.hasta;
+/** Si hoy se puede conseguir. */
+export const seConsigue = (def: DefCarta): boolean => enFechas(def.evento, diaDe(Date.now()));
 
 /** Las cartas de evento que se consiguen hoy, primero las que antes se acaban. */
 export const eventosDeHoy = async (): Promise<DefCarta[]> =>
