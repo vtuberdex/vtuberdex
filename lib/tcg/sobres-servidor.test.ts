@@ -633,11 +633,12 @@ describe("taller", () => {
 
   test("una copia extra mejora la carta una sola vez, y las siguientes se cambian por lunares", async () => {
     const ana = await cuentaDe(1005);
-    const clave = "v:1050";
+    // Una que el mazo inicial, que es al azar, no trajo.
+    const { clave, numero } = (await album(verAlbum(pedir("GET", ana.cookie)))).huecos.find((x) => !x.carta && x.numero)!;
+    const slug = `v-${numero}`;
     const poner = (copias: number, tenia: number) => moverEnTaller(h.e, { cuenta: ana.cuenta, carta: clave, copias, brillos: 0, tenia });
     const usar = (que: string, copias: number) => taller(pedir("POST", ana.cookie, { [que]: clave, copias }));
     const hueco = (a: { huecos: Hueco[] }) => a.huecos.find((x) => x.clave === clave)!;
-    await album(verAlbum(pedir("GET", ana.cookie)));
     await poner(3, 0);
     expect(hueco(await album(verAlbum(pedir("GET", ana.cookie)))).extra).toBeUndefined();
     expect([(await usar("mejorar", 3)).status, (await usar("cambiar", 3)).status]).toEqual([409, 409]);
@@ -655,11 +656,11 @@ describe("taller", () => {
     expect(hueco(cambio)).toMatchObject({ copias: 3, carta: { mejorada: true } });
     expect(hueco(cambio).extra).toBeUndefined();
     const { fragmentos, coleccion } = await json(verCuenta(pedir("GET", ana.cookie)));
-    expect([fragmentos.lunar, coleccion.vtubers["v-50"], coleccion.mejoradas]).toEqual([cambio.lunares, 3, ["v-50"]]);
+    expect([fragmentos.lunar, coleccion.vtubers[slug], coleccion.mejoradas]).toEqual([cambio.lunares, 3, [slug]]);
     // Otra copia de una mejorada se ve mejorada también al hacerla.
     await album(taller(pedir("POST", ana.cookie, { reciclar: clave, copias: 3 })));
     await moverEnTaller(h.e, { cuenta: ana.cuenta, carta: "x", copias: 0, brillos: 5000, tenia: 0 });
-    expect((await album(taller(pedir("POST", ana.cookie, { fabricar: clave, copias: 2 })))).carta).toMatchObject({ slug: "v-50", mejorada: true });
+    expect((await album(taller(pedir("POST", ana.cookie, { fabricar: clave, copias: 2 })))).carta).toMatchObject({ slug, mejorada: true });
     // Ya mejorada, no se fabrica otra que no cabe en un mazo.
     expect(await json(taller(pedir("POST", ana.cookie, { fabricar: clave, copias: 3 })))).toMatchObject({ detail: "Ya tienes todas las copias que caben en un mazo." });
     expect((await taller(pedir("POST", "", { mejorar: clave, copias: 3 }))).status).toBe(401);
