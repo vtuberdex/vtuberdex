@@ -12,7 +12,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import { cartasDeApoyo, type ApoyoTcg, type FichaTcg } from "@/lib/tcg/cartas";
-import { problemaDeColeccion } from "@/lib/tcg/coleccion";
+import { problemaDeColeccion, type Coleccion } from "@/lib/tcg/coleccion";
 import { mazoDesdeGuardado, problemasDelMazo, totalDe, type MazoGuardado } from "@/lib/tcg/mazo-guardado";
 import { fetchConSesion } from "@/lib/sesion-cliente";
 import { NIVELES_IA, type NivelIa } from "@/lib/tcg/niveles-ia";
@@ -26,6 +26,7 @@ import { adelantarMesa } from "./adelantar-mesa";
 import { CLAVE_SALA, pedirCuenta, useCuentaTcg } from "./cuenta-tcg";
 import { AccesoCopa } from "./copa-tcg";
 import { DestacadaTcg } from "./destacada-tcg";
+import { EventosTcg } from "./eventos-tcg";
 import { AccesoDraft } from "./draft-tcg";
 import { Partida, type MazoPropio, type Online } from "./juego-tcg";
 import { AvisoDeGuerra, GuerraTcg } from "./guerra-tcg";
@@ -48,13 +49,12 @@ async function cobrarTutorial(): Promise<Logro[]> {
 }
 
 async function cargarMazoPropio(m: MazoGuardado, apoyos: DefCarta[]): Promise<MazoPropio> {
-  const { fichas } = await pedirCuenta<{ fichas: FichaTcg[] }>("GET", "/api/game/coleccion");
+  const { fichas, coleccion } = await pedirCuenta<{ fichas: FichaTcg[]; coleccion: Coleccion }>("GET", "/api/game/coleccion");
   const problemas = problemasDelMazo(m, REGLAS_POR_DEFECTO, apoyos, fichas);
   if (problemas.length) {
     throw new Error(`${problemas[0]} Corrígelo en el constructor.`);
   }
-  const { defs, codigos, insignia } = mazoDesdeGuardado(m, fichas, apoyos);
-  return insignia ? { defs, codigos, insignia } : { defs, codigos };
+  return mazoDesdeGuardado(m, fichas, apoyos, coleccion.mejoradas);
 }
 
 /** Cambiarla monta la partida de nuevo. */
@@ -83,7 +83,7 @@ export function JuegoTcg({
   const router = useRouter();
   const [modo, setModo] = useState<Modo>({ tipo: "menu" });
   const cuentaTcg = useCuentaTcg();
-  const { cuenta, coleccion, sobres, fragmentos, progreso, temporada, cierre, titulos, jefe, guerra, finDeGuerra, draft, copa, destacada, refrescar } = cuentaTcg;
+  const { cuenta, coleccion, sobres, fragmentos, progreso, temporada, cierre, titulos, jefe, guerra, finDeGuerra, draft, copa, destacada, eventos, refrescar } = cuentaTcg;
   // Lo que un invitado tenga guardado en el navegador no se juega: solo cuentan las cartas de una colección.
   const mazo = cuenta ? (cuentaTcg.abierto?.mazo ?? null) : null;
   const [codigo, setCodigo] = useState("");
@@ -359,6 +359,7 @@ export function JuegoTcg({
           {guerra ? <GuerraTcg inicial={guerra} /> : null}
 
           {destacada ? <DestacadaTcg carta={destacada} copias={coleccion?.vtubers[destacada.slug ?? ""] ?? 0} /> : null}
+          {eventos.length ? <EventosTcg cartas={eventos} tengo={coleccion?.apoyo ?? {}} /> : null}
 
           {finDeGuerra ? <AvisoDeGuerra fin={finDeGuerra} /> : null}
           {cierre ? (

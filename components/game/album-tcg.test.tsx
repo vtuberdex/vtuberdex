@@ -1,6 +1,6 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 vi.mock("./mini-carta", () => ({ MiniCarta: () => null }));
 vi.mock("./carta-ampliada", () => ({
@@ -33,15 +33,17 @@ const visibles = () => [...document.querySelectorAll(".alb-cara:not([inert]) .al
 
 const enviado = vi.fn();
 let respuesta: () => Response;
+let inicial: Hueco[];
 beforeEach(() => {
   enviado.mockReset();
+  inicial = huecos;
   respuesta = () => Response.json({ huecos, brillos: 45 });
   vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) => {
     if (init?.method === "POST") {
       enviado(JSON.parse(String(init.body)));
       return respuesta();
     }
-    return Response.json({ huecos, brillos: 45 });
+    return Response.json({ huecos: inicial, brillos: 45 });
   });
   HTMLDialogElement.prototype.showModal = vi.fn();
   HTMLDialogElement.prototype.close = vi.fn();
@@ -92,6 +94,54 @@ test("reciclar una repetida manda las copias que se ven; todas, solo tras confir
   expect(screen.getByText(/Te dan 170 brillos/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Reciclar" }));
   await waitFor(() => expect(enviado).toHaveBeenLastCalledWith({ reciclar: "todas" }));
+});
+
+describe("copias extra", () => {
+  const con = (cambios: object) => huecos.map((h) => (h.clave === "v:5" ? { ...h, copias: 4, sobran: 3, extra: true, ...cambios } : h)) as Hueco[];
+  const carta = (extra = {}) => ({ codigo: "c5", nombre: "Carta 6", ...extra });
+
+  test("mejora la carta y después cambia las que sobren por lunares, que llevan a la tienda al llegar a cien", async () => {
+    inicial = con({ copias: 5 });
+    await abrir();
+    // La que se puede mejorar no entra en «Reciclar repetidas»: quedan 19 de las 20.
+    expect(screen.getByRole("button", { name: "Reciclar 19 repetidas" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Con copia extra" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ver Carta 6, 5 copias, se puede mejorar" }));
+    expect(screen.getByText("Tienes 5 copias y en un mazo caben 3.")).toBeTruthy();
+
+    respuesta = () => Response.json({ huecos: con({ carta: carta({ mejorada: true }) }), brillos: 45 });
+    fireEvent.click(screen.getByRole("button", { name: "Mejorarla con la copia extra" }));
+    await waitFor(() => expect(enviado).toHaveBeenLastCalledWith({ mejorar: "v:5", copias: 5 }));
+    expect(await screen.findByText("Tienes 4 copias y en un mazo caben 3.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Mejorarla con la copia extra" })).toBeNull();
+
+    respuesta = () => Response.json({ huecos: con({ carta: carta({ mejorada: true }), copias: 3, sobran: 2, extra: undefined }), brillos: 45, lunares: 101 });
+    fireEvent.click(screen.getByRole("button", { name: "Cambiar una por 2 fragmentos lunares" }));
+    await waitFor(() => expect(enviado).toHaveBeenLastCalledWith({ cambiar: "v:5", copias: 4 }));
+    expect((await screen.findByText("Canjéalos por un sobre")).getAttribute("href")).toBe("/game/tienda");
+    expect(screen.queryByRole("button", { name: /Cambiar una por/ })).toBeNull();
+    expect(screen.getByText("No te queda ninguna copia extra. Son las que ya no caben en un mazo.")).toBeTruthy();
+  });
+
+  test("sin ninguna no hay filtro, y con las justas dice que falta una", async () => {
+    inicial = con({ copias: 3, sobran: 2, extra: undefined });
+    await abrir();
+    expect(screen.queryByRole("button", { name: "Con copia extra" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Ver Carta 6, 3 copias" }));
+    expect(screen.getByText("Tienes 3 copias. Con una más puedes mejorarla.")).toBeTruthy();
+    // Fabricar una común cuesta 30 y hay 45.
+    expect(screen.getByRole("button", { name: "Fabricar la que falta para mejorarla por 30 brillos" })).toBeTruthy();
+  });
+
+  test("una carta de evento que falta dice hasta cuándo se consigue", async () => {
+    inicial = [{ clave: "a:CNJ-9", numero: null, rareza: "normal", hasta: "2027-01-09" }, ...huecos.slice(1)];
+    await abrir();
+    fireEvent.click(screen.getByRole("button", { name: "De evento" }));
+    expect(document.querySelectorAll(".alb-hueco")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Fabricar una carta de evento, Común, hasta el 9 de enero" }));
+    expect(screen.getByRole("heading", { name: "Carta de evento común", hidden: true })).toBeTruthy();
+    expect(screen.getByText("Solo se consigue hasta el 9 de enero, aquí o en los sobres.")).toBeTruthy();
+  });
 });
 
 test("una carta que falta se fabrica desde su bolsillo si alcanzan los brillos", async () => {

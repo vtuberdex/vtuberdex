@@ -15,7 +15,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 
 import type { SobreCerrado } from "@/app/game/_servidor/tienda";
-import { PARTE_DESTACADA, SOBRES, SOBRES_SIN_LEGENDARIA } from "@/lib/tcg/coleccion";
+import { PARTE_DE_EVENTO, PARTE_DESTACADA, SOBRES, SOBRES_SIN_LEGENDARIA } from "@/lib/tcg/coleccion";
+import { copiasPermitidas } from "@/lib/tcg/reglas";
 import type { DefCarta, Rareza } from "@/lib/tcg/tipos";
 import { FRAGMENTOS_POR_SOBRE, type ClaseDeSobre } from "@/shared/tcg-fragmentos.mjs";
 
@@ -256,7 +257,7 @@ function Naipe({
         {vuelta ? (
           <>
             <strong>{nombre}</strong>
-            <span>{nueva ? "Nueva" : `Tienes ${copias}`}</span>
+            <span>{nueva ? "Nueva" : copias > copiasPermitidas(carta.rareza) ? "Copia extra" : `Tienes ${copias}`}</span>
             {destacada ? <span className="sbr-destacada">Destacada</span> : null}
           </>
         ) : null}
@@ -775,8 +776,9 @@ export function SobresTcg() {
               sobres seguidos sin una Legendaria, el siguiente la trae seguro.
             </>
           )}
-          {destacada ? ` Esta semana, cada carta ${RAREZA[destacada.rareza].nombre} es ${destacada.nombre} una de cada ${1 / PARTE_DESTACADA} veces.` : ""} No salen cartas de las que ya tengas todas las copias que
-          caben en un mazo.
+          {destacada ? ` Esta semana, cada carta ${RAREZA[destacada.rareza].nombre} es ${destacada.nombre} una de cada ${1 / PARTE_DESTACADA} veces.` : ""} Las cartas de evento, mientras duran
+          sus fechas, salen una de cada {1 / PARTE_DE_EVENTO} veces dentro de su rareza. De cada carta puedes juntar las copias que caben en un mazo y una extra, que sirve para mejorarla o para cambiarla por
+          fragmentos lunares en el álbum.
         </p>
       </details>
 

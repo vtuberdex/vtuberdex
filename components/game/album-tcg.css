@@ -128,6 +128,11 @@
 .alb-hueco button:hover { background: color-mix(in srgb, var(--color) 22%, transparent); }
 .alb-hueco button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .alb-hueco button { font: 600 clamp(12px, 2.2dvh, 20px)/1 var(--font-saira), system-ui, sans-serif; color: color-mix(in srgb, var(--color) 60%, #120b24); }
+.alb-hueco[data-evento] { background: linear-gradient(160deg, #3a0510, #0a0205 62%); box-shadow: inset 0 0 0 1.5px #e5173f, inset 0 0 22px #e5173f3d; }
+.alb-hueco[data-evento] button { color: #ff7d92; }
+.alb-hueco small { display: block; margin-top: 6px; padding: 0 6px; font: 500 clamp(11px, 1.5dvh, 13px)/1.25 var(--font-saira), system-ui, sans-serif; color: #f3c9cf; }
+.alb-cambio { display: block; margin-top: 4px; color: #dbe7ff; }
+.alb-cambio a { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
 .alb-carta { width: 100%; }
 .alb-carta button { display: block; width: 100%; cursor: zoom-in; transition: transform .2s cubic-bezier(.2,1.4,.4,1), filter .2s; }
 .alb-carta button:hover { transform: translateY(-3%) scale(1.05); filter: drop-shadow(0 10px 18px color-mix(in srgb, var(--color) 60%, transparent)); }
@@ -152,6 +157,8 @@
   box-shadow: 0 0 0 1.5px var(--color);
   font: 700 13px/1.2 var(--font-saira), system-ui, sans-serif;
 }
+/* La copia que sirve para mejorarla: el contador se enciende. */
+.alb-carta[data-mejorable] b { background: linear-gradient(110deg, #9ff7e4, #ffd9f3 52%, #ffe9a8); color: #120b24; box-shadow: 0 0 0 1.5px #120b24, 0 0 14px #ffd9f3b0; }
 .alb-carta .vtd-estrellas { position: absolute; left: 50%; bottom: -3%; translate: -50%; padding: 0 5px; border-radius: 99px; background: #120b24e6; }
 .alb-carta .vtd-estrellas svg { width: 10px; height: 14px; }
 
@@ -169,6 +176,8 @@
   .alb-rarezas span { font-size: 12px; }
   .alb-muestra { width: 100%; }
   .alb-muestra button { flex: 1; padding: 0 6px; }
+  .alb-muestra span { display: none; }
+  .alb-muestra button::before { content: attr(data-corto); }
   .alb-libro { --alto: min(100dvh - 268px, 126vw); }
 }
 @media (prefers-reduced-motion: reduce) { .alb * { transition: none !important; } }

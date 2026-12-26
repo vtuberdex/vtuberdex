@@ -71,7 +71,8 @@ export function ConstructorMazo() {
   const conocidas = useMemo(() => new Map((mias?.fichas ?? []).map((f) => [f.slug, f])), [mias]);
   /** Todas las cartas de apoyo, con lo del mantenedor; en el catálogo solo se ofrecen las que se tienen. */
   const apoyos = useMemo(() => cartasDeApoyo(mias?.apoyo), [mias]);
-  const tengo = mias?.coleccion ?? { vtubers: {}, apoyo: {} };
+  const tengo: Coleccion = mias?.coleccion ?? { vtubers: {}, apoyo: {} };
+  const comoLaTengo = (def: DefCarta): DefCarta => (tengo.mejoradas?.includes(def.slug ?? def.codigo) ? { ...def, mejorada: true } : def);
 
   // Abre el mazo que toca (al cargar o al cambiar de mazo). Sin mazo (o vacío y sin modo) se empieza eligiendo el modo.
   const { abierto, guardar, cuenta } = cuentaTcg;
@@ -124,7 +125,7 @@ export function ConstructorMazo() {
   const paginas = Math.max(1, Math.ceil(ofrecidas.length / POR_PAGINA));
   const defsPagina = ofrecidas
     .slice((page - 1) * POR_PAGINA, page * POR_PAGINA)
-    .map((ficha) => ({ ficha, def: cartaDeFicha(ficha) }));
+    .map((ficha) => ({ ficha, def: comoLaTengo(cartaDeFicha(ficha)) }));
 
   const reiniciarCatalogo = () => {
     setPage(1);
@@ -196,7 +197,7 @@ export function ConstructorMazo() {
   const legendariasSobrantes = legendariasDeMas(mazo, conocidas.values(), apoyos);
   // VTubers creados en el mantenedor: van en la pestaña VTubers (primera página), con el filtro de
   // Facción de la insignia y la búsqueda por nombre; el resto del apoyo, en su pestaña.
-  const apoyosMios = apoyos.filter((c) => tengo.apoyo[c.codigo]);
+  const apoyosMios = apoyos.filter((c) => tengo.apoyo[c.codigo]).map(comoLaTengo);
   const vtubersCreados =
     page === 1
       ? apoyosMios.filter((c) => c.tipo === "vtuber" && (modo !== "faccion" || (filtro !== null && compartenFaccion(filtro, c.facciones))) && seBusca(c.nombre))

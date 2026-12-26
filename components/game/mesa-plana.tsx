@@ -9,8 +9,9 @@
  */
 import { useMemo, useState } from "react";
 
-import { accionesLegales, defDe, habilidadesDe } from "@/lib/tcg/motor";
-import type { Accion, Estado } from "@/lib/tcg/tipos";
+import { accionesLegales, habilidadesDe } from "@/lib/tcg/motor";
+import type { Accion, Estado, JugadorId } from "@/lib/tcg/tipos";
+import { defParaDibujar } from "@/lib/tcg/vista";
 
 import { Dorso, MiniCarta } from "./mini-carta";
 import { sonarInteraccion } from "./sonidos";
@@ -63,8 +64,8 @@ export function MesaPlana({ estado, aplicar, inspeccionar }: { estado: Estado; a
     },
   });
 
-  const carta = (uid: string, codigo: string, vivo?: ReturnType<typeof vivoEnMesa>) => {
-    const def = defDe(estado, codigo);
+  const carta = (uid: string, codigo: string, dueno: JugadorId, vivo?: ReturnType<typeof vivoEnMesa>) => {
+    const def = defParaDibujar(estado, codigo, dueno);
     const blanco = Boolean(sobre(uid));
     const puede = legales.some((a) => a.uid === uid);
     const halo = blanco
@@ -112,8 +113,8 @@ export function MesaPlana({ estado, aplicar, inspeccionar }: { estado: Estado; a
     return (
       <section aria-label={j ? "Mesa del rival" : "Tu mesa"} className={FILA} {...zonaDeSoltar(j ? "atacar" : "jugar")}>
         <div className="m-auto flex w-max shrink-0 min-h-[calc(var(--c)*1.4)] min-w-[calc(var(--c)*3)] items-center justify-center gap-2 rounded-2xl border border-[#eac28f]/25 bg-white/[0.03] p-1.5 sm:gap-3">
-          {jug.escenario ? <div className="mr-2 border-r border-[#eac28f]/25 pr-3">{carta(jug.escenario.uid, jug.escenario.def)}</div> : null}
-          {jug.mesa.map((v) => carta(v.uid, v.def, vivoEnMesa(estado, j, v, activa)))}
+          {jug.escenario ? <div className="mr-2 border-r border-[#eac28f]/25 pr-3">{carta(jug.escenario.uid, jug.escenario.def, j)}</div> : null}
+          {jug.mesa.map((v) => carta(v.uid, v.def, v.dueno ?? j, vivoEnMesa(estado, j, v, activa)))}
         </div>
       </section>
     );
@@ -156,7 +157,7 @@ export function MesaPlana({ estado, aplicar, inspeccionar }: { estado: Estado; a
       </div>
       {lado(0)}
       <section aria-label="Tu mano" className={FILA}>
-        <div className="m-auto flex w-max shrink-0 gap-1.5 pt-1.5 sm:gap-2">{yo.mano.map((c) => carta(c.uid, c.def))}</div>
+        <div className="m-auto flex w-max shrink-0 gap-1.5 pt-1.5 sm:gap-2">{yo.mano.map((c) => carta(c.uid, c.def, 0))}</div>
       </section>
     </div>
   );

@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { defDe } from "@/lib/tcg/motor";
 import type { CartaEnJuego, Eleccion, Estado } from "@/lib/tcg/tipos";
+import { defParaDibujar } from "@/lib/tcg/vista";
 
 import { ALTO, ANCHO, dibujarCarta } from "./dibujar-carta";
 import { imagenesDeCarta } from "./imagenes";
@@ -17,7 +18,7 @@ import { imagenesDeCarta } from "./imagenes";
 function MiniCarta({ estado, carta, ancho = 112 }: { estado: Estado; carta: CartaEnJuego; ancho?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [, setCargadas] = useState(0);
-  const def = defDe(estado, carta.def);
+  const def = defParaDibujar(estado, carta.def, carta.dueno);
   useEffect(() => {
     const c = ref.current;
     if (!c) {

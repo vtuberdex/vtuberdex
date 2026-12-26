@@ -27,7 +27,7 @@ export type FragmentosEnMenu = Saldo & { venta: boolean };
 /** Lo que responde `/api/game/cuenta`; un invitado solo trae `cuenta: null`. */
 /** Un título que acaba de conseguir fuera de un duelo. */
 export type TituloNuevo = { titulo: string; sobre: boolean };
-export type RespuestaDeCuenta = { cuenta: CuentaTcg | null; mazos: MazoRemoto[]; coleccion?: Coleccion; sobres?: SobreCerrado[]; fragmentos?: FragmentosEnMenu; progreso?: Progreso; temporada?: EnTemporada; cierre?: Cierre; logros?: TituloNuevo[]; jefe?: JefeDeLaSemana | null; guerra?: GuerraDeLaSemana | null; finDeGuerra?: FinDeGuerra; draft?: DraftEnMenu; copa?: CopaEnMenu | null; destacada?: DefCarta | null; tutorial?: boolean };
+export type RespuestaDeCuenta = { cuenta: CuentaTcg | null; mazos: MazoRemoto[]; coleccion?: Coleccion; sobres?: SobreCerrado[]; fragmentos?: FragmentosEnMenu; progreso?: Progreso; temporada?: EnTemporada; cierre?: Cierre; logros?: TituloNuevo[]; jefe?: JefeDeLaSemana | null; guerra?: GuerraDeLaSemana | null; finDeGuerra?: FinDeGuerra; draft?: DraftEnMenu; copa?: CopaEnMenu | null; destacada?: DefCarta | null; eventos?: DefCarta[]; tutorial?: boolean };
 type Guardado = "si" | "guardando" | "error";
 
 /** Dónde guarda la pestaña la partida online en curso, para volver a ella al recargar. */
@@ -99,6 +99,8 @@ export function useCuentaTcg() {
   const [draft, setDraft] = useState<DraftEnMenu | null>(null);
   const [copa, setCopa] = useState<CopaEnMenu | null>(null);
   const [destacada, setDestacada] = useState<DefCarta | null>(null);
+  /** Las cartas de evento que se consiguen hoy. */
+  const [eventos, setEventos] = useState<DefCarta[]>([]);
   const [finDeGuerra, setFinDeGuerra] = useState<FinDeGuerra | null>(null);
   /** Mazo que hay que mostrar; cambia al cargar o al pasar a otro, no con cada edición. `null` = cargando. */
   const [abierto, setAbierto] = useState<{ mazo: MazoGuardado | null } | null>(null);
@@ -204,6 +206,7 @@ export function useCuentaTcg() {
         setDraft(r.draft ?? null);
         setCopa(r.copa ?? null);
         setDestacada(r.destacada ?? null);
+        setEventos(r.eventos ?? []);
         const q = reconciliar(local(), leerVinculo(localStorage.getItem(CLAVE_VINCULO)), r.mazos, r.coleccion);
         abrir(q.mazo, q.id);
         if (q.subir && q.mazo) {
@@ -293,6 +296,7 @@ export function useCuentaTcg() {
     setDraft(null);
     setCopa(null);
     setDestacada(null);
+    setEventos([]);
     setTutorial(false);
     abrir(null, null);
   }, [abrir, subir]);
@@ -315,8 +319,9 @@ export function useCuentaTcg() {
       setDraft(r.draft ?? null);
       setCopa(r.copa ?? null);
       setDestacada(r.destacada ?? null);
+      setEventos(r.eventos ?? []);
     }
   }, []);
 
-  return { cuenta, mazos, coleccion, sobres, fragmentos, progreso, temporada, cierre, titulos, jefe, guerra, finDeGuerra, draft, copa, destacada, tutorial, refrescar, abierto, activo, guardado, error, guardar, elegir, nuevo, borrar, salir };
+  return { cuenta, mazos, coleccion, sobres, fragmentos, progreso, temporada, cierre, titulos, jefe, guerra, finDeGuerra, draft, copa, destacada, eventos, tutorial, refrescar, abierto, activo, guardado, error, guardar, elegir, nuevo, borrar, salir };
 }

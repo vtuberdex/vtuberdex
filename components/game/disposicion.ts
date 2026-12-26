@@ -40,6 +40,8 @@ export type Puesto = {
   dorso: boolean;
   zona: "mano" | "mesa" | "arma" | "escenario" | "hiatus";
   dueno: JugadorId;
+  /** De quién es, si ahora la controla el otro. */
+  de?: JugadorId;
   halo: string | null;
   interactivo: boolean;
 };
@@ -230,6 +232,7 @@ export function disponer(e: Estado, ui: EstadoUi, Z: Zonas = ZONAS_ANCHAS): Pues
         dorso: false,
         zona: "mesa",
         dueno: j,
+        de: v.dueno,
         halo,
         interactivo: true,
       });
@@ -246,6 +249,7 @@ export function disponer(e: Estado, ui: EstadoUi, Z: Zonas = ZONAS_ANCHAS): Pues
           dorso: false,
           zona: "arma",
           dueno: j,
+          de: v.dueno,
           halo: null,
           interactivo: true,
         });

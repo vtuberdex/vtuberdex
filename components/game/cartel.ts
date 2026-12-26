@@ -4,8 +4,8 @@
  * enseñan sin recortar. Se dibuja en el navegador con el mismo dibujo de las cartas (`lienzoDeCarta`), así que el
  * servidor no gasta nada y la imagen no se publica en ningún sitio: solo la tiene quien la comparte.
  */
-import { defDe } from "@/lib/tcg/motor";
 import type { DefCarta, Estado } from "@/lib/tcg/tipos";
+import { defParaDibujar } from "@/lib/tcg/vista";
 
 import { lienzoDeCarta } from "./exportar-carta";
 
@@ -27,8 +27,8 @@ const CENTRO = { x: ANCHO_CARTEL / 2, y: 700 };
 export function protagonistas(e: Estado): DefCarta[] {
   const { mesa, hiatus } = e.jugadores[0];
   const fuerza = (d: DefCarta) => d.ataque + d.salud + d.defensa;
-  const enMesa = [...mesa].sort((a, b) => b.ataque + b.salud + b.defensa - (a.ataque + a.salud + a.defensa)).map((v) => defDe(e, v.def));
-  const caidas = hiatus.map((c) => defDe(e, c.def)).sort((a, b) => fuerza(b) - fuerza(a));
+  const enMesa = [...mesa].sort((a, b) => b.ataque + b.salud + b.defensa - (a.ataque + a.salud + a.defensa)).map((v) => defParaDibujar(e, v.def, v.dueno ?? 0));
+  const caidas = hiatus.map((c) => defParaDibujar(e, c.def, c.dueno)).sort((a, b) => fuerza(b) - fuerza(a));
   // Un token no es una carta que nadie tenga: no sale en el cartel.
   const vtubers = [...enMesa, ...caidas].filter((d) => d.tipo === "vtuber" && d.slug);
   return [...new Map(vtubers.map((d) => [d.codigo, d])).values()].slice(0, 3);

@@ -9,6 +9,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { Hueco } from "@/lib/tcg/album";
 import { FABRICAR } from "@/lib/tcg/taller";
 import type { DefCarta, Rareza } from "@/lib/tcg/tipos";
+import { fechaLarga } from "@/shared/tcg-dias.mjs";
 
 import { MiniCarta } from "./mini-carta";
 import { sonar } from "./sonidos";
@@ -73,7 +74,11 @@ export function Forja({ hueco, tengo, color, fabricar, cerrar }: Props) {
     }
   };
 
-  const nombre = hueco.numero === null ? `Carta de apoyo ${UNA[hueco.rareza].toLowerCase()}` : `${UNA[hueco.rareza]} n.º ${hueco.numero}`;
+  const nombre = hueco.hasta
+    ? `Carta de evento ${UNA[hueco.rareza].toLowerCase()}`
+    : hueco.numero === null
+      ? `Carta de apoyo ${UNA[hueco.rareza].toLowerCase()}`
+      : `${UNA[hueco.rareza]} n.º ${hueco.numero}`;
   return (
     <dialog
       ref={dialogo}
@@ -127,6 +132,7 @@ export function Forja({ hueco, tengo, color, fabricar, cerrar }: Props) {
                 : `Tienes ${brillos(tenia)}.${hueco.numero === null ? "" : " Con el número puedes ver quién es en la VTuberDex."}`)}
           </p>
         )}
+        {hueco.hasta && !carta ? <p>Solo se consigue hasta el {fechaLarga(hueco.hasta)}, aquí o en los sobres.</p> : null}
         {error ? <p role="alert">{error}</p> : null}
         <div className="frj-acciones">
           {!carta && !falta && !hueco.falta ? (
