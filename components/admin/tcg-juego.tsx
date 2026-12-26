@@ -5,11 +5,13 @@ import { ActividadTcg } from "./tcg-actividad";
 import { CodigosTcg } from "./tcg-codigos";
 import { DestacadasTcg } from "./tcg-destacadas";
 import { EventosTcg } from "./tcg-eventos";
+import { TiendaTcgAdministrada } from "./tcg-tienda";
 
 export function JuegoTcgAdmin({ token, notify }: Readonly<{ token: string; notify: (tipo: "ok" | "error", texto: string) => void }>) {
   return (
     <div className="grid gap-6">
       <ActividadTcg token={token} />
+      <TiendaTcgAdministrada token={token} notify={notify} />
       <CodigosTcg token={token} notify={notify} />
       <DestacadasTcg token={token} notify={notify} />
       <EventosTcg token={token} notify={notify} />
