@@ -39,6 +39,9 @@ const motas = (cuantas: number) =>
     return { "--x": `${Math.cos(angulo) * lejos}px`, "--y": `${Math.sin(angulo) * lejos}px`, "--i": i, "--t": `${3 + (i % 4) * 2}px` } as CSSProperties;
   });
 
+/** El del bolsillo de una carta de evento en el álbum. */
+const ROJO_DE_EVENTO = "#ff4d6d";
+
 type Props = { hueco: Hueco; tengo: number; color: string; fabricar: () => Promise<DefCarta>; cerrar: () => void };
 
 export function Forja({ hueco, tengo, color, fabricar, cerrar }: Props) {
@@ -84,7 +87,7 @@ export function Forja({ hueco, tengo, color, fabricar, cerrar }: Props) {
       ref={dialogo}
       className="frj"
       data-fase={fase}
-      style={{ "--color": color } as CSSProperties}
+      style={{ "--color": hueco.hasta ? ROJO_DE_EVENTO : color } as CSSProperties}
       aria-labelledby="frj-titulo"
       onCancel={(e) => {
         e.preventDefault();
@@ -96,7 +99,7 @@ export function Forja({ hueco, tengo, color, fabricar, cerrar }: Props) {
       <div className="frj-escena">
         <div className="frj-rayos" aria-hidden="true" />
         <div className="frj-molde" aria-hidden="true">
-          <span>{hueco.numero === null ? "Apoyo" : String(hueco.numero).padStart(3, "0")}</span>
+          <span>{hueco.hasta ? "Evento" : hueco.numero === null ? "Apoyo" : String(hueco.numero).padStart(3, "0")}</span>
         </div>
         {fase === "carga" ? (
           <div className="frj-motas" aria-hidden="true">
