@@ -435,6 +435,18 @@ test('el encuadre del dibujo de una carta creada se valida, se guarda y llega al
   assert.equal(editada.encuadre, null);
 });
 
+test('una carta de evento guarda sus fechas, llega con ellas al juego y se le pueden quitar', async () => {
+  const e = nuevo();
+  const evento = { desde: '2026-12-28', hasta: '2027-01-10' };
+  const creada = await crearArma(e, { ...microfono, evento });
+  assert.deepEqual(creada.evento, evento);
+  assert.deepEqual((await armasParaJuego(e))[0].evento, evento);
+  const despues = { ...evento, hasta: '2027-01-20' };
+  assert.deepEqual((await editarArma(e, creada.id, { ...microfono, evento: despues })).evento, despues);
+  assert.equal((await editarArma(e, creada.id, microfono)).evento, null);
+  await assert.rejects(crearArma(e, { ...microfono, evento: { desde: '2027-01-10', hasta: '2026-12-28' } }), (err) => err.status === 400);
+});
+
 // --- Cartas de diseño editadas y arte propio de las fichas -------------------------------------
 
 test('editar una carta de diseño la guarda con su código SUP: una por código y del tipo de su letra', async () => {

@@ -53,8 +53,8 @@ export const TURNOS_PARA_PREMIO = 8;
 /** Versión de lo que se guarda en la base: si cambia la forma de `Sala`, súbela y las salas viejas se descartan. */
 const FORMATO = 1;
 
-/** `insignia`: código de la carta insignia del mazo de Facción (requisito «Insignia»). */
-export type MazoDeSala = { defs: DefCarta[]; codigos: string[]; insignia?: string };
+/** `insignia`: código de la carta insignia del mazo de Facción (requisito «Insignia»). `mejoradas`: códigos de las que mejoró quien lo juega. */
+export type MazoDeSala = { defs: DefCarta[]; codigos: string[]; insignia?: string; mejoradas?: string[] };
 
 type Reloj = { clave: string; vence: number };
 
@@ -386,6 +386,7 @@ function empezar(s: Sala, suyo: MazoDeSala, mazo: MazoDeSala, semilla: number, a
       defs: [...defs.values()],
       mazos: [suyo.codigos, mazo.codigos],
       insignias: [suyo.insignia, mazo.insignia],
+      mejoradas: [suyo.mejoradas, mazo.mejoradas],
       semilla,
       primero: (semilla & 1) as JugadorId,
       ...(s.rapida ? { reglas: REGLAS_RAPIDAS } : s.jefe ? { reglas: { pvJefe: PV_DEL_JEFE } } : {}),

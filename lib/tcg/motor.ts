@@ -102,6 +102,8 @@ export type OpcionesPartida = {
   primero?: JugadorId;
   /** Código de la carta insignia del mazo de Facción de cada jugador (si tiene). */
   insignias?: [string | undefined, string | undefined];
+  /** Códigos de las cartas que mejoró cada jugador: solo cambia cómo se dibujan. */
+  mejoradas?: [string[] | undefined, string[] | undefined];
 };
 
 function jugadorVacio(pv: number): Jugador {
@@ -291,6 +293,10 @@ export function crearPartida(op: OpcionesPartida): Resultado {
     const insignia = op.insignias?.[j];
     if (insignia && defs[insignia]?.tipo === "vtuber" && op.mazos[j].includes(insignia)) {
       e.jugadores[j].insignia = insignia;
+    }
+    const mejoradas = op.mejoradas?.[j];
+    if (mejoradas?.length) {
+      e.jugadores[j].mejoradas = mejoradas;
     }
   });
   e.primero = op.primero ?? (azar(e) < 0.5 ? 0 : 1);

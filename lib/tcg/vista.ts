@@ -8,6 +8,7 @@
  * (mano del rival, orden de los dos mazos, las opciones de lo que el rival está eligiendo, las
  * cartas boca abajo que él controla y las definiciones de cartas que aún no se han visto), para que no se pueda leer en las herramientas del navegador. Todo puro: lo usan el servidor de salas y los tests.
  */
+import { defDe } from "./motor";
 import type { Accion, DefCarta, Estado, Evento, JugadorId } from "./tipos";
 
 export const CARTA_OCULTA = "OCULTA";
@@ -130,12 +131,17 @@ export function vistaDe(e: Estado, j: JugadorId): Estado {
     }
   }
   r.semilla = 0;
-  // La insignia del rival es una carta de su mazo: no se dice cuál hasta que está a la vista.
-  const insignia = r.jugadores[1].insignia;
+  // La insignia y las mejoradas del rival son cartas de su mazo: no se dice cuáles hasta que están a la vista.
+  const { insignia, mejoradas } = r.jugadores[1];
   delete r.jugadores[1].insignia;
+  delete r.jugadores[1].mejoradas;
   const visibles = codigosALaVista(r);
   if (insignia && visibles.has(insignia)) {
     r.jugadores[1].insignia = insignia;
+  }
+  const aLaVista = mejoradas?.filter((c) => visibles.has(c));
+  if (aLaVista?.length) {
+    r.jugadores[1].mejoradas = aLaVista;
   }
   // Solo las cartas a la vista: `defs` trae los DOS mazos enteros y contaba qué lleva el rival desde el turno 1.
   r.defs = Object.fromEntries([...visibles].filter((c) => r.defs[c]).map((c) => [c, r.defs[c]]));
@@ -162,6 +168,12 @@ function codigosALaVista(r: Estado): Set<string> {
   mirar(r.jugadores);
   mirar(r.elecciones);
   return vistos;
+}
+
+/** La carta como se dibuja en la partida: con el acabado de las mejoradas si su dueño la mejoró. */
+export function defParaDibujar(e: Estado, codigo: string, dueno: JugadorId): DefCarta {
+  const def = defDe(e, codigo);
+  return e.jugadores[dueno].mejoradas?.includes(codigo) ? { ...def, mejorada: true } : def;
 }
 
 /** Eventos para `j`: rotados si hace falta. Los robos del rival no dicen qué carta fue (solo el uid). */

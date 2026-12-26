@@ -3,7 +3,8 @@
  * FRAGMENTOS y COMPRAS de las cuentas del juego. Los números están en `shared/tcg-fragmentos.mjs`.
  *
  * El saldo es la SUMA de los movimientos: ganar o comprar suma, canjear o devolver el dinero resta, y nada se borra ni
- * se pisa. Cada movimiento tiene un `origen` único por cuenta y tipo, así que repetirlo no cuenta dos veces.
+ * se pisa. Cada movimiento tiene un `origen` único por cuenta y tipo, así que repetirlo no cuenta dos veces. Los lunares de
+ * cambiar copias extra están en `tcg_extra`, con la copia que costaron: así se gasta y se cobra en una sola escritura.
  *
  * El ejecutor no tiene transacciones, por eso lo que lleva varios pasos (canjear, entregar una compra, deshacerla) se
  * puede cortar a la mitad y repetir: cada paso se hace una sola vez y lo que faltaba se completa. Una compra se marca
@@ -18,7 +19,7 @@ import { CENTAVOS_MAXIMOS_A_MANO, enDolares, FRAGMENTOS_POR_SOBRE, LUNARES_POR_D
 import { preparadorDeTablas } from "./db/tablas.mjs";
 import { cuentaDeFicha, fichasPorCuenta } from "./tcg-cuentas.mjs";
 import { TcgError } from "./tcg-habilidades.mjs";
-import { darSobre, origenesPorDar, retirarSobres } from "./tcg-sobres.mjs";
+import { darSobre, lunaresPorExtras, origenesPorDar, retirarSobres } from "./tcg-sobres.mjs";
 
 const DDL = `
   CREATE TABLE IF NOT EXISTS tcg_fragmento (
@@ -64,12 +65,12 @@ export async function saldoDe(ejecutor, cuenta) {
   const e = await conTablas(ejecutor);
   const { rows } = await e.execute("SELECT tipo, SUM(cantidad) AS n FROM tcg_fragmento WHERE cuenta = ? GROUP BY tipo", [cuenta]);
   const de = (tipo) => Number(rows.find((r) => r.tipo === tipo)?.n ?? 0);
-  return { lunar: de("lunar"), solar: de("solar") };
+  return { lunar: de("lunar") + (await lunaresPorExtras(e, cuenta)), solar: de("solar") };
 }
 
 const GANADO_HOY = "(SELECT COALESCE(SUM(cantidad), 0) FROM tcg_fragmento WHERE cuenta = ? AND tipo = 'lunar' AND cantidad > 0 AND fecha > ?)";
 
-/** Los lunares que ganó en las últimas 24 horas. */
+/** Los lunares que ganó en duelos en las últimas 24 horas. */
 export async function lunaresDeHoy(ejecutor, cuenta, ahora = Date.now()) {
   const e = await conTablas(ejecutor);
   return Number((await e.execute(`SELECT ${GANADO_HOY} AS n`, [cuenta, ahora - DIA_MS])).rows[0].n);
@@ -115,10 +116,11 @@ export async function canjearFragmentos(ejecutor, { cuenta, tipo, tenia, ahora =
     return false;
   }
   const e = await conTablas(ejecutor);
+  const deExtras = tipo === "lunar" ? await lunaresPorExtras(e, cuenta) : 0;
   const r = await e.execute(
     `INSERT INTO tcg_fragmento (cuenta, tipo, cantidad, origen, fecha) SELECT ?, ?, ?, ?, ?
      WHERE (SELECT COALESCE(SUM(cantidad), 0) FROM tcg_fragmento WHERE cuenta = ? AND tipo = ?) = ?`,
-    [cuenta, tipo, -precio, `sobre:${crypto.randomUUID()}`, ahora, cuenta, tipo, tenia],
+    [cuenta, tipo, -precio, `sobre:${crypto.randomUUID()}`, ahora, cuenta, tipo, tenia - deExtras],
   );
   await completarCanjes(e, cuenta, ahora);
   return Number(r.rowsAffected) > 0;

@@ -110,6 +110,8 @@ const COLUMNAS_NUEVAS = [
   // Carta de DISEÑO que esta fila reemplaza (`SUP-H1`, 2026-12-18); NULL = carta nueva. Una por código.
   "ALTER TABLE tcg_arma ADD COLUMN reemplaza TEXT",
   "CREATE UNIQUE INDEX IF NOT EXISTS tcg_arma_reemplaza ON tcg_arma (reemplaza) WHERE reemplaza IS NOT NULL",
+  // Carta de evento (2026-12-26): JSON {desde, hasta}, los días en que se consigue; NULL = carta normal.
+  "ALTER TABLE tcg_arma ADD COLUMN evento TEXT",
 ];
 
 const propias = preparadorDeTablas(DDL);
@@ -206,13 +208,14 @@ const filaAArma = (f) => ({
   portadorNombre: f.portador_nombre ? String(f.portador_nombre) : null,
   facciones: json(f.facciones, []),
   encuadre: encuadreDeTexto(f.encuadre),
+  evento: json(f.evento, null),
   imagen: f.imagen_version ? urlImagenDeArma(Number(f.id), String(f.imagen_version)) : null,
   actualizado: String(f.actualizado),
 });
 
 /** Columnas de `tcg_arma` sin los bytes de la imagen (para listar sin bajar cada WebP). */
 const COLUMNAS_ARMA = `id, tipo, nombre, rareza, coste, salud, ataque, defensa, efectos, habilidades, claves, portador,
-  portador_nombre, facciones, encuadre, reemplaza, imagen_version, actualizado`;
+  portador_nombre, facciones, encuadre, evento, reemplaza, imagen_version, actualizado`;
 
 /** Todo lo que necesita el mantenedor: habilidades, asignaciones y cartas creadas (`armas`). Tres consultas. */
 export async function listarTcg(ejecutor) {
@@ -445,6 +448,7 @@ const valoresDeArma = (a) => [
   a.portadorNombre,
   a.tipo === "vtuber" || a.tipo === "escenario" ? JSON.stringify(a.facciones) : null,
   textoDeEncuadre(a.encuadre),
+  a.evento ? JSON.stringify(a.evento) : null,
 ];
 
 /**
@@ -465,8 +469,8 @@ export async function crearArma(ejecutor, cuerpo, autor = null, ahora = new Date
   const marca = ahora.toISOString();
   const res = await e.execute(
     `INSERT INTO tcg_arma (nombre, rareza, coste, salud, ataque, defensa, efectos, habilidades, claves, portador,
-       portador_nombre, facciones, encuadre, tipo, reemplaza, creado, actualizado, autor)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       portador_nombre, facciones, encuadre, evento, tipo, reemplaza, creado, actualizado, autor)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [...valoresDeArma(r.carta), r.carta.tipo, r.carta.reemplaza, marca, marca, autor],
   );
   return leerArma(e, Number(res.lastInsertRowid));
@@ -499,8 +503,8 @@ export async function editarArma(ejecutor, id, cuerpo, autor = null, ahora = new
   await exigirHabilidades(e, r.carta.habilidades, tipo);
   const res = await e.execute(
     `UPDATE tcg_arma SET nombre = ?, rareza = ?, coste = ?, salud = ?, ataque = ?, defensa = ?, efectos = ?,
-       habilidades = ?, claves = ?, portador = ?, portador_nombre = ?, facciones = ?, encuadre = ?, actualizado = ?,
-       autor = ?
+       habilidades = ?, claves = ?, portador = ?, portador_nombre = ?, facciones = ?, encuadre = ?, evento = ?,
+       actualizado = ?, autor = ?
        WHERE id = ?`,
     [...valoresDeArma(r.carta), ahora.toISOString(), autor, n],
   );

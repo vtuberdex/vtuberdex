@@ -26,6 +26,7 @@ import {
 import { madresDe } from "@/lib/tcg/facciones";
 import { urlDelLibro } from "@/lib/variante-libro.mjs";
 import { mapaDeMadres } from "@/shared/facciones-madre.mjs";
+import { diaDe } from "@/shared/tcg-dias.mjs";
 import type { Encuadre } from "@/lib/types";
 import { fichasConGrado, filasDeFacciones, searchVtubers } from "@/server/src/search.mjs";
 import { normalizeText } from "@/server/src/text.mjs";
@@ -237,7 +238,11 @@ export async function cargarApoyoTcg(): Promise<ApoyoTcg> {
   }
   const { slugs, nombres } = await fichasRetiradas();
   // Tampoco entran por la puerta de atrás: ni el Arma que solo porta una de ellas ni su VTuber creado a mano.
-  const jugables = guardadas.filter((c) => !(c.portador && slugs.has(c.portador)) && !(c.tipo === "vtuber" && nombres.has(normalizeText(c.nombre))));
+  // Y una carta de evento no existe para el juego hasta su primer día: de aquí sale también lo que recibe el navegador.
+  const hoy = diaDe(Date.now());
+  const jugables = guardadas.filter(
+    (c) => !(c.portador && slugs.has(c.portador)) && !(c.tipo === "vtuber" && nombres.has(normalizeText(c.nombre))) && !(c.evento && hoy < c.evento.desde),
+  );
   const armas = await conFacciones(jugables);
   return { asignaciones: Object.fromEntries(mapa) as Record<string, AsignacionTcg>, armas };
 }

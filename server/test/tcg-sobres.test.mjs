@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { beforeEach, test } from "node:test";
 
 import { ejecutorSqlite } from "../src/solicitudes.mjs";
-import { abrirSobre, aperturasPorHora, brillosDe, coleccionDeCuenta, darInicial, darSobre, difusionDeCarta, duenosDeCartas, moverEnTaller, retirarSobres, sobresDeCuenta } from "../src/tcg-sobres.mjs";
+import { abrirSobre, aperturasPorHora, brillosDe, coleccionDeCuenta, darInicial, darSobre, difusionDeCarta, duenosDeCartas, gastarExtra, lunaresPorExtras, mejoradasDe, moverEnTaller, retirarSobres, sobresDeCuenta } from "../src/tcg-sobres.mjs";
 
 const HORA = 60 * 60 * 1000;
 let e;
@@ -168,4 +168,20 @@ test("el taller: reciclar resta copias y da brillos, fabricar los gasta, y repet
   // La fabricada también cuenta como tenida, aunque no salió en ningún sobre.
   assert.deepEqual(await duenosDeCartas(e), [{ carta: "v:1", duenos: 1 }, { carta: "v:2", duenos: 1 }]);
   assert.deepEqual(await difusionDeCarta(e, { carta: "v:2", cuenta: "beto" }), { sobres: 0, jugadores: 1 });
+});
+
+test('una copia extra se gasta una vez: en mejorar la carta, que es para siempre, o a cambio de lunares', async () => {
+  await darInicial(e, { cuenta: "ana", cartas: ["v:1", "v:1", "v:1", "v:1", "v:1"] });
+  const gastar = (lunares, tenia) => gastarExtra(e, { cuenta: "ana", carta: "v:1", lunares, tenia });
+  // Un doble toque trae las mismas copias: solo entra uno.
+  assert.deepEqual((await Promise.all([gastar(null, 5), gastar(null, 5)])).toSorted(), [false, true]);
+  assert.equal(await gastar(null, 4), false, "ya está mejorada");
+  assert.deepEqual((await Promise.all([gastar(2, 4), gastar(2, 4)])).toSorted(), [false, true]);
+  assert.deepEqual(await coleccionDeCuenta(e, "ana"), { "v:1": 3 });
+  assert.deepEqual(await mejoradasDe(e, "ana"), ["v:1"]);
+  assert.equal(await lunaresPorExtras(e, "ana"), 2);
+  // El taller cuenta las mismas copias.
+  assert.equal(await moverEnTaller(e, { cuenta: "ana", carta: "v:1", copias: -1, brillos: 5, tenia: 4 }), false);
+  assert.equal(await moverEnTaller(e, { cuenta: "ana", carta: "v:1", copias: -1, brillos: 5, tenia: 3 }), true);
+  assert.deepEqual([await mejoradasDe(e, "beto"), await lunaresPorExtras(e, "beto")], [[], 0]);
 });

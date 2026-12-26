@@ -7,6 +7,7 @@ import {
   armarInicial,
   cartasQueFaltan,
   CARTAS_POR_SOBRE,
+  PARTE_DE_EVENTO,
   PROBABILIDADES,
   problemaDeColeccion,
   SOBRES,
@@ -35,6 +36,8 @@ const catalogo: CartaSorteable[] = RAREZAS.flatMap((rareza) => [
   ...Array.from({ length: 6 }, (_, i) => ({ clave: `a:${rareza}${i}`, rareza, vtuber: false })),
 ]);
 const rarezaDe = new Map(catalogo.map((c) => [c.clave, c.rareza]));
+/** Las que caben en un mazo y la extra. */
+const todas = (r: Rareza) => copiasPermitidas(r) + 1;
 const sobres = (n: number, extra = {}) =>
   Array.from({ length: n }, (_, i) => sortearSobre({ catalogo, tengo: {}, legendariaSegura: false, azar: azarCon(i + 1), ...extra }));
 
@@ -47,13 +50,13 @@ describe("sobre", () => {
   });
 
   test("las rarezas salen con su probabilidad", () => {
-    const todas = sobres(4000).flat();
-    const parte = (r: Rareza) => todas.filter((c) => rarezaDe.get(c) === r).length / todas.length;
+    const salen = sobres(4000).flat();
+    const parte = (r: Rareza) => salen.filter((c) => rarezaDe.get(c) === r).length / salen.length;
     // La Rara garantizada cambia una Común por una Rara en el 7,8 % de los sobres: 1,6 puntos.
     expect(parte("normal")).toBeCloseTo(PROBABILIDADES.normal - 0.016, 1);
     expect(parte("epica")).toBeCloseTo(PROBABILIDADES.epica, 1);
     expect(Math.abs(parte("legendaria") - PROBABILIDADES.legendaria)).toBeLessThan(0.006);
-    const vtubers = todas.filter((c) => c.startsWith("v:")).length / todas.length;
+    const vtubers = salen.filter((c) => c.startsWith("v:")).length / salen.length;
     expect(Math.abs(vtubers - 0.7)).toBeLessThan(0.03);
   });
 
@@ -66,8 +69,30 @@ describe("sobre", () => {
     expect(suyas / raras.length).toBeLessThan(0.27);
     expect(Math.abs(raras.length / 10_000 - sobres(2000).flat().filter((c) => rarezaDe.get(c) === "rara").length / 10_000)).toBeLessThan(0.02);
     // Quien ya tiene todas sus copias no la recibe más.
-    expect(sobres(200, { destacada: "v:rara3", tengo: { "v:rara3": copiasPermitidas("rara") } }).flat()).not.toContain("v:rara3");
+    expect(sobres(200, { destacada: "v:rara3", tengo: { "v:rara3": todas("rara") } }).flat()).not.toContain("v:rara3");
   });
+
+  test("las de evento salen una de cada cuatro en su rareza, sin quitarle su parte a la destacada ni cambiar cuánto sale cada rareza", () => {
+    const conEvento = catalogo.map((c) => (["a:rara1", "a:rara2"].includes(c.clave) ? { ...c, evento: true } : c));
+    const con = sobres(3000, { catalogo: conEvento, destacada: "v:rara3" }).flat();
+    const raras = con.filter((c) => rarezaDe.get(c) === "rara");
+    const parte = (claves: string[]) => raras.filter((c) => claves.includes(c)).length / raras.length;
+    // Son dos, así que casi nunca se agotan en un sobre.
+    expect(Math.abs(parte(["a:rara1", "a:rara2"]) - PARTE_DE_EVENTO)).toBeLessThan(0.02);
+    expect(parte(["v:rara3"])).toBeGreaterThan(0.17);
+    expect(Math.abs(raras.length / con.length - sobres(3000).flat().filter((c) => rarezaDe.get(c) === "rara").length / con.length)).toBeLessThan(0.02);
+  });
+
+  test("una Legendaria no sale repetida mientras falte alguna", () => {
+    const tengo = Object.fromEntries(catalogo.filter((c) => c.rareza === "legendaria" && c.clave !== "a:legendaria2").map((c) => [c.clave, 1]));
+    for (const s of sobres(50, { tengo, legendariaSegura: true })) {
+      expect(s.filter((c) => rarezaDe.get(c) === "legendaria")[0]).toBe("a:legendaria2");
+    }
+    for (const s of sobres(50, { tengo, clase: "legendaria" })) {
+      expect(s).toEqual(["a:legendaria2"]);
+    }
+  });
+
   test("con la Legendaria segura siempre trae una", () => {
     for (const s of sobres(200, { legendariaSegura: true })) {
       expect(s.some((c) => rarezaDe.get(c) === "legendaria")).toBe(true);
@@ -96,24 +121,27 @@ describe("sobre", () => {
       const cartas = sobres(100, { clase, legendariaSegura: true });
       expect(cartas.every((s) => s.length === 1 && rarezaDe.get(s[0]) === clase)).toBe(true);
     }
-    // Quien ya tiene todas las Épicas recibe algo mejor, no nada.
+    // Quien ya tiene todas las Épicas que caben en un mazo recibe algo mejor, no una extra.
     const tengo = Object.fromEntries(catalogo.filter((c) => c.rareza === "epica").map((c) => [c.clave, copiasPermitidas("epica")]));
     expect(rarezaDe.get(sobres(1, { clase: "epica", tengo })[0][0])).toBe("legendaria");
-    // Y quien ya tiene todas las Legendarias, nada peor: el sobre se guarda.
-    const legendarias = Object.fromEntries(catalogo.filter((c) => c.rareza === "legendaria").map((c) => [c.clave, copiasPermitidas("legendaria")]));
-    expect(sobres(20, { clase: "legendaria", tengo: legendarias }).flat()).toEqual([]);
+    // Con todas las Legendarias, una extra; y con todas las extras, nada peor: el sobre se guarda.
+    const legendarias = (n: number) => Object.fromEntries(catalogo.filter((c) => c.rareza === "legendaria").map((c) => [c.clave, n]));
+    expect(sobres(20, { clase: "legendaria", tengo: legendarias(1) }).every((s) => rarezaDe.get(s[0]) === "legendaria")).toBe(true);
+    expect(sobres(20, { clase: "legendaria", tengo: legendarias(todas("legendaria")) }).flat()).toEqual([]);
   });
 
-  test("no trae cartas de las que ya tienes todas las copias que caben en un mazo", () => {
+  test("de cada carta salen las copias que caben en un mazo y una extra; ni una más", () => {
+    const enMazo = Object.fromEntries(catalogo.map((c) => [c.clave, copiasPermitidas(c.rareza)]));
+    expect(sobres(1, { tengo: enMazo })[0]).toHaveLength(CARTAS_POR_SOBRE);
     const tengo = Object.fromEntries(
-      catalogo.filter((c) => c.clave !== "v:normal0" && c.clave !== "v:rara0").map((c) => [c.clave, copiasPermitidas(c.rareza)]),
+      catalogo.filter((c) => c.clave !== "v:normal0" && c.clave !== "v:rara0").map((c) => [c.clave, todas(c.rareza)]),
     );
     const s = sobres(1, { tengo })[0];
     expect([...s].sort()).toEqual(["v:normal0", "v:rara0"]);
   });
 
   test("con la colección completa sale vacío", () => {
-    const tengo = Object.fromEntries(catalogo.map((c) => [c.clave, 3]));
+    const tengo = Object.fromEntries(catalogo.map((c) => [c.clave, todas(c.rareza)]));
     expect(sobres(1, { tengo })[0]).toEqual([]);
   });
 
@@ -123,7 +151,7 @@ describe("sobre", () => {
       { clave: "a:ARM-1", rareza: "legendaria", vtuber: false, portador: "v:1" },
     ];
     const abrir = (tengo: Record<string, number>) => sortearSobre({ catalogo: pocas, tengo, legendariaSegura: true, azar: azarCon(3) });
-    expect(abrir({ "v:1": 1 })).toEqual(["a:ARM-1"]);
+    expect(abrir({ "v:1": 2 })).toEqual(["a:ARM-1"]);
     expect(abrir({})[0]).toBe("v:1");
   });
 

@@ -318,6 +318,9 @@ export type Habilidad = {
 /** Qué objetivo pide la carta al jugarla. */
 export type Objetivo = "ninguno" | "vtuber_propio" | "vtuber_rival" | "vtuber_cualquiera";
 
+/** Primer y último día (`AAAA-MM-DD`, en Chile) en que se consigue una carta de evento. */
+export type FechasDeEvento = { desde: string; hasta: string };
+
 export type DefCarta = {
   /** Código único (`VTD-016` para fichas, `SUP-…` para cartas de apoyo). */
   codigo: string;
@@ -368,6 +371,10 @@ export type DefCarta = {
   portadorNombre?: string;
   /** Token creado por un efecto: no viene de ningún mazo y al salir de la mesa desaparece. */
   token?: boolean;
+  /** Carta de evento: solo se consigue entre esos días. Quien la consiguió la juega siempre. */
+  evento?: FechasDeEvento;
+  /** Solo para dibujarla: quien la tiene la mejoró. No cambia lo que hace. */
+  mejorada?: true;
 };
 
 export const NOMBRE_TIPO: Record<TipoCarta, string> = {
@@ -493,6 +500,8 @@ export type Jugador = {
   ultimoDano?: { n: number; turno: number };
   /** Código de la carta insignia de su mazo de Facción (para el requisito «Insignia»). */
   insignia?: string;
+  /** Códigos de las cartas de su mazo que mejoró: se dibujan con otro acabado. */
+  mejoradas?: string[];
 };
 
 export type Pendiente =

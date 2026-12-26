@@ -10,14 +10,17 @@ import type { ClaseDeSobre } from "@/shared/tcg-fragmentos.mjs";
 import { armarMazo } from "./cartas";
 import type { MazoGuardado } from "./mazo-guardado";
 import { copiasPermitidas } from "./reglas";
+import { cabeOtra } from "./taller";
 import type { DefCarta, Rareza } from "./tipos";
 
-/** Copias que se tienen, con las mismas claves que un mazo: slug de VTuber y código de apoyo. */
-export type Coleccion = Pick<MazoGuardado, "vtubers" | "apoyo">;
+/** Copias que se tienen, con las mismas claves que un mazo: slug de VTuber y código de apoyo. `mejoradas`: cuáles de ellas mejoró. */
+export type Coleccion = Pick<MazoGuardado, "vtubers" | "apoyo"> & { mejoradas?: string[] };
 
 export const CARTAS_POR_SOBRE = 5;
 /** Si una carta del sobre es de la rareza de la destacada de la semana, con esta probabilidad es ella. No cambia la de cada rareza. */
 export const PARTE_DESTACADA = 0.25;
+/** Igual con las cartas de evento mientras duran sus fechas: si no, entre cientos de cartas casi nadie las vería. */
+export const PARTE_DE_EVENTO = 0.25;
 /** Probabilidad de cada carta del sobre. Aparte: una Rara o mejor garantizada, y la Legendaria segura. */
 export const PROBABILIDADES: Readonly<Record<Rareza, number>> = { normal: 0.6, rara: 0.28, epica: 0.1, legendaria: 0.02 };
 /** Tras este número de sobres seguidos sin Legendaria, el siguiente trae una. */
@@ -39,12 +42,14 @@ const PARTE_VTUBERS = 0.7;
 const ORDEN: Rareza[] = ["normal", "rara", "epica", "legendaria"];
 
 /** `portador`: clave del VTuber que porta esta Arma; sin él sería una carta que no se puede jugar. */
-export type CartaSorteable = { clave: string; rareza: Rareza; vtuber: boolean; portador?: string };
+export type CartaSorteable = { clave: string; rareza: Rareza; vtuber: boolean; portador?: string; evento?: boolean };
 
 /**
  * Las claves de un sobre, de menor a mayor rareza. No repite cartas ni trae las que ya se tienen al tope de
- * copias; por eso, a quien le falta muy poco por conseguir, le salen menos de las que promete. Los de una sola carta
- * (los regalos de la tienda) prometen una rareza: si no queda ninguna de esa o mejor, no traen nada y el sobre se guarda.
+ * copias: las que caben en un mazo y una extra, que sirve para mejorar la carta o para cambiarla por lunares. Por eso, a
+ * quien le falta muy poco por conseguir, le salen menos de las que promete. Una Legendaria no sale repetida mientras falte
+ * alguna. Los de una sola carta (los regalos de la tienda) prometen una rareza: dan una que quepa en el mazo de esa o
+ * mejor y, si no queda, una extra; si tampoco, no traen nada y el sobre se guarda.
  */
 export function sortearSobre({
   clase = "estandar",
@@ -63,27 +68,45 @@ export function sortearSobre({
   azar: () => number;
 }): string[] {
   const salen: CartaSorteable[] = [];
-  const caben = catalogo.filter((c) => (tengo[c.clave] ?? 0) < copiasPermitidas(c.rareza));
+  const copias = (c: CartaSorteable) => tengo[c.clave] ?? 0;
+  const enMazo = (c: CartaSorteable) => copias(c) < copiasPermitidas(c.rareza);
+  const caben = catalogo.filter((c) => cabeOtra(copias(c), c.rareza));
   const { cartas, probabilidades } = SOBRES[clase];
   const sacar = (rareza: Rareza): void => {
     // De la rareza pedida; si ya no queda ninguna, de la siguiente mejor y, si tampoco, de las peores.
     const i = ORDEN.indexOf(rareza);
     const vtuber = azar() < PARTE_VTUBERS;
-    for (const r of [...ORDEN.slice(i), ...(cartas > 1 ? ORDEN.slice(0, i).reverse() : [])]) {
+    const una = (lista: CartaSorteable[]) => salen.push(lista[Math.floor(azar() * lista.length)]);
+    const grupos: [Rareza, boolean][] =
+      cartas > 1
+        ? [...ORDEN.slice(i), ...ORDEN.slice(0, i).reverse()].flatMap((r): [Rareza, boolean][] => (r === "legendaria" ? [[r, true], [r, false]] : [[r, false]]))
+        : [true, false].flatMap((soloNuevas) => ORDEN.slice(i).map((r): [Rareza, boolean] => [r, soloNuevas]));
+    for (const [r, soloNuevas] of grupos) {
       const libres = caben.filter(
-        (c) => c.rareza === r && !salen.includes(c) && (!c.portador || tengo[c.portador] || salen.some((s) => s.clave === c.portador)),
+        (c) =>
+          c.rareza === r &&
+          (!soloNuevas || enMazo(c)) &&
+          !salen.includes(c) &&
+          (!c.portador || tengo[c.portador] || salen.some((s) => s.clave === c.portador)),
       );
+      if (!libres.length) {
+        continue;
+      }
       const estrella = libres.find((c) => c.clave === destacada);
-      if (estrella && azar() < PARTE_DESTACADA) {
+      const deEvento = libres.filter((c) => c.evento);
+      // Una sola tirada para las dos: ninguna le quita su parte a la otra.
+      const especial = estrella || deEvento.length ? azar() : 0.5;
+      if (estrella && especial < PARTE_DESTACADA) {
         salen.push(estrella);
-        return;
+      } else if (deEvento.length && especial >= 1 - PARTE_DE_EVENTO) {
+        una(deEvento);
+      } else {
+        // Las de evento solo salen por su parte, que es la que se publica.
+        const deSiempre = libres.length > deEvento.length ? libres.filter((c) => !c.evento) : libres;
+        const deSuClase = deSiempre.filter((c) => c.vtuber === vtuber);
+        una(deSuClase.length ? deSuClase : deSiempre);
       }
-      const deSuClase = libres.filter((c) => c.vtuber === vtuber);
-      const lista = deSuClase.length ? deSuClase : libres;
-      if (lista.length) {
-        salen.push(lista[Math.floor(azar() * lista.length)]);
-        return;
-      }
+      return;
     }
   };
   const rarezas: Rareza[] = Array.from({ length: cartas }, () => {

@@ -24,7 +24,7 @@ import {
   revertirCompra,
   saldoDe,
 } from "../src/tcg-fragmentos.mjs";
-import { abrirSobre, sobresDeCuenta } from "../src/tcg-sobres.mjs";
+import { abrirSobre, darInicial, gastarExtra, sobresDeCuenta } from "../src/tcg-sobres.mjs";
 
 const DIA = 24 * 3_600_000;
 const base = () => ejecutorSqlite(new DatabaseSync(":memory:"));
@@ -95,6 +95,22 @@ test("cien lunares son un sobre estándar; gastarlos no abre hueco en el tope de
   assert.deepEqual(await clases(e), ["estandar"]);
   assert.equal(await ganarLunares(e, { cuenta: "ana", duelo: "otro", cantidad: 20, ahora: 1000 }), 0);
   assert.equal(await canjearFragmentos(e, { cuenta: "ana", tipo: "nada", tenia: 200 }), false);
+});
+
+test("los lunares de las copias extra se suman y se gastan con los demás, y no cuentan en el tope del día", async () => {
+  const e = base();
+  await darInicial(e, { cuenta: "ana", cartas: Array(6).fill("v:1") });
+  const cambiar = (tenia) => gastarExtra(e, { cuenta: "ana", carta: "v:1", lunares: 80, tenia, ahora: 1000 });
+  assert.equal(await cambiar(6), true);
+  await ganarLunares(e, { cuenta: "ana", duelo: "d1", cantidad: 20, ahora: 1000 });
+  assert.deepEqual([await saldoDe(e, "ana"), await lunaresDeHoy(e, "ana", 1000)], [{ lunar: 100, solar: 0 }, 20]);
+  const pedido = { cuenta: "ana", tipo: "lunar", tenia: 100, ahora: 1000 };
+  assert.deepEqual((await Promise.all([canjearFragmentos(e, pedido), canjearFragmentos(e, pedido)])).toSorted(), [false, true]);
+  assert.deepEqual([await saldoDe(e, "ana"), await clases(e)], [{ lunar: 0, solar: 0 }, ["estandar"]]);
+  // Con el saldo de duelos en rojo, los de una copia nueva siguen valiendo.
+  await cambiar(5);
+  assert.equal((await saldoDe(e, "ana")).lunar, 80);
+  assert.equal(await canjearFragmentos(e, { ...pedido, tenia: 80 }), false);
 });
 
 test("dos canjes a la vez del mismo saldo dan un solo sobre", async () => {

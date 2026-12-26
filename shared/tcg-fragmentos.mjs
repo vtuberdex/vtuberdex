@@ -18,6 +18,12 @@ export const LUNARES_POR_VICTORIA = Object.freeze({ persona: 20, dificil: 15, ia
 /** En 24 horas: sin tope, dos cómplices se regalarían sobres sin parar. */
 export const LUNARES_POR_DIA = 200;
 
+/**
+ * Lo que da cambiar una copia que ya no cabe en un mazo. Siempre lunares: los solares valen dinero. Un sobre estándar
+ * lleno de copias así devuelve unos 32, un tercio de lo que cuesta.
+ */
+export const LUNARES_POR_COPIA = Object.freeze({ normal: 2, rara: 6, epica: 20, legendaria: 80 });
+
 /** El dinero va siempre en centavos de dólar. Un dólar son 100 solares. */
 export const SOLARES_POR_DOLAR = 100;
 /** Cada paquete son 5 USD y 500 solares; se eligen de 1 a 10. */

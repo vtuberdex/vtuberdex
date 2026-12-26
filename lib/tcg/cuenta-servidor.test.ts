@@ -16,6 +16,7 @@ vi.mock("@/app/game/_servidor/coleccion", () => ({
   cartasDeLaColeccion: async () => ({}),
   abrirSobreDe: async () => null,
   catalogo: async () => ({ cartas: new Map() }),
+  eventosDeHoy: async () => [],
 }));
 vi.mock("@/lib/solicitudes.mjs", () => ({ ejecutorDeSolicitudes: async () => h.e }));
 
@@ -92,6 +93,7 @@ describe("entrar", () => {
       // El catálogo de esta prueba está vacío: no hay a quién poner ni facciones que luchen.
       jefe: null,
       destacada: null,
+      eventos: [],
       guerra: null,
       draft: { paso: 0, total: 12, victorias: 0, derrotas: 0, terminado: false },
       copa: expect.objectContaining({ apuntado: false, cuantos: 0, tuTurno: false }),

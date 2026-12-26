@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import type { FichaTcg } from "./cartas";
 
-const h = vi.hoisted(() => ({ e: null as unknown, activas: new Set<number>(), falla: false, fuera: new Set<number>(), conFacciones: false }));
+const h = vi.hoisted(() => ({ e: null as unknown, activas: new Set<number>(), falla: false, fuera: new Set<number>(), conFacciones: false, armas: [] as unknown[] }));
 
 const ficha = (i: number): FichaTcg => ({
   slug: `v-${i}`,
@@ -23,7 +23,7 @@ const ficha = (i: number): FichaTcg => ({
 const TODAS = Array.from({ length: 230 }, (_, i) => ficha(i + 1));
 
 vi.mock("@/app/game/_servidor/fichas", () => ({
-  cargarApoyoTcg: async () => ({ asignaciones: {}, armas: [] }),
+  cargarApoyoTcg: async () => ({ asignaciones: {}, armas: h.armas }),
   fichasRetiradas: async () => ({ ids: h.fuera }),
   cargarFichasTcg: async (_red: string | null, p: { tipo: string; page: number; perPage: number; slugs: string[]; cantidad: number }) => {
     const pagina =
@@ -75,6 +75,7 @@ import { ganarLunares } from "@/server/src/tcg-fragmentos.mjs";
 import { elegirBando } from "@/server/src/tcg-guerra.mjs";
 import { anotarPartida } from "@/server/src/tcg-partidas.mjs";
 import { darSobre, moverEnTaller } from "@/server/src/tcg-sobres.mjs";
+import { LUNARES_POR_COPIA } from "@/shared/tcg-fragmentos.mjs";
 
 import type { CopaDeLaSemana } from "@/app/game/_servidor/copa";
 
@@ -111,6 +112,7 @@ beforeEach(() => {
   h.falla = false;
   h.fuera.clear();
   h.conFacciones = false;
+  h.armas = [];
   __vaciarSalas();
   // La clasificación se guarda unos segundos en memoria: cada prueba empieza con la suya.
   (globalThis as { __vtdTcgTablas?: unknown }).__vtdTcgTablas = undefined;
@@ -626,6 +628,37 @@ describe("taller", () => {
     expect((await taller(pedir("POST", ana.cookie, { fabricar: falta.clave, copias: 0 }))).status).toBe(409);
   });
 
+  test("una copia extra mejora la carta una sola vez, y las siguientes se cambian por lunares", async () => {
+    const ana = await cuentaDe(1005);
+    const clave = "v:1050";
+    const poner = (copias: number, tenia: number) => moverEnTaller(h.e, { cuenta: ana.cuenta, carta: clave, copias, brillos: 0, tenia });
+    const usar = (que: string, copias: number) => taller(pedir("POST", ana.cookie, { [que]: clave, copias }));
+    const hueco = (a: { huecos: Hueco[] }) => a.huecos.find((x) => x.clave === clave)!;
+    await album(verAlbum(pedir("GET", ana.cookie)));
+    await poner(3, 0);
+    expect(hueco(await album(verAlbum(pedir("GET", ana.cookie)))).extra).toBeUndefined();
+    expect([(await usar("mejorar", 3)).status, (await usar("cambiar", 3)).status]).toEqual([409, 409]);
+
+    await poner(2, 3);
+    const { rareza } = hueco(await album(verAlbum(pedir("GET", ana.cookie))));
+    // Juntar repetidas no gasta la que la mejora.
+    expect((await taller(pedir("POST", ana.cookie, { reciclar: "todas" }))).status).toBe(409);
+    const mejorada = hueco(await album(usar("mejorar", 5)));
+    expect(mejorada).toMatchObject({ copias: 4, extra: true, carta: { mejorada: true } });
+    expect((await usar("mejorar", 5)).status).toBe(409);
+    expect((await usar("mejorar", 4)).status).toBe(409);
+    const cambio = await json(usar("cambiar", 4));
+    expect(cambio.lunares).toBe(LUNARES_POR_COPIA[rareza]);
+    expect(hueco(cambio)).toMatchObject({ copias: 3, carta: { mejorada: true } });
+    expect(hueco(cambio).extra).toBeUndefined();
+    const { fragmentos, coleccion } = await json(verCuenta(pedir("GET", ana.cookie)));
+    expect([fragmentos.lunar, coleccion.vtubers["v-50"], coleccion.mejoradas]).toEqual([cambio.lunares, 3, ["v-50"]]);
+    // Ya mejorada, no se fabrica otra que no cabe en un mazo.
+    await moverEnTaller(h.e, { cuenta: ana.cuenta, carta: "x", copias: 0, brillos: 5000, tenia: 0 });
+    expect(await json(taller(pedir("POST", ana.cookie, { fabricar: clave, copias: 3 })))).toMatchObject({ detail: "Ya tienes todas las copias que caben en un mazo." });
+    expect((await taller(pedir("POST", "", { mejorar: clave, copias: 3 }))).status).toBe(401);
+  });
+
   test("sin brillos dice cuántos faltan; un invitado no entra", async () => {
     const ana = await cuentaDe(1005);
     const { huecos } = await album(verAlbum(pedir("GET", ana.cookie)));
@@ -675,6 +708,57 @@ describe("álbum", () => {
     expect(faltan.length).toBeGreaterThan(100);
     expect(faltan.every((x) => Object.keys(x).every((k) => ["clave", "falta", "numero", "rareza"].includes(k)))).toBe(true);
     expect((await verAlbum(pedir("GET"))).status).toBe(401);
+  });
+});
+
+describe("cartas de evento", () => {
+  const deEvento = (id: number, desde: number, hasta: number) => {
+    const hoy = hoyEnElJuego();
+    return {
+      id,
+      codigo: `CNJ-${id}`,
+      tipo: "hechizo",
+      nombre: `Evento ${id}`,
+      rareza: "rara",
+      coste: 2,
+      salud: 0,
+      ataque: 0,
+      defensa: 0,
+      efectos: [{ tipo: "robar", n: 1 }],
+      habilidades: [],
+      claves: [],
+      portador: null,
+      portadorNombre: null,
+      facciones: [],
+      imagen: null,
+      evento: { desde: sumarDias(hoy, desde), hasta: sumarDias(hoy, hasta) },
+    };
+  };
+
+  test("la que está en fechas se anuncia, sale en los sobres y tiene su hueco; la que terminó, solo para quien la tiene", async () => {
+    h.armas = [deEvento(901, -3, 0), deEvento(902, -9, -1)];
+    const [ana, beto] = [await cuentaDe(1005), await cuentaDe(1006)];
+    const cuenta = await json(verCuenta(pedir("GET", ana.cookie)));
+    expect(cuenta.eventos.map((c: { codigo: string }) => c.codigo)).toEqual(["CNJ-901"]);
+    expect(Object.keys(cuenta.coleccion.apoyo)).not.toContain("CNJ-901");
+    await json(verCuenta(pedir("GET", beto.cookie)));
+    await moverEnTaller(h.e, { cuenta: beto.cuenta, carta: "a:CNJ-902", copias: 1, brillos: 0, tenia: 0 });
+
+    const huecosDe = async (cookie: string) => ((await json(verAlbum(pedir("GET", cookie)))).huecos as Hueco[]).filter((x) => x.clave.startsWith("a:CNJ-9"));
+    expect(await huecosDe(ana.cookie)).toEqual([{ clave: "a:CNJ-901", numero: null, rareza: "rara", hasta: hoyEnElJuego() }]);
+    expect(await huecosDe(beto.cookie)).toMatchObject([{ clave: "a:CNJ-901" }, { clave: "a:CNJ-902", copias: 1, falta: "Su evento ya terminó." }]);
+    expect((await taller(pedir("POST", ana.cookie, { fabricar: "a:CNJ-902", copias: 0 }))).status).toBe(409);
+    expect(await json(taller(pedir("POST", beto.cookie, { fabricar: "a:CNJ-902", copias: 1 })))).toMatchObject({ detail: "Su evento ya terminó." });
+
+    const salieron = new Set<string>();
+    for (let i = 0; i < 25; i++) {
+      await darSobre(h.e, { cuenta: ana.cuenta, origen: `duelo:${i}`, tope: 100 });
+      const [{ id }] = (await json(verCuenta(pedir("GET", ana.cookie)))).sobres;
+      for (const { carta } of (await json(abrir(pedir("POST", ana.cookie, { id })))).cartas) {
+        salieron.add(carta.codigo);
+      }
+    }
+    expect([salieron.has("CNJ-901"), salieron.has("CNJ-902")]).toEqual([true, false]);
   });
 });
 

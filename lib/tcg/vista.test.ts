@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { armarMazo, CARTAS_DE_APOYO, cartaDeFicha, type FichaTcg } from "./cartas";
 import { aplicarAccion, crearPartida } from "./motor";
 import type { Estado } from "./tipos";
-import { CARTA_OCULTA, eventosDe, rotar, textoPara, vistaDe } from "./vista";
+import { CARTA_OCULTA, defParaDibujar, eventosDe, rotar, textoPara, vistaDe } from "./vista";
 
 function ficha(i: number): FichaTcg {
   return { slug: `v-${i}`, nombre: `V${i}`, dex: i, color: null, imagen: null, facciones: [], stats: null, powerScore: null, premium: null, habilidades: [] };
@@ -101,5 +101,19 @@ describe("vista de un jugador", () => {
     const v = vistaDe(e, 0);
     expect(v.jugadores[1].insignia).toBeUndefined();
     expect(v.jugadores[0].insignia).toBe(e.jugadores[0].insignia);
+  });
+
+  it("de las mejoradas del rival solo se saben las que están a la vista; las tuyas, todas", () => {
+    const e = partida();
+    const [jugada, oculta] = [...new Set(e.jugadores[1].mazo.map((c) => c.def))].filter((d) => !e.jugadores[0].mano.some((m) => m.def === d));
+    e.jugadores[1].mejoradas = [jugada, oculta];
+    e.jugadores[0].mejoradas = [e.jugadores[0].mazo[0].def];
+    expect(vistaDe(e, 0).jugadores[1].mejoradas).toBeUndefined();
+    const i = e.jugadores[1].mazo.findIndex((c) => c.def === jugada);
+    e.jugadores[1].hiatus.push(...e.jugadores[1].mazo.splice(i, 1));
+    const v = vistaDe(e, 0);
+    expect(v.jugadores[1].mejoradas).toEqual([jugada]);
+    expect(v.jugadores[0].mejoradas).toEqual(e.jugadores[0].mejoradas);
+    expect([defParaDibujar(v, jugada, 1).mejorada, defParaDibujar(v, jugada, 0).mejorada]).toEqual([true, undefined]);
   });
 });

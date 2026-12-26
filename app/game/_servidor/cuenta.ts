@@ -35,8 +35,8 @@ import { anularToken, consumirToken, crearToken, envioPermitido } from "@/server
 import { esCompraValida } from "@/shared/tcg-fragmentos.mjs";
 import { TERMINOS_VERSION } from "@/shared/terminos-version.mjs";
 
-import { albumDe, fabricar, reciclar } from "./album";
-import { abrirSobreDe, cartasDeLaColeccion, catalogo, coleccionDe } from "./coleccion";
+import { albumDe, fabricar, reciclar, usarExtra } from "./album";
+import { abrirSobreDe, cartasDeLaColeccion, catalogo, coleccionDe, eventosDeHoy } from "./coleccion";
 import { regaloDe } from "./codigos";
 import { apuntarse, borrarse, copaDeLaSemana, copaParaMenu, entrarEnDuelo } from "./copa";
 import { destacadaDeHoy } from "./destacada";
@@ -211,6 +211,7 @@ export function verCuenta(request: Request): Promise<Response> {
       draft: await draftParaMenu(yo.cuenta),
       copa: await copaParaMenu(yo.cuenta),
       destacada: (await destacadaDeHoy())?.def ?? null,
+      eventos: await eventosDeHoy(),
       ...(cierre ? { cierre } : {}),
       ...(finDeGuerra ? { finDeGuerra } : {}),
       ...(logros.length ? { logros } : {}),
@@ -294,8 +295,9 @@ export function verAlbum(request: Request): Promise<Response> {
 }
 
 /**
- * El taller del álbum. `{ reciclar: clave, copias }`, `{ reciclar: "todas" }` o `{ fabricar: clave, copias }`, con las copias
- * que ve quien lo pide. Responde el álbum como queda y, al fabricar, la carta.
+ * El taller del álbum. `{ reciclar: clave, copias }`, `{ reciclar: "todas" }`, `{ fabricar: clave, copias }` o, con una copia que
+ * no cabe en un mazo, `{ mejorar: clave, copias }` y `{ cambiar: clave, copias }` (por lunares). `copias` son las que ve quien lo
+ * pide. Responde el álbum como queda y, al fabricar, la carta; al cambiarla, los lunares que tiene ya.
  */
 export function usarTaller(request: Request): Promise<Response> {
   return atender(request, async (cuerpo) => {
@@ -307,6 +309,16 @@ export function usarTaller(request: Request): Promise<Response> {
     if (typeof cuerpo.fabricar === "string") {
       const carta = await fabricar(yo, { clave: cuerpo.fabricar, copias });
       return typeof carta === "string" ? fallo(409, "no_se_puede", carta) : responder({ ...(await albumDe(yo)), carta });
+    }
+    for (const que of ["mejorar", "cambiar"] as const) {
+      const clave = cuerpo[que];
+      if (typeof clave === "string") {
+        if (!(await usarExtra(yo, { clave, copias, mejorar: que === "mejorar" }))) {
+          return fallo(409, "no_se_puede", "Tu álbum cambió. Míralo otra vez.");
+        }
+        const lunares = que === "cambiar" ? { lunares: (await saldoDe(await ejecutorDeSolicitudes(), yo.cuenta)).lunar } : {};
+        return responder({ ...(await albumDe(yo)), ...lunares });
+      }
     }
     const hecho = await reciclar(yo, cuerpo.reciclar === "todas" ? { clave: null } : { clave: String(cuerpo.reciclar ?? ""), copias });
     return hecho ? responder(await albumDe(yo)) : fallo(409, "no_se_puede", "No te sobra ninguna copia de esa carta.");

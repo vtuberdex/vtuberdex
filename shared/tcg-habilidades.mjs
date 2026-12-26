@@ -13,6 +13,7 @@
  */
 
 import { validarEncuadre } from "./encuadre.mjs";
+import { esDia } from "./tcg-dias.mjs";
 
 /**
  * Cuándo se activa una habilidad. `grupo` sigue la hoja «Excepciones_Reglas» del catálogo v19 de mad
@@ -903,7 +904,7 @@ function validarFacciones(crudas, errores) {
  *  - Canje: nombre, rareza, Coste, hasta `MAX_EFECTOS` efectos y palabras clave (Clipped, Donación…), al menos
  *    un efecto o Donación/Resub (`CLAVES_QUE_RESUELVEN_SOLAS`). Sin habilidades: un Canje se resuelve y va al Hiatus. Para elegir objetivo, los alcances «que elija el
  *    jugador» (`rival_elegido`, `propio_elegido`): no hace falta un campo de objetivo aparte.
- * @returns {{ ok: true, carta: { tipo: string, nombre: string, rareza: string, coste: number, salud: number, ataque: number, defensa: number, efectos: object[], habilidades: number[], claves: string[], portador: string | null, portadorNombre: string | null, facciones: string[], encuadre: { x: number, y: number, zoom: number } | null, reemplaza: string | null } } | { ok: false, errores: { ruta: string, mensaje: string }[] }}
+ * @returns {{ ok: true, carta: { tipo: string, nombre: string, rareza: string, coste: number, salud: number, ataque: number, defensa: number, efectos: object[], habilidades: number[], claves: string[], portador: string | null, portadorNombre: string | null, facciones: string[], encuadre: { x: number, y: number, zoom: number } | null, reemplaza: string | null, evento: { desde: string, hasta: string } | null } } | { ok: false, errores: { ruta: string, mensaje: string }[] }}
  */
 export function validarCartaCreada(crudo) {
   const r = validarCartaSinEncuadre(crudo);
@@ -916,10 +917,30 @@ export function validarCartaCreada(crudo) {
     errores.push({ ruta: "encuadre", mensaje: e.mensaje });
   }
   const reemplaza = validarReemplazo(c.reemplaza, c.tipo ?? "arma", errores);
+  const evento = validarEvento(c.evento, reemplaza, errores);
   if (errores.length) {
     return { ok: false, errores };
   }
-  return { ok: true, carta: { ...r.carta, encuadre: e.encuadre, reemplaza } };
+  return { ok: true, carta: { ...r.carta, encuadre: e.encuadre, reemplaza, evento } };
+}
+
+/**
+ * Fechas de una carta de EVENTO (Ritcher Code, 2026-12-26: «un tope con fechas para desbloquearlos»): el primer y el último
+ * día en que se consigue, los dos incluidos. `null` = carta normal. Las de diseño no pueden serlo: ya están en los mazos.
+ */
+function validarEvento(crudo, reemplaza, errores) {
+  if (crudo === undefined || crudo === null) {
+    return null;
+  }
+  const { desde, hasta } = crudo;
+  if (reemplaza) {
+    errores.push({ ruta: "evento", mensaje: "Una carta de diseño no puede ser de evento: ya está en los mazos de todos." });
+  } else if (!esDia(desde) || !esDia(hasta)) {
+    errores.push({ ruta: "evento", mensaje: "Pon el primer y el último día del evento." });
+  } else if (hasta < desde) {
+    errores.push({ ruta: "evento", mensaje: "El evento termina antes de empezar." });
+  }
+  return { desde, hasta };
 }
 
 /**
