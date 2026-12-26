@@ -99,6 +99,9 @@ describe("sobre", () => {
     // Quien ya tiene todas las Épicas recibe algo mejor, no nada.
     const tengo = Object.fromEntries(catalogo.filter((c) => c.rareza === "epica").map((c) => [c.clave, copiasPermitidas("epica")]));
     expect(rarezaDe.get(sobres(1, { clase: "epica", tengo })[0][0])).toBe("legendaria");
+    // Y quien ya tiene todas las Legendarias, nada peor: el sobre se guarda.
+    const legendarias = Object.fromEntries(catalogo.filter((c) => c.rareza === "legendaria").map((c) => [c.clave, copiasPermitidas("legendaria")]));
+    expect(sobres(20, { clase: "legendaria", tengo: legendarias }).flat()).toEqual([]);
   });
 
   test("no trae cartas de las que ya tienes todas las copias que caben en un mazo", () => {

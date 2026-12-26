@@ -728,6 +728,26 @@ describe("abrir un sobre", () => {
     expect(totalDe((await json(verCuenta(pedir("GET", cookie)))).coleccion)).toBe(45);
   });
 
+  test("la Carta Legendaria nunca trae otra cosa: sin ninguna que dar, el sobre se guarda y lo dice", async () => {
+    const { cookie, cuenta } = await cuentaDe(1005);
+    let r: Response;
+    let id = "";
+    let abiertas = 0;
+    do {
+      await darSobre(h.e, { cuenta, origen: `legendaria:O${abiertas}`, tope: 1000 });
+      [{ id }] = (await json(verCuenta(pedir("GET", cookie)))).sobres;
+      // Una pestaña vieja manda el sobre entero en vez de su id.
+      r = await abrir(pedir("POST", cookie, { id: abiertas % 2 ? id : { id, clase: "legendaria" } }));
+      if (r.status === 200) {
+        expect((await r.clone().json()).cartas.map((c: { carta: { rareza: string } }) => c.carta.rareza)).toEqual(["legendaria"]);
+      }
+    } while (r.status === 200 && ++abiertas < 100);
+    expect(abiertas).toBeGreaterThan(0);
+    expect(r.status).toBe(409);
+    expect((await r.json()).detail).toContain("Ya tienes todas las cartas Legendarias");
+    expect((await json(verCuenta(pedir("GET", cookie)))).sobres).toEqual([{ id, clase: "legendaria" }]);
+  });
+
   test("sin sesión o con el sobre de otro no se abre nada", async () => {
     const [ana, beto] = [await cuentaDe(1005), await cuentaDe(1006)];
     await darSobre(h.e, { cuenta: ana.cuenta, origen: "duelo:x", tope: 10 });

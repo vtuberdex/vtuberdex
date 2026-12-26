@@ -43,7 +43,8 @@ export type CartaSorteable = { clave: string; rareza: Rareza; vtuber: boolean; p
 
 /**
  * Las claves de un sobre, de menor a mayor rareza. No repite cartas ni trae las que ya se tienen al tope de
- * copias; por eso, a quien le falta muy poco por conseguir, le salen menos de las que promete.
+ * copias; por eso, a quien le falta muy poco por conseguir, le salen menos de las que promete. Los de una sola carta
+ * (los regalos de la tienda) prometen una rareza: si no queda ninguna de esa o mejor, no traen nada y el sobre se guarda.
  */
 export function sortearSobre({
   clase = "estandar",
@@ -63,11 +64,12 @@ export function sortearSobre({
 }): string[] {
   const salen: CartaSorteable[] = [];
   const caben = catalogo.filter((c) => (tengo[c.clave] ?? 0) < copiasPermitidas(c.rareza));
+  const { cartas, probabilidades } = SOBRES[clase];
   const sacar = (rareza: Rareza): void => {
     // De la rareza pedida; si ya no queda ninguna, de la siguiente mejor y, si tampoco, de las peores.
     const i = ORDEN.indexOf(rareza);
     const vtuber = azar() < PARTE_VTUBERS;
-    for (const r of [...ORDEN.slice(i), ...ORDEN.slice(0, i).reverse()]) {
+    for (const r of [...ORDEN.slice(i), ...(cartas > 1 ? ORDEN.slice(0, i).reverse() : [])]) {
       const libres = caben.filter(
         (c) => c.rareza === r && !salen.includes(c) && (!c.portador || tengo[c.portador] || salen.some((s) => s.clave === c.portador)),
       );
@@ -84,7 +86,6 @@ export function sortearSobre({
       }
     }
   };
-  const { cartas, probabilidades } = SOBRES[clase];
   const rarezas: Rareza[] = Array.from({ length: cartas }, () => {
     let tirada = azar();
     return ORDEN.find((r) => (tirada -= probabilidades[r]) < 0) ?? "normal";

@@ -452,6 +452,10 @@ export function SobresTcg() {
       if ((e as ErrorDeCuenta).status === 401) {
         setSobres(null);
       }
+      if ((e as ErrorDeCuenta).status === 409) {
+        // No le queda nada que dar: se guarda al final para que no tape a los demás.
+        setSobres((s) => s && [...s.slice(1), ...s.slice(0, 1)]);
+      }
       setError((e as Error).message);
     }
   }, [cargar, reventar, sobres]);
@@ -739,7 +743,7 @@ export function SobresTcg() {
           <div className="sbr-vacio">
             <h1>No te quedan sobres</h1>
             <p>
-              Cada victoria te da uno, también contra la IA en Normal y Difícil. Y además suma fragmentos lunares: con {FRAGMENTOS_POR_SOBRE.lunar} te llevas
+              Cada victoria en el Duelo Aleatorio te da uno, y también contra la IA en Normal y Difícil. Además suma fragmentos lunares: con {FRAGMENTOS_POR_SOBRE.lunar} te llevas
               otro.
             </p>
             <div className="sbr-acciones">
