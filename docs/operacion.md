@@ -150,5 +150,7 @@ Mientras falten las credenciales, `/game/tienda` funciona solo con fragmentos lu
 Para probar sin dinero, en tu computador y nunca en la VPS: credenciales de **Sandbox** y `VTUBERDEX_PAYPAL_PRUEBAS=1`.
 
 - **Alguien pagó y no recibió nada:** mantenedor > Juego TCG > Tienda > «Revisar en PayPal». Si PayPal dice que está cobrado, lo entrega.
-- **Devolver una compra:** se devuelve en PayPal. Los fragmentos se descuentan solos con el aviso, o al pulsar «Revisar en PayPal».
-- **Cerrar la venta:** quita las dos variables y reinicia. Lo ya comprado se puede seguir canjeando.
+- **Devolver una compra:** se devuelve en PayPal. Los fragmentos se descuentan solos con el aviso, o al pulsar «Revisar en PayPal». Una devolución de solo una parte no
+  descuenta nada.
+- **Cerrar la venta:** pon `VTUBERDEX_TIENDA_CERRADA=1` y reinicia. Los fragmentos se siguen canjeando y PayPal sigue avisando de pagos retenidos y
+  devoluciones. No quites las dos credenciales mientras quede alguna compra sin resolver: sin ellas no hay a quién preguntarle.

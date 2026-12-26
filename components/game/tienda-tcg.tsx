@@ -6,8 +6,9 @@
  * La luna se llena con los lunares: llena, da un sobre. El sol enciende un rayo por cada 50 solares y, al comprar, sube por
  * el cielo cuanto más se elige, hasta pasar por los regalos. Los números están en `shared/tcg-fragmentos.mjs`.
  *
- * Al volver de PayPal (`?pago=vuelta&token=…`) se termina la compra. La dirección se limpia solo cuando hay respuesta: si
- * alguien recarga antes, se vuelve a preguntar, y repetirlo no cobra dos veces.
+ * Al volver de PayPal (`?pago=vuelta&token=…`) se termina la compra. La dirección se limpia cuando el servidor contesta: desde
+ * ahí, lo que quede a medias lo recuerda él (`enElAire`). Pedir el dinero (`cobrar`) solo ocurre al volver de PayPal o con un
+ * botón que dice cuánto se paga; mirar cómo va (`leer`) no cobra nada.
  */
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -30,8 +31,8 @@ import {
 } from "@/shared/tcg-fragmentos.mjs";
 import { TERMINOS_VERSION } from "@/shared/terminos-version.mjs";
 
-import { animar, sinMovimiento } from "./animar";
-import { type ErrorDeCuenta, type FragmentosEnMenu, pedirCuenta } from "./cuenta-tcg";
+import { animar, espera, sinMovimiento } from "./animar";
+import { ErrorDeCuenta, type FragmentosEnMenu, pedirCuenta } from "./cuenta-tcg";
 import { Papel } from "./papel-sobre";
 import { SinCuenta } from "./sin-cuenta";
 import { conectarSonido, sonar } from "./sonidos";
@@ -40,6 +41,10 @@ import "./tienda-tcg.css";
 const RUTA = "/api/game/tienda";
 /** La orden que se fue a pagar, por si PayPal volviera sin decir cuál era. */
 const CLAVE_ORDEN = "vtd-tcg-compra";
+/** Los avisos de compras que no se completaron y ya se leyeron. */
+const CLAVE_VISTAS = "vtd-tcg-compras-vistas";
+/** Si PayPal no contestó, el cobro puede terminar allí unos segundos después: se espera antes de mirar cómo quedó. */
+const ESPERA_COBRO_MS = 4000;
 const MAXIMO = CENTAVOS_POR_PAQUETE * PAQUETES_MAXIMOS;
 const CARTA = { epica: "una carta Épica", legendaria: "una carta Legendaria" } as const;
 const RAREZAS: readonly { id: Rareza; nombre: string }[] = [
@@ -52,6 +57,11 @@ const RAREZAS: readonly { id: Rareza; nombre: string }[] = [
 const miles = (n: number) => n.toLocaleString("es-CL");
 const cuantos = (n: number) => (n === 1 ? "1 sobre" : `${n} sobres`);
 const porciento = (n: number) => `${Math.round(n * 100)} %`;
+/** Olvida la vuelta de PayPal: recargar o volver atrás ya no la repite. */
+function limpiar() {
+  sessionStorage.removeItem(CLAVE_ORDEN);
+  window.history.replaceState(null, "", window.location.pathname);
+}
 /** Probabilidad de que en un sobre salga al menos una carta Épica o Legendaria. */
 const algunaBuena = (clase: ClaseDeSobre) => {
   const { cartas, probabilidades: p } = SOBRES[clase];
@@ -162,7 +172,21 @@ function Fragmentos({
   const visto = useCamino(saldo);
   const parte = visto / precio;
   const sobre = useRef<HTMLDivElement>(null);
+  const titulo = useRef<HTMLHeadingElement>(null);
+  const cambiar = useRef<HTMLButtonElement>(null);
+  const abrir = useRef<HTMLAnchorElement>(null);
   const clase: ClaseDeSobre = tipo === "solar" ? "solar" : "estandar";
+  const nombre = tipo === "solar" ? "solares" : "lunares";
+  // Los botones se cambian por otros: el foco va al que ocupa su lugar para no perderlo con el teclado.
+  const venia = useRef(false);
+  useEffect(() => {
+    if (recien) {
+      abrir.current?.focus({ preventScroll: true });
+    } else if (venia.current) {
+      (cambiar.current?.disabled ? titulo.current : cambiar.current)?.focus({ preventScroll: true });
+    }
+    venia.current = recien;
+  }, [recien]);
   useEffect(() => {
     if (recien && !sinMovimiento()) {
       sonar("caeSobre");
@@ -190,14 +214,19 @@ function Fragmentos({
           <Sol parte={parte} />
         )}
       </div>
-      <h2 id={`tda-${tipo}`}>Fragmentos {tipo === "lunar" ? "lunares" : "solares"}</h2>
+      <h2 id={`tda-${tipo}`} ref={titulo} tabIndex={-1}>
+        Fragmentos {nombre}
+      </h2>
+      <p role="status" className="sr-only">
+        {recien ? `Conseguiste un sobre${tipo === "solar" ? " solar" : ""}. Te quedan ${miles(saldo)} fragmentos ${nombre}.` : ""}
+      </p>
       <p className="tda-saldo">
         <b>{miles(Math.round(visto))}</b>
         {saldo < precio && saldo >= 0 ? <span>de {precio}</span> : null}
       </p>
       {recien ? (
-        <div className="tda-botones" role="status">
-          <Link href="/game/sobres" className="tda-boton">
+        <div className="tda-botones">
+          <Link ref={abrir} href="/game/sobres" className="tda-boton">
             Abrir mis sobres
           </Link>
           <button type="button" className="tda-boton" data-suave onClick={seguir}>
@@ -205,7 +234,7 @@ function Fragmentos({
           </button>
         </div>
       ) : (
-        <button type="button" className="tda-boton" disabled={ocupado || saldo < precio} onClick={canjear}>
+        <button ref={cambiar} type="button" className="tda-boton" disabled={ocupado || saldo < precio} onClick={canjear}>
           Cambiar {precio} por {tipo === "solar" ? "un sobre solar" : "un sobre"}
         </button>
       )}
@@ -382,6 +411,45 @@ function Recibo({ compra, cerrar }: Readonly<{ compra: CompraVisible; cerrar: ()
   );
 }
 
+/** Cómo va una compra que no terminó en el recibo. */
+function AvisoDeCompra({
+  compra: { estado, centavos, fragmentos, carta, sobres },
+  comprobar,
+  cobrar,
+  cerrar,
+}: Readonly<{ compra: CompraVisible; comprobar: () => void; cobrar: () => void; cerrar: () => void }>) {
+  const importe = enDolares(centavos);
+  const boton = (texto: string, hacer: () => void) => (
+    <button type="button" className="tda-boton" data-suave onClick={hacer}>
+      {texto}
+    </button>
+  );
+  return (
+    <p className="tda-aviso" role="status">
+      {estado === "pagada" ? (
+        `Llegó tu compra de ${importe}: ${miles(fragmentos)} fragmentos solares${carta ? `, ${CARTA[carta]} y ${cuantos(sobres)}` : ""}.`
+      ) : estado === "pendiente" ? (
+        `PayPal tiene en revisión tu pago de ${importe}. Tus fragmentos llegarán solos cuando lo apruebe.`
+      ) : estado === "sin_cobrar" ? (
+        <>
+          Aprobaste un pago de {importe} en PayPal, pero no llegó a cobrarse. Si lo dejas así, no pagas nada.
+          {boton(`Pagar ${importe} ahora`, cobrar)}
+        </>
+      ) : estado === "revertida" ? (
+        <>
+          Tu pago de {importe} no se completó o PayPal lo devolvió, así que no llegaron fragmentos.
+          {boton("Entendido", cerrar)}
+        </>
+      ) : (
+        <>
+          Todavía no sabemos si se cobró tu pago de {importe}. No pagues otra vez.
+          {boton("Comprobar otra vez", comprobar)}
+        </>
+      )}
+    </p>
+  );
+}
+
 export function TiendaTcg() {
   /** `undefined` = cargando, `null` = sin sesión. */
   const [tienda, setTienda] = useState<EstadoDeTienda | null>();
@@ -391,18 +459,36 @@ export function TiendaTcg() {
   const [recibo, setRecibo] = useState<CompraVisible | null>(null);
   const [aviso, setAviso] = useState<{ malo: boolean; texto: string } | null>(null);
 
+  /** Volvió de PayPal sin sesión: su compra lo espera en la tienda. */
+  const [sinTerminar, setSinTerminar] = useState(false);
+  const [vistas, setVistas] = useState<string[]>([]);
+
   const fallar = useCallback((e: unknown) => {
     if ((e as ErrorDeCuenta).status === 401) {
       setTienda(null);
     }
-    setAviso({ malo: true, texto: (e as Error).message });
+    setAviso({ malo: true, texto: e instanceof ErrorDeCuenta ? e.message : "No hay conexión. Vuelve a intentarlo en un momento." });
   }, []);
-  const leer = useCallback(() => pedirCuenta<EstadoDeTienda>("GET", RUTA).then(setTienda, fallar), [fallar]);
+  const leer = useCallback(
+    () =>
+      pedirCuenta<EstadoDeTienda>("GET", RUTA).then(
+        (t) => {
+          setTienda(t);
+          return t;
+        },
+        (e) => {
+          fallar(e);
+          return null;
+        },
+      ),
+    [fallar],
+  );
 
-  /** Termina una compra: al volver de PayPal, o cuando alguien pide comprobar una que quedó en duda. */
+  /** Pide el dinero de una compra ya aprobada y enseña lo que llegó. `true` si el servidor contestó: ya la recuerda él. */
   const cobrar = useCallback(
-    async (orden: string) => {
+    async (orden: string): Promise<boolean> => {
       setConfirmando(true);
+      setAviso(null);
       try {
         const r = await pedirCuenta<{ compra: CompraVisible; tienda: EstadoDeTienda }>("POST", RUTA, { cobrar: orden });
         setTienda(r.tienda);
@@ -412,17 +498,46 @@ export function TiendaTcg() {
         } else if (r.compra.estado === "revertida") {
           setAviso({ malo: true, texto: "Ese pago no se completó o se devolvió, así que no hay fragmentos." });
         }
+        return true;
       } catch (e) {
-        fallar(e);
-        if ((e as ErrorDeCuenta).status !== 401) {
-          await leer();
+        if (!(e instanceof ErrorDeCuenta)) {
+          setAviso({ malo: true, texto: "Se cortó la conexión antes de terminar tu pago. Recarga esta página para terminarlo: no se cobra dos veces." });
+          return false;
         }
+        if (e.status === 401) {
+          fallar(e);
+          setSinTerminar(true);
+          return false;
+        }
+        if (e.status === 503) {
+          await espera(ESPERA_COBRO_MS);
+        }
+        const compra = (await leer())?.enElAire.find((c) => c.orden === orden);
+        if (compra?.estado === "pagada") {
+          setRecibo(compra);
+        } else if (!compra || e.status !== 503) {
+          // Si no se sabe cómo acabó, el aviso de la propia compra dice más que este.
+          fallar(e);
+        }
+        return true;
       } finally {
         setConfirmando(false);
       }
     },
     [fallar, leer],
   );
+
+  const comprobar = async () => {
+    setConfirmando(true);
+    setAviso(null);
+    await leer();
+    setConfirmando(false);
+  };
+  const cerrarAviso = (orden: string) => {
+    const nuevas = [...vistas, orden].slice(-20);
+    localStorage.setItem(CLAVE_VISTAS, JSON.stringify(nuevas));
+    setVistas(nuevas);
+  };
 
   const empezo = useRef(false);
   useEffect(() => {
@@ -432,12 +547,14 @@ export function TiendaTcg() {
       const consulta = new URLSearchParams(window.location.search);
       const pago = consulta.get("pago");
       const orden = consulta.get("token") ?? sessionStorage.getItem(CLAVE_ORDEN);
-      const limpiar = () => {
-        sessionStorage.removeItem(CLAVE_ORDEN);
-        window.history.replaceState(null, "", window.location.pathname);
-      };
+      try {
+        const guardadas: unknown = JSON.parse(localStorage.getItem(CLAVE_VISTAS) ?? "[]");
+        setVistas(Array.isArray(guardadas) ? guardadas.map(String) : []);
+      } catch {
+        localStorage.removeItem(CLAVE_VISTAS);
+      }
       if (pago === "vuelta" && orden) {
-        void cobrar(orden).then(limpiar);
+        void cobrar(orden).then((contesto) => contesto && limpiar());
       } else {
         if (pago) {
           setAviso({ malo: false, texto: "Saliste de PayPal sin pagar. No se te cobró nada." });
@@ -473,6 +590,8 @@ export function TiendaTcg() {
     setAviso(null);
     try {
       const { orden, ir } = await pedirCuenta<{ orden: string; ir: string }>("POST", RUTA, { comprar: centavos, terminos: TERMINOS_VERSION });
+      // Volver atrás hasta aquí no puede repetir la compra anterior.
+      limpiar();
       sessionStorage.setItem(CLAVE_ORDEN, orden);
       // Sigue ocupado: la página se va a PayPal.
       window.location.assign(ir);
@@ -489,7 +608,11 @@ export function TiendaTcg() {
   }, []);
 
   if (tienda === null) {
-    return <SinCuenta titulo="Entra para ver tus fragmentos" error={aviso?.texto} />;
+    return sinTerminar ? (
+      <SinCuenta titulo="Entra para terminar tu compra" error="Tu pago todavía no se cobró. Entra con tu ficha y vuelve a la tienda en las próximas 24 horas para terminarlo." />
+    ) : (
+      <SinCuenta titulo="Entra para ver tus fragmentos" error={aviso?.texto} />
+    );
   }
   const porAbrir = tienda?.sobres.length ?? 0;
   return (
@@ -510,24 +633,13 @@ export function TiendaTcg() {
           Confirmando tu pago con PayPal…
         </p>
       ) : null}
-      {tienda?.enElAire.map((c) =>
-        confirmando || c.orden === recibo?.orden ? null : (
-          <p key={c.orden} className="tda-aviso" role="status">
-            {c.estado === "pagada" ? (
-              `Llegó tu compra de ${enDolares(c.centavos)}: ${miles(c.fragmentos)} fragmentos solares${c.carta ? `, ${CARTA[c.carta]} y ${cuantos(c.sobres)}` : ""}.`
-            ) : c.estado === "pendiente" ? (
-              `PayPal tiene en revisión tu pago de ${enDolares(c.centavos)}. Tus fragmentos llegarán solos cuando lo apruebe.`
-            ) : (
-              <>
-                Tu pago de {enDolares(c.centavos)} quedó sin confirmar. Comprobarlo no lo cobra dos veces.
-                <button type="button" className="tda-boton" data-suave disabled={confirmando} onClick={() => void cobrar(c.orden)}>
-                  Comprobar el pago
-                </button>
-              </>
-            )}
-          </p>
-        ),
-      )}
+      {confirmando
+        ? null
+        : tienda?.enElAire
+            .filter((c) => c.orden !== recibo?.orden && !(c.estado === "revertida" && vistas.includes(c.orden)))
+            .map((c) => (
+              <AvisoDeCompra key={c.orden} compra={c} comprobar={() => void comprobar()} cobrar={() => void cobrar(c.orden)} cerrar={() => cerrarAviso(c.orden)} />
+            ))}
 
       {!tienda ? (
         aviso?.malo || confirmando ? null : (
@@ -542,8 +654,8 @@ export function TiendaTcg() {
           <div className="tda-astros">
             <Fragmentos tipo="lunar" saldo={tienda.saldo.lunar} ocupado={ocupado} recien={recien === "lunar"} canjear={() => void canjear("lunar")} seguir={() => setRecien(null)}>
               <p>
-                Se ganan con cada victoria: {LUNARES_POR_VICTORIA.persona} contra otra persona y {LUNARES_POR_VICTORIA.dificil}, {LUNARES_POR_VICTORIA.ia} o{" "}
-                {LUNARES_POR_VICTORIA.facil} contra la IA en Difícil, Normal o Fácil.
+                Cada victoria en el Duelo Aleatorio te da {LUNARES_POR_VICTORIA.persona}; contra la IA, {LUNARES_POR_VICTORIA.dificil}, {LUNARES_POR_VICTORIA.ia} o{" "}
+                {LUNARES_POR_VICTORIA.facil} en Difícil, Normal o Fácil. Los retos a un amigo no suman.
               </p>
               <p>
                 {tienda.lunaresDeHoy >= LUNARES_POR_DIA
@@ -558,7 +670,7 @@ export function TiendaTcg() {
               {tienda.saldo.solar < 0 ? (
                 <p>Debes {miles(-tienda.saldo.solar)} porque se devolvió el dinero de una compra ya gastada.</p>
               ) : tienda.venta === "apagada" ? (
-                <p>La venta todavía no está abierta.</p>
+                <p>La venta no está abierta por ahora.</p>
               ) : (
                 <p>
                   Se compran aquí abajo, desde {enDolares(CENTAVOS_POR_PAQUETE)}.

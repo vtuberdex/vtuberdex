@@ -30,6 +30,8 @@ function estadoDe(c: CompraTcgAdmin): string {
       return `${c.autor ? `A mano, por ${c.autor}` : "Pagada"}, ${cuando.format(c.pagada ?? c.creada)}`;
     case "pendiente":
       return "PayPal la tiene en revisión";
+    case "sin_cobrar":
+      return "La aprobó, pero no se cobró";
     case "revertida":
       return c.pagada ? "Deshecha" : "No llegó a cobrarse";
     default:
@@ -76,7 +78,7 @@ export function TiendaTcgAdministrada({ token, notify }: Readonly<{ token: strin
       </h2>
       {datos ? (
         <p className="text-sm text-dex-muted">
-          {VENTA[datos.venta]}{" "}
+          {datos.cerrada && datos.venta !== "apagada" ? "La venta está cerrada. PayPal sigue conectado para resolver lo ya comprado." : VENTA[datos.venta]}{" "}
           {datos.pagadas ? `Van ${enDolares(datos.centavos)} en ${datos.pagadas === 1 ? "1 compra" : `${datos.pagadas} compras`}, ${enDolares(datos.centavosDelMes)} en los últimos 30 días.` : null}
         </p>
       ) : null}

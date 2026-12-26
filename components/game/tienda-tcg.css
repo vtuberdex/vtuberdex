@@ -11,7 +11,7 @@
 .tda-cabecera h1 { margin: 0; font-size: clamp(28px, 5vw, 44px); line-height: 1; color: #f3efff; }
 .tda a:focus-visible, .tda [type=checkbox]:focus-visible { outline: 2px solid #fff; outline-offset: 3px; border-radius: 4px; }
 
-.tda-aviso { max-width: 720px; margin: 0 auto 14px !important; padding: 12px 18px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; text-align: center; border-radius: 14px; background: #2a1c4c; }
+.tda-aviso { width: min(720px, 100% - 24px); margin: 0 auto 14px !important; padding: 12px 18px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; text-align: center; border-radius: 14px; background: #2a1c4c; }
 .tda-aviso[data-malo] { background: #4d1836; color: #ffd0dd; }
 
 .tda-boton { display: inline-grid; place-items: center; min-height: 48px; padding: 0 26px; border-radius: 99px; background: #4ff0c8; color: #120b24; font-weight: 750; cursor: pointer; transition: transform .15s, background .15s; }
@@ -23,7 +23,9 @@
 .tda-botones { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 
 /* Los dos cielos se juntan en el centro. */
-.tda-astros { display: grid; grid-template-columns: 1fr 1fr; margin-top: -74px; background: linear-gradient(transparent 80%, #2b1650), linear-gradient(90deg, #0d0a26 10%, #2a1650 44%, #6d2352 62%, #c4473a 100%); }
+.tda-astros { display: grid; grid-template-columns: 1fr 1fr; background: linear-gradient(transparent 80%, #2b1650), linear-gradient(90deg, #0d0a26 10%, #2a1650 44%, #6d2352 62%, #c4473a 100%); }
+/* El cielo llega hasta arriba, por detrás de la cabecera; con un aviso en medio no, que lo taparía. */
+.tda-cabecera + .tda-astros { margin-top: -74px; }
 .tda-astro { position: relative; display: grid; justify-items: center; align-content: start; gap: 12px; padding: 96px clamp(16px, 4vw, 48px) 56px; text-align: center; }
 /* Las estrellas, solo alrededor de la luna: por detrás del texto molestan. */
 .tda-astro[data-tipo=lunar]::before {
@@ -38,6 +40,7 @@
 }
 .tda-astro > * { position: relative; }
 .tda-astro[data-tipo=solar] { background: radial-gradient(ellipse 80% 70% at 60% 34%, #ffb04a66, transparent 70%); }
+.tda-astro h2:focus { outline: none; }
 .tda-astro h2, .tda-comprar h2, .tda-tabla h2, .tda-recibo h2 { margin: 0; font: 400 clamp(22px, 3.2vw, 30px)/1.1 var(--font-knewave), system-ui; }
 .tda-cielo { display: grid; place-items: center; height: clamp(170px, 26vw, 250px); }
 .tda-cielo > svg { height: 100%; }
@@ -56,19 +59,22 @@
 
 /* La compra: el sol sube por el camino y el cielo se aclara con él. */
 .tda-comprar {
+  /* El horizonte queda entre el camino del sol y el control; el aviso de pruebas lo baja. */
+  --suelo: 366px;
   display: grid;
   overflow-x: clip;
   justify-items: center;
   gap: 16px;
   padding: 40px clamp(16px, 4vw, 48px) 36px;
   transition: --t .45s cubic-bezier(.2, .8, .3, 1);
-  background: linear-gradient(#2b1650, color-mix(in oklab, #46205a, #1d6fb8 calc(var(--t) * 100%)) 130px, color-mix(in oklab, #8c2f56, #7cc4e8 calc(var(--t) * 100%)) 390px, #4a1d4d 391px, #120b24);
+  background: linear-gradient(#2b1650, color-mix(in oklab, #46205a, #1d6fb8 calc(var(--t) * 100%)) 130px, color-mix(in oklab, #8c2f56, #7cc4e8 calc(var(--t) * 100%)) var(--suelo), #4a1d4d calc(var(--suelo) + 1px), #120b24);
 }
+.tda-comprar:has(.tda-pruebas) { --suelo: 414px; }
 .tda-pruebas { padding: 6px 14px; border-radius: 99px; background: #ffd766; color: #120b24; font-weight: 650; font-size: 14px; }
 .tda-amanecer { width: min(760px, 100%); }
 .tda-boveda { position: relative; height: 176px; margin: 88px 14px 0; }
-.tda-boveda svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.tda-boveda path { fill: none; stroke: #fff; stroke-opacity: .55; stroke-width: 2; stroke-dasharray: 2 9; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.tda-boveda > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.tda-boveda > svg path { fill: none; stroke: #fff; stroke-opacity: .55; stroke-width: 2; stroke-dasharray: 2 9; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .tda-boveda > span { position: absolute; left: calc(var(--x) * 100%); bottom: calc(var(--y) * 100%); }
 .tda-astro-rey { width: 62px; height: 62px; translate: -50% 50%; border-radius: 50%; background: radial-gradient(circle at 42% 38%, #fffbe2, #ffcf5c 50%, #ff7a2f); box-shadow: 0 0 0 9px #ffd76644, 0 0 46px 12px #ffc14a99; transition: left .35s cubic-bezier(.2, .8, .3, 1), bottom .35s cubic-bezier(.2, .8, .3, 1); }
 /* El regalo espera por encima de su punto del camino: el sol pasa por debajo y lo enciende. */
@@ -123,7 +129,8 @@
 .tda-acceso[data-lista] { box-shadow: inset 0 0 0 2px #ffe08a, 0 0 28px #ffb14a55; }
 
 @media (max-width: 720px) {
-  .tda-astros { grid-template-columns: 1fr; margin-top: -70px; background: linear-gradient(transparent 86%, #2b1650), linear-gradient(#0d0a26, #2a1650 44%, #6d2352 58%, #c4473a); }
+  .tda-astros { grid-template-columns: 1fr; background: linear-gradient(transparent 86%, #2b1650), linear-gradient(#0d0a26, #2a1650 44%, #6d2352 58%, #c4473a); }
+  .tda-cabecera + .tda-astros { margin-top: -70px; }
   .tda-astro[data-tipo=solar] { padding-top: 34px; background: radial-gradient(ellipse 80% 26% at 50% 26%, #ffb04a66, transparent); }
   .tda-astro-rey { width: 46px; height: 46px; }
   .tda-pedido { grid-template-columns: 1fr; justify-items: center; text-align: center; }

@@ -523,14 +523,14 @@ export type CompraTcgAdmin = {
   fragmentos: number;
   carta: "epica" | "legendaria" | null;
   sobres: number;
-  estado: "creada" | "cobrando" | "pendiente" | "pagada" | "revertida";
+  estado: "creada" | "cobrando" | "sin_cobrar" | "pendiente" | "pagada" | "revertida";
   captura: string | null;
   creada: number;
   pagada: number | null;
   autor: string | null;
 };
-/** Los totales van en centavos de dólar y no cuentan lo devuelto; `centavosDelMes` son los últimos 30 días. */
-export type TiendaTcgAdmin = { compras: CompraTcgAdmin[]; pagadas: number; centavos: number; centavosDelMes: number; venta: "apagada" | "pruebas" | "real" };
+/** `venta` es la conexión con PayPal; `cerrada`, si ahora no se puede comprar. Los totales van en centavos de dólar y no cuentan lo devuelto; `centavosDelMes` son los últimos 30 días. */
+export type TiendaTcgAdmin = { compras: CompraTcgAdmin[]; pagadas: number; centavos: number; centavosDelMes: number; venta: "apagada" | "pruebas" | "real"; cerrada: boolean };
 
 /** Las cartas destacadas elegidas a mano (`server/src/tcg-destacada.mjs`); las semanas que faltan salen al azar. */
 export type DestacadasTcgAdmin = { hoy: string; destacadas: { semana: string; slug: string; nombre: string }[] };

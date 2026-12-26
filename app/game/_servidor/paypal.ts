@@ -23,6 +23,9 @@ export function pasarela(): Pasarela {
   return variable("VTUBERDEX_PAYPAL_PRUEBAS") === "1" ? "pruebas" : "real";
 }
 
+/** Si se puede empezar una compra. `VTUBERDEX_TIENDA_CERRADA=1` cierra la venta sin soltar lo que falte por resolver con PayPal. */
+export const venta = (): Pasarela => (variable("VTUBERDEX_TIENDA_CERRADA") === "1" ? "apagada" : pasarela());
+
 const base = () => (pasarela() === "pruebas" ? "https://api-m.sandbox.paypal.com" : "https://api-m.paypal.com");
 
 /** `motivo` es el código de PayPal (`ORDER_NOT_APPROVED`…), o el estado HTTP si no dio ninguno. */
@@ -136,14 +139,17 @@ export async function cobrarOrden(orden: string): Promise<Cobro | null> {
     return cobroDeOrden(await pedir<Orden>("POST", `/v2/checkout/orders/${encodeURIComponent(orden)}/capture`, { repetible: orden }));
   } catch (error) {
     if (error instanceof ErrorDePaypal && error.motivo === "ORDER_ALREADY_CAPTURED") {
-      return cobroDeLaOrden(orden);
+      return (await verOrden(orden)).cobro;
     }
     throw error;
   }
 }
 
-/** Cómo quedó el cobro de una orden; `null` si no se ha cobrado. */
-export const cobroDeLaOrden = async (orden: string) => cobroDeOrden(await pedir<Orden>("GET", `/v2/checkout/orders/${encodeURIComponent(orden)}`));
+/** Cómo va una orden: si el comprador ya la aprobó y su cobro (`null` si no se ha cobrado). No pide dinero. */
+export async function verOrden(orden: string): Promise<{ aprobada: boolean; cobro: Cobro | null }> {
+  const r = await pedir<Orden>("GET", `/v2/checkout/orders/${encodeURIComponent(orden)}`);
+  return { aprobada: r.status === "APPROVED", cobro: cobroDeOrden(r) };
+}
 
 /** Un cobro por su identificador: dice también si después se devolvió. */
 export const verCobro = async (captura: string) => cobroDe(await pedir<Captura>("GET", `/v2/payments/captures/${encodeURIComponent(captura)}`));

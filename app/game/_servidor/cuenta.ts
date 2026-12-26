@@ -45,7 +45,7 @@ import { cerrarGuerras, guerraParaMenu, llevarMarco, unirse } from "./guerra";
 import { jefeParaMenu } from "./jefe";
 import { cobrarLogros, llevarTitulo } from "./logros";
 import { puedeCrearSala, respuestaDeError } from "./mazos";
-import { pasarela } from "./paypal";
+import { venta } from "./paypal";
 import { perfilDe } from "./perfil";
 import { progresoDeCuenta } from "./progreso";
 import { guardarSala, podarSalas } from "./salas-guardadas";
@@ -70,13 +70,15 @@ export const cookieDeSesion = (request: Request, token: string) => cookie(reques
 
 const tokenDe = (request: Request) => new RegExp(`(?:^|;\\s*)${COOKIE}=([\\w-]+)`).exec(request.headers.get("cookie") ?? "")?.[1] ?? null;
 
-const mapas = globalThis as unknown as { __vtdTcgPedir?: Map<string, number[]>; __vtdTcgEntrar?: Map<string, number[]>; __vtdTcgCanjear?: Map<string, number[]>; __vtdTcgComprar?: Map<string, number[]>; __vtdTcgAvisos?: Map<string, number[]> };
+const mapas = globalThis as unknown as { __vtdTcgPedir?: Map<string, number[]>; __vtdTcgEntrar?: Map<string, number[]>; __vtdTcgCanjear?: Map<string, number[]>; __vtdTcgComprar?: Map<string, number[]>; __vtdTcgConsultar?: Map<string, number[]>; __vtdTcgAvisos?: Map<string, number[]> };
 const pedidosAgotados = limitePorRed((mapas.__vtdTcgPedir ??= new Map()));
 export const entradasAgotadas = limitePorRed((mapas.__vtdTcgEntrar ??= new Map()));
 /** Más holgado que entrar: en un directo escriben muchos desde la misma red (una convención, una universidad). */
 const canjesAgotados = limitePorRed((mapas.__vtdTcgCanjear ??= new Map()), { maximo: 30 });
 /** Por cuenta: cada compra empezada es una orden en PayPal. */
 const comprasAgotadas = limitePorRed((mapas.__vtdTcgComprar ??= new Map()));
+/** Por cuenta: cada visita a la tienda y cada intento de terminar una compra pueden preguntarle a PayPal. */
+const consultasAgotadas = limitePorRed((mapas.__vtdTcgConsultar ??= new Map()), { maximo: 40 });
 const avisosAgotados = limitePorRed((mapas.__vtdTcgAvisos ??= new Map()), { maximo: 120 });
 const DEMASIADOS = () => fallo(429, "demasiados_intentos", "Demasiados intentos desde esta red. Espera unos minutos.");
 
@@ -200,7 +202,7 @@ export function verCuenta(request: Request): Promise<Response> {
       mazos,
       coleccion,
       sobres: await sobresDeCuenta(await ejecutorDeSolicitudes(), yo.cuenta),
-      fragmentos: { ...(await saldoDe(await ejecutorDeSolicitudes(), yo.cuenta)), venta: pasarela() !== "apagada" },
+      fragmentos: { ...(await saldoDe(await ejecutorDeSolicitudes(), yo.cuenta)), venta: venta() !== "apagada" },
       progreso: await progresoDeCuenta(yo.cuenta),
       temporada: await enTemporada(yo.cuenta, historia),
       tutorial: await tutorialPendiente(yo.cuenta),
@@ -430,12 +432,16 @@ export function abrirSobre(request: Request): Promise<Response> {
     if (!yo) {
       return SIN_SESION();
     }
-    const cartas = await abrirSobreDe(yo.cuenta, String(cuerpo.id ?? ""), `v:${(await destacadaDeHoy())?.id}`);
+    // Una pestaña abierta antes de que los sobres tuvieran clase manda el sobre entero en vez de su id.
+    const id = String((cuerpo.id as { id?: unknown } | null | undefined)?.id ?? cuerpo.id ?? "");
+    const cartas = await abrirSobreDe(yo.cuenta, id, `v:${(await destacadaDeHoy())?.id}`);
     if (!cartas) {
       return fallo(404, "sin_sobre", "Ese sobre no está en tu cuenta.");
     }
     if (!cartas.length) {
-      return fallo(409, "coleccion_completa", "Ya tienes todas las cartas del juego. Guarda este sobre para las próximas.");
+      const clase = (await sobresDeCuenta(await ejecutorDeSolicitudes(), yo.cuenta)).find((s: { id: string }) => s.id === id)?.clase;
+      const cuales = clase === "epica" ? "las cartas Épicas y Legendarias" : clase === "legendaria" ? "las cartas Legendarias" : "las cartas del juego";
+      return fallo(409, "coleccion_completa", `Ya tienes todas ${cuales} que te pueden salir. Guarda este sobre para las próximas.`);
     }
     return responder({ cartas, sobres: await sobresDeCuenta(await ejecutorDeSolicitudes(), yo.cuenta) });
   });
@@ -445,6 +451,7 @@ const NO_SE_COBRO: Record<NoCobrada, string> = {
   sin_aprobar: "Volviste sin terminar el pago. No se te cobró nada.",
   rechazada: "PayPal no aceptó el pago y no se te cobró nada. Prueba con otra forma de pago.",
   caducada: "Esa compra caducó antes de pagarse. No se te cobró nada: empieza otra.",
+  cerrada: "La tienda está cerrada por ahora. No se te cobró nada.",
 };
 
 /**
@@ -465,6 +472,9 @@ export function usarTienda(request: Request): Promise<Response> {
         : fallo(409, "no_se_puede", "Tus fragmentos cambiaron. Mira tu saldo y prueba otra vez.");
     }
     if ("cobrar" in cuerpo) {
+      if (consultasAgotadas(yo.cuenta)) {
+        return fallo(429, "demasiados_intentos", "Preguntaste por este pago muchas veces seguidas. Espera unos minutos y vuelve a mirar: no pagues otra vez.");
+      }
       const compra = await terminarCompra(yo.cuenta, String(cuerpo.cobrar)).catch((error: Error) => {
         console.warn(`[game] tienda: sin confirmar ${String(cuerpo.cobrar).slice(0, 40)}: ${error.message}`);
         return "sin_confirmar" as const;
@@ -478,7 +488,7 @@ export function usarTienda(request: Request): Promise<Response> {
       return typeof compra === "string" ? fallo(409, compra, NO_SE_COBRO[compra]) : responder({ compra, tienda: await estadoDeTienda(yo.cuenta) });
     }
     if ("comprar" in cuerpo) {
-      if (pasarela() === "apagada") {
+      if (venta() === "apagada") {
         return fallo(409, "sin_venta", "La tienda todavía no vende fragmentos.");
       }
       if (!esCompraValida(cuerpo.comprar)) {
@@ -497,7 +507,7 @@ export function usarTienda(request: Request): Promise<Response> {
         return fallo(503, "paypal", "PayPal no responde ahora mismo. No se te cobró nada: prueba en un momento.");
       }
     }
-    return responder(await estadoDeTienda(yo.cuenta, { revisar: true }));
+    return responder(await estadoDeTienda(yo.cuenta, { revisar: !consultasAgotadas(yo.cuenta) }));
   });
 }
 

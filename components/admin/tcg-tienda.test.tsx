@@ -37,6 +37,7 @@ beforeEach(() => {
   falla = false;
   datos = {
     venta: "real",
+    cerrada: false,
     pagadas: 1,
     centavos: 1000,
     centavosDelMes: 1000,

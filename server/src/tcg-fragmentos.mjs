@@ -52,8 +52,10 @@ const DIA_MS = 24 * 60 * 60 * 1000;
 /** Un canje cortado a la mitad es de hace poco: no hace falta repasar todos los de su vida. */
 const CANJES_A_REPASAR = 20;
 const EN_LA_LISTA = 50;
-/** Las que se dejaron a medias en PayPal no son un pago: solo ocuparían la lista. */
-const SIN_ABANDONADAS = "(estado != 'creada' OR autor IS NOT NULL)";
+/** Las que se dejaron a medias en PayPal: nunca se cobraron. Un pago a mano a medias no es una de ellas. */
+const ABANDONADAS = "estado IN ('creada', 'descartada') AND autor IS NULL";
+/** Las que todavía pueden acabar de otra forma. */
+const ABIERTAS = "estado IN ('creada', 'cobrando', 'sin_cobrar', 'descartada', 'pendiente')";
 
 const conTablas = preparadorDeTablas(DDL);
 
@@ -123,8 +125,10 @@ export async function canjearFragmentos(ejecutor, { cuenta, tipo, tenia, ahora =
 }
 
 /**
- * Una compra. `estado`: `creada` (el comprador está en PayPal), `cobrando` (volvió y se pidió el dinero), `pendiente`
- * (PayPal lo tiene retenido), `pagada` (entregada) o `revertida` (devuelta o rechazada; si nunca llegó a pagarse, `pagada` es null).
+ * Una compra. `estado`: `creada` (el comprador está en PayPal), `cobrando` (volvió y se pidió el dinero, sin saber aún cómo
+ * acabó), `sin_cobrar` (la aprobó, pero PayPal dice que no se cobró: puede terminarla), `descartada` (su banco dijo que no o
+ * caducó), `pendiente` (PayPal lo tiene retenido), `pagada` (entregada) o `revertida` (devuelta o rechazada; si nunca llegó a
+ * pagarse, `pagada` es null).
  */
 const compraDe = (r) => ({
   orden: String(r.orden),
@@ -154,7 +158,7 @@ export async function leerCompra(ejecutor, orden) {
  */
 export async function crearCompra(ejecutor, { orden, cuenta, centavos, terminos = null, autor = null, ahora = Date.now() }) {
   const e = await conTablas(ejecutor);
-  await e.execute("DELETE FROM tcg_compra WHERE estado = 'creada' AND creada < ?", [ahora - 30 * DIA_MS]);
+  await e.execute(`DELETE FROM tcg_compra WHERE ${ABANDONADAS} AND creada < ?`, [ahora - 30 * DIA_MS]);
   const regalo = regaloPor(centavos);
   await e.execute(
     `INSERT INTO tcg_compra (orden, cuenta, centavos, fragmentos, carta, sobres, estado, creada, terminos, autor)
@@ -164,14 +168,14 @@ export async function crearCompra(ejecutor, { orden, cuenta, centavos, terminos 
 }
 
 /**
- * Pasa a otro estado abierto (`creada`, `cobrando` o `pendiente`) mientras no esté cerrada.
+ * Pasa a otro estado abierto mientras no esté cerrada (`pagada` o `revertida`).
  * @param {any} ejecutor
  * @param {string} orden
  * @param {{ estado: string, captura?: string | null }} cambio
  */
 export async function marcarCompra(ejecutor, orden, { estado, captura = null }) {
   const e = await conTablas(ejecutor);
-  await e.execute("UPDATE tcg_compra SET estado = ?, captura = COALESCE(?, captura) WHERE orden = ? AND estado IN ('creada', 'cobrando', 'pendiente')", [
+  await e.execute(`UPDATE tcg_compra SET estado = ?, captura = COALESCE(?, captura) WHERE orden = ? AND ${ABIERTAS}`, [
     estado,
     captura,
     orden,
@@ -206,36 +210,52 @@ export async function entregarCompra(ejecutor, orden, { captura = null, ahora = 
     await darSobre(e, { cuenta, origen, tope: Number.MAX_SAFE_INTEGER, ahora });
   }
   await e.execute(
-    "UPDATE tcg_compra SET estado = 'pagada', pagada = ?, captura = COALESCE(?, captura) WHERE orden = ? AND estado IN ('creada', 'cobrando', 'pendiente')",
+    `UPDATE tcg_compra SET estado = 'pagada', pagada = ?, captura = COALESCE(?, captura) WHERE orden = ? AND ${ABIERTAS}`,
     [ahora, captura, orden],
   );
-  return leerCompra(e, orden);
+  const final = await leerCompra(e, orden);
+  if (final?.estado === "revertida") {
+    // Se devolvió mientras se entregaba: se quita lo que acaba de entrar.
+    await quitarLoEntregado(e, final, ahora);
+  }
+  return final;
 }
 
-/** El dinero volvió al comprador (o nunca llegó): descuenta los fragmentos, retira los sobres del regalo sin abrir y la cierra. */
-export async function revertirCompra(ejecutor, orden, { ahora = Date.now() } = {}) {
-  const e = await conTablas(ejecutor);
-  const compra = await leerCompra(e, orden);
-  if (!compra || compra.estado === "revertida") {
-    return compra;
-  }
-  const { cuenta } = compra;
+/** Descuenta los fragmentos de una compra y retira los sobres de su regalo que sigan sin abrir. Se puede repetir. */
+async function quitarLoEntregado(e, compra, ahora) {
+  const { cuenta, orden } = compra;
   await e.execute(
     `INSERT OR IGNORE INTO tcg_fragmento (cuenta, tipo, cantidad, origen, fecha) SELECT ?, 'solar', ?, ?, ?
      WHERE EXISTS (SELECT 1 FROM tcg_fragmento WHERE cuenta = ? AND tipo = 'solar' AND origen = ?)`,
     [cuenta, -compra.fragmentos, `reembolso:${orden}`, ahora, cuenta, `compra:${orden}`],
   );
   await retirarSobres(e, { cuenta, origenes: sobresDe(compra), ahora });
+}
+
+/** El dinero volvió al comprador (o nunca llegó): descuenta los fragmentos, retira los sobres del regalo sin abrir y la cierra. */
+export async function revertirCompra(ejecutor, orden, { ahora = Date.now() } = {}) {
+  const e = await conTablas(ejecutor);
+  const compra = await leerCompra(e, orden);
+  if (!compra) {
+    return null;
+  }
+  // También si ya lo estaba: repetirlo arregla una reversión que se hubiera cortado a la mitad.
+  await quitarLoEntregado(e, compra, ahora);
   await e.execute("UPDATE tcg_compra SET estado = 'revertida' WHERE orden = ?", [orden]);
   return leerCompra(e, orden);
 }
 
-/** Las que siguen en el aire desde ese momento, de la más nueva a la más vieja: hay que preguntarle a PayPal cómo acabaron. */
-export async function comprasEnElAire(ejecutor, cuenta, desde) {
+/**
+ * Las que hay que mirar o contarle al comprador, primero las que siguen abiertas: las que siguen en el aire o no llegaron a
+ * cobrarse desde `desde`, y las `creada` desde `recientes`, por si pagó en PayPal y no pudo volver.
+ */
+export async function comprasEnElAire(ejecutor, cuenta, { desde, recientes }) {
   const e = await conTablas(ejecutor);
   const { rows } = await e.execute(
-    "SELECT * FROM tcg_compra WHERE cuenta = ? AND estado IN ('cobrando', 'pendiente') AND creada > ? ORDER BY creada DESC LIMIT 5",
-    [cuenta, desde],
+    `SELECT * FROM tcg_compra WHERE cuenta = ? AND autor IS NULL AND (
+       (creada > ? AND (estado IN ('cobrando', 'sin_cobrar', 'pendiente') OR (estado = 'revertida' AND pagada IS NULL))) OR (creada > ? AND estado = 'creada')
+     ) ORDER BY estado = 'revertida', estado = 'creada', creada DESC LIMIT 5`,
+    [cuenta, desde, recientes],
   );
   return rows.map(compraDe);
 }
@@ -254,7 +274,7 @@ export async function comprasCon(ejecutor, ids) {
 /** Las últimas, con lo cobrado en total y desde ese momento (en centavos). */
 export async function listarCompras(ejecutor, { desde }) {
   const e = await conTablas(ejecutor);
-  const { rows } = await e.execute(`SELECT * FROM tcg_compra WHERE ${SIN_ABANDONADAS} ORDER BY creada DESC, rowid DESC LIMIT ${EN_LA_LISTA}`);
+  const { rows } = await e.execute(`SELECT * FROM tcg_compra WHERE NOT (${ABANDONADAS}) ORDER BY creada DESC, rowid DESC LIMIT ${EN_LA_LISTA}`);
   const total = (
     await e.execute(
       `SELECT COUNT(*) AS n, COALESCE(SUM(centavos), 0) AS todo, COALESCE(SUM(CASE WHEN pagada > ? THEN centavos END), 0) AS mes

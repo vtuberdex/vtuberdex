@@ -163,14 +163,50 @@ test("una compra rechazada antes de entregarse se cierra sin descontar nada", as
   const e = base();
   await crearCompra(e, { orden: "O1", cuenta: "ana", centavos: 1000, ahora: 1000 });
   await marcarCompra(e, "O1", { estado: "pendiente", captura: "C1" });
-  assert.deepEqual((await comprasEnElAire(e, "ana", 0)).map((c) => [c.orden, c.estado, c.captura]), [["O1", "pendiente", "C1"]]);
+  assert.deepEqual((await comprasEnElAire(e, "ana", { desde: 0, recientes: 0 })).map((c) => [c.orden, c.estado, c.captura]), [["O1", "pendiente", "C1"]]);
   const r = await revertirCompra(e, "O1");
   assert.deepEqual([r.estado, r.pagada], ["revertida", null]);
   assert.deepEqual(await saldoDe(e, "ana"), { lunar: 0, solar: 0 });
   assert.deepEqual(await clases(e), []);
   await marcarCompra(e, "O1", { estado: "cobrando" });
   assert.equal((await leerCompra(e, "O1")).estado, "revertida");
-  assert.deepEqual(await comprasEnElAire(e, "ana", 0), []);
+  // El comprador tiene que enterarse de que ese pago no llegó.
+  assert.deepEqual((await comprasEnElAire(e, "ana", { desde: 0, recientes: 0 })).map((c) => c.estado), ["revertida"]);
+  assert.deepEqual(await comprasEnElAire(e, "ana", { desde: 1000, recientes: 0 }), []);
+});
+
+test("una devolución que llega mientras se entrega no deja nada en la cuenta", async () => {
+  const e = base();
+  await crearCompra(e, { orden: "O1", cuenta: "ana", centavos: 1000, ahora: 1000 });
+  const cruzada = {
+    exec: (ddl) => e.exec(ddl),
+    async execute(sql, args) {
+      if (/INSERT OR IGNORE INTO tcg_fragmento/.test(sql) && args.includes("compra:O1") && (await leerCompra(e, "O1")).estado !== "revertida") {
+        await revertirCompra(e, "O1");
+      }
+      return e.execute(sql, args);
+    },
+  };
+  assert.equal((await entregarCompra(cruzada, "O1", { captura: "C1" })).estado, "revertida");
+  assert.deepEqual(await saldoDe(e, "ana"), { lunar: 0, solar: 0 });
+  assert.deepEqual(await clases(e), []);
+});
+
+test("de una compra a medias se acuerda un día; de una aprobada sin cobrar, hasta que se resuelva", async () => {
+  const e = base();
+  for (const [orden, estado, creada] of [
+    ["vieja", "creada", 1000],
+    ["reciente", "creada", 5000],
+    ["aprobada", "sin_cobrar", 1000],
+    ["rechazada", "descartada", 5000],
+  ]) {
+    await crearCompra(e, { orden, cuenta: "ana", centavos: 500, ahora: creada });
+    await marcarCompra(e, orden, { estado });
+  }
+  assert.deepEqual((await comprasEnElAire(e, "ana", { desde: 0, recientes: 4000 })).map((c) => c.orden), ["aprobada", "reciente"]);
+  assert.deepEqual((await listarCompras(e, { desde: 0 })).compras.map((c) => c.orden), ["aprobada"]);
+  // Rechazada o caducada, si el comprador vuelve con otra forma de pago se entrega igual.
+  assert.equal((await entregarCompra(e, "rechazada")).estado, "pagada");
 });
 
 test("la lista del mantenedor suma solo lo cobrado y no enseña las que se abandonaron", async () => {
@@ -199,6 +235,9 @@ test("un pago a mano se entrega una vez aunque se repita o se corte, y se puede 
   await assert.rejects(registrarPago(seCorta(e, /INSERT .* tcg_sobre/s, 2), db, pago, "mad"), /corte/);
   const aMedias = await comprasParaAdmin(e, db);
   assert.deepEqual([aMedias.compras[0].estado, aMedias.pagadas], ["creada", 0]);
+  // La limpieza de las abandonadas no se lleva un pago que ya se recibió.
+  await crearCompra(e, { orden: "otra", cuenta, centavos: 500, ahora: Date.now() + 31 * DIA });
+  assert.equal((await comprasParaAdmin(e, db)).compras.length, 1);
   await registrarPago(e, db, pago, "mad");
   const r = await registrarPago(e, db, pago, "mad");
   assert.deepEqual([r.compras.length, r.compras[0].nombre, r.compras[0].autor, r.compras[0].estado, r.centavosDelMes], [1, "Nio", "mad", "pagada", 2500]);

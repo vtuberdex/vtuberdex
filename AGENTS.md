@@ -371,16 +371,19 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   escribe. Lo que ya empezó no cambia: el evento se edita hasta el domingo anterior y las misiones nuevas valen desde mañana (`tcg_misiones` guarda una
   lista por fecha de inicio). El calendario del juego (día de Chile, lunes) está en `shared/tcg-dias.mjs`.
 - **Fragmentos y tienda** (idea de Ritcher Code aprobada por mad, 2026-12-26; números en `shared/tcg-fragmentos.mjs`, `server/src/tcg-fragmentos.mjs`,
-  `app/game/_servidor/tienda.ts` y `paypal.ts`, pantalla `/game/tienda`): los **lunares** se ganan con cada victoria que cuenta (20 contra una persona; 15, 10 o
-  5 contra la IA según nivel; tope de 200 en 24 h) y 100 son un sobre estándar. Los **solares** se compran (5 USD = 500) y 500 son un sobre solar. Desde 10 USD
+  `app/game/_servidor/tienda.ts` y `paypal.ts`, pantalla `/game/tienda`): los **lunares** se ganan con cada victoria que cuenta (20 en el Duelo Aleatorio; 15, 10 o
+  5 contra la IA según nivel; los retos a un amigo no; tope de 200 en 24 h) y 100 son un sobre estándar. Los **solares** se compran (5 USD = 500) y 500 son un sobre solar. Desde 10 USD
   la compra regala una carta Épica y 2 sobres; desde 25, una Legendaria y 2 sobres. `tcg_fragmento` es un libro de movimientos: el saldo es la SUMA y cada
   movimiento lleva un `origen` único, así todo se puede repetir o retomar sin dar ni cobrar dos veces. La CLASE del sobre es el prefijo de su `origen`
   (`solar:`, `epica:`, `legendaria:`; el resto, estándar) y sus probabilidades están en `SOBRES` (`lib/tcg/coleccion.ts`), que es también lo que publica la tienda:
-  **no escribir probabilidades a mano en ningún texto**. Los sobres de una sola carta no cuentan para la Legendaria asegurada.
-- **Cobro con PayPal** (Orders v2): se crea la orden, se guarda en `tcg_compra` y SOLO se pide el dinero cuando el comprador vuelve a `/game/tienda?pago=vuelta`.
-  Una compra se entrega antes de marcarse `pagada`; si algo se corta queda `cobrando` y se resuelve preguntándole a PayPal (al volver a la tienda, con el aviso
+  **no escribir probabilidades a mano en ningún texto**. Los sobres de una sola carta no cuentan para la Legendaria asegurada y nunca dan menos
+  de lo que prometen: si ya se tienen todas las de esa rareza o mejor, el sobre se guarda.
+- **Cobro con PayPal** (Orders v2): se crea la orden, se guarda en `tcg_compra` y SOLO se pide el dinero cuando el comprador vuelve a `/game/tienda?pago=vuelta`
+  o con un botón que dice cuánto se paga; mirar cómo va una compra nunca cobra (si no, quien creyó que falló y compró otra vez pagaría dos veces).
+  Se entrega antes de marcarse `pagada`; si algo se corta queda `cobrando` y se resuelve preguntándole a PayPal (al volver a la tienda, con el aviso
   `POST /api/game/tienda/paypal`, al que no se le cree nada salvo qué orden mirar, o con «Revisar en PayPal» en el mantenedor). Una devolución hecha en PayPal
-  descuenta los fragmentos y retira el regalo sin abrir. `VTUBERDEX_PAYPAL_CLIENTE/SECRETO`; sin ellas la tienda funciona solo con lunares. `VTUBERDEX_PAYPAL_PRUEBAS=1`
+  descuenta los fragmentos y retira el regalo sin abrir. `VTUBERDEX_PAYPAL_CLIENTE/SECRETO`; sin ellas la tienda funciona solo con lunares. Para cerrar la venta,
+  `VTUBERDEX_TIENDA_CERRADA=1` y no quitar las credenciales: hacen falta para pagos retenidos y devoluciones. `VTUBERDEX_PAYPAL_PRUEBAS=1`
   usa el sandbox: **nunca en producción**, porque cualquiera puede crear un comprador de prueba. En el mantenedor (pestaña Juego TCG) se entregan a mano pagos
   que llegan por otro lado. Las reglas de la venta están en la cláusula 24 de los términos (`#tienda`). **Probado solo con respuestas simuladas.** Cómo abrirla: `docs/operacion.md`.
 - **Códigos de regalo** (`shared/tcg-codigos.mjs`, `server/src/tcg-codigos.mjs`, `app/game/_servidor/codigos.ts`, `canje-tcg.tsx`, `POST /api/game/codigo`):

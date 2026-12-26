@@ -8,7 +8,8 @@
  * si se pidiera más tarde, alguien que creyó que falló y compró otra vez pagaría dos veces.
  *
  * Lo que quede en el aire (un corte justo al cobrar, un pago retenido) se resuelve preguntándole a PayPal, al volver a la
- * tienda, con un aviso suyo o desde el mantenedor.
+ * tienda, con un aviso suyo o desde el mantenedor. Preguntar nunca cobra: si resulta que la aprobó y no se cobró, se le
+ * ofrece terminarla con un botón que dice cuánto va a pagar.
  */
 import { urlDelSitio } from "@/lib/correo.mjs";
 import { ejecutorDeSolicitudes } from "@/lib/solicitudes.mjs";
@@ -28,7 +29,7 @@ import {
 import { sobresDeCuenta } from "@/server/src/tcg-sobres.mjs";
 import { solaresPor, type ClaseDeSobre, type TipoDeFragmento } from "@/shared/tcg-fragmentos.mjs";
 
-import { cobrarOrden, cobroDeLaOrden, crearOrden, ErrorDePaypal, pasarela, verCobro, type Cobro, type Pasarela } from "./paypal";
+import { cobrarOrden, crearOrden, ErrorDePaypal, pasarela, venta, verCobro, verOrden, type Cobro, type Pasarela } from "./paypal";
 
 export type Saldo = { lunar: number; solar: number };
 export type SobreCerrado = { id: string; clase: ClaseDeSobre };
@@ -39,7 +40,7 @@ export type Compra = {
   fragmentos: number;
   carta: "epica" | "legendaria" | null;
   sobres: number;
-  estado: "creada" | "cobrando" | "pendiente" | "pagada" | "revertida";
+  estado: "creada" | "cobrando" | "sin_cobrar" | "descartada" | "pendiente" | "pagada" | "revertida";
   captura: string | null;
   creada: number;
   pagada: number | null;
@@ -54,12 +55,15 @@ export type EstadoDeTienda = {
   lunaresDeHoy: number;
   sobres: SobreCerrado[];
   venta: Pasarela;
+  /** Las que el comprador tiene que saber cómo van: sin confirmar, sin cobrar, en revisión, recién llegadas o que no se completaron. */
   enElAire: CompraVisible[];
 };
 
 const DIA_MS = 24 * 60 * 60 * 1000;
 /** PayPal puede retener un pago varios días; pasado un mes lo mira una persona. */
 const REVISAR_DIAS = 30;
+/** Quien pagó en PayPal y no pudo volver (otro navegador, sin red) lo encuentra en la tienda durante este tiempo. */
+const RECIENTES_DIAS = 1;
 
 const visible = ({ orden, centavos, fragmentos, carta, sobres, estado }: Compra): CompraVisible => ({ orden, centavos, fragmentos, carta, sobres, estado });
 
@@ -67,10 +71,10 @@ const visible = ({ orden, centavos, fragmentos, carta, sobres, estado }: Compra)
 export async function estadoDeTienda(cuenta: string, { revisar = false } = {}): Promise<EstadoDeTienda> {
   const e = await ejecutorDeSolicitudes();
   await completarCanjes(e, cuenta);
-  const abiertas = (await comprasEnElAire(e, cuenta, Date.now() - REVISAR_DIAS * DIA_MS)) as Compra[];
+  const abiertas = (await comprasEnElAire(e, cuenta, { desde: Date.now() - REVISAR_DIAS * DIA_MS, recientes: Date.now() - RECIENTES_DIAS * DIA_MS })) as Compra[];
   const enElAire = await Promise.all(
     abiertas.map((compra) =>
-      revisar
+      revisar && compra.estado !== "revertida"
         ? // PayPal caído no deja a nadie sin ver su tienda: se enseña como está y se vuelve a mirar en la próxima visita.
           revisarCompra(compra).catch((error: Error) => {
             console.warn(`[game] tienda: no se pudo revisar ${compra.orden}: ${error.message}`);
@@ -83,8 +87,8 @@ export async function estadoDeTienda(cuenta: string, { revisar = false } = {}): 
     saldo: await saldoDe(e, cuenta),
     lunaresDeHoy: await lunaresDeHoy(e, cuenta),
     sobres: (await sobresDeCuenta(e, cuenta)) as SobreCerrado[],
-    venta: pasarela(),
-    enElAire: enElAire.filter((c) => c.estado !== "revertida").map(visible),
+    venta: venta(),
+    enElAire: enElAire.filter((c) => c.estado !== "creada" && c.estado !== "descartada").map(visible),
   };
 }
 
@@ -131,12 +135,36 @@ export async function revisarCompra(compra: Compra): Promise<Compra> {
   if (compra.autor || pasarela() === "apagada") {
     return compra;
   }
-  const cobro = compra.captura ? await verCobro(compra.captura) : await cobroDeLaOrden(compra.orden);
-  return cobro ? aplicar(compra, cobro) : compra;
+  if (compra.captura) {
+    return aplicar(compra, await verCobro(compra.captura));
+  }
+  const e = await ejecutorDeSolicitudes();
+  let orden: Awaited<ReturnType<typeof verOrden>>;
+  try {
+    orden = await verOrden(compra.orden);
+  } catch (error) {
+    if (!(error instanceof ErrorDePaypal) || error.status !== 404) {
+      throw error;
+    }
+    // Caducó sin cobrarse. Si el comprador llegó a volver, se le cuenta; si solo la dejó a medias, no hay nada que contar.
+    if (compra.estado !== "creada") {
+      return (await revertirCompra(e, compra.orden)) as Compra;
+    }
+    await marcarCompra(e, compra.orden, { estado: "descartada" });
+    return (await leerCompra(e, compra.orden)) as Compra;
+  }
+  if (orden.cobro) {
+    return aplicar(compra, orden.cobro);
+  }
+  if (compra.estado === "creada" || compra.estado === "cobrando" || compra.estado === "sin_cobrar") {
+    await marcarCompra(e, compra.orden, { estado: orden.aprobada ? "sin_cobrar" : "creada" });
+    return (await leerCompra(e, compra.orden)) as Compra;
+  }
+  return compra;
 }
 
-/** Por qué no se cobró: `sin_aprobar`, volvió sin pagar; `rechazada`, su banco o PayPal dijo que no; `caducada`, la orden ya no existe. */
-export type NoCobrada = "sin_aprobar" | "rechazada" | "caducada";
+/** Por qué no se cobró: `sin_aprobar`, volvió sin pagar; `rechazada`, su banco o PayPal dijo que no; `caducada`, la orden ya no existe; `cerrada`, ya no hay con qué cobrar. */
+export type NoCobrada = "sin_aprobar" | "rechazada" | "caducada" | "cerrada";
 const SIN_APROBAR = ["ORDER_NOT_APPROVED", "PAYER_ACTION_REQUIRED"];
 const DEL_COMPRADOR = [
   "INSTRUMENT_DECLINED",
@@ -183,6 +211,9 @@ export async function terminarCompra(cuenta: string, orden: string): Promise<Com
   if (compra.captura) {
     return visible(await revisarCompra(compra));
   }
+  if (pasarela() === "apagada" && compra.estado !== "cobrando") {
+    return "cerrada";
+  }
   // Antes de pedir el dinero: si se corta aquí, queda anotado que hay que preguntar cómo acabó.
   await marcarCompra(e, orden, { estado: "cobrando" });
   let cobro: Cobro | null;
@@ -193,7 +224,8 @@ export async function terminarCompra(cuenta: string, orden: string): Promise<Com
     if (!motivo) {
       throw error;
     }
-    await marcarCompra(e, orden, { estado: "creada" });
+    // Rechazada o caducada ya no se vuelve a ofrecer, pero si regresa de PayPal con otra forma de pago se intenta de nuevo.
+    await marcarCompra(e, orden, { estado: motivo === "sin_aprobar" ? "creada" : "descartada" });
     return motivo;
   }
   if (!cobro) {
@@ -209,6 +241,10 @@ export async function terminarCompra(cuenta: string, orden: string): Promise<Com
 export async function atenderAviso(texto: string): Promise<number> {
   const ids = [...new Set(texto.match(/[0-9A-Z]{10,36}/g) ?? [])].slice(0, 40);
   const compras = (await comprasCon(await ejecutorDeSolicitudes(), ids)) as Compra[];
+  if (pasarela() === "apagada" && compras.some((c) => !c.autor)) {
+    // Con un error, PayPal repite el aviso durante unos días: da tiempo a volver a poner las credenciales.
+    throw new Error("llegó un aviso de una compra nuestra y no hay credenciales para preguntar por ella");
+  }
   for (const compra of compras) {
     await revisarCompra(compra);
   }

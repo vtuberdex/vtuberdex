@@ -24,6 +24,7 @@ let pedidos: { metodo: string; ruta: string; cuerpo: string; repetible: string |
 /** Lo que falla en PayPal: el código de un 422 al cobrar, o el corte de la respuesta (cobrado o no). */
 let falla: { cobrar?: string; estado?: string; corte?: "antes" | "despues" | "todo" };
 let turno = 0;
+let creadas = 0;
 
 const representar = (id: string, o: Orden) => ({
   id,
@@ -37,9 +38,10 @@ const no = (status: number, issue: string) => Response.json({ name: "X", details
 beforeEach(() => {
   h.e = ejecutorSqlite(new DatabaseSync(":memory:"));
   ordenes = new Map();
+  creadas = 0;
   pedidos = [];
   falla = {};
-  for (const clave of ["__vtdPaypal", "__vtdTcgComprar", "__vtdTcgAvisos"]) {
+  for (const clave of ["__vtdPaypal", "__vtdTcgComprar", "__vtdTcgConsultar", "__vtdTcgAvisos"]) {
     const g = globalThis as Record<string, unknown>;
     if (g[clave] instanceof Map) {
       g[clave].clear();
@@ -65,7 +67,7 @@ beforeEach(() => {
     expect(cabeceras.get("authorization")).toBe("Bearer pase");
     pedidos.push({ metodo: opciones.method ?? "GET", ruta, cuerpo: String(opciones.body ?? ""), repetible: cabeceras.get("paypal-request-id") });
     if (ruta === "/v2/checkout/orders") {
-      const id = `ORDEN${String(ordenes.size + 1).padStart(12, "0")}`;
+      const id = `ORDEN${String(++creadas).padStart(12, "0")}`;
       ordenes.set(id, { valor: JSON.parse(String(opciones.body)).purchase_units[0].amount.value, aprobada: false });
       return Response.json(representar(id, ordenes.get(id)!));
     }
@@ -243,9 +245,57 @@ describe("comprar", () => {
     falla.corte = "antes";
     expect((await ana.usar({ cobrar: id })).status).toBe(503);
     falla = {};
-    expect(await ana.ver()).toMatchObject({ saldo: { solar: 0 }, enElAire: [{ orden: id, estado: "cobrando" }] });
+    expect(await ana.ver()).toMatchObject({ saldo: { solar: 0 }, enElAire: [{ orden: id, estado: "sin_cobrar" }] });
     expect(ordenes.get(id)!.captura).toBeUndefined();
     expect((await ana.usar({ cobrar: id })).datos.compra.estado).toBe("pagada");
+  });
+
+  test("quien aprobó el pago y no pudo volver lo encuentra en la tienda; si caduca, se le dice que no llegó", async () => {
+    const ana = await jugador();
+    const id = await pagada(ana, 500);
+    expect((await ana.ver()).enElAire).toMatchObject([{ orden: id, estado: "sin_cobrar" }]);
+    expect(cobros()).toBe(0);
+    ordenes.delete(id);
+    expect((await ana.ver()).enElAire).toMatchObject([{ orden: id, estado: "revertida" }]);
+    // Ya cerrada, no se vuelve a preguntar por ella.
+    const antes = pedidos.length;
+    expect((await ana.ver()).enElAire).toMatchObject([{ estado: "revertida" }]);
+    expect(pedidos.length).toBe(antes);
+    // Una que se dejó a medias sin pagar no es noticia.
+    const { datos } = await ana.usar(comprar(500));
+    ordenes.delete(datos.orden);
+    expect((await ana.ver()).enElAire).toHaveLength(1);
+    expect(((await leerCompra(h.e, datos.orden)) as { estado: string }).estado).toBe("descartada");
+  });
+
+  test("con la venta cerrada no se empieza otra, pero lo empezado se resuelve", async () => {
+    const ana = await jugador();
+    const id = await pagada(ana, 500);
+    vi.stubEnv("VTUBERDEX_TIENDA_CERRADA", "1");
+    expect((await ana.usar(comprar(500))).datos.error).toBe("sin_venta");
+    expect(await ana.ver()).toMatchObject({ venta: "apagada", enElAire: [{ orden: id, estado: "sin_cobrar" }] });
+    expect((await ana.usar({ cobrar: id })).datos).toMatchObject({ compra: { estado: "pagada" }, tienda: { saldo: { solar: 500 } } });
+  });
+
+  test("sin credenciales no se cobra nada y se dice", async () => {
+    const ana = await jugador();
+    const id = await pagada(ana, 500);
+    vi.stubEnv("VTUBERDEX_PAYPAL_SECRETO", "");
+    expect(await ana.usar({ cobrar: id })).toMatchObject({ status: 409, datos: { error: "cerrada" } });
+    vi.stubEnv("VTUBERDEX_PAYPAL_SECRETO", "secreto");
+    expect((await ana.usar({ cobrar: id })).datos.compra.estado).toBe("pagada");
+  });
+
+  test("preguntar sin parar deja de molestar a PayPal, sin esconder la tienda", async () => {
+    const ana = await jugador();
+    const id = await pagada(ana, 500);
+    for (let i = 0; i < 40; i++) {
+      await ana.ver();
+    }
+    const antes = pedidos.length;
+    expect((await ana.ver()).enElAire).toMatchObject([{ orden: id, estado: "sin_cobrar" }]);
+    expect((await ana.usar({ cobrar: id })).status).toBe(429);
+    expect(pedidos.length).toBe(antes);
   });
 
   test("un cobro por otro importe o en otra moneda no se entrega y avisa", async () => {
@@ -288,6 +338,21 @@ describe("avisos de PayPal", () => {
     expect(t.saldo.solar).toBe(-500);
     expect(clases(t)).toEqual(["solar"]);
     expect(((await leerCompra(h.e, id)) as { estado: string }).estado).toBe("revertida");
+  });
+
+  test("con la venta cerrada una devolución se descuenta igual; sin credenciales, PayPal repite el aviso", async () => {
+    const ana = await jugador();
+    const id = await pagada(ana, 500);
+    await ana.usar({ cobrar: id });
+    const cobro = ordenes.get(id)!.captura!;
+    cobro.status = "REFUNDED";
+    vi.stubEnv("VTUBERDEX_PAYPAL_CLIENTE", "");
+    expect((await aviso({ id: cobro.id })).status).toBe(503);
+    expect((await aviso({ hola: "NADAQUEVER00000001" })).status).toBe(200);
+    vi.stubEnv("VTUBERDEX_PAYPAL_CLIENTE", "cliente");
+    vi.stubEnv("VTUBERDEX_TIENDA_CERRADA", "1");
+    expect((await aviso({ id: cobro.id })).status).toBe(200);
+    expect((await ana.ver()).saldo.solar).toBe(0);
   });
 
   test("un aviso inventado no hace nada, y si PayPal no contesta se pide que lo repita", async () => {

@@ -542,9 +542,9 @@ function rutasDeSolicitudes({ router, db, imageRoot, solicitudes, requireAdmin }
   router.post("/admin/tcg/codigos", requireAdmin, tcg((req) => crearCodigo(solicitudes, db, req.body, req.user.username)));
   router.delete("/admin/tcg/codigos/:codigo", requireAdmin, tcg((req) => cerrarCodigo(solicitudes, req.params.codigo)));
   // PayPal solo vive en Next: desde aquí se registran y se deshacen pagos, no se revisan.
-  router.get("/admin/tcg/tienda", requireAdmin, tcg(async () => ({ ...(await comprasParaAdmin(solicitudes, db)), venta: "apagada" })));
-  router.post("/admin/tcg/tienda", requireAdmin, tcg(async (req) => ({ ...(await registrarPago(solicitudes, db, req.body, req.user.username)), venta: "apagada" })));
-  router.delete("/admin/tcg/tienda/:orden", requireAdmin, tcg(async (req) => ({ ...(await deshacerCompra(solicitudes, db, req.params.orden)), venta: "apagada" })));
+  router.get("/admin/tcg/tienda", requireAdmin, tcg(async () => ({ ...(await comprasParaAdmin(solicitudes, db)), venta: "apagada", cerrada: true })));
+  router.post("/admin/tcg/tienda", requireAdmin, tcg(async (req) => ({ ...(await registrarPago(solicitudes, db, req.body, req.user.username)), venta: "apagada", cerrada: true })));
+  router.delete("/admin/tcg/tienda/:orden", requireAdmin, tcg(async (req) => ({ ...(await deshacerCompra(solicitudes, db, req.params.orden)), venta: "apagada", cerrada: true })));
   router.get("/admin/tcg/destacadas", requireAdmin, tcg(() => destacadasParaAdmin(solicitudes, db)));
   router.put("/admin/tcg/destacadas/:semana", requireAdmin, tcg((req) => ponerDestacada(solicitudes, db, req.params.semana, req.body, req.user.username)));
   router.get("/admin/tcg/metas", requireAdmin, tcg(() => metasParaAdmin(solicitudes)));

@@ -35,7 +35,7 @@ import { comprasParaAdmin, deshacerCompra, leerCompra, registrarPago } from "../
 import { metasParaAdmin, ponerEvento, ponerMisiones, quitarEvento } from "../../../../server/src/tcg-metas.mjs";
 
 import { cargarFichasTcg } from "../../../game/_servidor/fichas";
-import { pasarela } from "../../../game/_servidor/paypal";
+import { pasarela, venta } from "../../../game/_servidor/paypal";
 import { revisarCompra } from "../../../game/_servidor/tienda";
 
 import { respuestaInterna } from "./respuestas.js";
@@ -114,7 +114,7 @@ export async function crearCodigoRuta(request, usuario) {
 /** `DELETE /api/admin/tcg/codigos/:codigo` — deja de valer; lo canjeado se queda. */
 export const cerrarCodigoRuta = (codigo) => responder((e) => cerrarCodigo(e, codigo), "cerrar codigo");
 
-const conVenta = async (datos) => ({ ...(await datos), venta: pasarela() });
+const conVenta = async (datos) => ({ ...(await datos), venta: pasarela(), cerrada: venta() === "apagada" });
 
 /** `GET /api/admin/tcg/tienda` — las compras de fragmentos solares. */
 export const tiendaTcgRuta = () => responder(async (e) => conVenta(comprasParaAdmin(e, await dbConDiario())), "tienda");

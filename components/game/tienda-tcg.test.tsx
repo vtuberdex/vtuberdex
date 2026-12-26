@@ -20,6 +20,7 @@ beforeEach(() => {
   respuestas = [];
   pedidos.length = 0;
   sessionStorage.clear();
+  localStorage.clear();
   window.history.replaceState(null, "", "/game/tienda");
   vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("reduce"), addEventListener() {}, removeEventListener() {} }));
   vi.stubGlobal("fetch", async (_ruta: string, init: RequestInit) => {
@@ -98,20 +99,61 @@ test("al volver de PayPal termina la compra una vez, enseña lo recibido y limpi
 test("un pago sin confirmar se puede volver a comprobar; uno cancelado dice que no se cobró", async () => {
   tienda = { ...tienda, enElAire: [compra({ estado: "cobrando" })] };
   window.history.replaceState(null, "", "/game/tienda?pago=cancelado&token=ORDEN-2");
-  respuestas = [() => Response.json({ compra: compra({ estado: "pendiente" }), tienda: { ...tienda, enElAire: [compra({ estado: "pendiente" })] } })];
   render(<TiendaTcg />);
   expect(await screen.findByText("Saliste de PayPal sin pagar. No se te cobró nada.")).toBeTruthy();
+  tienda = { ...tienda, enElAire: [compra({ estado: "pendiente" })] };
   await act(async () => {
-    fireEvent.click(await screen.findByRole("button", { name: "Comprobar el pago" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Comprobar otra vez" }));
   });
-  expect(pedidos).toEqual([{ cobrar: "ORDEN-1" }]);
   expect(await screen.findByText(/PayPal tiene en revisión tu pago de 10 USD/)).toBeTruthy();
+  // Mirar cómo va no pide el dinero.
+  expect(pedidos).toEqual([]);
+});
+
+test("un pago aprobado y sin cobrar solo se cobra con el botón que dice cuánto es", async () => {
+  tienda = { ...tienda, enElAire: [compra({ estado: "sin_cobrar" })] };
+  respuestas = [() => Response.json({ compra: compra(), tienda: { ...tienda, enElAire: [] } })];
+  render(<TiendaTcg />);
+  const boton = await screen.findByRole("button", { name: "Pagar 10 USD ahora" });
+  expect(pedidos).toEqual([]);
+  fireEvent.click(boton);
+  expect(await screen.findByText("Recibiste 1.000 fragmentos solares")).toBeTruthy();
+  expect(pedidos).toEqual([{ cobrar: "ORDEN-1" }]);
+});
+
+test("un pago que no llegó se cuenta una vez: al cerrarlo no vuelve a salir", async () => {
+  tienda = { ...tienda, enElAire: [compra({ estado: "revertida" })] };
+  const { unmount } = render(<TiendaTcg />);
+  fireEvent.click(await screen.findByRole("button", { name: "Entendido" }));
+  expect(screen.queryByText(/no llegaron fragmentos/)).toBeNull();
+  unmount();
+  render(<TiendaTcg />);
+  await screen.findByRole("button", { name: "Cambiar 100 por un sobre" });
+  expect(screen.queryByText(/no llegaron fragmentos/)).toBeNull();
+});
+
+test("al volver de PayPal sin sesión o sin red, la compra no se pierde", async () => {
+  const vuelta = "?pago=vuelta&token=ORDEN-1";
+  window.history.replaceState(null, "", `/game/tienda${vuelta}`);
+  respuestas = [() => Response.json({ detail: "Entra con tu ficha." }, { status: 401 })];
+  const { unmount } = render(<TiendaTcg />);
+  expect(await screen.findByText("Entra para terminar tu compra")).toBeTruthy();
+  expect(window.location.search).toBe(vuelta);
+  unmount();
+  respuestas = [
+    () => {
+      throw new TypeError("Failed to fetch");
+    },
+  ];
+  render(<TiendaTcg />);
+  expect((await screen.findByRole("alert")).textContent).toContain("Recarga esta página para terminarlo");
+  expect(window.location.search).toBe(vuelta);
 });
 
 test("con la venta cerrada los lunares siguen sirviendo y no se enseña la compra", async () => {
   tienda = { ...tienda, venta: "apagada" };
   render(<TiendaTcg />);
-  expect(await screen.findByText("La venta todavía no está abierta.")).toBeTruthy();
+  expect(await screen.findByText("La venta no está abierta por ahora.")).toBeTruthy();
   expect(screen.queryByRole("slider")).toBeNull();
   expect((screen.getByRole("button", { name: "Cambiar 100 por un sobre" }) as HTMLButtonElement).disabled).toBe(false);
 });
