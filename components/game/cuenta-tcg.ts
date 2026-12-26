@@ -15,16 +15,19 @@ import type { DraftEnMenu } from "@/app/game/_servidor/draft";
 import type { FinDeGuerra, GuerraDeLaSemana } from "@/app/game/_servidor/guerra";
 import type { JefeDeLaSemana } from "@/app/game/_servidor/jefe";
 import type { Cierre, EnTemporada } from "@/app/game/_servidor/temporadas";
+import type { Saldo, SobreCerrado } from "@/app/game/_servidor/tienda";
 import type { Progreso } from "@/lib/tcg/misiones";
 import type { DefCarta } from "@/lib/tcg/tipos";
 import { CLAVE_MAZO, leerMazo, mazoVacio, type MazoGuardado } from "@/lib/tcg/mazo-guardado";
 import { CLAVE_VINCULO, leerVinculo, reconciliar, type MazoRemoto } from "@/lib/tcg/mazos-cuenta";
 
 export type CuentaTcg = { nombre: string; slug: string };
+/** `venta`: si la tienda vende solares ahora. */
+export type FragmentosEnMenu = Saldo & { venta: boolean };
 /** Lo que responde `/api/game/cuenta`; un invitado solo trae `cuenta: null`. */
 /** Un título que acaba de conseguir fuera de un duelo. */
 export type TituloNuevo = { titulo: string; sobre: boolean };
-export type RespuestaDeCuenta = { cuenta: CuentaTcg | null; mazos: MazoRemoto[]; coleccion?: Coleccion; sobres?: string[]; progreso?: Progreso; temporada?: EnTemporada; cierre?: Cierre; logros?: TituloNuevo[]; jefe?: JefeDeLaSemana | null; guerra?: GuerraDeLaSemana | null; finDeGuerra?: FinDeGuerra; draft?: DraftEnMenu; copa?: CopaEnMenu | null; destacada?: DefCarta | null; tutorial?: boolean };
+export type RespuestaDeCuenta = { cuenta: CuentaTcg | null; mazos: MazoRemoto[]; coleccion?: Coleccion; sobres?: SobreCerrado[]; fragmentos?: FragmentosEnMenu; progreso?: Progreso; temporada?: EnTemporada; cierre?: Cierre; logros?: TituloNuevo[]; jefe?: JefeDeLaSemana | null; guerra?: GuerraDeLaSemana | null; finDeGuerra?: FinDeGuerra; draft?: DraftEnMenu; copa?: CopaEnMenu | null; destacada?: DefCarta | null; tutorial?: boolean };
 type Guardado = "si" | "guardando" | "error";
 
 /** Dónde guarda la pestaña la partida online en curso, para volver a ella al recargar. */
@@ -80,8 +83,9 @@ export function useCuentaTcg() {
   const [mazos, setMazos] = useState<MazoRemoto[]>([]);
   /** Copias que tiene de cada carta (`null` = invitado). */
   const [coleccion, setColeccion] = useState<Coleccion | null>(null);
-  /** Ids de los sobres sin abrir. */
-  const [sobres, setSobres] = useState<string[]>([]);
+  /** Los sobres sin abrir. */
+  const [sobres, setSobres] = useState<SobreCerrado[]>([]);
+  const [fragmentos, setFragmentos] = useState<FragmentosEnMenu | null>(null);
   /** Misiones, racha y evento (`null` = invitado). */
   const [progreso, setProgreso] = useState<Progreso | null>(null);
   const [temporada, setTemporada] = useState<EnTemporada | null>(null);
@@ -188,6 +192,7 @@ export function useCuentaTcg() {
         setMazos(r.mazos);
         setColeccion(r.coleccion ?? null);
         setSobres(r.sobres ?? []);
+        setFragmentos(r.fragmentos ?? null);
         setProgreso(r.progreso ?? null);
         setTemporada(r.temporada ?? null);
         setTutorial(r.tutorial ?? false);
@@ -277,6 +282,7 @@ export function useCuentaTcg() {
     setMazos([]);
     setColeccion(null);
     setSobres([]);
+    setFragmentos(null);
     setProgreso(null);
     setTemporada(null);
     setCierre(null);
@@ -297,6 +303,7 @@ export function useCuentaTcg() {
     if (r?.cuenta) {
       setColeccion(r.coleccion ?? null);
       setSobres(r.sobres ?? []);
+      setFragmentos(r.fragmentos ?? null);
       setProgreso(r.progreso ?? null);
       setTemporada(r.temporada ?? null);
       setTutorial(r.tutorial ?? false);
@@ -311,5 +318,5 @@ export function useCuentaTcg() {
     }
   }, []);
 
-  return { cuenta, mazos, coleccion, sobres, progreso, temporada, cierre, titulos, jefe, guerra, finDeGuerra, draft, copa, destacada, tutorial, refrescar, abierto, activo, guardado, error, guardar, elegir, nuevo, borrar, salir };
+  return { cuenta, mazos, coleccion, sobres, fragmentos, progreso, temporada, cierre, titulos, jefe, guerra, finDeGuerra, draft, copa, destacada, tutorial, refrescar, abierto, activo, guardado, error, guardar, elegir, nuevo, borrar, salir };
 }

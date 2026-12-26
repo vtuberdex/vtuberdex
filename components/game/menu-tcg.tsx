@@ -31,6 +31,7 @@ import { Partida, type MazoPropio, type Online } from "./juego-tcg";
 import { AvisoDeGuerra, GuerraTcg } from "./guerra-tcg";
 import { CartelJefe } from "./jefe-tcg";
 import { MetasTcg } from "./metas-tcg";
+import { AccesoTienda } from "./tienda-tcg";
 
 type Modo = { tipo: "menu" } | { tipo: "aprender" } | { tipo: "ia"; mazo: MazoPropio | null; clave: number; nivel: NivelIa; rapida: boolean } | { tipo: "online"; online: Online };
 
@@ -82,7 +83,7 @@ export function JuegoTcg({
   const router = useRouter();
   const [modo, setModo] = useState<Modo>({ tipo: "menu" });
   const cuentaTcg = useCuentaTcg();
-  const { cuenta, coleccion, sobres, progreso, temporada, cierre, titulos, jefe, guerra, finDeGuerra, draft, copa, destacada, refrescar } = cuentaTcg;
+  const { cuenta, coleccion, sobres, fragmentos, progreso, temporada, cierre, titulos, jefe, guerra, finDeGuerra, draft, copa, destacada, refrescar } = cuentaTcg;
   // Lo que un invitado tenga guardado en el navegador no se juega: solo cuentan las cartas de una colección.
   const mazo = cuenta ? (cuentaTcg.abierto?.mazo ?? null) : null;
   const [codigo, setCodigo] = useState("");
@@ -385,6 +386,7 @@ export function JuegoTcg({
               <span className="rounded-full bg-[#120b24] px-4 py-1.5 text-sm text-[#ffd27a]">Abrir</span>
             </Link>
           ) : null}
+          {fragmentos ? <AccesoTienda fragmentos={fragmentos} /> : null}
           {cuenta ? (
             <Link href="/game/sobres?codigo=" className="text-center text-sm text-[#c9bdf5] underline underline-offset-4 hover:text-white">
               ¿Te dieron un código en un directo? Canjéalo

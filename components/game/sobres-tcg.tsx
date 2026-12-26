@@ -14,8 +14,10 @@
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 
-import { CARTAS_POR_SOBRE, PARTE_DESTACADA, PROBABILIDADES, SOBRES_SIN_LEGENDARIA } from "@/lib/tcg/coleccion";
+import type { SobreCerrado } from "@/app/game/_servidor/tienda";
+import { PARTE_DESTACADA, SOBRES, SOBRES_SIN_LEGENDARIA } from "@/lib/tcg/coleccion";
 import type { DefCarta, Rareza } from "@/lib/tcg/tipos";
+import { FRAGMENTOS_POR_SOBRE, type ClaseDeSobre } from "@/shared/tcg-fragmentos.mjs";
 
 import { animar, espera, sinMovimiento } from "./animar";
 import { CanjeTcg } from "./canje-tcg";
@@ -89,7 +91,8 @@ function Sobre({
   alRasgar,
   alCaer,
   destacada,
-}: Readonly<{ destacada: DefCarta | null; abrir: () => void; fase: Fase; nivel: number; alRasgar: (sobre: HTMLElement, p: number) => void; alCaer: (sobre: HTMLElement) => void }>) {
+  clase,
+}: Readonly<{ destacada: DefCarta | null; clase: ClaseDeSobre; abrir: () => void; fase: Fase; nivel: number; alRasgar: (sobre: HTMLElement, p: number) => void; alCaer: (sobre: HTMLElement) => void }>) {
   const ref = useRef<HTMLDivElement>(null);
   const p = useRef(0);
   const arrastre = useRef<{ x: number; p: number } | null>(null);
@@ -195,7 +198,7 @@ function Sobre({
         <div className="sbr-aura" aria-hidden="true" />
         <div className="sbr-haz" aria-hidden="true" />
         <div className="sbr-cuerpo">
-          <Papel destacada={destacada} />
+          <Papel destacada={destacada} clase={clase} />
           <svg className="sbr-grietas" viewBox="0 0 300 440" aria-hidden="true">
             {GRIETAS.map((d) => (
               <path key={d} d={d} pathLength={1} />
@@ -204,10 +207,10 @@ function Sobre({
         </div>
         <div className="sbr-rendija" aria-hidden="true" />
         <div className="sbr-tira sbr-suelta">
-          <Papel destacada={destacada} />
+          <Papel destacada={destacada} clase={clase} />
         </div>
         <div className="sbr-tira sbr-unida">
-          <Papel destacada={destacada} />
+          <Papel destacada={destacada} clase={clase} />
         </div>
       </div>
       {/* Oculto pero en su sitio: si se quitara, el sobre daría un salto al empezar a abrirse. */}
@@ -278,7 +281,9 @@ function codigoPendiente(): string | null {
 
 export function SobresTcg() {
   /** `undefined` = cargando, `null` = invitado. */
-  const [sobres, setSobres] = useState<string[] | null>();
+  const [sobres, setSobres] = useState<SobreCerrado[] | null>();
+  /** La clase del que se está abriendo: la lista ya no lo tiene. */
+  const [abierto, setAbierto] = useState<ClaseDeSobre>("estandar");
   const [jugador, setJugador] = useState("");
   const [destacada, setDestacada] = useState<DefCarta | null>(null);
   const [fase, setFase] = useState<Fase>("cerrado");
@@ -407,14 +412,15 @@ export function SobresTcg() {
   );
 
   const abrir = useCallback(async () => {
-    const id = sobres?.[0];
-    if (!id) {
+    const sobre = sobres?.[0];
+    if (!sobre) {
       return;
     }
     setError(null);
+    setAbierto(sobre.clase);
     setFase("abriendo");
     try {
-      const r = await pedirCuenta<{ cartas: Salida[]; sobres: string[] }>("POST", "/api/game/sobres", { id });
+      const r = await pedirCuenta<{ cartas: Salida[]; sobres: SobreCerrado[] }>("POST", "/api/game/sobres", { id: sobre.id });
       if (!vivo.current) {
         return;
       }
@@ -648,6 +654,7 @@ export function SobresTcg() {
   const quedan = sobres?.length ?? 0;
   const legendaria = salidas.find((s) => s.carta.rareza === "legendaria")?.carta;
   const luz = RAREZA[ORDEN[nivel]].color;
+  const clase = (fase === "cerrado" && sobres?.[0]?.clase) || abierto;
   return (
     <main className="sbr-escena" data-fase={fase} data-estelar={estelar !== null} style={{ "--luz": luz } as CSSProperties}>
       <div className="sbr-cono" aria-hidden="true" />
@@ -727,14 +734,22 @@ export function SobresTcg() {
             </div>
           </>
         ) : quedan || fase !== "cerrado" ? (
-          <Sobre key={ronda} abrir={() => void abrir()} fase={fase} nivel={nivel} alRasgar={alRasgar} alCaer={alCaer} destacada={destacada} />
+          <Sobre key={ronda} abrir={() => void abrir()} fase={fase} nivel={nivel} alRasgar={alRasgar} alCaer={alCaer} destacada={clase === "estandar" ? destacada : null} clase={clase} />
         ) : (
           <div className="sbr-vacio">
             <h1>No te quedan sobres</h1>
-            <p>Cada victoria te da uno, también contra la IA en Normal y Difícil.</p>
-            <Link href="/game" className="sbr-boton sbr-principal">
-              Buscar un Duelo Aleatorio
-            </Link>
+            <p>
+              Cada victoria te da uno, también contra la IA en Normal y Difícil. Y además suma fragmentos lunares: con {FRAGMENTOS_POR_SOBRE.lunar} te llevas
+              otro.
+            </p>
+            <div className="sbr-acciones">
+              <Link href="/game" className="sbr-boton sbr-principal">
+                Buscar un Duelo Aleatorio
+              </Link>
+              <Link href="/game/tienda" className="sbr-boton">
+                Ver mis fragmentos
+              </Link>
+            </div>
           </div>
         )}
         {error ? (
@@ -745,11 +760,17 @@ export function SobresTcg() {
       </div>
 
       <details className="sbr-detalle">
-        <summary>Qué trae un sobre</summary>
+        <summary>{clase === "solar" ? "Qué trae un sobre solar" : "Qué trae un sobre"}</summary>
         <p>
-          {CARTAS_POR_SOBRE} cartas distintas, al menos una Rara o mejor. Cada carta es{" "}
-          {ORDEN.map((r) => `${RAREZA[r].nombre} (${Math.round(PROBABILIDADES[r] * 100)} %)`).join(", ")}. Si pasas {SOBRES_SIN_LEGENDARIA}{" "}
-          sobres seguidos sin una Legendaria, el siguiente la trae seguro.
+          {SOBRES[clase].cartas === 1 ? (
+            `Una carta ${RAREZA[clase === "epica" ? "epica" : "legendaria"].nombre}: es el regalo de tu compra en la tienda.`
+          ) : (
+            <>
+              {SOBRES[clase].cartas} cartas distintas, al menos una Rara o mejor. Cada carta es{" "}
+              {ORDEN.map((r) => `${RAREZA[r].nombre} (${Math.round(SOBRES[clase].probabilidades[r] * 100)} %)`).join(", ")}. Si pasas {SOBRES_SIN_LEGENDARIA}{" "}
+              sobres seguidos sin una Legendaria, el siguiente la trae seguro.
+            </>
+          )}
           {destacada ? ` Esta semana, cada carta ${RAREZA[destacada.rareza].nombre} es ${destacada.nombre} una de cada ${1 / PARTE_DESTACADA} veces.` : ""} No salen cartas de las que ya tengas todas las copias que
           caben en un mazo.
         </p>
