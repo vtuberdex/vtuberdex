@@ -352,6 +352,17 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   `taller-tcg.tsx`): reciclar copias da brillos y con brillos se fabrica la carta que falta, desde su bolsillo del álbum. `tcg_taller` es un libro
   de movimientos (copias y brillos con signo): la colección es sobres abiertos + movimientos. Siempre quedan una copia y las que usa algún mazo. La
   petición lleva las copias que se ven, así que un doble toque no hace nada.
+- **Copia extra** (idea de Ritcher Code, mad, 2026-12-26; `lib/tcg/taller.ts`, `usarExtra` en `app/game/_servidor/album.ts`, `gastarExtra` en
+  `server/src/tcg-sobres.mjs`): de cada carta se juntan las que caben en un mazo y **una más** (la cuarta; la segunda de una Legendaria). Esa sirve para
+  mejorar la carta, una vez y para siempre, o se cambia por lunares (`LUNARES_POR_COPIA`). Mejorarla **solo cambia su aspecto** (mad, 2026-12-26):
+  `DefCarta.mejorada` es para dibujar y ninguna regla la mira. Cada fila de `tcg_extra` gasta una copia y lleva los lunares que dio (`NULL` = mejora), así que
+  cobrar y pagar son una sola escritura; `saldoDe` los suma. «Reciclar repetidas» no toca las de una carta que se puede mejorar. En una partida,
+  `Jugador.mejoradas` dice cuáles; al rival solo le llegan las que están a la vista (`vistaDe`).
+- **Cartas de evento** (mad, 2026-12-26; `tcg_arma.evento`, `validarEvento` en `shared/tcg-habilidades.mjs`, `eventos-tcg.tsx`): una carta creada en el
+  mantenedor puede llevar primer y último día (de Chile). Lleva el marco negro y rojo (`MARCO_EVENTO`) y solo se consigue esos días, en sobres o
+  fabricándola: 1 de cada 4 veces dentro de su rareza (`PARTE_DE_EVENTO`), repartida entre las activas. Antes de empezar no sale del servidor
+  (`cargarApoyoTcg` la quita); al terminar, quien la tiene la sigue jugando y a los demás no les queda un hueco imposible en el álbum. No entra en los mazos
+  al azar ni prestados (`armarMazo`). Una carta de diseño editada (`reemplaza`) no puede ser de evento.
 - **Logros y títulos** (`lib/tcg/logros.ts`, `app/game/_servidor/logros.ts`, `server/src/tcg-adornos.mjs`, sección del perfil): 21 metas para siempre,
   calculadas de lo ya anotado; `tcg_logro` guarda solo cuándo se consiguió cada una, para celebrarla una vez y que no se pierda. Todas dan un título
   (sin género: lo lleva cualquiera) y las que llevan `sobre`, además, un sobre `logro:<id>`. El título puesto va en `tcg_adorno`, junto al nombre en el
