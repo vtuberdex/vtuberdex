@@ -35,6 +35,7 @@ import {
   TIPOS_CREABLES,
   motivoHabilidadDeEscenario,
 } from "@/shared/tcg-habilidades.mjs";
+import { diaDe, fechaLarga, sumarDias } from "@/shared/tcg-dias.mjs";
 import {
   ApiError,
   api,
@@ -55,8 +56,9 @@ import {
   type CartaCreada,
   type FichaTcg,
 } from "@/lib/tcg/cartas";
+import { PARTE_DE_EVENTO } from "@/lib/tcg/coleccion";
 import { madresDe } from "@/lib/tcg/facciones";
-import type { DefCarta, Efecto, Habilidad } from "@/lib/tcg/tipos";
+import type { DefCarta, Efecto, FechasDeEvento, Habilidad } from "@/lib/tcg/tipos";
 import type { FactionRow, VtuberCard } from "@/lib/types";
 
 import { ControlesDeEncuadre } from "./encuadre-dibujo";
@@ -86,6 +88,7 @@ export const ARMA_VACIA: ArmaTcgBorrador = {
   portadorNombre: null,
   facciones: [],
   encuadre: null,
+  evento: null,
 };
 
 /** Con qué nace cada tipo: lo mínimo para que la vista previa ya muestre una carta jugable. */
@@ -143,6 +146,7 @@ const borradorDeArma = (a: ArmaTcgAdmin): ArmaTcgBorrador => ({
   portadorNombre: a.portadorNombre,
   facciones: a.facciones ?? [],
   encuadre: a.encuadre ?? null,
+  evento: a.evento ?? null,
   reemplaza: a.reemplaza ?? null,
 });
 
@@ -403,6 +407,7 @@ export function ArmasTcg({
                       {a.nombre}
                     </p>
                     <p className="text-xs text-dex-ink/80">{resumenDe(a, factions)}</p>
+                    {a.evento && <p className="text-xs font-semibold text-red-300">{estadoDelEvento(a.evento)}</p>}
                     {tipoDe(a) === "arma" && a.portador && (
                       <p className="text-xs text-dex-muted">Solo para {a.portadorNombre ?? a.portador}</p>
                     )}
@@ -526,6 +531,14 @@ export function ArmasTcg({
   );
 }
 
+/** Si una carta de evento ya se puede conseguir hoy. */
+export function estadoDelEvento({ desde, hasta }: FechasDeEvento, hoy = diaDe(Date.now())): string {
+  if (hoy < desde) {
+    return `Evento: empieza el ${fechaLarga(desde)}`;
+  }
+  return hoy > hasta ? `Evento: terminó el ${fechaLarga(hasta)}` : `Evento: se consigue hasta el ${fechaLarga(hasta)}`;
+}
+
 /** Una línea con lo que hace la carta, según su tipo. */
 function resumenDe(a: ArmaTcgAdmin, factions: FactionRow[]): string {
   const tipo = tipoDe(a);
@@ -613,10 +626,10 @@ function EditorArma({
   );
   const avisos = previa ? avisosDeBalance(previa) : [];
 
-  /** Al cambiar de tipo (solo en una carta nueva) se conserva lo común: nombre, Coste y rareza. */
+  /** Al cambiar de tipo (solo en una carta nueva) se conserva lo común: nombre, Coste, rareza y fechas de evento. */
   const cambiarTipo = (nuevo: TipoCartaCreada) => {
     const base = VACIA_POR_TIPO[nuevo];
-    setB({ ...base, nombre: b.nombre, coste: b.coste, rareza: nuevo === "vtuber" ? base.rareza : b.rareza || base.rareza, claves: b.claves });
+    setB({ ...base, nombre: b.nombre, coste: b.coste, rareza: nuevo === "vtuber" ? base.rareza : b.rareza || base.rareza, claves: b.claves, evento: b.evento });
   };
 
   const ponerArte = async (obtener: () => Promise<Blob>) => {
@@ -854,6 +867,46 @@ function EditorArma({
             </ul>
           )}
         </fieldset>
+
+        {!b.reemplaza && (
+          <fieldset className="space-y-2">
+            <legend className="text-xs uppercase tracking-[0.14em] text-dex-muted">Evento</legend>
+            <label className="flex items-center gap-2 text-sm text-dex-ink">
+              <input
+                type="checkbox"
+                checked={Boolean(b.evento)}
+                onChange={(ev) => {
+                  const hoy = diaDe(Date.now());
+                  setB({ ...b, evento: ev.target.checked ? { desde: hoy, hasta: sumarDias(hoy, 13) } : null });
+                }}
+              />
+              Es una carta de evento
+            </label>
+            {b.evento && (
+              <>
+                <div className="flex flex-wrap gap-2">
+                  {(["desde", "hasta"] as const).map((campo) => (
+                    <label key={campo} className="text-[11px] text-dex-muted">
+                      {campo === "desde" ? "Primer día" : "Último día"}
+                      <input
+                        type="date"
+                        required
+                        className={inputClass}
+                        min={campo === "hasta" ? b.evento?.desde : undefined}
+                        value={b.evento?.[campo]}
+                        onChange={(ev) => setB({ ...b, evento: { ...(b.evento as FechasDeEvento), [campo]: ev.target.value } })}
+                      />
+                    </label>
+                  ))}
+                </div>
+                <p className="text-xs text-dex-muted">
+                  Lleva el marco negro y rojo. Solo se consigue esos días, en los sobres o fabricándola (hora de Chile), y dentro de su rareza sale una de
+                  cada {1 / PARTE_DE_EVENTO} veces. Antes del primer día nadie la ve. Quien la consiga se la queda y la puede jugar siempre.
+                </p>
+              </>
+            )}
+          </fieldset>
+        )}
 
         {tipo === "vtuber" && (
           <fieldset className="space-y-2">

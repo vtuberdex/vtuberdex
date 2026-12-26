@@ -588,6 +588,8 @@ export interface ArmaTcgAdmin {
    * fija al crearla; `null` o ausente = carta nueva.
    */
   reemplaza?: string | null;
+  /** Carta de evento: primer y último día (`AAAA-MM-DD`, de Chile) en que se consigue; `null` o ausente = siempre. */
+  evento?: { desde: string; hasta: string } | null;
   /** URL del arte (con versión) o `null`. */
   imagen: string | null;
   actualizado: string;
