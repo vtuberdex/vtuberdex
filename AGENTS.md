@@ -357,7 +357,7 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   mejorar la carta, una vez y para siempre, o se cambia por lunares (`LUNARES_POR_COPIA`). Mejorarla **solo cambia su aspecto** (mad, 2026-12-26):
   `DefCarta.mejorada` es para dibujar y ninguna regla la mira. Cada fila de `tcg_extra` gasta una copia y lleva los lunares que dio (`NULL` = mejora), así que
   cobrar y pagar son una sola escritura; `saldoDe` los suma. «Reciclar repetidas» no toca las de una carta que se puede mejorar. En una partida,
-  `Jugador.mejoradas` dice cuáles; al rival solo le llegan las que están a la vista (`vistaDe`).
+  `Estado.mejoradas` lleva el `uid` de cada una, así que el acabado va con la carta aunque cambie de manos; a cada quien solo le llegan las que ve (`vistaDe`).
 - **Cartas de evento** (mad, 2026-12-26; `tcg_arma.evento`, `validarEvento` en `shared/tcg-habilidades.mjs`, `eventos-tcg.tsx`): una carta creada en el
   mantenedor puede llevar primer y último día (de Chile). Lleva el marco negro y rojo (`MARCO_EVENTO`) y solo se consigue esos días, en sobres o
   fabricándola: 1 de cada 4 veces dentro de su rareza (`PARTE_DE_EVENTO`), repartida entre las activas. Antes de estrenarse no sale del servidor

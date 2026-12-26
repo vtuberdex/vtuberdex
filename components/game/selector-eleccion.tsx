@@ -18,7 +18,7 @@ import { imagenesDeCarta } from "./imagenes";
 function MiniCarta({ estado, carta, ancho = 112 }: { estado: Estado; carta: CartaEnJuego; ancho?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [, setCargadas] = useState(0);
-  const def = defParaDibujar(estado, carta.def, carta.dueno);
+  const def = defParaDibujar(estado, carta.def, carta.uid);
   useEffect(() => {
     const c = ref.current;
     if (!c) {

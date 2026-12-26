@@ -14,7 +14,7 @@ import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "
 
 import { explicaciones } from "@/lib/tcg/palabras-clave";
 import { NOMBRE_TIPO, type DefCarta } from "@/lib/tcg/tipos";
-import { fechaLarga } from "@/shared/tcg-dias.mjs";
+import { diaDe, fechaLarga } from "@/shared/tcg-dias.mjs";
 
 import { ALTO, ANCHO, dibujarCarta } from "./dibujar-carta";
 import { descargarCartaPng } from "./exportar-carta";
@@ -29,6 +29,8 @@ export type AccionCarta = {
 };
 
 /** Resolución del lienzo: la de la pantalla (2× o 3×), para que la letra no se vea borrosa. */
+const yaPaso = (dia: string) => diaDe(Date.now()) > dia;
+
 function escalaDePantalla() {
   const dpr = typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
   return Math.min(3, Math.max(2, Math.ceil(dpr)));
@@ -139,7 +141,7 @@ export function CartaAmpliada({
             {def.mejorada ? <p className="mt-1 text-sm font-semibold text-[#ffd9f3]">Mejorada</p> : null}
             {def.evento ? (
               <p className="mt-1 text-sm font-semibold text-[#ff7d92]">
-                Carta de evento: se consigue del {fechaLarga(def.evento.desde)} al {fechaLarga(def.evento.hasta)}
+                Carta de evento: {yaPaso(def.evento.hasta) ? "se consiguió" : "se consigue"} del {fechaLarga(def.evento.desde)} al {fechaLarga(def.evento.hasta)}
               </p>
             ) : null}
             {nota ? <div className="mt-1 text-sm font-semibold text-teal-300">{nota}</div> : null}

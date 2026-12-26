@@ -131,17 +131,14 @@ export function vistaDe(e: Estado, j: JugadorId): Estado {
     }
   }
   r.semilla = 0;
-  // La insignia y las mejoradas del rival son cartas de su mazo: no se dice cuáles hasta que están a la vista.
-  const { insignia, mejoradas } = r.jugadores[1];
-  delete r.jugadores[1].insignia;
-  delete r.jugadores[1].mejoradas;
-  const suyas = codigosDelRival(r);
-  if (insignia && suyas.has(insignia)) {
-    r.jugadores[1].insignia = insignia;
+  // Las cartas del mazo del rival no se cuentan hasta que están a la vista: ni su insignia ni cuáles mejoró.
+  const { insignia } = r.jugadores[1];
+  if (insignia && !codigosDelRival(r).has(insignia)) {
+    delete r.jugadores[1].insignia;
   }
-  const aLaVista = mejoradas?.filter((c) => suyas.has(c));
-  if (aLaVista?.length) {
-    r.jugadores[1].mejoradas = aLaVista;
+  if (r.mejoradas) {
+    const vistas = uidsALaVista(r).filter((uid) => r.mejoradas?.includes(uid));
+    r.mejoradas = vistas.length ? vistas : undefined;
   }
   // Solo las cartas a la vista: `defs` trae los DOS mazos enteros y contaba qué lleva el rival desde el turno 1.
   const visibles = codigosALaVista(r);
@@ -176,9 +173,9 @@ function codigosDelRival(r: Estado): Set<string> {
   const vistos = new Set<string>();
   const mirar = (x: unknown, dueno: unknown) => {
     if (x && typeof x === "object") {
-      const { dueno: suDueno = dueno, def, armaDef } = x as { dueno?: unknown; def?: unknown; armaDef?: unknown };
-      if (suDueno === 1) {
-        [def, armaDef].forEach((c) => typeof c === "string" && vistos.add(c));
+      const { dueno: suDueno = dueno, def } = x as { dueno?: unknown; def?: unknown };
+      if (suDueno === 1 && typeof def === "string") {
+        vistos.add(def);
       }
       Object.values(x).forEach((y) => mirar(y, suDueno));
     }
@@ -188,10 +185,30 @@ function codigosDelRival(r: Estado): Set<string> {
   return vistos;
 }
 
-/** La carta como se dibuja en la partida: con el acabado de las mejoradas si su dueño la mejoró. */
-export function defParaDibujar(e: Estado, codigo: string, dueno: JugadorId): DefCarta {
+/** Los `uid` de las cartas destapadas, incluidas las Armas puestas. */
+function uidsALaVista(r: Estado): string[] {
+  const vistos = new Set<string>();
+  const mirar = (x: unknown) => {
+    if (x && typeof x === "object") {
+      const { uid, def, arma, armaDef } = x as Partial<Record<"uid" | "def" | "arma" | "armaDef", unknown>>;
+      if (typeof uid === "string" && typeof def === "string" && def !== CARTA_OCULTA) {
+        vistos.add(uid);
+      }
+      if (typeof arma === "string" && armaDef) {
+        vistos.add(arma);
+      }
+      Object.values(x).forEach(mirar);
+    }
+  };
+  mirar(r.jugadores);
+  mirar(r.elecciones);
+  return [...vistos];
+}
+
+/** La carta como se dibuja en la partida: con el acabado de las mejoradas si lo es. */
+export function defParaDibujar(e: Estado, codigo: string, uid: string): DefCarta {
   const def = defDe(e, codigo);
-  return e.jugadores[dueno].mejoradas?.includes(codigo) ? { ...def, mejorada: true } : def;
+  return e.mejoradas?.includes(uid) ? { ...def, mejorada: true } : def;
 }
 
 /** Eventos para `j`: rotados si hace falta. Los robos del rival no dicen qué carta fue (solo el uid). */

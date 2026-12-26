@@ -3,20 +3,21 @@ import { describe, expect, it } from "vitest";
 
 import { armarMazo, CARTAS_DE_APOYO, cartaDeFicha, type FichaTcg } from "./cartas";
 import { aplicarAccion, crearPartida } from "./motor";
-import type { Estado } from "./tipos";
+import type { Estado, VtuberEnMesa } from "./tipos";
 import { CARTA_OCULTA, defParaDibujar, eventosDe, rotar, textoPara, vistaDe } from "./vista";
 
 function ficha(i: number): FichaTcg {
   return { slug: `v-${i}`, nombre: `V${i}`, dex: i, color: null, imagen: null, facciones: [], stats: null, powerScore: null, premium: null, habilidades: [] };
 }
 
-function partida(): Estado {
+function partida(mejoradas = [false, false]): Estado {
   const vt = Array.from({ length: 12 }, (_, i) => cartaDeFicha(ficha(i + 1)));
   let x = 7;
   const azar = () => ((x = (x * 16807) % 2147483647) / 2147483647);
   return crearPartida({
     defs: [...vt, ...CARTAS_DE_APOYO],
     mazos: [armarMazo(vt, CARTAS_DE_APOYO, azar), armarMazo(vt, CARTAS_DE_APOYO, azar)],
+    mejoradas: mejoradas.map((si) => (si ? [...vt, ...CARTAS_DE_APOYO].map((d) => d.codigo) : undefined)) as [string[] | undefined, string[] | undefined],
     semilla: 99,
     primero: 1,
   }).estado;
@@ -103,46 +104,59 @@ describe("vista de un jugador", () => {
     expect(v.jugadores[0].insignia).toBe(e.jugadores[0].insignia);
   });
 
-  it("de las mejoradas del rival solo se saben las que están a la vista; las tuyas, todas", () => {
-    const e = partida();
-    const [jugada, oculta] = [...new Set(e.jugadores[1].mazo.map((c) => c.def))].filter((d) => !e.jugadores[0].mano.some((m) => m.def === d));
-    e.jugadores[1].mejoradas = [jugada, oculta];
-    e.jugadores[0].mejoradas = [e.jugadores[0].mazo[0].def];
-    expect(vistaDe(e, 0).jugadores[1].mejoradas).toBeUndefined();
-    const i = e.jugadores[1].mazo.findIndex((c) => c.def === jugada);
-    e.jugadores[1].hiatus.push(...e.jugadores[1].mazo.splice(i, 1));
-    const v = vistaDe(e, 0);
-    expect(v.jugadores[1].mejoradas).toEqual([jugada]);
-    expect(v.jugadores[0].mejoradas).toEqual(e.jugadores[0].mejoradas);
-    expect([defParaDibujar(v, jugada, 1).mejorada, defParaDibujar(v, jugada, 0).mejorada]).toEqual([true, undefined]);
-  });
-
-  it("que yo lleve o haya mejorado la misma carta no dice nada de la del rival, ni de su insignia", () => {
-    const e = partida();
-    const todas = [...new Set([...e.jugadores[0].mano, ...e.jugadores[0].mazo].map((c) => c.def))];
-    e.jugadores[0].mejoradas = todas;
-    e.jugadores[1].mejoradas = todas;
-    e.jugadores[1].insignia = e.jugadores[0].mano[0].def;
-    const v = vistaDe(e, 0);
-    expect([v.jugadores[1].mejoradas, v.jugadores[1].insignia]).toEqual([undefined, undefined]);
-    // Una carta suya en mi Hiatus (o en mi mesa) sigue siendo suya; una mía en el suyo, mía.
-    const [suya] = e.jugadores[1].mazo.splice(0, 1);
-    e.jugadores[0].hiatus.push(suya);
-    e.jugadores[1].hiatus.push({ ...e.jugadores[0].mano[0], uid: "x" });
-    expect(vistaDe(e, 0).jugadores[1].mejoradas).toEqual([suya.def].filter((d) => todas.includes(d)));
-  });
-
-  it("tampoco una mía desterrada, desde ninguno de los dos lados", () => {
+  it("la insignia del rival tampoco se deduce de que yo lleve la misma carta, ni siquiera desterrada", () => {
     for (const yo of [0, 1] as const) {
       const e = partida();
       const mia = e.jugadores[yo].mano.pop()!;
       e.jugadores[yo].desterradas = [mia];
-      const rival = e.jugadores[1 - yo];
-      rival.mejoradas = [mia.def];
-      rival.insignia = mia.def;
+      e.jugadores[1 - yo].insignia = mia.def;
+      e.jugadores[1 - yo].hiatus.push({ ...e.jugadores[yo].mano[0], uid: "x" });
       const v = vistaDe(e, yo);
-      expect(v.jugadores[0].desterradas?.[0].dueno).toBe(0);
-      expect([v.jugadores[1].mejoradas, v.jugadores[1].insignia]).toEqual([undefined, undefined]);
+      expect([v.jugadores[0].desterradas?.[0].dueno, v.jugadores[1].insignia]).toEqual([0, undefined]);
+      e.jugadores[1 - yo].insignia = e.jugadores[1 - yo].mazo[0].def;
+      e.jugadores[yo].hiatus.push(...e.jugadores[1 - yo].mazo.splice(0, 1));
+      expect(vistaDe(e, yo).jugadores[1].insignia).toBe(e.jugadores[1 - yo].insignia);
     }
+  });
+
+  describe("cartas mejoradas", () => {
+    /** Los dos llevan el mismo mazo y mejoraron todas sus cartas, salvo lo que se pida. */
+    const con = (mejoradas: [boolean, boolean]) => partida(mejoradas);
+    const todas = (e: Estado, j: 0 | 1) => [...e.jugadores[j].mano, ...e.jugadores[j].mazo].map((c) => c.uid).sort();
+
+    it("se marcan una a una y barajar no las pierde", () => {
+      const e = con([true, false]);
+      expect([...e.mejoradas!].sort()).toEqual(todas(e, 0));
+      const r = aplicarAccion(aplicarAccion(e, { tipo: "aceptar_mano", jugador: 1 }).estado, { tipo: "mulligan", jugador: 0 });
+      expect(r.error).toBeUndefined();
+      expect([...r.estado.mejoradas!].sort()).toEqual(todas(r.estado, 0));
+      expect(con([false, false]).mejoradas).toBeUndefined();
+    });
+
+    it("cada quien ve las suyas de la mano; las del rival, cuando están a la vista", () => {
+      const e = con([true, true]);
+      for (const yo of [0, 1] as const) {
+        const enMano = e.jugadores[yo].mano.map((c) => c.uid);
+        expect(vistaDe(e, yo).mejoradas).toEqual(enMano);
+        // Con el mismo mazo, tener yo la carta no dice que la del rival esté mejorada.
+        const sinMias = { ...e, mejoradas: todas(e, (1 - yo) as 0 | 1) };
+        expect(vistaDe(sinMias, yo).mejoradas).toBeUndefined();
+        const [suya] = e.jugadores[1 - yo].mazo;
+        const v = vistaDe({ ...sinMias, jugadores: e.jugadores.map((p, j) => (j === yo ? p : { ...p, mazo: p.mazo.slice(1), hiatus: [suya] })) as Estado["jugadores"] }, yo);
+        expect(v.mejoradas).toEqual([suya.uid]);
+        expect([defParaDibujar(v, suya.def, suya.uid).mejorada, defParaDibujar(v, suya.def, "otra").mejorada]).toEqual([true, undefined]);
+      }
+    });
+
+    it("un Arma mía puesta en un VTuber del rival sigue siendo la mía", () => {
+      const e = con([true, true]);
+      const deMazo = (j: 0 | 1, tipo: string) => e.jugadores[j].mazo.find((c) => e.defs[c.def].tipo === tipo)!;
+      const arma = deMazo(0, "arma");
+      const vt = deMazo(1, "vtuber");
+      e.jugadores[0].mesa = [{ uid: vt.uid, def: vt.def, dueno: 1, arma: arma.uid, armaDef: arma.def } as VtuberEnMesa];
+      const ver = (mejoradas: string[]) => vistaDe({ ...e, mejoradas }, 0).mejoradas;
+      expect(ver([arma.uid])).toEqual([arma.uid]);
+      expect(ver(e.jugadores[1].mazo.filter((c) => c.def === arma.def).map((c) => c.uid))).toBeUndefined();
+    });
   });
 });

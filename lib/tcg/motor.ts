@@ -80,7 +80,11 @@ function barajar<T>(e: Estado, lista: T[]): void {
 function barajarMazo(e: Estado, mazo: CartaEnJuego[]): void {
   barajar(e, mazo);
   for (let i = 0; i < mazo.length; i++) {
+    const antes = mazo[i].uid;
     mazo[i] = { ...mazo[i], uid: `c${e.siguienteUid++}` };
+    if (e.mejoradas?.includes(antes)) {
+      e.mejoradas = e.mejoradas.map((uid) => (uid === antes ? mazo[i].uid : uid));
+    }
   }
 }
 
@@ -294,9 +298,9 @@ export function crearPartida(op: OpcionesPartida): Resultado {
     if (insignia && defs[insignia]?.tipo === "vtuber" && op.mazos[j].includes(insignia)) {
       e.jugadores[j].insignia = insignia;
     }
-    const mejoradas = op.mejoradas?.[j];
-    if (mejoradas?.length) {
-      e.jugadores[j].mejoradas = mejoradas;
+    const mejoradas = e.jugadores[j].mazo.filter((c) => op.mejoradas?.[j]?.includes(c.def)).map((c) => c.uid);
+    if (mejoradas.length) {
+      e.mejoradas = [...(e.mejoradas ?? []), ...mejoradas];
     }
   });
   e.primero = op.primero ?? (azar(e) < 0.5 ? 0 : 1);

@@ -500,8 +500,6 @@ export type Jugador = {
   ultimoDano?: { n: number; turno: number };
   /** Código de la carta insignia de su mazo de Facción (para el requisito «Insignia»). */
   insignia?: string;
-  /** Códigos de las cartas de su mazo que mejoró: se dibujan con otro acabado. */
-  mejoradas?: string[];
 };
 
 export type Pendiente =
@@ -619,6 +617,8 @@ export type Estado = {
   finalDisparado?: boolean;
   /** Hay una ventana de respuestas abierta (Contra-efecto o Clipped): al cerrarse, «Al finalizar cadena». */
   cadenaAbierta?: boolean;
+  /** Los `uid` de las cartas que su dueño mejoró: se dibujan con otro acabado, estén donde estén. Ninguna regla lo mira. */
+  mejoradas?: string[];
 };
 
 export type Accion =

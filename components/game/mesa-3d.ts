@@ -495,7 +495,7 @@ export class MesaTres {
   // --- cartas -----------------------------------------------------------------------------
 
   private defDePuesto(p: Puesto): DefCarta | null {
-    return this.estado ? defParaDibujar(this.estado, p.def, p.de ?? p.dueno) : null;
+    return this.estado ? defParaDibujar(this.estado, p.def, p.uid) : null;
   }
 
   private crearCarta(p: Puesto, desde: THREE.Vector3): ObjCarta {
@@ -697,9 +697,8 @@ export class MesaTres {
       if (o.def !== p.def) {
         // Una carta oculta (mano del rival en PvP) se revela al jugarse.
         o.def = p.def;
+        o.frente.material.uniforms.uHolo.value = holoDe(this.defDePuesto(p));
       }
-      // También si cambia de dueño: el brillo depende de quién la mejoró.
-      o.frente.material.uniforms.uHolo.value = holoDe(this.defDePuesto(p));
       o.saliendo = null;
       o.grupo.visible = !o.vuelo || o.vuelo.ruta !== "mano" || o.vuelo.inicio <= ahora;
       o.sombra.visible = o.grupo.visible;

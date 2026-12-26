@@ -304,14 +304,11 @@ function cartaVisible(estado: Estado | null, uid: string | null) {
     ...eligiendo,
     ...estado.jugadores.flatMap((p) => [...p.mano, ...p.hiatus, ...(p.escenario ? [p.escenario] : [])]),
     ...estado.jugadores.flatMap((p) =>
-      p.mesa.flatMap((v) => {
-        const dueno = v.dueno ?? (estado.jugadores.indexOf(p) as JugadorId);
-        return [{ uid: v.uid, def: v.def, dueno }, ...(v.arma && v.armaDef ? [{ uid: v.arma, def: v.armaDef, dueno }] : [])];
-      }),
+      p.mesa.flatMap((v) => [{ uid: v.uid, def: v.def }, ...(v.arma && v.armaDef ? [{ uid: v.arma, def: v.armaDef }] : [])]),
     ),
   ];
   const c = todas.find((x) => x.uid === uid);
-  return c ? { def: defParaDibujar(estado, c.def, c.dueno), uid: c.uid } : null;
+  return c ? { def: defParaDibujar(estado, c.def, c.uid), uid: c.uid } : null;
 }
 
 type PropsPartida = {
