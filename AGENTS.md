@@ -360,8 +360,9 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   `Jugador.mejoradas` dice cuáles; al rival solo le llegan las que están a la vista (`vistaDe`).
 - **Cartas de evento** (mad, 2026-12-26; `tcg_arma.evento`, `validarEvento` en `shared/tcg-habilidades.mjs`, `eventos-tcg.tsx`): una carta creada en el
   mantenedor puede llevar primer y último día (de Chile). Lleva el marco negro y rojo (`MARCO_EVENTO`) y solo se consigue esos días, en sobres o
-  fabricándola: 1 de cada 4 veces dentro de su rareza (`PARTE_DE_EVENTO`), repartida entre las activas. Antes de empezar no sale del servidor
-  (`cargarApoyoTcg` la quita); al terminar, quien la tiene la sigue jugando y a los demás no les queda un hueco imposible en el álbum. No entra en los mazos
+  fabricándola: 1 de cada 4 veces dentro de su rareza (`PARTE_DE_EVENTO`), repartida entre las activas. Antes de estrenarse no sale del servidor
+  (`sinEstrenar` en `cargarApoyoTcg` y en la ruta de su dibujo); al terminar, quien la tiene la sigue jugando y a los demás no les queda un hueco imposible en
+  el álbum. Se puede repetir con otras fechas: `editarArma` apunta `yaSalio` para no quitársela a sus dueños mientras tanto. No entra en los mazos
   al azar ni prestados (`armarMazo`). Una carta de diseño editada (`reemplaza`) no puede ser de evento.
 - **Logros y títulos** (`lib/tcg/logros.ts`, `app/game/_servidor/logros.ts`, `server/src/tcg-adornos.mjs`, sección del perfil): 21 metas para siempre,
   calculadas de lo ya anotado; `tcg_logro` guarda solo cuándo se consiguió cada una, para celebrarla una vez y que no se pierda. Todas dan un título

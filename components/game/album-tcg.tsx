@@ -50,7 +50,7 @@ const NADA: Record<Muestra, string> = {
   todas: "Todavía no tienes ninguna de estas. Salen en los sobres.",
   tengo: "Todavía no tienes ninguna de estas. Salen en los sobres.",
   faltan: "No te falta ninguna de estas. Colección completa.",
-  extra: "No te queda ninguna copia extra. Son las que ya no caben en un mazo.",
+  extra: "No tienes copia extra de ninguna de estas. Son las que ya no caben en un mazo.",
   evento: "No hay ninguna de estas. Las cartas de evento salen en los sobres mientras duran sus fechas.",
 };
 type Album = { huecos: Hueco[]; brillos: number };
@@ -163,8 +163,8 @@ export function AlbumTcg() {
   const [abierto, setAbierto] = useState(false);
   const [doble, setDoble] = useState(true);
   const [ampliada, setAmpliada] = useState<Hueco | null>(null);
-  /** Lo que dio cambiar la última copia, mientras siga abierta esa carta. */
-  const [cambio, setCambio] = useState<{ dados: number; lunares: number } | null>(null);
+  /** Lo que dio cambiar la última copia, mientras siga abierta esa carta (`clave`). */
+  const [cambio, setCambio] = useState<{ clave: string; dados: number; lunares: number } | null>(null);
   const arrastre = useRef<number | null>(null);
   const arrastrado = useRef(false);
 
@@ -217,6 +217,10 @@ export function AlbumTcg() {
   const avance = useMemo(() => avancePorRareza(huecos ?? []), [huecos]);
   const paginas = useMemo(() => enPaginas(filtrar(huecos ?? [], muestra, rareza)), [huecos, muestra, rareza]);
   const ultima = Math.max(0, Math.ceil(paginas.length / (doble ? 2 : 1)) - 1);
+  // Al gastar la última copia extra (o fabricar la última que faltaba) de una página, esa página deja de existir.
+  if (huecos && vista > ultima) {
+    setVista(ultima);
+  }
 
   const ir = (a: number) => {
     const destino = Math.min(ultima, Math.max(0, a));
@@ -254,13 +258,13 @@ export function AlbumTcg() {
     return r;
   };
   /** `mejora`: la carta que se mejora, que se celebra como al salir de un sobre. */
-  const usar = async (cuerpo: object, { mejora, dados }: { mejora?: Hueco; dados?: number } = {}) => {
+  const usar = async (cuerpo: object, { mejora, cambia }: { mejora?: Hueco; cambia?: Hueco } = {}) => {
     setOcupado(true);
     setError(null);
     try {
       const r = await taller(cuerpo);
       sonar(mejora ? `revelar_${mejora.rareza}` : "aterriza");
-      setCambio(dados && r.lunares !== undefined ? { dados, lunares: r.lunares } : null);
+      setCambio(cambia && r.lunares !== undefined ? { clave: cambia.clave, dados: LUNARES_POR_COPIA[cambia.rareza], lunares: r.lunares } : null);
       setAmpliada((a) => r.huecos.find((h) => h.clave === a?.clave) ?? null);
     } catch (e) {
       setAmpliada(null);
@@ -280,7 +284,7 @@ export function AlbumTcg() {
       ? [
           {
             etiqueta: `Cambiar una por ${LUNARES_POR_COPIA[h.rareza]} fragmentos lunares`,
-            alHacer: () => void usar({ cambiar: h.clave, copias: h.copias }, { dados: LUNARES_POR_COPIA[h.rareza] }),
+            alHacer: () => void usar({ cambiar: h.clave, copias: h.copias }, { cambia: h }),
             deshabilitada: ocupado,
             principal: !mejorable(h),
           },
@@ -300,13 +304,13 @@ export function AlbumTcg() {
         ]
       : []),
   ];
-  const nota = ({ copias = 0, carta, extra, rareza: r }: Hueco) => {
+  const nota = ({ clave, copias = 0, carta, extra, falta, rareza: r }: Hueco) => {
     const caben = copiasPermitidas(r);
     return (
       <>
         Tienes {copias === 1 ? "1 copia" : `${copias} copias`}
-        {extra ? ` y en un mazo ${caben === 1 ? "cabe 1" : `caben ${caben}`}.` : copias === caben && !carta?.mejorada ? ". Con una más puedes mejorarla." : null}
-        {cambio ? (
+        {extra ? ` y en un mazo ${caben === 1 ? "cabe 1" : `caben ${caben}`}.` : copias === caben && !carta?.mejorada && !falta ? ". Con una más puedes mejorarla." : null}
+        {cambio?.clave === clave ? (
           <span role="status" className="alb-cambio">
             Te llevas {cambio.dados} fragmentos lunares y ya tienes {cambio.lunares.toLocaleString("es-CL")}.{" "}
             {cambio.lunares >= FRAGMENTOS_POR_SOBRE.lunar ? <Link href="/game/tienda">Canjéalos por un sobre</Link> : `Con ${FRAGMENTOS_POR_SOBRE.lunar} abres un sobre.`}

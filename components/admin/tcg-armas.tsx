@@ -901,7 +901,7 @@ function EditorArma({
                 </div>
                 <p className="text-xs text-dex-muted">
                   Lleva el marco negro y rojo. Solo se consigue esos días, en los sobres o fabricándola (hora de Chile), y dentro de su rareza sale una de
-                  cada {1 / PARTE_DE_EVENTO} veces. Antes del primer día nadie la ve. Quien la consiga se la queda y la puede jugar siempre.
+                  cada {1 / PARTE_DE_EVENTO} veces. Hasta su primer evento nadie la ve. Quien la consiga se la queda y la juega siempre, también si después repites el evento con otras fechas.
                 </p>
               </>
             )}

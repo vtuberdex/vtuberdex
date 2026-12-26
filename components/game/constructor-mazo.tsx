@@ -206,14 +206,12 @@ export function ConstructorMazo() {
   const filas = [
     ...Object.entries(mazo.vtubers).map(([slug, n]) => {
       const f = conocidas.get(slug);
-      return { tipo: "vtubers" as const, clave: slug, n, def: f ? cartaDeFicha(f) : null };
+      return { tipo: "vtubers" as const, clave: slug, n, def: f ? comoLaTengo(cartaDeFicha(f)) : null };
     }),
-    ...Object.entries(mazo.apoyo).map(([codigo, n]) => ({
-      tipo: "apoyo" as const,
-      clave: codigo,
-      n,
-      def: apoyos.find((c) => c.codigo === codigo) ?? null,
-    })),
+    ...Object.entries(mazo.apoyo).map(([codigo, n]) => {
+      const def = apoyos.find((c) => c.codigo === codigo);
+      return { tipo: "apoyo" as const, clave: codigo, n, def: def ? comoLaTengo(def) : null };
+    }),
   ].sort((a, b) => (a.def?.coste ?? 99) - (b.def?.coste ?? 99));
   const curva = Array.from({ length: 8 }, (_, i) => filas.filter((f) => f.def?.coste === i + 1).reduce((a, f) => a + f.n, 0));
   const maxCurva = Math.max(1, ...curva);

@@ -778,7 +778,7 @@ export function SobresTcg() {
           )}
           {destacada ? ` Esta semana, cada carta ${RAREZA[destacada.rareza].nombre} es ${destacada.nombre} una de cada ${1 / PARTE_DESTACADA} veces.` : ""} Las cartas de evento, mientras duran
           sus fechas, salen una de cada {1 / PARTE_DE_EVENTO} veces dentro de su rareza. De cada carta puedes juntar las copias que caben en un mazo y una extra, que sirve para mejorarla o para cambiarla por
-          fragmentos lunares en el álbum.
+          fragmentos lunares en el álbum. Una Legendaria no sale repetida mientras te falte alguna otra.
         </p>
       </details>
 

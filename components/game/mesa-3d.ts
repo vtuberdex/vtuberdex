@@ -697,8 +697,9 @@ export class MesaTres {
       if (o.def !== p.def) {
         // Una carta oculta (mano del rival en PvP) se revela al jugarse.
         o.def = p.def;
-        o.frente.material.uniforms.uHolo.value = holoDe(this.defDePuesto(p));
       }
+      // También si cambia de dueño: el brillo depende de quién la mejoró.
+      o.frente.material.uniforms.uHolo.value = holoDe(this.defDePuesto(p));
       o.saliendo = null;
       o.grupo.visible = !o.vuelo || o.vuelo.ruta !== "mano" || o.vuelo.inicio <= ahora;
       o.sombra.visible = o.grupo.visible;
@@ -1117,7 +1118,7 @@ export class MesaTres {
       o.sombra.scale.setScalar(o.grupo.scale.x * (1 + altura * 0.22));
       o.sombra.material.opacity =
         (o.saliendo !== null ? 0 : 0.62) * THREE.MathUtils.clamp(1 - altura / 3.2, 0.15, 1);
-      o.frente.material.uniforms.uTiempo.value = t;
+      o.frente.material.uniforms.uTiempo.value = this.calma ? 0 : t;
       o.frente.material.uniforms.uRealce.value = brillo + (this.ui.encima === o.uid ? 0.06 : 0);
     }
     for (let i = this.flotantes.length - 1; i >= 0; i--) {
