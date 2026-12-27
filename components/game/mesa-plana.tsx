@@ -9,8 +9,9 @@
  */
 import { useMemo, useState } from "react";
 
-import { accionesLegales, defDe, habilidadesDe } from "@/lib/tcg/motor";
+import { accionesLegales, habilidadesDe } from "@/lib/tcg/motor";
 import type { Accion, Estado } from "@/lib/tcg/tipos";
+import { defParaDibujar } from "@/lib/tcg/vista";
 
 import { Dorso, MiniCarta } from "./mini-carta";
 import { sonarInteraccion } from "./sonidos";
@@ -64,7 +65,7 @@ export function MesaPlana({ estado, aplicar, inspeccionar }: { estado: Estado; a
   });
 
   const carta = (uid: string, codigo: string, vivo?: ReturnType<typeof vivoEnMesa>) => {
-    const def = defDe(estado, codigo);
+    const def = defParaDibujar(estado, codigo, uid);
     const blanco = Boolean(sobre(uid));
     const puede = legales.some((a) => a.uid === uid);
     const halo = blanco

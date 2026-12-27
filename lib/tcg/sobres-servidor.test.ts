@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import type { FichaTcg } from "./cartas";
 
-const h = vi.hoisted(() => ({ e: null as unknown, activas: new Set<number>(), falla: false, fuera: new Set<number>(), conFacciones: false }));
+const h = vi.hoisted(() => ({ e: null as unknown, activas: new Set<number>(), falla: false, fuera: new Set<number>(), conFacciones: false, armas: [] as unknown[] }));
 
 const ficha = (i: number): FichaTcg => ({
   slug: `v-${i}`,
@@ -23,7 +23,7 @@ const ficha = (i: number): FichaTcg => ({
 const TODAS = Array.from({ length: 230 }, (_, i) => ficha(i + 1));
 
 vi.mock("@/app/game/_servidor/fichas", () => ({
-  cargarApoyoTcg: async () => ({ asignaciones: {}, armas: [] }),
+  cargarApoyoTcg: async () => ({ asignaciones: {}, armas: h.armas }),
   fichasRetiradas: async () => ({ ids: h.fuera }),
   cargarFichasTcg: async (_red: string | null, p: { tipo: string; page: number; perPage: number; slugs: string[]; cantidad: number }) => {
     const pagina =
@@ -53,6 +53,7 @@ vi.mock("@/lib/solicitudes.mjs", () => ({
   },
 }));
 
+import { GET as verImagen } from "@/app/api/game/armas/[id]/imagen/route";
 import { GET as verCuenta } from "@/app/api/game/cuenta/route";
 import { GET as verColeccion } from "@/app/api/game/coleccion/route";
 import { POST as duelo } from "@/app/api/game/duelo/route";
@@ -71,9 +72,13 @@ import { hoyEnElJuego } from "@/app/game/_servidor/temporadas";
 import { ejecutorSqlite } from "@/server/src/solicitudes.mjs";
 import { abrirSesionDeJuego, borrarMazoDeCuenta, guardarMazoDeCuenta } from "@/server/src/tcg-cuentas.mjs";
 import { ponerDestacada } from "@/server/src/tcg-destacada.mjs";
+import { ganarLunares } from "@/server/src/tcg-fragmentos.mjs";
 import { elegirBando } from "@/server/src/tcg-guerra.mjs";
 import { anotarPartida } from "@/server/src/tcg-partidas.mjs";
 import { darSobre, moverEnTaller } from "@/server/src/tcg-sobres.mjs";
+import { crearArma } from "@/server/src/tcg-habilidades.mjs";
+import { fechaLarga } from "@/shared/tcg-dias.mjs";
+import { LUNARES_POR_COPIA } from "@/shared/tcg-fragmentos.mjs";
 
 import type { CopaDeLaSemana } from "@/app/game/_servidor/copa";
 
@@ -110,6 +115,7 @@ beforeEach(() => {
   h.falla = false;
   h.fuera.clear();
   h.conFacciones = false;
+  h.armas = [];
   __vaciarSalas();
   // La clasificación se guarda unos segundos en memoria: cada prueba empieza con la suya.
   (globalThis as { __vtdTcgTablas?: unknown }).__vtdTcgTablas = undefined;
@@ -214,7 +220,7 @@ describe("cartas que salen del juego (grado 1 y Black Label)", () => {
       await darSobre(h.e, { cuenta, origen: `duelo:${i}`, tope: 99 });
     }
     const { sobres } = await json(verCuenta(pedir("GET", cookie)));
-    for (const id of sobres.slice(0, 12)) {
+    for (const { id } of sobres.slice(0, 12)) {
       const r = await json(abrir(pedir("POST", cookie, { id })));
       for (const { carta } of r.cartas) {
         expect(carta.slug ? Number(carta.slug.slice(2)) : 0).toBeLessThanOrEqual(10);
@@ -226,6 +232,7 @@ describe("cartas que salen del juego (grado 1 y Black Label)", () => {
 /** Lo que consigue quien gana su primer duelo. */
 const DE_ESTRENO = [
   { tipo: "fans", texto: "+30 fans" },
+  { tipo: "lunar", texto: "+20 fragmentos lunares" },
   { tipo: "sobre", texto: "Primera victoria del día" },
   { tipo: "titulo", texto: "Título «Recién debutado»" },
   { tipo: "titulo", texto: "Título «Primer clip»" },
@@ -271,7 +278,7 @@ describe("ganar el Duelo Aleatorio", () => {
   });
 
   test("contra la IA elegida también: fans y sobres, y en Fácil solo el de la primera victoria", async () => {
-    const { cookie } = await cuentaDe(1005);
+    const { cookie, cuenta } = await cuentaDe(1005);
     const mazo = (await json(verCuenta(pedir("GET", cookie)))).mazos[0].mazo;
     const ganar = async (nivel: string) => {
       const { codigo, token } = await json(contraIa(pedir("POST", cookie, { mazo, nivel })));
@@ -282,9 +289,13 @@ describe("ganar el Duelo Aleatorio", () => {
       const v = (await json(preguntar(pedir("GET", "", undefined, token), { params: Promise.resolve({ codigo }) }))) as VistaDeSala;
       return { premio: v.premio, logros: v.logros?.filter((l) => l.tipo !== "maestria").map((l) => l.texto) };
     };
-    expect(await ganar("facil")).toEqual({ premio: "facil", logros: ["+10 fans", "Primera victoria del día", "Título «Recién debutado»", "Título «Primer clip»"] });
-    expect(await ganar("normal")).toMatchObject({ premio: "dado", logros: expect.arrayContaining(["+15 fans"]) });
-    expect(await ganar("dificil")).toMatchObject({ premio: "dado", logros: expect.arrayContaining(["+20 fans"]) });
+    expect(await ganar("facil")).toEqual({ premio: "facil", logros: ["+10 fans", "+5 fragmentos lunares", "Primera victoria del día", "Título «Recién debutado»", "Título «Primer clip»"] });
+    expect(await ganar("normal")).toMatchObject({ premio: "dado", logros: expect.arrayContaining(["+15 fans", "+10 fragmentos lunares"]) });
+    expect(await ganar("dificil")).toMatchObject({ premio: "dado", logros: expect.arrayContaining(["+20 fans", "+15 fragmentos lunares"]) });
+    expect((await json(verCuenta(pedir("GET", cookie)))).fragmentos).toEqual({ lunar: 30, solar: 0, venta: false });
+    // Con lo de antes ya llega a 100: el final de la partida lo dice.
+    await ganarLunares(h.e, { cuenta, duelo: "antes", cantidad: 60 });
+    expect((await ganar("normal")).logros).toContain("+10 fragmentos lunares. Ya puedes cambiarlos por un sobre");
     expect((await contraIa(pedir("POST", "", { nivel: "normal" }))).status).toBe(401);
   });
 
@@ -620,6 +631,41 @@ describe("taller", () => {
     expect((await taller(pedir("POST", ana.cookie, { fabricar: falta.clave, copias: 0 }))).status).toBe(409);
   });
 
+  test("una copia extra mejora la carta una sola vez, y las siguientes se cambian por lunares", async () => {
+    const ana = await cuentaDe(1005);
+    // Una que el mazo inicial, que es al azar, no trajo.
+    const { clave, numero } = (await album(verAlbum(pedir("GET", ana.cookie)))).huecos.find((x) => !x.carta && x.numero)!;
+    const slug = `v-${numero}`;
+    const poner = (copias: number, tenia: number) => moverEnTaller(h.e, { cuenta: ana.cuenta, carta: clave, copias, brillos: 0, tenia });
+    const usar = (que: string, copias: number) => taller(pedir("POST", ana.cookie, { [que]: clave, copias }));
+    const hueco = (a: { huecos: Hueco[] }) => a.huecos.find((x) => x.clave === clave)!;
+    await poner(3, 0);
+    expect(hueco(await album(verAlbum(pedir("GET", ana.cookie)))).extra).toBeUndefined();
+    expect([(await usar("mejorar", 3)).status, (await usar("cambiar", 3)).status]).toEqual([409, 409]);
+
+    await poner(2, 3);
+    const { rareza } = hueco(await album(verAlbum(pedir("GET", ana.cookie))));
+    // Juntar repetidas no gasta la que la mejora.
+    expect((await taller(pedir("POST", ana.cookie, { reciclar: "todas" }))).status).toBe(409);
+    const mejorada = hueco(await album(usar("mejorar", 5)));
+    expect(mejorada).toMatchObject({ copias: 4, extra: true, carta: { mejorada: true } });
+    expect((await usar("mejorar", 5)).status).toBe(409);
+    expect((await usar("mejorar", 4)).status).toBe(409);
+    const cambio = await json(usar("cambiar", 4));
+    expect(cambio.lunares).toBe(LUNARES_POR_COPIA[rareza]);
+    expect(hueco(cambio)).toMatchObject({ copias: 3, carta: { mejorada: true } });
+    expect(hueco(cambio).extra).toBeUndefined();
+    const { fragmentos, coleccion } = await json(verCuenta(pedir("GET", ana.cookie)));
+    expect([fragmentos.lunar, coleccion.vtubers[slug], coleccion.mejoradas]).toEqual([cambio.lunares, 3, [slug]]);
+    // Otra copia de una mejorada se ve mejorada también al hacerla.
+    await album(taller(pedir("POST", ana.cookie, { reciclar: clave, copias: 3 })));
+    await moverEnTaller(h.e, { cuenta: ana.cuenta, carta: "x", copias: 0, brillos: 5000, tenia: 0 });
+    expect((await album(taller(pedir("POST", ana.cookie, { fabricar: clave, copias: 2 })))).carta).toMatchObject({ slug, mejorada: true });
+    // Ya mejorada, no se fabrica otra que no cabe en un mazo.
+    expect(await json(taller(pedir("POST", ana.cookie, { fabricar: clave, copias: 3 })))).toMatchObject({ detail: "Ya tienes todas las copias que caben en un mazo." });
+    expect((await taller(pedir("POST", "", { mejorar: clave, copias: 3 }))).status).toBe(401);
+  });
+
   test("sin brillos dice cuántos faltan; un invitado no entra", async () => {
     const ana = await cuentaDe(1005);
     const { huecos } = await album(verAlbum(pedir("GET", ana.cookie)));
@@ -672,6 +718,85 @@ describe("álbum", () => {
   });
 });
 
+describe("cartas de evento", () => {
+  const deEvento = (id: number, desde: number, hasta: number) => {
+    const hoy = hoyEnElJuego();
+    return {
+      id,
+      codigo: `CNJ-${id}`,
+      tipo: "hechizo",
+      nombre: `Evento ${id}`,
+      rareza: "rara",
+      coste: 2,
+      salud: 0,
+      ataque: 0,
+      defensa: 0,
+      efectos: [{ tipo: "robar", n: 1 }],
+      habilidades: [],
+      claves: [],
+      portador: null,
+      portadorNombre: null,
+      facciones: [],
+      imagen: null,
+      evento: { desde: sumarDias(hoy, desde), hasta: sumarDias(hoy, hasta) },
+    };
+  };
+
+  test("la que está en fechas se anuncia, sale en los sobres y tiene su hueco; la que terminó, solo para quien la tiene", async () => {
+    h.armas = [deEvento(901, -3, 0), deEvento(902, -9, -1)];
+    const [ana, beto] = [await cuentaDe(1005), await cuentaDe(1006)];
+    const cuenta = await json(verCuenta(pedir("GET", ana.cookie)));
+    expect(cuenta.eventos.map((c: { codigo: string }) => c.codigo)).toEqual(["CNJ-901"]);
+    expect(Object.keys(cuenta.coleccion.apoyo)).not.toContain("CNJ-901");
+    await json(verCuenta(pedir("GET", beto.cookie)));
+    await moverEnTaller(h.e, { cuenta: beto.cuenta, carta: "a:CNJ-902", copias: 1, brillos: 0, tenia: 0 });
+
+    const huecosDe = async (cookie: string) => ((await json(verAlbum(pedir("GET", cookie)))).huecos as Hueco[]).filter((x) => x.clave.startsWith("a:CNJ-9"));
+    expect(await huecosDe(ana.cookie)).toEqual([{ clave: "a:CNJ-901", numero: null, rareza: "rara", hasta: hoyEnElJuego() }]);
+    expect(await huecosDe(beto.cookie)).toMatchObject([{ clave: "a:CNJ-901" }, { clave: "a:CNJ-902", copias: 1, falta: "Su evento ya terminó." }]);
+    expect((await taller(pedir("POST", ana.cookie, { fabricar: "a:CNJ-902", copias: 0 }))).status).toBe(409);
+    expect(await json(taller(pedir("POST", beto.cookie, { fabricar: "a:CNJ-902", copias: 1 })))).toMatchObject({ detail: "Su evento ya terminó." });
+
+    const salieron = new Set<string>();
+    for (let i = 0; i < 25; i++) {
+      await darSobre(h.e, { cuenta: ana.cuenta, origen: `duelo:${i}`, tope: 100 });
+      const [{ id }] = (await json(verCuenta(pedir("GET", ana.cookie)))).sobres;
+      for (const { carta } of (await json(abrir(pedir("POST", ana.cookie, { id })))).cartas) {
+        salieron.add(carta.codigo);
+      }
+    }
+    expect([salieron.has("CNJ-901"), salieron.has("CNJ-902")]).toEqual([true, false]);
+  });
+
+  test("la que vuelve otro año no se consigue todavía, pero quien la tiene la conserva y sabe cuándo vuelve", async () => {
+    const vuelve = deEvento(903, 30, 40);
+    h.armas = [{ ...vuelve, evento: { ...vuelve.evento, yaSalio: true } }];
+    const [ana, beto] = [await cuentaDe(1005), await cuentaDe(1006)];
+    expect((await json(verCuenta(pedir("GET", ana.cookie)))).eventos).toEqual([]);
+    await json(verCuenta(pedir("GET", beto.cookie)));
+    await moverEnTaller(h.e, { cuenta: beto.cuenta, carta: "a:CNJ-903", copias: 1, brillos: 0, tenia: 0 });
+    const huecoDe = async (cookie: string) => ((await json(verAlbum(pedir("GET", cookie)))).huecos as Hueco[]).find((x) => x.clave === "a:CNJ-903");
+    expect(await huecoDe(ana.cookie)).toBeUndefined();
+    expect(await huecoDe(beto.cookie)).toMatchObject({ copias: 1, falta: `Se vuelve a conseguir el ${fechaLarga(vuelve.evento.desde)}.` });
+    expect((await json(verCuenta(pedir("GET", beto.cookie)))).coleccion.apoyo["CNJ-903"]).toBe(1);
+  });
+
+  test("el dibujo de una sin estrenar solo sale con su versión, que conoce el mantenedor", async () => {
+    const hoy = hoyEnElJuego();
+    const carta = { tipo: "hechizo", nombre: "Secreta", rareza: "rara", coste: 2, efectos: [{ tipo: "robar", n: 1 }] };
+    const webp = Buffer.from("UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAwA0JaQAA3AA/vuUAAA=", "base64");
+    const poner = async (desde: number) => {
+      const { id } = await crearArma(h.e, { ...carta, evento: { desde: sumarDias(hoy, desde), hasta: sumarDias(hoy, 9) } });
+      // El arte se guarda a mano: lo que se prueba es quién lo puede pedir.
+      await (h.e as { execute: (sql: string, args: unknown[]) => Promise<unknown> }).execute("UPDATE tcg_arma SET imagen = ?, imagen_version = 'v1' WHERE id = ?", [webp, id]);
+      return String(id);
+    };
+    const pide = async (id: string, v = "") => (await verImagen(new Request(`http://localhost/api/game/armas/${id}/imagen${v}`), { params: Promise.resolve({ id }) })).status;
+    const [secreta, abierta] = [await poner(5), await poner(0)];
+    expect([await pide(secreta), await pide(secreta, "?v=v0"), await pide(secreta, "?v=v1"), await pide(abierta)]).toEqual([404, 404, 200, 200]);
+  });
+});
+
 describe("perfil de jugador", () => {
   const perfil = (cookie: string, de = "") =>
     verPerfil(new Request(`http://localhost/api/game/perfil${de && `?de=${de}`}`, { headers: { host: "localhost", cookie } }));
@@ -710,7 +835,7 @@ describe("abrir un sobre", () => {
     await verCuenta(pedir("GET", cookie));
     await darSobre(h.e, { cuenta, origen: "duelo:x", tope: 10 });
     const antes = await json(verCuenta(pedir("GET", cookie)));
-    const id = antes.sobres[0];
+    const { id } = antes.sobres[0];
     const r = await json(abrir(pedir("POST", cookie, { id })));
     expect(r.cartas).toHaveLength(5);
     expect(r.sobres).toEqual([]);
@@ -720,14 +845,40 @@ describe("abrir un sobre", () => {
     }
     expect(await json(abrir(pedir("POST", cookie, { id })))).toEqual(r);
     expect(totalDe((await json(verCuenta(pedir("GET", cookie)))).coleccion)).toBe(45);
+    // Si ya mejoró una de esas cartas, la copia nueva sale con ese aspecto.
+    const [{ carta }] = r.cartas;
+    const clave = carta.slug ? `v:${Number(carta.slug.slice(2)) + 1000}` : `a:${carta.codigo}`;
+    await (h.e as { execute: (sql: string, args: unknown[]) => Promise<unknown> }).execute("INSERT INTO tcg_extra (cuenta, carta, fecha) VALUES (?, ?, 1)", [cuenta, clave]);
+    const otra = (await json(abrir(pedir("POST", cookie, { id })))).cartas as typeof r.cartas;
+    expect(otra.map((c: { carta: { mejorada?: boolean } }) => c.carta.mejorada)).toEqual([true, undefined, undefined, undefined, undefined]);
+  });
+
+  test("la Carta Legendaria nunca trae otra cosa: sin ninguna que dar, el sobre se guarda y lo dice", async () => {
+    const { cookie, cuenta } = await cuentaDe(1005);
+    let r: Response;
+    let id = "";
+    let abiertas = 0;
+    do {
+      await darSobre(h.e, { cuenta, origen: `legendaria:O${abiertas}`, tope: 1000 });
+      [{ id }] = (await json(verCuenta(pedir("GET", cookie)))).sobres;
+      // Una pestaña vieja manda el sobre entero en vez de su id.
+      r = await abrir(pedir("POST", cookie, { id: abiertas % 2 ? id : { id, clase: "legendaria" } }));
+      if (r.status === 200) {
+        expect((await r.clone().json()).cartas.map((c: { carta: { rareza: string } }) => c.carta.rareza)).toEqual(["legendaria"]);
+      }
+    } while (r.status === 200 && ++abiertas < 100);
+    expect(abiertas).toBeGreaterThan(0);
+    expect(r.status).toBe(409);
+    expect((await r.json()).detail).toContain("Ya tienes todas las cartas Legendarias");
+    expect((await json(verCuenta(pedir("GET", cookie)))).sobres).toEqual([{ id, clase: "legendaria" }]);
   });
 
   test("sin sesión o con el sobre de otro no se abre nada", async () => {
     const [ana, beto] = [await cuentaDe(1005), await cuentaDe(1006)];
     await darSobre(h.e, { cuenta: ana.cuenta, origen: "duelo:x", tope: 10 });
-    const id = (await json(verCuenta(pedir("GET", ana.cookie)))).sobres[0];
+    const [{ id }] = (await json(verCuenta(pedir("GET", ana.cookie)))).sobres;
     expect((await abrir(pedir("POST", "", { id }))).status).toBe(401);
     expect((await abrir(pedir("POST", beto.cookie, { id }))).status).toBe(404);
-    expect((await json(verCuenta(pedir("GET", ana.cookie)))).sobres).toEqual([id]);
+    expect((await json(verCuenta(pedir("GET", ana.cookie)))).sobres).toEqual([{ id, clase: "estandar" }]);
   });
 });

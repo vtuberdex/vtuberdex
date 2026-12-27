@@ -22,7 +22,7 @@ import { NOMBRE_TIPO, type Accion, type DefCarta, type Estado, type Evento, type
 import { anotarEspera } from "@/lib/anotar-espera";
 import type { Logro } from "@/lib/tcg/misiones";
 import type { Premio } from "@/lib/tcg/salas";
-import { textoPara } from "@/lib/tcg/vista";
+import { defParaDibujar, textoPara } from "@/lib/tcg/vista";
 
 import { importarMesa } from "./adelantar-mesa";
 import { EntradaJefe } from "./jefe-tcg";
@@ -47,8 +47,8 @@ const MesaPlana = dynamic(() => import("./mesa-plana").then((m) => m.MesaPlana),
 const CLAVE_TIPS = "tcg-tips";
 
 /** Mazo propio ya resuelto (del constructor). */
-/** `insignia`: código de la carta insignia del mazo de Facción (requisito «Insignia»). */
-export type MazoPropio = { defs: DefCarta[]; codigos: string[]; insignia?: string };
+/** `insignia`: código de la carta insignia del mazo de Facción (requisito «Insignia»). `mejoradas`: códigos de las que mejoraste. */
+export type MazoPropio = { defs: DefCarta[]; codigos: string[]; insignia?: string; mejoradas?: string[] };
 /**
  * Partida online: la sala y el token de quien juega. `azar` = Duelo Aleatorio (sin código que compartir); `ia` = la
  * eligió contra la IA, que con cuenta también se juega en el servidor para que pueda dar premios (`jefe`: la carta del de esta semana; `draft`: un duelo de la serie). `copa`: uno de la Copa.
@@ -154,6 +154,7 @@ function partidaNueva(
     defs: [...defs.values()],
     mazos: [mazoPropio ? [...mazoPropio.codigos] : armarMazo(mias, apoyos, azar, 40, true), armarMazo(suyas, apoyos, azar, 40, true)],
     insignias: [mazoPropio?.insignia, undefined],
+    mejoradas: [mazoPropio?.mejoradas, undefined],
     semilla,
     ...(rapida ? { reglas: REGLAS_RAPIDAS } : {}),
   }).estado;
@@ -307,7 +308,7 @@ function cartaVisible(estado: Estado | null, uid: string | null) {
     ),
   ];
   const c = todas.find((x) => x.uid === uid);
-  return c ? { def: defDe(estado, c.def), uid: c.uid } : null;
+  return c ? { def: defParaDibujar(estado, c.def, c.uid), uid: c.uid } : null;
 }
 
 type PropsPartida = {

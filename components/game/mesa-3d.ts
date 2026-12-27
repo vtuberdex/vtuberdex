@@ -16,7 +16,8 @@
 import * as THREE from "three";
 
 import { ataqueEfectivo, blancosDeAtaque, defDe } from "@/lib/tcg/motor";
-import type { Estado, Evento } from "@/lib/tcg/tipos";
+import type { DefCarta, Estado, Evento } from "@/lib/tcg/tipos";
+import { defParaDibujar } from "@/lib/tcg/vista";
 
 import { ALTO, ANCHO, dibujarCarta, dibujarDorso } from "./dibujar-carta";
 import { COLORES, destinoDeAtaque, disponer, ZONAS_ANCHAS, ZONAS_VERTICALES, type EstadoUi, type Puesto, type Zonas } from "./disposicion";
@@ -62,7 +63,7 @@ void main() {
 }
 `;
 
-/** Brillo holográfico de las Legendarias (y leve en las Épicas): banda iridiscente que recorre la carta. */
+/** Brillo holográfico de las mejoradas y las Legendarias (y leve en las Épicas): banda iridiscente que recorre la carta. */
 const FRAGMENT = /* glsl */ `
 uniform sampler2D map;
 uniform float uHolo;
@@ -103,8 +104,8 @@ void main() {
 const colorDeRareza = (r: string | undefined) =>
   r === "legendaria" ? "#fde68a" : r === "epica" ? "#f0abfc" : r === "rara" ? "#93c5fd" : "#fbbf24";
 
-const holoDe = (def: { rareza: string } | null) =>
-  def?.rareza === "legendaria" ? 0.32 : def?.rareza === "epica" ? 0.1 : 0;
+const holoDe = (def: DefCarta | null) =>
+  def?.mejorada ? 0.6 : def?.rareza === "legendaria" ? 0.32 : def?.rareza === "epica" ? 0.1 : 0;
 
 /** Ráfaga de partículas (al jugar una carta, al irse al Hiatus). Un `Points` por ráfaga, vida corta. */
 type Chispas = { puntos: THREE.Points; vel: Float32Array; t0: number; vida: number };
@@ -493,6 +494,10 @@ export class MesaTres {
 
   // --- cartas -----------------------------------------------------------------------------
 
+  private defDePuesto(p: Puesto): DefCarta | null {
+    return this.estado ? defParaDibujar(this.estado, p.def, p.uid) : null;
+  }
+
   private crearCarta(p: Puesto, desde: THREE.Vector3): ObjCarta {
     const lienzo = document.createElement("canvas");
     lienzo.width = Math.round(ANCHO * ESCALA_TEXTURA);
@@ -500,8 +505,7 @@ export class MesaTres {
     const textura = new THREE.CanvasTexture(lienzo);
     textura.colorSpace = THREE.SRGBColorSpace;
     textura.anisotropy = 4;
-    const def = this.estado ? defDe(this.estado, p.def) : null;
-    const holo = holoDe(def);
+    const holo = holoDe(this.defDePuesto(p));
     const frente = new THREE.Mesh(
       this.geoCarta,
       new THREE.ShaderMaterial({
@@ -578,7 +582,7 @@ export class MesaTres {
     if (!e || o.puesto.dorso) {
       return;
     }
-    const def = defDe(e, o.def);
+    const def = this.defDePuesto(o.puesto) as DefCarta;
     let vivo: Parameters<typeof dibujarCarta>[3];
     if (o.puesto.zona === "mesa") {
       const v = e.jugadores[o.puesto.dueno].mesa.find((x) => x.uid === o.uid);
@@ -590,7 +594,7 @@ export class MesaTres {
     const fondo = imagenLista(def.fondo);
     const emblemas = (def.emblemas ?? []).map((em) => imagenLista(em.icono));
     const modo = o.puesto.zona === "mesa" ? "mesa" : "completa";
-    const clave = `${modo}|${def.codigo}|${vivo ? `${vivo.salud}/${vivo.ataque}/${vivo.defensa}/${vivo.reposo ?? ""}/${vivo.bloqueo ?? ""}/${vivo.estados?.join(",") ?? ""}` : "-"}|${arte ? 1 : 0}${fondo ? 1 : 0}|${emblemas.map((x) => (x ? 1 : 0)).join("")}`;
+    const clave = `${modo}|${def.codigo}${def.mejorada ? "+" : ""}|${vivo ? `${vivo.salud}/${vivo.ataque}/${vivo.defensa}/${vivo.reposo ?? ""}/${vivo.bloqueo ?? ""}/${vivo.estados?.join(",") ?? ""}` : "-"}|${arte ? 1 : 0}${fondo ? 1 : 0}|${emblemas.map((x) => (x ? 1 : 0)).join("")}`;
     if (clave === o.clave) {
       return;
     }
@@ -693,7 +697,7 @@ export class MesaTres {
       if (o.def !== p.def) {
         // Una carta oculta (mano del rival en PvP) se revela al jugarse.
         o.def = p.def;
-        o.frente.material.uniforms.uHolo.value = holoDe(this.estado ? defDe(this.estado, p.def) : null);
+        o.frente.material.uniforms.uHolo.value = holoDe(this.defDePuesto(p));
       }
       o.saliendo = null;
       o.grupo.visible = !o.vuelo || o.vuelo.ruta !== "mano" || o.vuelo.inicio <= ahora;
@@ -1113,7 +1117,7 @@ export class MesaTres {
       o.sombra.scale.setScalar(o.grupo.scale.x * (1 + altura * 0.22));
       o.sombra.material.opacity =
         (o.saliendo !== null ? 0 : 0.62) * THREE.MathUtils.clamp(1 - altura / 3.2, 0.15, 1);
-      o.frente.material.uniforms.uTiempo.value = t;
+      o.frente.material.uniforms.uTiempo.value = this.calma ? 0 : t;
       o.frente.material.uniforms.uRealce.value = brillo + (this.ui.encima === o.uid ? 0.06 : 0);
     }
     for (let i = this.flotantes.length - 1; i >= 0; i--) {

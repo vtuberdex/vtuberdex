@@ -1,7 +1,7 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
 import { expect, test } from "vitest";
 
-import { avancePorRareza, enPaginas, filtrar, type Hueco } from "./album";
+import { avancePorRareza, enPaginas, filtrar, mejorable, reciclables, type Hueco } from "./album";
 import type { DefCarta } from "./tipos";
 
 const carta = {} as DefCarta;
@@ -17,6 +17,16 @@ test("filtra por lo que se tiene y por rareza", () => {
   expect(numeros(filtrar(huecos, "todas", null))).toEqual([1, 2, 3, null]);
   expect(numeros(filtrar(huecos, "tengo", null))).toEqual([1, null]);
   expect(numeros(filtrar(huecos, "faltan", "normal"))).toEqual([3]);
+});
+
+test("una copia extra mejora la carta: mientras no lo haga, «Reciclar repetidas» no la toca", () => {
+  const base = { clave: "v:1", numero: 1, rareza: "normal" as const, copias: 4, sobran: 3, extra: true as const };
+  const sin = { ...base, carta: { codigo: "x" } } as Hueco;
+  const con = { ...base, carta: { codigo: "x", mejorada: true } } as Hueco;
+  expect([mejorable(sin), reciclables(sin)]).toEqual([true, 0]);
+  expect([mejorable(con), reciclables(con)]).toEqual([false, 3]);
+  expect([mejorable({ ...sin, extra: undefined }), reciclables({ ...sin, extra: undefined })]).toEqual([false, 3]);
+  expect(filtrar([sin, { ...sin, extra: undefined }], "extra", null)).toEqual([sin]);
 });
 
 test("cuenta lo que falta de cada rareza", () => {

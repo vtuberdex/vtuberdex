@@ -29,11 +29,14 @@ import {
   VIDA_SESION_JUEGO_MS,
 } from "@/server/src/tcg-cuentas.mjs";
 import { ORIGEN_TUTORIAL } from "@/lib/tcg/tutorial";
+import { saldoDe } from "@/server/src/tcg-fragmentos.mjs";
 import { darSobre, origenesPorDar, sobresDeCuenta } from "@/server/src/tcg-sobres.mjs";
 import { anularToken, consumirToken, crearToken, envioPermitido } from "@/server/src/verificacion.mjs";
+import { esCompraValida } from "@/shared/tcg-fragmentos.mjs";
+import { TERMINOS_VERSION } from "@/shared/terminos-version.mjs";
 
-import { albumDe, fabricar, reciclar } from "./album";
-import { abrirSobreDe, cartasDeLaColeccion, catalogo, coleccionDe } from "./coleccion";
+import { albumDe, fabricar, reciclar, usarExtra } from "./album";
+import { abrirSobreDe, cartasDeLaColeccion, catalogo, coleccionDe, eventosDeHoy } from "./coleccion";
 import { regaloDe } from "./codigos";
 import { apuntarse, borrarse, copaDeLaSemana, copaParaMenu, entrarEnDuelo } from "./copa";
 import { destacadaDeHoy } from "./destacada";
@@ -42,10 +45,12 @@ import { cerrarGuerras, guerraParaMenu, llevarMarco, unirse } from "./guerra";
 import { jefeParaMenu } from "./jefe";
 import { cobrarLogros, llevarTitulo } from "./logros";
 import { puedeCrearSala, respuestaDeError } from "./mazos";
+import { venta } from "./paypal";
 import { perfilDe } from "./perfil";
 import { progresoDeCuenta } from "./progreso";
 import { guardarSala, podarSalas } from "./salas-guardadas";
 import { cerrarTemporadas, clasificacionPara, enTemporada, historiaDe } from "./temporadas";
+import { atenderAviso, canjear as canjearFragmentos, empezarCompra, estadoDeTienda, terminarCompra, type NoCobrada } from "./tienda";
 
 const COOKIE = "vtd_tcg";
 
@@ -65,11 +70,16 @@ export const cookieDeSesion = (request: Request, token: string) => cookie(reques
 
 const tokenDe = (request: Request) => new RegExp(`(?:^|;\\s*)${COOKIE}=([\\w-]+)`).exec(request.headers.get("cookie") ?? "")?.[1] ?? null;
 
-const mapas = globalThis as unknown as { __vtdTcgPedir?: Map<string, number[]>; __vtdTcgEntrar?: Map<string, number[]>; __vtdTcgCanjear?: Map<string, number[]> };
+const mapas = globalThis as unknown as { __vtdTcgPedir?: Map<string, number[]>; __vtdTcgEntrar?: Map<string, number[]>; __vtdTcgCanjear?: Map<string, number[]>; __vtdTcgComprar?: Map<string, number[]>; __vtdTcgConsultar?: Map<string, number[]>; __vtdTcgAvisos?: Map<string, number[]> };
 const pedidosAgotados = limitePorRed((mapas.__vtdTcgPedir ??= new Map()));
 export const entradasAgotadas = limitePorRed((mapas.__vtdTcgEntrar ??= new Map()));
 /** Más holgado que entrar: en un directo escriben muchos desde la misma red (una convención, una universidad). */
 const canjesAgotados = limitePorRed((mapas.__vtdTcgCanjear ??= new Map()), { maximo: 30 });
+/** Por cuenta: cada compra empezada es una orden en PayPal. */
+const comprasAgotadas = limitePorRed((mapas.__vtdTcgComprar ??= new Map()));
+/** Por cuenta: cada visita a la tienda y cada intento de terminar una compra pueden preguntarle a PayPal. */
+const consultasAgotadas = limitePorRed((mapas.__vtdTcgConsultar ??= new Map()), { maximo: 40 });
+const avisosAgotados = limitePorRed((mapas.__vtdTcgAvisos ??= new Map()), { maximo: 120 });
 const DEMASIADOS = () => fallo(429, "demasiados_intentos", "Demasiados intentos desde esta red. Espera unos minutos.");
 
 /** Envuelve una ruta: origen permitido, cuerpo JSON y 503 si falla la base. */
@@ -192,6 +202,7 @@ export function verCuenta(request: Request): Promise<Response> {
       mazos,
       coleccion,
       sobres: await sobresDeCuenta(await ejecutorDeSolicitudes(), yo.cuenta),
+      fragmentos: { ...(await saldoDe(await ejecutorDeSolicitudes(), yo.cuenta)), venta: venta() !== "apagada" },
       progreso: await progresoDeCuenta(yo.cuenta),
       temporada: await enTemporada(yo.cuenta, historia),
       tutorial: await tutorialPendiente(yo.cuenta),
@@ -200,6 +211,7 @@ export function verCuenta(request: Request): Promise<Response> {
       draft: await draftParaMenu(yo.cuenta),
       copa: await copaParaMenu(yo.cuenta),
       destacada: (await destacadaDeHoy())?.def ?? null,
+      eventos: await eventosDeHoy(),
       ...(cierre ? { cierre } : {}),
       ...(finDeGuerra ? { finDeGuerra } : {}),
       ...(logros.length ? { logros } : {}),
@@ -283,8 +295,9 @@ export function verAlbum(request: Request): Promise<Response> {
 }
 
 /**
- * El taller del álbum. `{ reciclar: clave, copias }`, `{ reciclar: "todas" }` o `{ fabricar: clave, copias }`, con las copias
- * que ve quien lo pide. Responde el álbum como queda y, al fabricar, la carta.
+ * El taller del álbum. `{ reciclar: clave, copias }`, `{ reciclar: "todas" }`, `{ fabricar: clave, copias }` o, con una copia que
+ * no cabe en un mazo, `{ mejorar: clave, copias }` y `{ cambiar: clave, copias }` (por lunares). `copias` son las que ve quien lo
+ * pide. Responde el álbum como queda y, al fabricar, la carta; al cambiarla, los lunares que tiene ya.
  */
 export function usarTaller(request: Request): Promise<Response> {
   return atender(request, async (cuerpo) => {
@@ -296,6 +309,16 @@ export function usarTaller(request: Request): Promise<Response> {
     if (typeof cuerpo.fabricar === "string") {
       const carta = await fabricar(yo, { clave: cuerpo.fabricar, copias });
       return typeof carta === "string" ? fallo(409, "no_se_puede", carta) : responder({ ...(await albumDe(yo)), carta });
+    }
+    for (const que of ["mejorar", "cambiar"] as const) {
+      const clave = cuerpo[que];
+      if (typeof clave === "string") {
+        if (!(await usarExtra(yo, { clave, copias, mejorar: que === "mejorar" }))) {
+          return fallo(409, "no_se_puede", "Tu álbum cambió. Míralo otra vez.");
+        }
+        const lunares = que === "cambiar" ? { lunares: (await saldoDe(await ejecutorDeSolicitudes(), yo.cuenta)).lunar } : {};
+        return responder({ ...(await albumDe(yo)), ...lunares });
+      }
     }
     const hecho = await reciclar(yo, cuerpo.reciclar === "todas" ? { clave: null } : { clave: String(cuerpo.reciclar ?? ""), copias });
     return hecho ? responder(await albumDe(yo)) : fallo(409, "no_se_puede", "No te sobra ninguna copia de esa carta.");
@@ -421,13 +444,101 @@ export function abrirSobre(request: Request): Promise<Response> {
     if (!yo) {
       return SIN_SESION();
     }
-    const cartas = await abrirSobreDe(yo.cuenta, String(cuerpo.id ?? ""), `v:${(await destacadaDeHoy())?.id}`);
+    // Una pestaña abierta antes de que los sobres tuvieran clase manda el sobre entero en vez de su id.
+    const id = String((cuerpo.id as { id?: unknown } | null | undefined)?.id ?? cuerpo.id ?? "");
+    const cartas = await abrirSobreDe(yo.cuenta, id, `v:${(await destacadaDeHoy())?.id}`);
     if (!cartas) {
       return fallo(404, "sin_sobre", "Ese sobre no está en tu cuenta.");
     }
     if (!cartas.length) {
-      return fallo(409, "coleccion_completa", "Ya tienes todas las cartas del juego. Guarda este sobre para las próximas.");
+      const clase = (await sobresDeCuenta(await ejecutorDeSolicitudes(), yo.cuenta)).find((s: { id: string }) => s.id === id)?.clase;
+      const cuales = clase === "epica" ? "las cartas Épicas y Legendarias" : clase === "legendaria" ? "las cartas Legendarias" : "las cartas del juego";
+      return fallo(409, "coleccion_completa", `Ya tienes todas ${cuales} que te pueden salir. Guarda este sobre para las próximas.`);
     }
     return responder({ cartas, sobres: await sobresDeCuenta(await ejecutorDeSolicitudes(), yo.cuenta) });
   });
+}
+
+const NO_SE_COBRO: Record<NoCobrada, string> = {
+  sin_aprobar: "Volviste sin terminar el pago. No se te cobró nada.",
+  rechazada: "PayPal no aceptó el pago y no se te cobró nada. Prueba con otra forma de pago.",
+  caducada: "Esa compra caducó antes de pagarse. No se te cobró nada: empieza otra.",
+  cerrada: "La tienda está cerrada por ahora. No se te cobró nada.",
+};
+
+/**
+ * La tienda. `GET` da los saldos y los sobres. `{ canjear, tenia }` cambia fragmentos por un sobre (`tenia` es el saldo que
+ * ve quien lo pide). `{ comprar, terminos }` abre una compra por esos centavos y responde a qué página de PayPal ir;
+ * `{ cobrar }` la termina al volver. Las dos primeras formas y el `GET` responden la tienda como queda.
+ */
+export function usarTienda(request: Request): Promise<Response> {
+  return atender(request, async (cuerpo) => {
+    const yo = await quienEs(request);
+    if (!yo) {
+      return SIN_SESION();
+    }
+    if (cuerpo.canjear === "lunar" || cuerpo.canjear === "solar") {
+      const hecho = await canjearFragmentos(yo.cuenta, cuerpo.canjear, Number(cuerpo.tenia));
+      return hecho
+        ? responder(await estadoDeTienda(yo.cuenta))
+        : fallo(409, "no_se_puede", "Tus fragmentos cambiaron. Mira tu saldo y prueba otra vez.");
+    }
+    if ("cobrar" in cuerpo) {
+      if (consultasAgotadas(yo.cuenta)) {
+        return fallo(429, "demasiados_intentos", "Preguntaste por este pago muchas veces seguidas. Espera unos minutos y vuelve a mirar: no pagues otra vez.");
+      }
+      const compra = await terminarCompra(yo.cuenta, String(cuerpo.cobrar)).catch((error: Error) => {
+        console.warn(`[game] tienda: sin confirmar ${String(cuerpo.cobrar).slice(0, 40)}: ${error.message}`);
+        return "sin_confirmar" as const;
+      });
+      if (!compra) {
+        return fallo(404, "sin_compra", "Esa compra no es de esta cuenta.");
+      }
+      if (compra === "sin_confirmar") {
+        return fallo(503, "sin_confirmar", "PayPal no nos confirmó el pago todavía. Si se cobró, tus fragmentos llegarán solos: no pagues otra vez.");
+      }
+      return typeof compra === "string" ? fallo(409, compra, NO_SE_COBRO[compra]) : responder({ compra, tienda: await estadoDeTienda(yo.cuenta) });
+    }
+    if ("comprar" in cuerpo) {
+      if (venta() === "apagada") {
+        return fallo(409, "sin_venta", "La tienda todavía no vende fragmentos.");
+      }
+      if (!esCompraValida(cuerpo.comprar)) {
+        return fallo(400, "importe_invalido", "Elige uno de los importes de la tienda.");
+      }
+      if (cuerpo.terminos !== TERMINOS_VERSION) {
+        return fallo(409, "terminos", "Los términos cambiaron. Recarga la página y vuelve a aceptarlos.");
+      }
+      if (comprasAgotadas(yo.cuenta)) {
+        return fallo(429, "demasiados_intentos", "Empezaste muchas compras seguidas. Espera unos minutos.");
+      }
+      try {
+        return responder(await empezarCompra(yo.cuenta, cuerpo.comprar, TERMINOS_VERSION));
+      } catch (error) {
+        console.error(`[game] tienda: no se pudo empezar una compra: ${(error as Error).message}`);
+        return fallo(503, "paypal", "PayPal no responde ahora mismo. No se te cobró nada: prueba en un momento.");
+      }
+    }
+    return responder(await estadoDeTienda(yo.cuenta, { revisar: !consultasAgotadas(yo.cuenta) }));
+  });
+}
+
+const AVISO_MAXIMO = 200_000;
+
+/** Aviso de PayPal (webhook). No trae sesión ni se le cree nada: ver `atenderAviso`. Con un 503, PayPal lo repite más tarde. */
+export async function recibirAviso(request: Request): Promise<Response> {
+  if (avisosAgotados(ipDelCliente(request.headers))) {
+    return DEMASIADOS();
+  }
+  const texto = await request.text();
+  if (texto.length > AVISO_MAXIMO) {
+    return fallo(413, "aviso_grande", "Demasiado grande.");
+  }
+  try {
+    await atenderAviso(texto);
+    return responder({ ok: true });
+  } catch (error) {
+    console.warn(`[game] tienda: aviso de PayPal sin atender: ${(error as Error).message}`);
+    return fallo(503, "no_disponible", "Prueba más tarde.");
+  }
 }

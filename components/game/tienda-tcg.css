@@ -1,0 +1,142 @@
+/* Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE. */
+/* La tienda: de noche a la izquierda (lunares), amaneciendo a la derecha (solares). En la compra, `--t` (0 a 1) es cuánto
+   se eligió: sube el sol y aclara el cielo. Lo pone `tienda-tcg.tsx`. */
+@property --t { syntax: "<number>"; inherits: true; initial-value: 0; }
+.tda { position: fixed; inset: 0; overflow: hidden auto; color: #f3efff; background: #120b24; }
+.tda p { margin: 0; }
+.tda-cabecera { position: relative; z-index: 1; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; padding: 14px clamp(14px, 4vw, 32px); color: #c9bdf5; }
+.tda-cabecera a { text-decoration: underline; text-underline-offset: 3px; }
+.tda-cabecera a:hover { color: #fff; }
+.tda-cabecera a:last-child { text-align: right; color: #ffe08a; }
+.tda-cabecera h1 { margin: 0; font-size: clamp(28px, 5vw, 44px); line-height: 1; color: #f3efff; }
+.tda a:focus-visible, .tda [type=checkbox]:focus-visible { outline: 2px solid #fff; outline-offset: 3px; border-radius: 4px; }
+
+.tda-aviso { width: min(720px, 100% - 24px); margin: 0 auto 14px !important; padding: 12px 18px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; text-align: center; border-radius: 14px; background: #2a1c4c; }
+.tda-aviso[data-malo] { background: #4d1836; color: #ffd0dd; }
+
+.tda-boton { display: inline-grid; place-items: center; min-height: 48px; padding: 0 26px; border-radius: 99px; background: #4ff0c8; color: #120b24; font-weight: 750; cursor: pointer; transition: transform .15s, background .15s; }
+.tda-boton:hover:not(:disabled) { background: #8ff6dc; transform: translateY(-2px); }
+.tda-boton.tda-boton:focus-visible { outline: 2px solid #fff; outline-offset: 3px; border-radius: 99px; }
+.tda-boton:disabled { background: #ffffff1c; color: #d9d0f3; cursor: default; }
+.tda-boton[data-suave] { background: none; color: #f3efff; box-shadow: inset 0 0 0 1.5px #ffffff66; }
+.tda-boton[data-suave]:hover:not(:disabled) { background: #ffffff1c; }
+.tda-botones { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+
+/* Los dos cielos se juntan en el centro. */
+.tda-astros { display: grid; grid-template-columns: 1fr 1fr; background: linear-gradient(transparent 80%, #2b1650), linear-gradient(90deg, #0d0a26 10%, #2a1650 44%, #6d2352 62%, #c4473a 100%); }
+/* El cielo llega hasta arriba, por detrás de la cabecera; con un aviso en medio no, que lo taparía. */
+.tda-cabecera + .tda-astros { margin-top: -74px; }
+.tda-astro { position: relative; display: grid; justify-items: center; align-content: start; gap: 12px; padding: 96px clamp(16px, 4vw, 48px) 56px; text-align: center; }
+/* Las estrellas, solo alrededor de la luna: por detrás del texto molestan. */
+.tda-astro[data-tipo=lunar]::before {
+  --estrella: radial-gradient(circle, #fff 0 1px, transparent 1.6px);
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 330px;
+  background: var(--estrella) 12px 34px / 173px 131px, var(--estrella) 90px 88px / 211px 187px, var(--estrella) 47px 140px / 139px 233px;
+  mask: linear-gradient(#000 70%, transparent), linear-gradient(90deg, #000 60%, transparent);
+  mask-composite: intersect;
+}
+.tda-astro > * { position: relative; }
+.tda-astro[data-tipo=solar] { background: radial-gradient(ellipse 80% 70% at 60% 34%, #ffb04a66, transparent 70%); }
+.tda-astro h2:focus { outline: none; }
+.tda-astro h2, .tda-comprar h2, .tda-tabla h2, .tda-recibo h2 { margin: 0; font: 400 clamp(22px, 3.2vw, 30px)/1.1 var(--font-knewave), system-ui; }
+.tda-cielo { display: grid; place-items: center; height: clamp(170px, 26vw, 250px); }
+.tda-cielo > svg { height: 100%; }
+.tda-luna { filter: drop-shadow(0 0 26px #aab6ff66); }
+.tda-luna[data-llena] { filter: drop-shadow(0 0 34px #dfe4ffcc); }
+.tda-sol { filter: drop-shadow(0 0 30px #ff9d3f99); }
+.tda-sol path { transition: fill .3s; }
+.tda-sol[data-lleno] { animation: tda-gira 24s linear infinite; }
+.tda-sobre { position: relative; width: 128px; aspect-ratio: 300 / 440; border-radius: 8px; overflow: hidden; container-type: inline-size; filter: drop-shadow(0 14px 18px #0009); }
+.tda-saldo { display: flex; align-items: baseline; gap: 10px; font: 700 clamp(46px, 7vw, 68px)/1 var(--font-saira), system-ui; font-variant-numeric: tabular-nums; }
+.tda-saldo span { font-size: 20px; font-weight: 500; color: #ded5fa; }
+.tda-nota { display: grid; gap: 6px; max-width: 44ch; font-size: 15px; line-height: 1.45; color: #e6defc; }
+.tda-astro[data-tipo=solar] .tda-nota, .tda-astro[data-tipo=solar] .tda-saldo span { color: #fff0e2; }
+.tda-astro[data-tipo=solar] .tda-boton:not([data-suave], :disabled) { background: #ffd766; }
+.tda-astro[data-tipo=solar] .tda-boton:disabled { background: #2a0f2c99; color: #ffe6d6; }
+
+/* La compra: el sol sube por el camino y el cielo se aclara con él. */
+.tda-comprar {
+  /* El horizonte queda entre el camino del sol y el control; el aviso de pruebas lo baja. */
+  --suelo: 366px;
+  display: grid;
+  overflow-x: clip;
+  justify-items: center;
+  gap: 16px;
+  padding: 40px clamp(16px, 4vw, 48px) 36px;
+  transition: --t .45s cubic-bezier(.2, .8, .3, 1);
+  background: linear-gradient(#2b1650, color-mix(in oklab, #46205a, #1d6fb8 calc(var(--t) * 100%)) 130px, color-mix(in oklab, #8c2f56, #7cc4e8 calc(var(--t) * 100%)) var(--suelo), #4a1d4d calc(var(--suelo) + 1px), #120b24);
+}
+.tda-comprar:has(.tda-pruebas) { --suelo: 414px; }
+.tda-pruebas { padding: 6px 14px; border-radius: 99px; background: #ffd766; color: #120b24; font-weight: 650; font-size: 14px; }
+.tda-amanecer { width: min(760px, 100%); }
+.tda-boveda { position: relative; height: 176px; margin: 88px 14px 0; }
+.tda-boveda > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.tda-boveda > svg path { fill: none; stroke: #fff; stroke-opacity: .55; stroke-width: 2; stroke-dasharray: 2 9; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.tda-boveda > span { position: absolute; left: calc(var(--x) * 100%); bottom: calc(var(--y) * 100%); }
+.tda-astro-rey { width: 62px; height: 62px; translate: -50% 50%; border-radius: 50%; background: radial-gradient(circle at 42% 38%, #fffbe2, #ffcf5c 50%, #ff7a2f); box-shadow: 0 0 0 9px #ffd76644, 0 0 46px 12px #ffc14a99; transition: left .35s cubic-bezier(.2, .8, .3, 1), bottom .35s cubic-bezier(.2, .8, .3, 1); }
+/* El regalo espera por encima de su punto del camino: el sol pasa por debajo y lo enciende. */
+.tda-hito { translate: -50% 0; padding-bottom: 44px; }
+.tda-hito > span { position: relative; display: block; width: 58px; aspect-ratio: 300 / 440; border-radius: 5px; overflow: hidden; container-type: inline-size; filter: grayscale(.75) brightness(.72); transition: filter .3s, scale .35s cubic-bezier(.2, 1.7, .4, 1); }
+.tda-hito[data-ganado] > span { filter: drop-shadow(0 6px 10px #0007); scale: 1.12; }
+.tda-amanecer input { appearance: none; display: block; width: 100%; height: 48px; margin: 10px 0 0; background: none; cursor: pointer; }
+.tda-amanecer input::-webkit-slider-runnable-track { height: 10px; border-radius: 9px; background: linear-gradient(90deg, #ffd766 calc(14px + var(--t) * (100% - 28px)), #ffffff40 0); }
+.tda-amanecer input::-moz-range-track { height: 10px; border-radius: 9px; background: #ffffff40; }
+.tda-amanecer input::-moz-range-progress { height: 10px; border-radius: 9px; background: #ffd766; }
+.tda-amanecer input::-webkit-slider-thumb { appearance: none; width: 28px; height: 28px; margin-top: -9px; border-radius: 50%; background: #fff6d8; box-shadow: 0 0 0 4px #ff9d3f, 0 3px 10px #0009; }
+.tda-amanecer input::-moz-range-thumb { width: 28px; height: 28px; border: 0; border-radius: 50%; background: #fff6d8; box-shadow: 0 0 0 4px #ff9d3f, 0 3px 10px #0009; }
+/* El foco va en el botón que se mueve: alrededor de todo el control taparía los precios. */
+.tda-amanecer input:focus-visible { outline: none; }
+.tda-amanecer input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px #ff9d3f, 0 0 0 7px #fff; }
+.tda-amanecer input:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 4px #ff9d3f, 0 0 0 7px #fff; }
+.tda-extremos { display: flex; justify-content: space-between; font-size: 14px; color: #ffe9d9; }
+.tda-pedido { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 14px 30px; width: min(760px, 100%); }
+.tda-pedido > div:nth-child(2) { min-height: 5.6em; align-content: center; display: grid; gap: 4px; line-height: 1.45; }
+.tda-precio { min-width: 3.4em; font: 700 clamp(44px, 7vw, 64px)/1 var(--font-saira), system-ui; font-variant-numeric: tabular-nums; color: #ffe08a; white-space: nowrap; }
+.tda-lleva { font-size: 19px; }
+.tda-pagar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; }
+.tda-pagar label { display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; }
+.tda-pagar input { flex: none; width: 24px; height: 24px; accent-color: #ffd766; color-scheme: light; }
+.tda-pagar a { text-decoration: underline; text-underline-offset: 3px; }
+.tda-pagar .tda-boton:not(:disabled) { background: #ffd766; }
+.tda-letra { width: min(760px, 100%); text-wrap: pretty; font-size: 14px; line-height: 1.5; color: #d9cdf2; }
+
+.tda-tabla { width: min(792px, 100%); margin: 0 auto; padding: 40px 16px 56px; }
+.tda-tabla table { width: 100%; margin: 16px 0 14px; border-collapse: separate; border-spacing: 0 6px; }
+.tda-tabla th { padding: 6px 12px 6px 0; text-align: left; font-weight: 600; }
+.tda-tabla thead th { color: #c9bdf5; }
+/* La barra crece con la probabilidad, detrás del número. */
+.tda-tabla tbody td { width: 36%; height: 36px; padding: 0 0 0 10px; font: 700 20px/1 var(--font-saira), system-ui; text-shadow: 0 1px 3px #120b24, 0 0 2px #120b24; background: linear-gradient(90deg, var(--color) calc(var(--parte) * 88%), transparent 0) no-repeat; }
+.tda-tabla tr[data-rareza=normal] { --color: #5d5580; }
+.tda-tabla tr[data-rareza=rara] { --color: #2f6fb0; }
+.tda-tabla tr[data-rareza=epica] { --color: #a0369a; }
+.tda-tabla tr[data-rareza=legendaria] { --color: #c98a24; }
+.tda-tabla p { max-width: 72ch; color: #c9bdf5; line-height: 1.5; }
+
+.tda-recibo { display: grid; justify-items: center; align-content: center; gap: 18px; min-height: 76dvh; padding: 24px 16px 48px; text-align: center; background: radial-gradient(ellipse 60% 52% at 50% 36%, #ffb04a5c, transparent 72%); }
+.tda-cosas { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 14px; }
+.tda-cosas .tda-sol { width: min(210px, 44vw); }
+
+.tda-acceso { position: relative; display: grid; grid-template-columns: 58px 1fr; column-gap: 14px; align-items: center; min-height: 74px; padding: 10px 16px; border-radius: 16px; background: linear-gradient(100deg, #17123c 30%, #5a214f 72%, #a63f3a); box-shadow: inset 0 0 0 1.5px #c3ccff55; transition: box-shadow .2s; }
+.tda-acceso:hover { box-shadow: inset 0 0 0 1.5px #dfe4ff, 0 0 26px #ffb14a50; }
+.tda-acceso:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.tda-acceso .tda-luna { grid-row: span 2; justify-self: center; width: 54px; filter: drop-shadow(0 0 8px #aab6ff88); transition: transform .25s cubic-bezier(.2, 1.6, .4, 1); }
+.tda-acceso:hover .tda-luna { transform: scale(1.1) rotate(-8deg); }
+.tda-acceso strong { align-self: end; font: 400 21px/1.1 var(--font-knewave), system-ui; color: #f3efff; }
+.tda-acceso small { align-self: start; font-size: 14px; color: #f2dfe9; }
+.tda-acceso[data-lista] { box-shadow: inset 0 0 0 2px #ffe08a, 0 0 28px #ffb14a55; }
+
+@media (max-width: 720px) {
+  .tda-astros { grid-template-columns: 1fr; background: linear-gradient(transparent 86%, #2b1650), linear-gradient(#0d0a26, #2a1650 44%, #6d2352 58%, #c4473a); }
+  .tda-cabecera + .tda-astros { margin-top: -70px; }
+  .tda-astro[data-tipo=solar] { padding-top: 34px; background: radial-gradient(ellipse 80% 26% at 50% 26%, #ffb04a66, transparent); }
+  .tda-astro-rey { width: 46px; height: 46px; }
+  .tda-pedido { grid-template-columns: 1fr; justify-items: center; text-align: center; }
+  .tda-pagar { justify-content: center; text-align: left; }
+  .tda-hito > span { width: 46px; }
+}
+
+@keyframes tda-gira { to { rotate: 360deg; } }
+@media (prefers-reduced-motion: reduce) { .tda *, .tda-comprar, .tda-acceso, .tda-acceso * { animation: none !important; transition: none !important; } }

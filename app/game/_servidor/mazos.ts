@@ -33,7 +33,8 @@ export async function mazoParaSala(red: string | null, mazoCrudo: unknown, yo: {
       throw new ErrorDeSala("mazo_invalido", 400, `Este mazo tiene ${cuantas} en el juego. Ábrelo en Armar mazo y complétalo con otras cartas.`);
     }
     const nombres = new Map([...r.fichas.map((f) => [f.slug, f.nombre] as const), ...apoyos.map((c) => [c.codigo, c.nombre] as const)]);
-    const sinTener = problemaDeColeccion(mazo, await coleccionDe(yo), (clave) => nombres.get(clave));
+    const coleccion = await coleccionDe(yo);
+    const sinTener = problemaDeColeccion(mazo, coleccion, (clave) => nombres.get(clave));
     if (sinTener) {
       throw new ErrorDeSala("mazo_invalido", 400, sinTener);
     }
@@ -42,11 +43,11 @@ export async function mazoParaSala(red: string | null, mazoCrudo: unknown, yo: {
     if (fuera.length) {
       throw new ErrorDeSala("mazo_invalido", 400, fuera.join(" "));
     }
-    const { defs, codigos, faltan, insignia } = mazoDesdeGuardado(mazo, r.fichas, apoyos);
-    if (faltan && codigos.length < REGLAS_POR_DEFECTO.mazoMinimo) {
+    const { faltan, ...armado } = mazoDesdeGuardado(mazo, r.fichas, apoyos, coleccion.mejoradas);
+    if (faltan && armado.codigos.length < REGLAS_POR_DEFECTO.mazoMinimo) {
       throw new ErrorDeSala("mazo_invalido", 400, `A tu mazo le faltan ${faltan} cartas que ya no están en el catálogo.`);
     }
-    return insignia ? { defs, codigos, insignia } : { defs, codigos };
+    return armado;
   }
   const r = await cargarFichasTcg(red, { tipo: "azar", cantidad: 24 });
   if (r.esperaS) {

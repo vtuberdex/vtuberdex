@@ -3,20 +3,22 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
+import type { SobreCerrado } from "@/app/game/_servidor/tienda";
 import { CARTAS_DE_APOYO } from "@/lib/tcg/cartas";
 
 vi.mock("./mini-carta", () => ({ MiniCarta: () => null, Dorso: () => null }));
 
 import { SobresTcg } from "./sobres-tcg";
 
-let sobres: string[];
+let sobres: SobreCerrado[];
+const sobre = (id: string, clase: SobreCerrado["clase"] = "estandar"): SobreCerrado => ({ id, clase });
 let conCuenta: boolean;
 let falla: boolean;
 const pedidos: string[] = [];
 const salen = CARTAS_DE_APOYO.slice(0, 5).map((carta, i) => ({ carta, copias: i === 0 ? 1 : 2, nueva: i === 0 }));
 
 beforeEach(() => {
-  sobres = ["uno", "dos"];
+  sobres = [sobre("uno"), sobre("dos")];
   conCuenta = true;
   falla = false;
   pedidos.length = 0;
@@ -32,14 +34,14 @@ beforeEach(() => {
       if (codigo === "MALO") {
         return Response.json({ detail: "Ese código ya cerró." }, { status: 409 });
       }
-      sobres = [...sobres, "regalo"];
+      sobres = [...sobres, sobre("regalo")];
       return Response.json({ regalo: { nombre: "Nio Nilak", sobres: 1, carta: null }, sobres });
     }
     pedidos.push(id);
     if (falla) {
       return Response.json({ detail: "No se pudo abrir." }, { status: 503 });
     }
-    sobres = sobres.filter((s) => s !== id);
+    sobres = sobres.filter((s) => s.id !== id);
     return Response.json({ cartas: salen, sobres });
   });
 });

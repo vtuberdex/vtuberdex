@@ -1,13 +1,32 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
-import { CARTAS_POR_SOBRE } from "@/lib/tcg/coleccion";
+import { SOBRES } from "@/lib/tcg/coleccion";
 import type { DefCarta } from "@/lib/tcg/tipos";
+import type { ClaseDeSobre } from "@/shared/tcg-fragmentos.mjs";
 
 import { MiniCarta } from "./mini-carta";
 
 import "./sobres-tcg.css";
 
+/** Los colores de cada clase: el papel del centro al borde, las cintas y las cartas que asoman a los lados. */
+const TINTAS: Record<ClaseDeSobre, { papel: [string, string, string]; cintas: [string, string]; lados?: [string, string]; rayos?: string }> = {
+  estandar: { papel: ["#8d5be0", "#452a7c", "#1f1140"], cintas: ["#ff5c8a", "#4ff0c8"], lados: ["#4ff0c8", "#ff5c8a"] },
+  solar: { papel: ["#ff9a3d", "#b8331f", "#3d0b22"], cintas: ["#ffe08a", "#ff5c8a"], lados: ["#ffd27a", "#ff6a3d"], rayos: "#ffe08a" },
+  epica: { papel: ["#ff6f9b", "#8f1f62", "#2c0a33"], cintas: ["#ffd7e4", "#b03ef0"], rayos: "#ff9dbb" },
+  legendaria: { papel: ["#ffeaa7", "#b9762a", "#3b1c0c"], cintas: ["#ffffff", "#ff9d4d"], rayos: "#fff6cb" },
+};
+/** Rayos desde el centro de las cartas, por detrás. */
+const RAYOS = Array.from({ length: 14 }, (_, i) => {
+  const punta = (grados: number) => `${150 + 420 * Math.cos((grados * Math.PI) / 180)} ${222 + 420 * Math.sin((grados * Math.PI) / 180)}`;
+  const a = (i * 360) / 14;
+  return `M150 222L${punta(a - 5)}L${punta(a + 5)}Z`;
+}).join("");
+
 /** El dibujo del sobre, a la medida de quien lo contiene. Al abrirlo se pinta dos veces, recortado por la misma línea de rasgado: la tira y el cuerpo. Con `destacada`, la carta de la semana va en la portada. */
-export function Papel({ destacada }: Readonly<{ destacada?: DefCarta | null }>) {
+export function Papel({ destacada, clase = "estandar" }: Readonly<{ destacada?: DefCarta | null; clase?: ClaseDeSobre }>) {
+  const { papel, cintas, lados, rayos } = TINTAS[clase];
+  const { cartas } = SOBRES[clase];
+  // Un degradado por clase: dos sobres distintos en la misma página no pueden compartir el id.
+  const foco = `sbr-foco-${clase}`;
   return (
     <div className="sbr-papel">
       <svg viewBox="0 0 300 440" aria-hidden="true">
@@ -18,26 +37,31 @@ export function Papel({ destacada }: Readonly<{ destacada?: DefCarta | null }>) 
             <stop offset=".6" stopColor="#ffeaa7" />
             <stop offset="1" stopColor="#b35b29" />
           </linearGradient>
-          <radialGradient id="sbr-foco" cx=".5" cy=".42" r=".6">
-            <stop stopColor="#8d5be0" />
-            <stop offset=".55" stopColor="#452a7c" />
-            <stop offset="1" stopColor="#1f1140" />
+          <radialGradient id={foco} cx=".5" cy=".42" r=".6">
+            <stop stopColor={papel[0]} />
+            <stop offset=".55" stopColor={papel[1]} />
+            <stop offset="1" stopColor={papel[2]} />
           </radialGradient>
           <pattern id="sbr-prensa" width="6" height="8" patternUnits="userSpaceOnUse">
             <path d="M1.5 0V8" stroke="#fff" strokeOpacity=".28" />
             <path d="M4 0V8" stroke="#0a0412" strokeOpacity=".5" />
           </pattern>
         </defs>
-        <rect width="300" height="440" fill="url(#sbr-foco)" />
+        <rect width="300" height="440" fill={`url(#${foco})`} />
+        {rayos ? <path d={RAYOS} fill={rayos} opacity=".22" /> : null}
         {/* Pliegues del papel metalizado. */}
         <path d="M0 96L300 40V74L0 168Z" fill="#fff" opacity=".07" />
         <path d="M0 330L300 210V262L0 420Z" fill="#fff" opacity=".06" />
-        <path d="M0 236L300 150V160L0 262Z" fill="#ff5c8a" opacity=".16" />
-        <path d="M0 262L300 160V172L0 290Z" fill="#4ff0c8" opacity=".16" />
-        {/* Tres cartas que asoman, los colores del abanico del menú. */}
+        <path d="M0 236L300 150V160L0 262Z" fill={cintas[0]} opacity=".16" />
+        <path d="M0 262L300 160V172L0 290Z" fill={cintas[1]} opacity=".16" />
+        {/* Las cartas que asoman: tres, o una sola en los de regalo. */}
         <g stroke="#120b24" strokeWidth="3">
-          <rect x="98" y="150" width="104" height="146" rx="10" fill="#4ff0c8" transform="rotate(-17 150 300)" />
-          <rect x="98" y="150" width="104" height="146" rx="10" fill="#ff5c8a" transform="rotate(17 150 300)" />
+          {lados ? (
+            <>
+              <rect x="98" y="150" width="104" height="146" rx="10" fill={lados[0]} transform="rotate(-17 150 300)" />
+              <rect x="98" y="150" width="104" height="146" rx="10" fill={lados[1]} transform="rotate(17 150 300)" />
+            </>
+          ) : null}
           <rect x="98" y="142" width="104" height="146" rx="10" fill="url(#sbr-oro)" />
         </g>
         <rect x="106" y="150" width="88" height="130" rx="6" fill="#1b1030" />
@@ -57,7 +81,9 @@ export function Papel({ destacada }: Readonly<{ destacada?: DefCarta | null }>) 
         </div>
       ) : null}
       <p className="sbr-marca">VTuberDex</p>
-      <p className="sbr-cuantas">{CARTAS_POR_SOBRE} cartas</p>
+      <p className="sbr-cuantas" data-larga={cartas === 1}>
+        {cartas === 1 ? SOBRES[clase].nombre : `${cartas} cartas`}
+      </p>
       <div className="sbr-brillo" />
     </div>
   );

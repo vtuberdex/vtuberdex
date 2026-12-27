@@ -8,6 +8,7 @@
  * (mano del rival, orden de los dos mazos, las opciones de lo que el rival está eligiendo, las
  * cartas boca abajo que él controla y las definiciones de cartas que aún no se han visto), para que no se pueda leer en las herramientas del navegador. Todo puro: lo usan el servidor de salas y los tests.
  */
+import { defDe } from "./motor";
 import type { Accion, DefCarta, Estado, Evento, JugadorId } from "./tipos";
 
 export const CARTA_OCULTA = "OCULTA";
@@ -50,7 +51,7 @@ export function rotar(e: Estado): Estado {
   const r: Estado = structuredClone(e);
   r.jugadores = [r.jugadores[1], r.jugadores[0]];
   for (const jug of r.jugadores) {
-    for (const c of [...jug.mazo, ...jug.mano, ...jug.hiatus, ...(jug.escenario ? [jug.escenario] : [])]) {
+    for (const c of [...jug.mazo, ...jug.mano, ...jug.hiatus, ...(jug.desterradas ?? []), ...(jug.escenario ? [jug.escenario] : [])]) {
       c.dueno = otro(c.dueno);
     }
   }
@@ -130,14 +131,17 @@ export function vistaDe(e: Estado, j: JugadorId): Estado {
     }
   }
   r.semilla = 0;
-  // La insignia del rival es una carta de su mazo: no se dice cuál hasta que está a la vista.
-  const insignia = r.jugadores[1].insignia;
-  delete r.jugadores[1].insignia;
-  const visibles = codigosALaVista(r);
-  if (insignia && visibles.has(insignia)) {
-    r.jugadores[1].insignia = insignia;
+  // Las cartas del mazo del rival no se cuentan hasta que están a la vista: ni su insignia ni cuáles mejoró.
+  const { insignia } = r.jugadores[1];
+  if (insignia && !codigosDelRival(r).has(insignia)) {
+    delete r.jugadores[1].insignia;
+  }
+  if (r.mejoradas) {
+    const vistas = uidsALaVista(r).filter((uid) => r.mejoradas?.includes(uid));
+    r.mejoradas = vistas.length ? vistas : undefined;
   }
   // Solo las cartas a la vista: `defs` trae los DOS mazos enteros y contaba qué lleva el rival desde el turno 1.
+  const visibles = codigosALaVista(r);
   r.defs = Object.fromEntries([...visibles].filter((c) => r.defs[c]).map((c) => [c, r.defs[c]]));
   r.defs[CARTA_OCULTA] = DEF_OCULTA;
   return r;
@@ -162,6 +166,49 @@ function codigosALaVista(r: Estado): Set<string> {
   mirar(r.jugadores);
   mirar(r.elecciones);
   return vistos;
+}
+
+/** Las cartas DEL RIVAL que se ven: que yo lleve la misma no dice nada de la suya. */
+function codigosDelRival(r: Estado): Set<string> {
+  const vistos = new Set<string>();
+  const mirar = (x: unknown, dueno: unknown) => {
+    if (x && typeof x === "object") {
+      const { dueno: suDueno = dueno, def } = x as { dueno?: unknown; def?: unknown };
+      if (suDueno === 1 && typeof def === "string") {
+        vistos.add(def);
+      }
+      Object.values(x).forEach((y) => mirar(y, suDueno));
+    }
+  };
+  r.jugadores.forEach(mirar);
+  r.elecciones?.forEach((el) => mirar(el, el.jugador));
+  return vistos;
+}
+
+/** Los `uid` de las cartas destapadas, incluidas las Armas puestas. */
+function uidsALaVista(r: Estado): string[] {
+  const vistos = new Set<string>();
+  const mirar = (x: unknown) => {
+    if (x && typeof x === "object") {
+      const { uid, def, arma, armaDef } = x as Partial<Record<"uid" | "def" | "arma" | "armaDef", unknown>>;
+      if (typeof uid === "string" && typeof def === "string" && def !== CARTA_OCULTA) {
+        vistos.add(uid);
+      }
+      if (typeof arma === "string" && armaDef) {
+        vistos.add(arma);
+      }
+      Object.values(x).forEach(mirar);
+    }
+  };
+  mirar(r.jugadores);
+  mirar(r.elecciones);
+  return [...vistos];
+}
+
+/** La carta como se dibuja en la partida: con el acabado de las mejoradas si lo es. */
+export function defParaDibujar(e: Estado, codigo: string, uid: string): DefCarta {
+  const def = defDe(e, codigo);
+  return e.mejoradas?.includes(uid) ? { ...def, mejorada: true } : def;
 }
 
 /** Eventos para `j`: rotados si hace falta. Los robos del rival no dicen qué carta fue (solo el uid). */

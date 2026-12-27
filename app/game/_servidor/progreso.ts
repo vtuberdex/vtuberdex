@@ -6,9 +6,11 @@ import { nivelRecien, type Uso } from "@/lib/tcg/maestria";
 import { lunesDe, premiosDe, progresoDe, type Logro, type MetasPropias, type PartidaAnotada, type Progreso } from "@/lib/tcg/misiones";
 import { DIVISIONES, marcaDe, nivelDeDivision, temporadaDe, type DiaDeJuego } from "@/lib/tcg/temporadas";
 import type { PartidaDeSala } from "@/lib/tcg/salas";
+import { ganarLunares, saldoDe } from "@/server/src/tcg-fragmentos.mjs";
 import { metasDelDia } from "@/server/src/tcg-metas.mjs";
 import { anotarPartida, cartasJugadas, diasJugados, partidasDesde } from "@/server/src/tcg-partidas.mjs";
 import { darSobre, origenesPorDar } from "@/server/src/tcg-sobres.mjs";
+import { FRAGMENTOS_POR_SOBRE, LUNARES_POR_VICTORIA } from "@/shared/tcg-fragmentos.mjs";
 
 import { catalogo, clavesDe } from "./coleccion";
 import { cerrarDuelo } from "./draft";
@@ -16,6 +18,8 @@ import { cobrarLogros } from "./logros";
 import { hoyEnElJuego, historiaDe } from "./temporadas";
 
 const MAESTRIAS_A_LA_VEZ = 3;
+/** Los lunares de ganarle a cada `ia` de `PartidaDeSala`: 0 es una persona. */
+const LUNARES = [LUNARES_POR_VICTORIA.persona, LUNARES_POR_VICTORIA.ia, LUNARES_POR_VICTORIA.facil, LUNARES_POR_VICTORIA.dificil] as const;
 
 export async function progresoDeCuenta(cuenta: string, hoy = hoyEnElJuego()): Promise<Progreso> {
   const e = await ejecutorDeSolicitudes();
@@ -51,11 +55,23 @@ export async function anotarYPremiar({ cuenta, duelo, resultado, ia, turnos, con
   const titulos = (await cobrarLogros(cuenta)).map((l): Logro => ({ tipo: "titulo", texto: `Título «${l.titulo}»${l.sobre ? " y un sobre" : ""}` }));
   return [
     ...fansGanados(antes, await historiaDe(cuenta), temporadaDe(dia)),
+    ...(resultado === "victoria" ? await lunaresGanados(cuenta, duelo, LUNARES[ia]) : []),
     ...sobres,
     ...(draft ? await cerrarDuelo({ cuenta, dia: draft, duelo, resultado }) : []),
     ...titulos,
     ...(await maestriasRecien(cuenta, claves, resultado === "victoria")),
   ];
+}
+
+/** Los lunares que sumó, y si ya le alcanzan para un sobre. Nada si llegó al tope del día. */
+async function lunaresGanados(cuenta: string, duelo: string, cantidad: number): Promise<Logro[]> {
+  const e = await ejecutorDeSolicitudes();
+  const n = await ganarLunares(e, { cuenta, duelo, cantidad });
+  if (!n) {
+    return [];
+  }
+  const alcanza = (await saldoDe(e, cuenta)).lunar >= FRAGMENTOS_POR_SOBRE.lunar;
+  return [{ tipo: "lunar", texto: `+${n} fragmentos lunares${alcanza ? ". Ya puedes cambiarlos por un sobre" : ""}` }];
 }
 
 /** Los fans que sumó, y la división si acaba de entrar en ella. Nada si ya llegó al tope de hoy. */

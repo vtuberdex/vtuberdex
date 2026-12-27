@@ -16,8 +16,8 @@ export { diaDe, lunesDe, MISIONES_POR_DIA, sumarDias };
 
 export type PartidaAnotada = { dia: string; resultado: "victoria" | "derrota" | "empate"; conteo: Conteo };
 
-/** Algo que se consigue al terminar una partida: una meta que dio sobre, un nivel de maestría, los fans de la temporada o un título. */
-export type Logro = { tipo: "sobre" | "maestria" | "fans" | "titulo"; texto: string };
+/** Algo que se consigue al terminar una partida: una meta que dio sobre, un nivel de maestría, los fans de la temporada, fragmentos lunares o un título. */
+export type Logro = { tipo: "sobre" | "maestria" | "fans" | "lunar" | "titulo"; texto: string };
 
 export type Meta = { metrica: MetricaDeMeta; meta: number };
 export type EventoSemanal = Meta & { nombre: string; sobres: number };

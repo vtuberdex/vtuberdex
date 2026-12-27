@@ -77,6 +77,7 @@ import { balanceTcg } from "./tcg-balance.mjs";
 import { actividadTcg } from "./tcg-actividad.mjs";
 import { cerrarCodigo, crearCodigo, listarCodigos } from "./tcg-codigos.mjs";
 import { destacadasParaAdmin, ponerDestacada } from "./tcg-destacada.mjs";
+import { comprasParaAdmin, deshacerCompra, registrarPago } from "./tcg-fragmentos.mjs";
 import { metasParaAdmin, ponerEvento, ponerMisiones, quitarEvento } from "./tcg-metas.mjs";
 import { prepararModificacion } from "./modificacion.mjs";
 import {
@@ -540,6 +541,10 @@ function rutasDeSolicitudes({ router, db, imageRoot, solicitudes, requireAdmin }
   router.get("/admin/tcg/codigos", requireAdmin, tcg(() => listarCodigos(solicitudes)));
   router.post("/admin/tcg/codigos", requireAdmin, tcg((req) => crearCodigo(solicitudes, db, req.body, req.user.username)));
   router.delete("/admin/tcg/codigos/:codigo", requireAdmin, tcg((req) => cerrarCodigo(solicitudes, req.params.codigo)));
+  // PayPal solo vive en Next: desde aquí se registran y se deshacen pagos, no se revisan.
+  router.get("/admin/tcg/tienda", requireAdmin, tcg(async () => ({ ...(await comprasParaAdmin(solicitudes, db)), venta: "apagada", cerrada: true })));
+  router.post("/admin/tcg/tienda", requireAdmin, tcg(async (req) => ({ ...(await registrarPago(solicitudes, db, req.body, req.user.username)), venta: "apagada", cerrada: true })));
+  router.delete("/admin/tcg/tienda/:orden", requireAdmin, tcg(async (req) => ({ ...(await deshacerCompra(solicitudes, db, req.params.orden)), venta: "apagada", cerrada: true })));
   router.get("/admin/tcg/destacadas", requireAdmin, tcg(() => destacadasParaAdmin(solicitudes, db)));
   router.put("/admin/tcg/destacadas/:semana", requireAdmin, tcg((req) => ponerDestacada(solicitudes, db, req.params.semana, req.body, req.user.username)));
   router.get("/admin/tcg/metas", requireAdmin, tcg(() => metasParaAdmin(solicitudes)));

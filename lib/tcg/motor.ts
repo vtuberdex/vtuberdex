@@ -80,7 +80,11 @@ function barajar<T>(e: Estado, lista: T[]): void {
 function barajarMazo(e: Estado, mazo: CartaEnJuego[]): void {
   barajar(e, mazo);
   for (let i = 0; i < mazo.length; i++) {
+    const antes = mazo[i].uid;
     mazo[i] = { ...mazo[i], uid: `c${e.siguienteUid++}` };
+    if (e.mejoradas?.includes(antes)) {
+      e.mejoradas = e.mejoradas.map((uid) => (uid === antes ? mazo[i].uid : uid));
+    }
   }
 }
 
@@ -102,6 +106,8 @@ export type OpcionesPartida = {
   primero?: JugadorId;
   /** Código de la carta insignia del mazo de Facción de cada jugador (si tiene). */
   insignias?: [string | undefined, string | undefined];
+  /** Códigos de las cartas que mejoró cada jugador: solo cambia cómo se dibujan. */
+  mejoradas?: [string[] | undefined, string[] | undefined];
 };
 
 function jugadorVacio(pv: number): Jugador {
@@ -291,6 +297,10 @@ export function crearPartida(op: OpcionesPartida): Resultado {
     const insignia = op.insignias?.[j];
     if (insignia && defs[insignia]?.tipo === "vtuber" && op.mazos[j].includes(insignia)) {
       e.jugadores[j].insignia = insignia;
+    }
+    const mejoradas = e.jugadores[j].mazo.filter((c) => op.mejoradas?.[j]?.includes(c.def)).map((c) => c.uid);
+    if (mejoradas.length) {
+      e.mejoradas = [...(e.mejoradas ?? []), ...mejoradas];
     }
   });
   e.primero = op.primero ?? (azar(e) < 0.5 ? 0 : 1);

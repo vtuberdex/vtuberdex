@@ -35,7 +35,7 @@ test("cada día: cuántos jugaron, cuántos por primera vez, los duelos y los so
   await darInicial(e, { cuenta: cuentas.luna, cartas: ["v:1"], ahora: AHORA });
   await darSobre(e, { cuenta: cuentas.luna, origen: "duelo:a", tope: 9, ahora: AHORA });
   await darSobre(e, { cuenta: cuentas.luna, origen: "duelo:b", tope: 9, ahora: AHORA });
-  const [id] = await sobresDeCuenta(e, cuentas.luna);
+  const [{ id }] = await sobresDeCuenta(e, cuentas.luna);
   // 01:30 UTC del 24 es todavía el 23 en Chile.
   await abrirSobre(e, { cuenta: cuentas.luna, id, sortear: async () => ["v:2"], ahora: Date.parse("2026-12-24T01:30:00Z") });
 

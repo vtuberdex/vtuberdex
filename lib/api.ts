@@ -515,6 +515,23 @@ export type MetasTcgAdmin = { hoy: string; eventos: EventoTcgAdmin[]; misionesHo
 export type CodigoTcgAdmin = { codigo: string; nombre: string; sobres: number; personas: number; canjes: number; creado: number; vence: number };
 export type CodigosTcgAdmin = { codigos: CodigoTcgAdmin[]; nuevo?: string };
 
+/** Una compra de fragmentos solares (`server/src/tcg-fragmentos.mjs`). `autor`: quién la registró a mano; `null` = por PayPal. */
+export type CompraTcgAdmin = {
+  orden: string;
+  nombre: string | null;
+  centavos: number;
+  fragmentos: number;
+  carta: "epica" | "legendaria" | null;
+  sobres: number;
+  estado: "creada" | "cobrando" | "sin_cobrar" | "pendiente" | "pagada" | "revertida";
+  captura: string | null;
+  creada: number;
+  pagada: number | null;
+  autor: string | null;
+};
+/** `venta` es la conexión con PayPal; `cerrada`, si ahora no se puede comprar. Los totales van en centavos de dólar y no cuentan lo devuelto; `centavosDelMes` son los últimos 30 días. */
+export type TiendaTcgAdmin = { compras: CompraTcgAdmin[]; pagadas: number; centavos: number; centavosDelMes: number; venta: "apagada" | "pruebas" | "real"; cerrada: boolean };
+
 /** Las cartas destacadas elegidas a mano (`server/src/tcg-destacada.mjs`); las semanas que faltan salen al azar. */
 export type DestacadasTcgAdmin = { hoy: string; destacadas: { semana: string; slug: string; nombre: string }[] };
 
@@ -571,6 +588,8 @@ export interface ArmaTcgAdmin {
    * fija al crearla; `null` o ausente = carta nueva.
    */
   reemplaza?: string | null;
+  /** Carta de evento: primer y último día (`AAAA-MM-DD`, de Chile) en que se consigue; `null` o ausente = siempre. */
+  evento?: { desde: string; hasta: string; yaSalio?: boolean } | null;
   /** URL del arte (con versión) o `null`. */
   imagen: string | null;
   actualizado: string;
@@ -1112,6 +1131,18 @@ export const api = {
   /** `slug`: quién regala; sin él, el VTuberDex. */
   crearCodigoTcg(token: string, codigo: { slug?: string; sobres: number; personas: number; horas: number }) {
     return request<CodigosTcgAdmin>("/api/admin/tcg/codigos", { method: "POST", headers: bearer(token), body: JSON.stringify(codigo) });
+  },
+  tiendaTcg(token: string) {
+    return request<TiendaTcgAdmin>("/api/admin/tcg/tienda", { headers: bearer(token) });
+  },
+  registrarPagoTcg(token: string, pago: { slug: string; centavos: number; id: string }) {
+    return request<TiendaTcgAdmin>("/api/admin/tcg/tienda", { method: "POST", headers: bearer(token), body: JSON.stringify(pago) });
+  },
+  revisarCompraTcg(token: string, orden: string) {
+    return request<TiendaTcgAdmin>(`/api/admin/tcg/tienda/${orden}/revisar`, { method: "POST", headers: bearer(token) });
+  },
+  deshacerCompraTcg(token: string, orden: string) {
+    return request<TiendaTcgAdmin>(`/api/admin/tcg/tienda/${orden}`, { method: "DELETE", headers: bearer(token) });
   },
   cerrarCodigoTcg(token: string, codigo: string) {
     return request<CodigosTcgAdmin>(`/api/admin/tcg/codigos/${codigo}`, { method: "DELETE", headers: bearer(token) });

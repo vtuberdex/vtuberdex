@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type RefObject } from "react";
 
 import type { Regalo } from "@/app/game/_servidor/codigos";
+import type { SobreCerrado } from "@/app/game/_servidor/tienda";
 import { codigoLegible, limpiarCodigo } from "@/shared/tcg-codigos.mjs";
 
 import { animar, espera, sinMovimiento } from "./animar";
@@ -35,7 +36,7 @@ export function CanjeTcg({
   efectos: RefObject<Efectos | null>;
   fogonazo: (color: string, alfa: number, ms: number) => void;
   temblar: (px: number, ms: number) => void;
-  alCanjear: (sobres: string[]) => void;
+  alCanjear: (sobres: SobreCerrado[]) => void;
   cerrar: () => void;
 }>) {
   const [texto, setTexto] = useState(codigo);
@@ -78,7 +79,7 @@ export function CanjeTcg({
     setError(null);
     setEnviando(true);
     try {
-      const r = await pedirCuenta<{ regalo: Regalo; sobres: string[] }>("POST", "/api/game/codigo", { codigo: texto });
+      const r = await pedirCuenta<{ regalo: Regalo; sobres: SobreCerrado[] }>("POST", "/api/game/codigo", { codigo: texto });
       alCanjear(r.sobres);
       await cargar();
       if (vivo.current) {

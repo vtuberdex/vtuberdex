@@ -123,6 +123,10 @@ import {
   ponerEventoRuta,
   ponerMisionesRuta,
   quitarEventoRuta,
+  deshacerCompraRuta,
+  registrarPagoRuta,
+  revisarCompraRuta,
+  tiendaTcgRuta,
 } from "./tcg-rutas.js";
 
 export const dynamic = "force-dynamic";
@@ -729,6 +733,7 @@ const GET_FIJAS = new Map([
   ["tcg/metas", () => metasTcgRuta()],
   ["tcg/actividad", (request) => actividadTcgRuta(request)],
   ["tcg/codigos", () => codigosTcgRuta()],
+  ["tcg/tienda", () => tiendaTcgRuta()],
   ["tcg/destacadas", () => destacadasTcgRuta()],
 ]);
 
@@ -884,6 +889,12 @@ function postConSesion(request, partes, usuario) {
   if (coincide(partes, ["tcg", "codigos"])) {
     return crearCodigoRuta(request, usuario);
   }
+  if (coincide(partes, ["tcg", "tienda"])) {
+    return registrarPagoRuta(request, usuario);
+  }
+  if (coincide(partes, ["tcg", "tienda", "*", "revisar"])) {
+    return revisarCompraRuta(partes[2]);
+  }
   return noSoportada(partes);
 }
 
@@ -944,6 +955,9 @@ export async function DELETE(request, context) {
   }
   if (coincide(partes, ["tcg", "codigos", "*"])) {
     return cerrarCodigoRuta(partes[2]);
+  }
+  if (coincide(partes, ["tcg", "tienda", "*"])) {
+    return deshacerCompraRuta(partes[2]);
   }
   return noSoportada(partes);
 }

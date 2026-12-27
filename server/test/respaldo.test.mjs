@@ -34,7 +34,7 @@ beforeEach(async () => {
   await guardarMazoDeCuenta(e, { cuenta, datos: '{"nombre":"Mi mazo"}' });
   await darSobre(e, { cuenta, origen: "duelo:a", tope: 3 });
   await darSobre(e, { cuenta, origen: "duelo:b", tope: 3 });
-  const [id] = await sobresDeCuenta(e, cuenta);
+  const [{ id }] = await sobresDeCuenta(e, cuenta);
   await abrirSobre(e, { cuenta, id, sortear: async () => ["v:ana", "v:beto"] });
 });
 

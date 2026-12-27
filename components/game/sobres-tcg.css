@@ -92,6 +92,7 @@
 .sbr-marca, .sbr-cuantas { position: absolute; inset-inline: 0; margin: 0; text-align: center; }
 .sbr-marca { top: 15.5%; font: 400 16.5cqw/1 var(--font-knewave), sans-serif; color: #fff6cb; text-shadow: 0 .06em #a4521f, 0 .18em .3em #0a0412; }
 .sbr-cuantas { bottom: 11.5%; font: 800 10cqw/1 var(--font-saira), sans-serif; color: #f3efff; text-shadow: 0 2px 4px #0a0412; }
+.sbr-cuantas[data-larga=true] { font-size: 8.4cqw; }
 .sbr-brillo {
   position: absolute;
   inset: -20%;

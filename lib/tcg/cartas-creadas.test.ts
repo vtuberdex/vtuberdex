@@ -8,8 +8,10 @@ import { describe, expect, it } from "vitest";
 
 import {
   codigoDeCartaCreada,
+  enFechas,
   motivoHabilidadDeEscenario,
   rarezaDeCoste,
+  sinEstrenar,
   validarCartaCreada,
 } from "@/shared/tcg-habilidades.mjs";
 
@@ -97,6 +99,39 @@ describe("validarCartaCreada (shared)", () => {
     const sinRareza = validarCartaCreada(base);
     expect(sinRareza.ok && sinRareza.carta.rareza).toBe("normal");
     expect(validarCartaCreada({ ...base, rareza: "mitica" }).ok).toBe(false);
+  });
+
+  it("evento: dos días que existen, en orden, y nunca sobre una carta de diseño", () => {
+    const base = { tipo: "hechizo", nombre: "Ban", rareza: "epica", coste: 3, efectos: [{ tipo: "robar", n: 1 }] };
+    const evento = { desde: "2026-12-28", hasta: "2027-01-10" };
+    const con = (cambios: object) => validarCartaCreada({ ...base, ...cambios });
+    expect(con({ evento })).toMatchObject({ ok: true, carta: { evento } });
+    expect(con({ evento: { ...evento, hasta: evento.desde } }).ok).toBe(true);
+    expect(con({})).toMatchObject({ ok: true, carta: { evento: null } });
+    for (const mal of [{ evento: { ...evento, hasta: "2026-12-27" } }, { evento: { desde: "2026-02-30", hasta: "2026-03-01" } }, { evento: { desde: "", hasta: "" } }, { evento: "ya" }, { evento, reemplaza: "SUP-H1" }]) {
+      const r = con(mal);
+      expect(r.ok ? [] : r.errores.map((e) => e.ruta)).toContain("evento");
+    }
+  });
+
+  it("evento: se consigue del primer al último día, y solo se esconde la que nunca salió", () => {
+    const evento = { desde: "2026-12-28", hasta: "2027-01-10" };
+    const dias = ["2026-12-27", "2026-12-28", "2027-01-10", "2027-01-11"];
+    expect(dias.map((d) => enFechas(evento, d))).toEqual([false, true, true, false]);
+    expect(dias.map((d) => sinEstrenar(evento, d))).toEqual([true, false, false, false]);
+    expect(sinEstrenar({ ...evento, yaSalio: true }, dias[0])).toBe(false);
+    expect([enFechas(null, dias[0]), sinEstrenar(null, dias[0])]).toEqual([true, false]);
+  });
+
+  it("una carta de evento no entra en los mazos al azar", () => {
+    const vt = Array.from({ length: 12 }, (_, i) =>
+      cartaDeFicha({ slug: `v-${i}`, nombre: `V${i}`, dex: i, color: null, imagen: null, facciones: [], stats: null, powerScore: null, premium: null, habilidades: [] }),
+    );
+    const apoyos = CARTAS_DE_APOYO.map((c) => (c.tipo === "hechizo" ? { ...c, evento: { desde: "2026-12-01", hasta: "2026-12-02" } } : c));
+    let x = 7;
+    const mazo = armarMazo(vt, apoyos, () => (x = (x * 16807) % 2147483647) / 2147483647);
+    expect(mazo.length).toBeGreaterThan(30);
+    expect(mazo.filter((codigo) => apoyos.find((c) => c.codigo === codigo)?.evento)).toEqual([]);
   });
 
   it("la rareza por Coste es la misma regla que `rarezaDe` (duplicada a propósito en shared/)", () => {
