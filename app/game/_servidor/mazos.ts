@@ -11,10 +11,19 @@ import { REGLAS_POR_DEFECTO } from "@/lib/tcg/reglas";
 import { ErrorDeSala, type MazoDeSala } from "@/lib/tcg/salas";
 
 import { coleccionDe } from "./coleccion";
+import { adornoDeCuenta } from "./cosmeticos";
 import { cargarApoyoTcg, cargarFichasTcg } from "./fichas";
 
+type Yo = { cuenta: string; fichas: number[] } | null;
+
 /** `yo`: la cuenta de quien juega. Un invitado no tiene colección, así que juega siempre con un mazo prestado. */
-export async function mazoParaSala(red: string | null, mazoCrudo: unknown, yo: { cuenta: string; fichas: number[] } | null): Promise<MazoDeSala> {
+export async function mazoParaSala(red: string | null, mazoCrudo: unknown, yo: Yo): Promise<MazoDeSala> {
+  const mazo = await cartasParaSala(red, mazoCrudo, yo);
+  const reverso = yo && (await adornoDeCuenta(yo.cuenta)).reverso;
+  return reverso ? { ...mazo, reverso } : mazo;
+}
+
+async function cartasParaSala(red: string | null, mazoCrudo: unknown, yo: Yo): Promise<MazoDeSala> {
   const apoyos = cartasDeApoyo(await cargarApoyoTcg());
   if (mazoCrudo && yo) {
     const mazo = leerMazo(JSON.stringify(mazoCrudo));

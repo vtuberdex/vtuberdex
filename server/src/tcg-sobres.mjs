@@ -8,7 +8,7 @@
  * ni dos peticiones a la vez pueden gastar el sobre sin dar las cartas, o darlas dos veces.
  *
  * `origen` dice de dónde salió y es único por cuenta: un duelo ganado premia una vez aunque se pida cien.
- * También dice su clase (`claseDeSobre`): los de `solar:`, `epica:` y `legendaria:` salen de la tienda.
+ * También dice su clase (`claseDeSobre`): los de `solar:`, `epica:` y `legendaria:` los daba la tienda hasta el 2026-12-27.
  * `cartas` son claves estables: `v:<id de la ficha>` (el slug puede cambiar) y `a:<código>` de apoyo. Qué
  * sale en un sobre lo decide `lib/tcg/coleccion.ts`. JS puro sobre un EJECUTOR `{ execute, exec }`.
  */
@@ -233,7 +233,7 @@ export async function mejoradasDe(ejecutor, cuenta) {
   return rows.map((r) => String(r.carta));
 }
 
-/** Los lunares que le dieron sus copias extra. Solo pueden subir: por eso su saldo se puede leer aparte (`canjearFragmentos`). */
+/** Los lunares que le dieron sus copias extra. Solo pueden subir: por eso su saldo se puede leer aparte (`canjearLunares`). */
 export async function lunaresPorExtras(ejecutor, cuenta) {
   const e = await conTablas(ejecutor);
   return Number((await e.execute("SELECT SUM(lunares) AS n FROM tcg_extra WHERE cuenta = ?", [cuenta])).rows[0].n ?? 0);

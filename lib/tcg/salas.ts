@@ -53,8 +53,8 @@ export const TURNOS_PARA_PREMIO = 8;
 /** Versión de lo que se guarda en la base: si cambia la forma de `Sala`, súbela y las salas viejas se descartan. */
 const FORMATO = 1;
 
-/** `insignia`: código de la carta insignia del mazo de Facción (requisito «Insignia»). `mejoradas`: códigos de las que mejoró quien lo juega. */
-export type MazoDeSala = { defs: DefCarta[]; codigos: string[]; insignia?: string; mejoradas?: string[] };
+/** `insignia`: código de la carta insignia del mazo de Facción (requisito «Insignia»). `mejoradas`: códigos de las que mejoró quien lo juega. `reverso`: el cosmético con que lo ve su rival. */
+export type MazoDeSala = { defs: DefCarta[]; codigos: string[]; insignia?: string; mejoradas?: string[]; reverso?: string };
 
 type Reloj = { clave: string; vence: number };
 
@@ -64,6 +64,8 @@ type Sala = {
   tokens: [string, string | null];
   /** Mazo de quien creó la sala; se suelta al empezar (la partida ya lleva sus cartas). */
   mazo: MazoDeSala | null;
+  /** El reverso de las cartas de cada uno (`null` = el de siempre). */
+  reversos: [string | null, string | null];
   estado: Estado | null;
   version: number;
   eventos: { version: number; ev: Evento }[];
@@ -176,6 +178,7 @@ export function crearSala(
     codigo,
     tokens: [huella(token), null],
     mazo,
+    reversos: [mazo.reverso ?? null, null],
     estado: null,
     version: 1,
     eventos: [],
@@ -396,6 +399,7 @@ function empezar(s: Sala, suyo: MazoDeSala, mazo: MazoDeSala, semilla: number, a
   }
   s.tokens[1] = huella(token);
   s.mazo = null;
+  s.reversos[1] = mazo.reverso ?? null;
   s.estado = r.estado;
   s.visto[1] = ahora;
   anotar(s, r.eventos, ahora);
@@ -405,12 +409,12 @@ function empezar(s: Sala, suyo: MazoDeSala, mazo: MazoDeSala, semilla: number, a
 // --- reto por enlace -------------------------------------------------------------------------
 
 /** `presente`: tiene la partida abierta. Con el reto aceptado y él fuera, perdería por tiempo sin enterarse. */
-export type Reto = { codigo: string; retador: Retador | null; rapida: boolean; presente: boolean };
+export type Reto = { codigo: string; retador: Retador | null; reverso: string | null; rapida: boolean; presente: boolean };
 
 /** Lo que ve quien abre el enlace de un reto, o `null` si ya se jugó, se canceló o nunca existió. */
 export function retoDe(codigo: string, ahora = Date.now()): Reto | null {
   const s = almacen.salas.get(normalizarCodigo(codigo));
-  return s && !s.azar && !s.tokens[1] ? { codigo: s.codigo, retador: s.retador, rapida: s.rapida, presente: conectado(s, 0, ahora) } : null;
+  return s && !s.azar && !s.tokens[1] ? { codigo: s.codigo, retador: s.retador, reverso: s.reversos[0], rapida: s.rapida, presente: conectado(s, 0, ahora) } : null;
 }
 
 // --- Duelo Aleatorio ------------------------------------------------------------------------
@@ -695,6 +699,8 @@ export type VistaDeSala = {
   rivalIa: boolean;
   /** Su nombre, si es el jefe de la semana o un rival de la Copa. En los demás duelos no se dice. */
   rival?: string;
+  /** El cosmético del reverso de sus cartas, si lleva uno. */
+  reversoRival?: string;
   premio?: Premio;
   /** Lo que consiguió con esta partida. `null` = aún no se anota. */
   logros?: Logro[] | null;
@@ -716,6 +722,7 @@ function vista(s: Sala, j: JugadorId, desde: number, ahora: number): VistaDeSala
     rivalConectado: conectado(s, otro, ahora),
     rivalIa: s.ia && otro === 1,
     ...(s.jefe || s.nombres ? { rival: s.jefe?.nombre ?? s.nombres?.[otro] } : {}),
+    ...(s.reversos[otro] ? { reversoRival: s.reversos[otro] } : {}),
     ...(s.estado?.ganador === j && premio ? { premio } : {}),
     ...(logros === undefined ? {} : { logros }),
     reloj: s.reloj ? { mio: deciden(s.estado).includes(j), restanteMs: Math.max(0, s.reloj.vence - ahora) } : null,
@@ -785,7 +792,7 @@ export function exportarSala(codigo: string): { codigo: string; version: number;
   if (!s || s.guardada === s.version) {
     return null;
   }
-  const { mazo, tokens, estado, version, eventos, conocidas, faltas, azar, ia, practica, jefe, draft, nombres, cuentas, redes, abandono, premio, rapida, retador, actuaciones, logros } = s;
+  const { mazo, reversos, tokens, estado, version, eventos, conocidas, faltas, azar, ia, practica, jefe, draft, nombres, cuentas, redes, abandono, premio, rapida, retador, actuaciones, logros } = s;
   return {
     codigo: s.codigo,
     version,
@@ -793,6 +800,7 @@ export function exportarSala(codigo: string): { codigo: string; version: number;
       formato: FORMATO,
       codigo: s.codigo,
       mazo,
+      reversos,
       tokens,
       estado,
       version,
@@ -845,13 +853,14 @@ export function importarSala(datos: string, ahora = Date.now()): boolean {
   const { codigo, tokens, mazo, estado, version, eventos, conocidas, faltas } = g;
   // Las salas guardadas antes del Duelo Aleatorio y de sus premios no traen estos.
   const { azar = false, ia = false, practica = null, jefe = null, draft = null, nombres = null, cuentas = [null, null], abandono = false, premio = null } = g;
-  const { logros = null, rapida = false, retador = null, redes = [null, null] } = g;
+  const { logros = null, rapida = false, retador = null, redes = [null, null], reversos = [null, null] } = g;
   // A una que ya venía a medias le puede faltar lo que se cuenta desde hace poco: eso, desde aquí.
   const actuaciones = [0, 1].map((j) => ({ ...actuacionVacia(), ...g.actuaciones?.[j] })) as [Actuacion, Actuacion];
   const s: Sala = {
     codigo,
     tokens,
     mazo,
+    reversos,
     estado,
     version,
     eventos,

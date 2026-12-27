@@ -39,6 +39,14 @@ test("quien ya sale en la tabla no se repite, y en la división más alta no fal
   expect(screen.getByText(/Es la división más alta\. Si el mes cierra así, te llevas 5 sobres\./)).toBeTruthy();
 });
 
+test("el marco puede ser de una facción o de la tienda, en el podio y en la tabla", async () => {
+  const tabla = [1, 2, 3, 4].map((p) => ({ ...fila(p, 100 - p), marco: p % 2 ? "marco:eclipse" : { slug: "terran", nombre: "Terran", icono: null } }));
+  await abrir({ tabla, jugadores: 4 });
+  expect(document.querySelectorAll(".cla-podio [data-marco=eclipse]")).toHaveLength(2);
+  expect(screen.getByTitle("Marco de Terran")).toBeTruthy();
+  expect(within(screen.getByRole("table")).getByText("T").closest(".mar-emblema")).toBeTruthy();
+});
+
 test("un invitado ve el mes vacío y las reglas, sin puesto propio", async () => {
   await abrir({});
   expect(screen.getByText(/Nadie ha jugado todavía este mes/)).toBeTruthy();

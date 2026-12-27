@@ -1,17 +1,15 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
 /**
  * Fragmentos del TCG: los LUNARES se ganan ganando duelos y los SOLARES se compran en la tienda (idea de Ritcher Code,
- * aprobada por mad el 2026-12-26). Cien lunares son un sobre estándar; quinientos solares, uno solar.
+ * aprobada por mad el 2026-12-26). Cien lunares son un sobre; los solares solo compran cosméticos (`tcg-cosmeticos.mjs`).
  *
  * Aquí están todos los números que se pueden querer cambiar, juntos. JS puro: lo usan el servidor, la tienda y el mantenedor.
  */
 
-/** @typedef {"lunar" | "solar"} TipoDeFragmento */
 /** @typedef {"estandar" | "solar" | "epica" | "legendaria"} ClaseDeSobre */
-/** @typedef {{ desde: number, carta: "epica" | "legendaria", sobres: number }} Regalo */
 
-/** Lo que cuesta un sobre con cada tipo. */
-export const FRAGMENTOS_POR_SOBRE = Object.freeze({ lunar: 100, solar: 500 });
+/** Lo que cuesta un sobre. */
+export const LUNARES_POR_SOBRE = 100;
 
 /** Por victoria, según a quién se le gana: una persona o la IA en Difícil, Normal o Fácil. */
 export const LUNARES_POR_VICTORIA = Object.freeze({ persona: 20, dificil: 15, ia: 10, facil: 5 });
@@ -30,20 +28,11 @@ export const SOLARES_POR_DOLAR = 100;
 export const CENTAVOS_POR_PAQUETE = 500;
 export const PAQUETES_MAXIMOS = 10;
 
-/** Regalos por compra, del mayor al menor. Solo se da uno: el más alto al que llega. @type {readonly Regalo[]} */
-export const REGALOS = Object.freeze([
-  { desde: 2500, carta: "legendaria", sobres: 2 },
-  { desde: 1000, carta: "epica", sobres: 2 },
-]);
-
 /** Lo más que se puede anotar a mano de una vez (500 USD): por encima, casi seguro que sobra un cero. */
 export const CENTAVOS_MAXIMOS_A_MANO = 50_000;
 
 /** @param {number} centavos */
 export const solaresPor = (centavos) => Math.round((centavos * SOLARES_POR_DOLAR) / 100);
-
-/** El regalo de una compra, o `null`. @param {number} centavos @returns {Regalo | null} */
-export const regaloPor = (centavos) => REGALOS.find((r) => centavos >= r.desde) ?? null;
 
 /** Si ese importe se puede comprar en la tienda: paquetes enteros, dentro del máximo. @param {unknown} centavos @returns {centavos is number} */
 export const esCompraValida = (centavos) =>
@@ -57,7 +46,8 @@ export const enDolares = (centavos) => `${(centavos / 100).toFixed(centavos % 10
 
 const ESPECIALES = Object.freeze(["solar", "epica", "legendaria"]);
 /**
- * Qué clase de sobre es, por lo que va antes de `:` en su `origen`. Los comprados con lunares (`lunar:`) son estándar.
+ * Qué clase de sobre es, por lo que va antes de `:` en su `origen`. Los comprados con lunares (`lunar:`) son estándar. Las
+ * otras tres ya no se consiguen (la tienda las dio un día, hasta el 2026-12-27): están para abrir los que alguien guarde.
  * @param {string} origen
  * @returns {ClaseDeSobre}
  */

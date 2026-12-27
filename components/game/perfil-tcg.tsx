@@ -6,15 +6,17 @@ import { useEffect, useState, type CSSProperties, type PointerEvent } from "reac
 
 import type { PerfilTcg as Perfil } from "@/app/game/_servidor/perfil";
 import type { Resultado } from "@/lib/tcg/maestria";
+import { tituloDe } from "@/lib/tcg/logros";
 import { DIVISIONES, mesDe, nivelDeDivision, nombreDeTemporada } from "@/lib/tcg/temporadas";
 import type { DefCarta } from "@/lib/tcg/tipos";
+import { cosmeticoPorId, type Cosmetico, type TipoDeCosmetico } from "@/shared/tcg-cosmeticos.mjs";
 
 import { CartaAmpliada } from "./carta-ampliada";
 import { type ErrorDeCuenta, pedirCuenta } from "./cuenta-tcg";
 import { Estrellas } from "./estrellas";
 import { LogrosTcg } from "./logros-tcg";
 import { ConMarco } from "./marco-tcg";
-import { MiniCarta } from "./mini-carta";
+import { Dorso, FondoDeTablero, MiniCarta } from "./mini-carta";
 import { SinCuenta } from "./sin-cuenta";
 import "./perfil-tcg.css";
 
@@ -108,6 +110,53 @@ function CartaPropia({ c }: { c: Perfil["propias"][number] }) {
   );
 }
 
+/** Los cosméticos que compró, para ponérselos y quitárselos. Solo los ve su dueño. */
+function DeLaTienda({ perfil: { titulo, marco, tienda }, ponerse }: { perfil: Perfil; ponerse: Ponerse }) {
+  const suyos = (tienda?.cosmeticos ?? []).map(cosmeticoPorId).filter((c) => c !== null);
+  if (!tienda || !suyos.length) {
+    return null;
+  }
+  const puesto = { titulo, marco, reverso: tienda.reverso, tablero: tienda.tablero };
+  const cambio = ({ tipo, id }: Cosmetico, valor: string | null): Partial<Perfil> => (tipo === "titulo" || tipo === "marco" ? { [tipo]: valor } : { tienda: { ...tienda, [tipo]: valor && id } });
+  return (
+    <section className="prf-marcos">
+      <h2>De la tienda</h2>
+      <p>
+        Toca uno para ponértelo o quitártelo. Hay más en la <Link href="/game/tienda">tienda</Link>.
+      </p>
+      <ul>
+        {suyos.map((c) => {
+          const lleva = puesto[c.tipo] === c.id;
+          const valor = lleva ? null : c.id;
+          return (
+            <li key={c.id}>
+              <button type="button" aria-pressed={lleva} onClick={() => ponerse(cambio(c, valor), { [c.tipo]: valor })}>
+                <span className="prf-pieza" data-tipo={c.tipo}>
+                  {c.tipo === "marco" ? (
+                    <ConMarco marco={c.id}>
+                      <span className="prf-muestra" />
+                    </ConMarco>
+                  ) : c.tipo === "reverso" ? (
+                    <Dorso reverso={c.id} />
+                  ) : c.tipo === "tablero" ? (
+                    <FondoDeTablero tablero={c.id} />
+                  ) : (
+                    <span className="prf-titulo">{c.nombre}</span>
+                  )}
+                </span>
+                {c.tipo === "titulo" ? "Título" : c.nombre}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/** `cambio`: cómo se ve ya; `cuerpo`: lo que se pide al servidor. */
+type Ponerse = (cambio: Partial<Perfil>, cuerpo: Partial<Record<TipoDeCosmetico, string | null>>) => void;
+
 export function PerfilTcg({ slug }: { slug?: string }) {
   /** `undefined` = cargando, `null` = invitado. */
   const [datos, setDatos] = useState<Respuesta | null>();
@@ -115,7 +164,7 @@ export function PerfilTcg({ slug }: { slug?: string }) {
   const [ampliada, setAmpliada] = useState<DefCarta | null>(null);
   const [copiado, setCopiado] = useState(false);
   /** Se ve puesto al momento; si el servidor dice que no, vuelve a lo de antes. */
-  const ponerse = (cambio: Partial<Perfil>, cuerpo: { titulo: string | null } | { marco: string | null }) => {
+  const ponerse: Ponerse = (cambio, cuerpo) => {
     const antes = datos;
     setDatos((d) => d && { ...d, perfil: { ...d.perfil, ...cambio } });
     pedirCuenta("POST", "/api/game/perfil", cuerpo).catch((e: ErrorDeCuenta) => {
@@ -143,7 +192,7 @@ export function PerfilTcg({ slug }: { slug?: string }) {
     return <SinCuenta titulo="Perfil de jugador" />;
   }
   const perfil = datos?.perfil;
-  const titulo = perfil?.logros.find((l) => l.id === perfil.titulo)?.titulo;
+  const titulo = tituloDe(perfil?.titulo);
   const copiar = async () => {
     await navigator.clipboard.writeText(`${window.location.origin}/game/perfil/${datos?.slug}`).then(
       () => setCopiado(true),
@@ -167,7 +216,7 @@ export function PerfilTcg({ slug }: { slug?: string }) {
           <section className="prf-portada">
             {perfil.propias[0] ? (
               <div className="prf-foco">
-                <ConMarco faccion={perfil.marco}>
+                <ConMarco marco={perfil.marco}>
                   <Carta def={perfil.propias[0].carta} ver={setAmpliada} />
                 </ConMarco>
               </div>
@@ -200,15 +249,17 @@ export function PerfilTcg({ slug }: { slug?: string }) {
 
           <LogrosTcg logros={perfil.logros} puesto={perfil.titulo} llevar={datos.propio ? (titulo) => ponerse({ titulo }, { titulo }) : undefined} />
 
+          <DeLaTienda perfil={perfil} ponerse={ponerse} />
+
           {perfil.marcos.length ? (
             <section className="prf-marcos">
               <h2>Marcos ganados</h2>
               <p>{datos.propio ? "De las guerras de facciones que ganaste. Toca uno para ponérselo a tu carta." : "De las guerras de facciones que ganó."}</p>
               <ul>
                 {perfil.marcos.map((f) => {
-                  const puesto = f.slug === perfil.marco?.slug;
+                  const puesto = typeof perfil.marco === "object" && f.slug === perfil.marco?.slug;
                   const muestra = (
-                    <ConMarco faccion={f}>
+                    <ConMarco marco={f}>
                       <span className="prf-muestra" />
                     </ConMarco>
                   );

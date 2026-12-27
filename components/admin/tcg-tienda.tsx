@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { api, ApiError, type CompraTcgAdmin, type TiendaTcgAdmin } from "@/lib/api";
-import { CENTAVOS_MAXIMOS_A_MANO, enDolares, regaloPor, solaresPor } from "@/shared/tcg-fragmentos.mjs";
+import { CENTAVOS_MAXIMOS_A_MANO, enDolares, solaresPor } from "@/shared/tcg-fragmentos.mjs";
 
 import { BuscadorDeFicha } from "./tcg-asignaciones";
 import { Dialog, Field, ghostButton, inputClass, primaryButton } from "./ui";
@@ -21,8 +21,9 @@ const VENTA: Record<TiendaTcgAdmin["venta"], string> = {
   real: "PayPal cobra de verdad.",
 };
 const nombreDe = (c: CompraTcgAdmin) => c.nombre ?? "Una ficha que ya no está";
-const entrega = (centavos: number, regalo: { carta: string | null; sobres: number } | null) =>
-  `${solaresPor(centavos).toLocaleString("es-CL")} fragmentos solares${regalo?.carta ? `, una carta ${regalo.carta === "epica" ? "Épica" : "Legendaria"} y ${regalo.sobres} sobres` : ""}`;
+const solares = (centavos: number) => `${solaresPor(centavos).toLocaleString("es-CL")} fragmentos solares`;
+/** Las compras de antes del 2026-12-27 podían traer una carta y sobres de regalo. */
+const entregado = ({ centavos, carta, sobres }: CompraTcgAdmin) => solares(centavos) + (carta ? `, una carta ${carta === "epica" ? "Épica" : "Legendaria"} y ${sobres} sobres` : "");
 
 function estadoDe(c: CompraTcgAdmin): string {
   switch (c.estado) {
@@ -112,7 +113,7 @@ export function TiendaTcgAdministrada({ token, notify }: Readonly<{ token: strin
         onSubmit={(e) => {
           e.preventDefault();
           if (de && vale) {
-            void hacer(api.registrarPagoTcg(token, { slug: de.slug, centavos, id }), `Entregado a ${de.nombre}: ${entrega(centavos, regaloPor(centavos))}.`).then((bien) => {
+            void hacer(api.registrarPagoTcg(token, { slug: de.slug, centavos, id }), `Entregado a ${de.nombre}: ${solares(centavos)}.`).then((bien) => {
               if (bien) {
                 setDe(null);
                 setId(crypto.randomUUID());
@@ -136,7 +137,7 @@ export function TiendaTcgAdministrada({ token, notify }: Readonly<{ token: strin
           Entregar
         </button>
         <p role="status" className="basis-full text-sm text-dex-muted">
-          {vale ? `Recibe ${entrega(centavos, regaloPor(centavos))}.` : `El importe va de ${enDolares(100)} a ${enDolares(CENTAVOS_MAXIMOS_A_MANO)}.`}
+          {vale ? `Recibe ${solares(centavos)}.` : `El importe va de ${enDolares(100)} a ${enDolares(CENTAVOS_MAXIMOS_A_MANO)}.`}
         </p>
       </form>
 
@@ -155,7 +156,7 @@ export function TiendaTcgAdministrada({ token, notify }: Readonly<{ token: strin
                   {nombreDe(c)}, {enDolares(c.centavos)}
                 </strong>
                 <br />
-                <span className="text-dex-muted">{entrega(c.centavos, c)}</span>
+                <span className="text-dex-muted">{entregado(c)}</span>
               </span>
               <span className="basis-56 text-dex-muted">
                 <span className={c.estado === "pagada" || c.estado === "revertida" ? undefined : "text-amber-200"}>{estadoDe(c)}</span>
@@ -193,8 +194,8 @@ export function TiendaTcgAdministrada({ token, notify }: Readonly<{ token: strin
             Deshacer la compra de {nombreDe(deshacer)}, {enDolares(deshacer.centavos)}
           </h3>
           <p className="mt-2 text-sm text-dex-muted">
-            Se le descuentan los {deshacer.fragmentos.toLocaleString("es-CL")} fragmentos solares y se retiran los sobres de regalo que no haya abierto. Si ya gastó los
-            fragmentos, queda debiéndolos. No se puede volver atrás.
+            Se le descuentan los {deshacer.fragmentos.toLocaleString("es-CL")} fragmentos solares. Si ya los gastó, queda debiéndolos y no puede usar sus cosméticos hasta
+            cubrirlos.{deshacer.carta ? " También se retiran los sobres de regalo que no haya abierto." : ""} No se puede volver atrás.
           </p>
           {deshacer.autor ? null : <p className="mt-2 text-sm text-amber-200">Esto no le devuelve el dinero. Si es lo que quieres, devuélvelo en PayPal y luego pulsa «Revisar en PayPal»: la compra se deshace sola.</p>}
           <div className="mt-4 flex justify-end gap-3">

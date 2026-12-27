@@ -2,12 +2,13 @@
 /** La guerra de facciones de la semana: quiénes luchan, cómo va, elegir bando y el marco de la que ganó. */
 import { ejecutorDeSolicitudes } from "@/lib/solicitudes.mjs";
 import { nombreDeFaccion, raizDe } from "@/lib/tcg/facciones";
-import { domingoDe, FANS_PARA_EL_MARCO, ganadorasDe, marcadorDe, rivalesDe, type Bando, type Eleccion, type Faccion } from "@/lib/tcg/guerra";
+import { domingoDe, FANS_PARA_EL_MARCO, ganadorasDe, marcadorDe, rivalesDe, type Bando, type Eleccion, type Faccion, type MarcoPuesto } from "@/lib/tcg/guerra";
 import { diaDe, lunesDe } from "@/lib/tcg/misiones";
 import type { DiaDeJuego } from "@/lib/tcg/temporadas";
 import { adornoDe, anotarLogro, logrosDe, ponerAdorno } from "@/server/src/tcg-adornos.mjs";
 import { bandosDeSemana, elegirBando, guerrasDeCuenta } from "@/server/src/tcg-guerra.mjs";
 import { rangoPorDias } from "@/server/src/tcg-partidas.mjs";
+import { cosmeticoPorId } from "@/shared/tcg-cosmeticos.mjs";
 
 import { catalogo, type Yo } from "./coleccion";
 
@@ -104,7 +105,7 @@ export async function cerrarGuerras(cuenta: string): Promise<FinDeGuerra | null>
     const marco = gano && (marcador.aportes.get(cuenta) ?? 0) >= FANS_PARA_EL_MARCO;
     if (marco) {
       await anotarLogro(e, { cuenta, logro: idMarco(g.faccion) });
-      // El primero se pone solo: así lo ve sin tener que buscarlo.
+      // Si no lleva ninguno se pone solo: así lo ve sin tener que buscarlo.
       if (!((await adornoDe(e, cuenta)) as { marco: string | null }).marco) {
         await ponerAdorno(e, { cuenta, marco: g.faccion });
       }
@@ -118,12 +119,15 @@ export async function cerrarGuerras(cuenta: string): Promise<FinDeGuerra | null>
   return fin;
 }
 
-export async function marcosParaPerfil(cuenta: string): Promise<{ marcos: Faccion[]; marco: Faccion | null }> {
+/** `id`: lo guardado en `tcg_adorno`. Una facción que ya no existe no deja marco. */
+export const marcoPuesto = (id: string | null | undefined, facciones: Map<string, Faccion>): MarcoPuesto | null => facciones.get(id ?? "") ?? cosmeticoPorId(id)?.id ?? null;
+
+export async function marcosParaPerfil(cuenta: string): Promise<{ marcos: Faccion[]; marco: MarcoPuesto | null }> {
   const e = await ejecutorDeSolicitudes();
   const todas = await faccionesPorSlug();
   const suyos = (await logrosDe(e, cuenta)) as Record<string, number>;
   const { marco } = (await adornoDe(e, cuenta)) as { marco: string | null };
-  return { marcos: [...todas.values()].filter((f) => idMarco(f.slug) in suyos), marco: todas.get(marco ?? "") ?? null };
+  return { marcos: [...todas.values()].filter((f) => idMarco(f.slug) in suyos), marco: marcoPuesto(marco, todas) };
 }
 
 /** Se pone un marco ganado, o ninguno (`null`). `false` si no es suyo. */

@@ -19,8 +19,8 @@ const compra = (c: Partial<CompraTcgAdmin>): CompraTcgAdmin => ({
   nombre: "Luna",
   centavos: 1000,
   fragmentos: 1000,
-  carta: "epica",
-  sobres: 2,
+  carta: null,
+  sobres: 0,
   estado: "pagada",
   captura: "COBRO1",
   creada: 1000,
@@ -41,7 +41,7 @@ beforeEach(() => {
     pagadas: 1,
     centavos: 1000,
     centavosDelMes: 1000,
-    compras: [compra({}), compra({ orden: "ORDEN2", nombre: "Mar", estado: "cobrando", captura: null, pagada: null }), compra({ orden: "MANUAL-1", nombre: "Sol", estado: "revertida", autor: "mad" })],
+    compras: [compra({ carta: "epica", sobres: 2 }), compra({ orden: "ORDEN2", nombre: "Mar", estado: "cobrando", captura: null, pagada: null }), compra({ orden: "MANUAL-1", nombre: "Sol", estado: "revertida", autor: "mad" })],
   };
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     pedidos.push({ url: String(url), metodo: init?.method ?? "GET", cuerpo: init?.body ? JSON.parse(String(init.body)) : null });
@@ -58,6 +58,12 @@ afterEach(() => {
 test("cada compra dice cómo acabó, y solo se puede hacer lo que tiene sentido", async () => {
   render(<TiendaTcgAdministrada token="t" notify={notify} />);
   await screen.findByText(/Van 10 USD en 1 compra, 10 USD en los últimos 30 días/);
+  // Las de antes del 2026-12-27 siguen diciendo qué regalo llevaban.
+  expect(screen.getAllByText(/1\.000 fragmentos solares/).map((n) => n.textContent)).toEqual([
+    "1.000 fragmentos solares, una carta Épica y 2 sobres",
+    "1.000 fragmentos solares",
+    "1.000 fragmentos solares",
+  ]);
   expect(screen.getByText("Sin confirmar")).toBeTruthy();
   expect(screen.getByText("Deshecha")).toBeTruthy();
   expect(screen.getAllByRole("button", { name: /^Deshacer/ })).toHaveLength(1);
@@ -71,6 +77,7 @@ test("deshacer pide confirmación y avisa de que el dinero se devuelve aparte", 
   fireEvent.click(await screen.findByRole("button", { name: "Deshacer la compra de Luna" }));
   expect(pedidos).toHaveLength(1);
   expect(screen.getByText(/Esto no le devuelve el dinero/)).toBeTruthy();
+  expect(screen.getByText(/no puede usar sus cosméticos hasta cubrirlos\. También se retiran los sobres de regalo/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Deshacer la compra" }));
   await waitFor(() => expect(pedidos.at(-1)).toMatchObject({ url: "/api/admin/tcg/tienda/ORDEN1", metodo: "DELETE" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -84,7 +91,7 @@ test("registrar un pago dice qué entrega; si se corta, el reintento lleva el mi
   fireEvent.change(screen.getByLabelText("Cuánto pagó, en USD"), { target: { value: "0" } });
   expect(entregar).toHaveProperty("disabled", true);
   fireEvent.change(screen.getByLabelText("Cuánto pagó, en USD"), { target: { value: "12,50" } });
-  expect(screen.getByText("Recibe 1.250 fragmentos solares, una carta Épica y 2 sobres.")).toBeTruthy();
+  expect(screen.getByText("Recibe 1.250 fragmentos solares.")).toBeTruthy();
   falla = true;
   fireEvent.click(entregar);
   await waitFor(() => expect(notify).toHaveBeenCalledWith("error", "Se cortó."));

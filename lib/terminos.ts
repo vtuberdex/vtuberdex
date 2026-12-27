@@ -20,7 +20,7 @@ export interface Clausula {
   parrafos: string[];
 }
 
-export const FECHA_VIGENCIA = "26 de diciembre de 2026";
+export const FECHA_VIGENCIA = "27 de diciembre de 2026";
 
 export const PREAMBULO: string[] = [
   "Los presentes Términos y Condiciones (en adelante, los «Términos») regulan de manera integral, completa y vinculante la relación entre VTuberDex (en adelante, «el Proyecto», «nosotros» o «el Mantenedor») y toda persona natural o jurídica que, por cualquier medio, solicite la inscripción de una ficha de VTuber en el catálogo, solicite su baja, visite el sitio, interactúe con él o utilice cualquiera de sus funcionalidades (en adelante, «el Titular», «la Persona Usuaria» o «usted»).",
@@ -304,12 +304,12 @@ export const CLAUSULAS: Clausula[] = [
     id: "tienda",
     titulo: "Vigesimocuarta. Tienda del juego de cartas",
     parrafos: [
-      "24.1. El juego de cartas es gratuito y no exige compra alguna: todas sus cartas pueden salir también en los sobres que se ganan jugando. La tienda es opcional. A diferencia de las donaciones de la cláusula Novena, comprar en ella sí es una compraventa de contenido digital. Lo recaudado se destina a los mismos costos y fines señalados en 9.1 y 9.7.",
-      "24.2. La tienda vende «fragmentos solares», que se canjean por sobres de cartas del juego. Antes de pagar se muestran el precio en dólares estadounidenses, los fragmentos que se reciben y el regalo que los acompaña, si lo hay. El contenido de los sobres es aleatorio y sus probabilidades se publican en la misma tienda.",
-      "24.3. Solo pueden comprar personas de dieciocho (18) años o más, aun cuando el Titular de la Ficha sea menor. No puede comprar quien se encuentre en un lugar cuya ley prohíba vender este tipo de contenido aleatorio.",
-      "24.4. Los fragmentos, los sobres y las cartas solo sirven dentro del juego. No son dinero, no se canjean por dinero, no pueden venderse ni pasarse a otra cuenta, y no otorgan derecho alguno sobre los personajes, nombres o imágenes que aparecen en las cartas. Se usan con la cuenta de juego de la Ficha: con su baja se pierde el acceso a ellos.",
-      "24.5. Los fragmentos se entregan al confirmarse el pago, y quien compra pide esa entrega inmediata. En la medida en que la ley lo permita, no procede el retracto una vez entregados. El dinero se devuelve si hubo un error en el cobro, si no se entregó lo comprado o cuando la ley lo exija. Al devolverse, se descuentan los fragmentos y se retiran los sobres de regalo sin abrir; si los fragmentos ya se usaron, el saldo queda en negativo.",
-      "24.6. El Mantenedor puede cambiar precios, regalos y probabilidades para las compras y los sobres futuros; una compra ya pagada entrega lo que se ofreció al hacerla. Si el juego dejara de ofrecerse, se avisará en el sitio con al menos treinta (30) días de anticipación para que se puedan usar los fragmentos pendientes.",
+      "24.1. El juego de cartas es gratuito y no exige compra alguna: sus cartas se consiguen jugando y no se venden. La tienda es opcional. A diferencia de las donaciones de la cláusula Novena, comprar en ella sí es una compraventa de contenido digital. Lo recaudado se destina a los mismos costos y fines señalados en 9.1 y 9.7.",
+      "24.2. La tienda vende «fragmentos solares», que se canjean por elementos cosméticos del juego: marcos, reversos, tableros y títulos. Cada uno se elige y tiene un precio fijo en fragmentos, ninguno sale al azar y ninguno da ventaja en las partidas. Antes de pagar se muestran el precio en dólares estadounidenses y los fragmentos que se reciben.",
+      "24.3. Solo pueden comprar personas de dieciocho (18) años o más, aun cuando el Titular de la Ficha sea menor. No puede comprar quien se encuentre en un lugar cuya ley prohíba vender este tipo de contenido.",
+      "24.4. Los fragmentos, los elementos cosméticos, los sobres y las cartas solo sirven dentro del juego. No son dinero, no se canjean por dinero, no pueden venderse ni pasarse a otra cuenta, y no otorgan derecho alguno sobre los personajes, nombres o imágenes que aparecen en las cartas. Se usan con la cuenta de juego de la Ficha: con su baja se pierde el acceso a ellos.",
+      "24.5. Los fragmentos se entregan al confirmarse el pago, y quien compra pide esa entrega inmediata. En la medida en que la ley lo permita, no procede el retracto una vez entregados. El dinero se devuelve si hubo un error en el cobro, si no se entregó lo comprado o cuando la ley lo exija. Al devolverse, se descuentan los fragmentos; si ya se usaron, el saldo queda en negativo y los elementos cosméticos comprados con fragmentos solares no se pueden usar hasta que se cubra.",
+      "24.6. El Mantenedor puede cambiar los precios y los elementos cosméticos a la venta para las compras futuras; una compra ya pagada entrega los fragmentos que se ofrecieron al hacerla y los elementos ya obtenidos se conservan. Si el juego dejara de ofrecerse, se avisará en el sitio con al menos treinta (30) días de anticipación para que se puedan usar los fragmentos pendientes.",
       "24.7. El pago lo procesa PayPal, en los términos de 9.8. El Proyecto guarda de cada compra la cuenta de juego, el importe, lo entregado, las fechas, el identificador del pago y la versión de estos Términos que se aceptó, para entregarla, atender reclamos y cumplir la ley. Los reclamos se hacen por los medios de la cláusula Decimocuarta.",
     ],
   },

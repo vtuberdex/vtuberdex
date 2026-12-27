@@ -367,7 +367,7 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
 - **Logros y títulos** (`lib/tcg/logros.ts`, `app/game/_servidor/logros.ts`, `server/src/tcg-adornos.mjs`, sección del perfil): 21 metas para siempre,
   calculadas de lo ya anotado; `tcg_logro` guarda solo cuándo se consiguió cada una, para celebrarla una vez y que no se pierda. Todas dan un título
   (sin género: lo lleva cualquiera) y las que llevan `sobre`, además, un sobre `logro:<id>`. El título puesto va en `tcg_adorno`, junto al nombre en el
-  perfil y la clasificación.
+  perfil y la clasificación. Ahí va todo lo que alguien lleva puesto: también el marco de su facción y los cosméticos de la tienda.
 - **Álbum** (`/game/album`, `lib/tcg/album.ts`, `album-tcg.tsx`): un hueco por carta del juego, 9 por página. De las que faltan el servidor solo
   manda número y rareza, nunca qué carta es (no reparte el catálogo). Cada hoja es un nodo con dos caras que gira por el lomo y solo se montan
   las vecinas: así las cartas no se repintan a mitad del giro.
@@ -384,17 +384,21 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   lista por fecha de inicio). El calendario del juego (día de Chile, lunes) está en `shared/tcg-dias.mjs`.
 - **Fragmentos y tienda** (idea de Ritcher Code aprobada por mad, 2026-12-26; números en `shared/tcg-fragmentos.mjs`, `server/src/tcg-fragmentos.mjs`,
   `app/game/_servidor/tienda.ts` y `paypal.ts`, pantalla `/game/tienda`): los **lunares** se ganan con cada victoria que cuenta (20 en el Duelo Aleatorio; 15, 10 o
-  5 contra la IA según nivel; los retos a un amigo no; tope de 200 en 24 h) y 100 son un sobre estándar. Los **solares** se compran (5 USD = 500) y 500 son un sobre solar. Desde 10 USD
-  la compra regala una carta Épica y 2 sobres; desde 25, una Legendaria y 2 sobres. `tcg_fragmento` es un libro de movimientos: el saldo es la SUMA y cada
-  movimiento lleva un `origen` único, así todo se puede repetir o retomar sin dar ni cobrar dos veces. La CLASE del sobre es el prefijo de su `origen`
-  (`solar:`, `epica:`, `legendaria:`; el resto, estándar) y sus probabilidades están en `SOBRES` (`lib/tcg/coleccion.ts`), que es también lo que publica la tienda:
-  **no escribir probabilidades a mano en ningún texto**. Los sobres de una sola carta no cuentan para la Legendaria asegurada y nunca dan menos
-  de lo que prometen: si ya se tienen todas las de esa rareza o mejor, el sobre se guarda.
+  5 contra la IA según nivel; los retos a un amigo no; tope de 200 en 24 h) y 100 son un sobre estándar. Los **solares** se compran (5 USD = 500) y **solo compran cosméticos**
+  (decidido por mad, 2026-12-27): nada que se pague puede salir al azar, dar cartas o ventaja, ni llevar la imagen de un VTuber. `tcg_fragmento` es un libro de movimientos: el saldo es la SUMA y cada
+  movimiento lleva un `origen` único, así todo se puede repetir o retomar sin dar ni cobrar dos veces. Las probabilidades de un sobre están en `SOBRES`
+  (`lib/tcg/coleccion.ts`), que es también lo que publica la tienda: **no escribir probabilidades a mano en ningún texto**. Las clases `solar`, `epica` y
+  `legendaria` (el prefijo del `origen` del sobre) ya no se consiguen: se conservan para abrir los que alguien guarde.
+- **Cosméticos** (`shared/tcg-cosmeticos.mjs`, `app/game/_servidor/cosmeticos.ts`): 4 colecciones con marco, reverso, tablero y título. Tener uno ES su movimiento
+  `cosmetico:<id>` en `tcg_fragmento`, y llevarlo, su columna en `tcg_adorno` (los ids llevan `:`, los logros y facciones no). Quien debe solares por una
+  devolución se queda sin usarlos hasta cubrirlos. Todo se dibuja en código: reversos y tableros en `components/game/cosmeticos.ts` (el mismo dibujo en la
+  mesa 3D, la plana y la tienda) y marcos en `marco-tcg.css`. El reverso lo ve el rival (viaja en la sala: `reversoRival`); el tablero, solo su dueño. Lo que
+  alguien compró no sale en el perfil que ven los demás, solo lo que lleva puesto. Una colección ya vendida no se borra.
 - **Cobro con PayPal** (Orders v2): se crea la orden, se guarda en `tcg_compra` y SOLO se pide el dinero cuando el comprador vuelve a `/game/tienda?pago=vuelta`
   o con un botón que dice cuánto se paga; mirar cómo va una compra nunca cobra (si no, quien creyó que falló y compró otra vez pagaría dos veces).
   Se entrega antes de marcarse `pagada`; si algo se corta queda `cobrando` y se resuelve preguntándole a PayPal (al volver a la tienda, con el aviso
   `POST /api/game/tienda/paypal`, al que no se le cree nada salvo qué orden mirar, o con «Revisar en PayPal» en el mantenedor). Una devolución hecha en PayPal
-  descuenta los fragmentos y retira el regalo sin abrir. `VTUBERDEX_PAYPAL_CLIENTE/SECRETO`; sin ellas la tienda funciona solo con lunares. Para cerrar la venta,
+  descuenta los fragmentos. `VTUBERDEX_PAYPAL_CLIENTE/SECRETO`; sin ellas la tienda funciona solo con lunares. Para cerrar la venta,
   `VTUBERDEX_TIENDA_CERRADA=1` y no quitar las credenciales: hacen falta para pagos retenidos y devoluciones. `VTUBERDEX_PAYPAL_PRUEBAS=1`
   usa el sandbox: **nunca en producción**, porque cualquiera puede crear un comprador de prueba. En el mantenedor (pestaña Juego TCG) se entregan a mano pagos
   que llegan por otro lado. Las reglas de la venta están en la cláusula 24 de los términos (`#tienda`). **Probado solo con respuestas simuladas.** Cómo abrirla: `docs/operacion.md`.

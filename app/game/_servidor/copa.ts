@@ -110,17 +110,18 @@ async function resolver({ jugadores }: Cuadro, cruce: Cruce, lista: Apuntado[], 
 /** El mazo con que se apuntó. Si ya no vale (recicló una carta, se retiró otra) juega con uno prestado en vez de quedar fuera. */
 async function mazoDe(cuenta: string | null, lista: Apuntado[]): Promise<MazoDeSala> {
   const suyo = lista.find((x) => x.cuenta === cuenta);
-  if (suyo) {
-    try {
-      const fichas = (await fichasDeCuenta(await ejecutorDeSolicitudes(), suyo.cuenta)) as number[];
-      return await mazoParaSala(null, JSON.parse(suyo.mazo), { cuenta: suyo.cuenta, fichas });
-    } catch (error) {
-      if (!(error instanceof ErrorDeSala)) {
-        throw error;
-      }
-    }
+  if (!suyo) {
+    return mazoParaSala(null, null, null);
   }
-  return mazoParaSala(null, null, null);
+  const yo = { cuenta: suyo.cuenta, fichas: (await fichasDeCuenta(await ejecutorDeSolicitudes(), suyo.cuenta)) as number[] };
+  try {
+    return await mazoParaSala(null, JSON.parse(suyo.mazo), yo);
+  } catch (error) {
+    if (!(error instanceof ErrorDeSala)) {
+      throw error;
+    }
+    return mazoParaSala(null, null, yo);
+  }
 }
 
 /** Solo a quien se presentó: apuntarse y no venir no da nada. */

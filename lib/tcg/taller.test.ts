@@ -1,7 +1,7 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
 import { expect, test } from "vitest";
 
-import { FRAGMENTOS_POR_SOBRE, LUNARES_POR_COPIA } from "@/shared/tcg-fragmentos.mjs";
+import { LUNARES_POR_COPIA, LUNARES_POR_SOBRE } from "@/shared/tcg-fragmentos.mjs";
 
 import { SOBRES } from "./coleccion";
 import { cabeOtra, extras, FABRICAR, RECICLAR, sePuedeFabricar, sobrantes, usoEnMazos } from "./taller";
@@ -24,7 +24,7 @@ test("la extra es la que ya no cabe en un mazo; se fabrica solo si falta para me
 test("cambiar copias por lunares nunca devuelve el sobre del que salieron", () => {
   const { cartas, probabilidades } = SOBRES.estandar;
   const vale = cartas * RAREZAS.reduce((n, r) => n + probabilidades[r] * LUNARES_POR_COPIA[r], 0);
-  expect(vale).toBeLessThan(FRAGMENTOS_POR_SOBRE.lunar / 2);
+  expect(vale).toBeLessThan(LUNARES_POR_SOBRE / 2);
 });
 
 test("de cada carta manda el mazo que más copias lleva", () => {

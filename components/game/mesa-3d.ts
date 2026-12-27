@@ -19,6 +19,7 @@ import { ataqueEfectivo, blancosDeAtaque, defDe } from "@/lib/tcg/motor";
 import type { DefCarta, Estado, Evento } from "@/lib/tcg/tipos";
 import { defParaDibujar } from "@/lib/tcg/vista";
 
+import { tableroPorId } from "./cosmeticos";
 import { ALTO, ANCHO, dibujarCarta, dibujarDorso } from "./dibujar-carta";
 import { COLORES, destinoDeAtaque, disponer, ZONAS_ANCHAS, ZONAS_VERTICALES, type EstadoUi, type Puesto, type Zonas } from "./disposicion";
 import { crearEscenario, PALETA, texturaHalo, texturaSombra, type Escenario } from "./escenario-3d";
@@ -183,6 +184,9 @@ function lienzoCanto() {
 const reducirMovimiento = () =>
   typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 
+/** Los cosméticos de la mesa: el tablero de quien mira y el reverso de cada uno (`null` = los de siempre). */
+export type Vestido = { tablero: string | null; reversos: [mio: string | null, rival: string | null] };
+
 export class MesaTres {
   private renderer: THREE.WebGLRenderer;
   private escena = new THREE.Scene();
@@ -198,7 +202,9 @@ export class MesaTres {
   private escenario: Escenario = crearEscenario(ZONAS_ANCHAS);
   private readonly escritorio = crearEscritorio();
   private calma = reducirMovimiento();
-  private texDorso: THREE.CanvasTexture;
+  /** Los cosméticos de la tienda que se ven; el reverso, de cada jugador. */
+  private vestido: Vestido = { tablero: null, reversos: [null, null] };
+  private readonly texDorso = [this.crearDorso(), this.crearDorso()];
   private readonly canto = new THREE.CanvasTexture(lienzoCanto());
   private mazos: THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicMaterial[]>[] = [];
   private flecha: THREE.Group;
@@ -245,13 +251,6 @@ export class MesaTres {
     this.escena.add(this.escenario.grupo);
     this.escena.add(this.escritorio.grupo);
 
-    const lienzoDorso = document.createElement("canvas");
-    lienzoDorso.width = ANCHO * ESCALA_TEXTURA;
-    lienzoDorso.height = ALTO * ESCALA_TEXTURA;
-    dibujarDorso(lienzoDorso.getContext("2d") as CanvasRenderingContext2D, ESCALA_TEXTURA);
-    this.texDorso = new THREE.CanvasTexture(lienzoDorso);
-    this.texDorso.colorSpace = THREE.SRGBColorSpace;
-    this.texDorso.anisotropy = 4;
     this.canto.colorSpace = THREE.SRGBColorSpace;
     this.canto.anisotropy = 4;
 
@@ -261,7 +260,7 @@ export class MesaTres {
         [
           new THREE.MeshBasicMaterial({ map: this.canto, color: "#b7a3cc" }),
           new THREE.MeshBasicMaterial({ map: this.canto, color: "#b7a3cc" }),
-          new THREE.MeshBasicMaterial({ map: this.texDorso, transparent: true, alphaTest: 0.5 }),
+          new THREE.MeshBasicMaterial({ map: this.texDorso[i], transparent: true, alphaTest: 0.5 }),
           new THREE.MeshBasicMaterial({ color: PALETA.tinta }),
           new THREE.MeshBasicMaterial({ map: this.canto }),
           new THREE.MeshBasicMaterial({ map: this.canto }),
@@ -482,12 +481,43 @@ export class MesaTres {
     this.camara.updateProjectionMatrix();
   }
 
-  private cambiarZonas(Z: Zonas) {
-    this.zonas = Z;
+  /** Cambia el tablero y los reversos, también a media partida. Lo que ya estaba puesto no se repinta. */
+  vestir(nuevo: Vestido) {
+    const { tablero, reversos } = this.vestido;
+    this.vestido = nuevo;
+    if (nuevo.tablero !== tablero) {
+      this.escritorio.vestir(tableroPorId(nuevo.tablero));
+      this.rehacerEscenario();
+    }
+    this.texDorso.forEach((tex, i) => {
+      if (nuevo.reversos[i] !== reversos[i]) {
+        dibujarDorso((tex.image as HTMLCanvasElement).getContext("2d") as CanvasRenderingContext2D, ESCALA_TEXTURA, nuevo.reversos[i]);
+        tex.needsUpdate = true;
+      }
+    });
+  }
+
+  private crearDorso() {
+    const lienzo = document.createElement("canvas");
+    lienzo.width = ANCHO * ESCALA_TEXTURA;
+    lienzo.height = ALTO * ESCALA_TEXTURA;
+    dibujarDorso(lienzo.getContext("2d") as CanvasRenderingContext2D, ESCALA_TEXTURA);
+    const tex = new THREE.CanvasTexture(lienzo);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    return tex;
+  }
+
+  private rehacerEscenario() {
     this.escena.remove(this.escenario.grupo);
     this.escenario.destruir();
-    this.escenario = crearEscenario(Z);
+    this.escenario = crearEscenario(this.zonas, tableroPorId(this.vestido.tablero));
     this.escena.add(this.escenario.grupo);
+  }
+
+  private cambiarZonas(Z: Zonas) {
+    this.zonas = Z;
+    this.rehacerEscenario();
     this.mazos.forEach((m, i) => m.position.set(Z.mazo.x, 0, Z.mazo.z[i]));
     this.sincronizar();
   }
@@ -523,7 +553,7 @@ export class MesaTres {
     );
     const dorso = new THREE.Mesh(
       this.geoCarta,
-      new THREE.MeshBasicMaterial({ map: this.texDorso, transparent: true, alphaTest: 0.5 }),
+      new THREE.MeshBasicMaterial({ map: this.texDorso[p.dueno], transparent: true, alphaTest: 0.5 }),
     );
     dorso.rotation.y = Math.PI;
     const halo = new THREE.Mesh(
@@ -692,7 +722,7 @@ export class MesaTres {
         o.frente.material.uniforms.uDisolver.value = 0;
         o.dorso.visible = true;
       }
-      o.frente.material.uniforms.map.value = p.dorso ? this.texDorso : o.textura;
+      o.frente.material.uniforms.map.value = p.dorso ? this.texDorso[p.dueno] : o.textura;
       o.puesto = p;
       if (o.def !== p.def) {
         // Una carta oculta (mano del rival en PvP) se revela al jugarse.
@@ -1446,7 +1476,7 @@ export class MesaTres {
       mazo.material.forEach((material) => material.dispose());
     }
     this.canto.dispose();
-    this.texDorso.dispose();
+    this.texDorso.forEach((t) => t.dispose());
     this.geoCarta.dispose();
     this.geoHalo.dispose();
     this.geoSombra.dispose();

@@ -97,3 +97,9 @@
 .prf-marcos [aria-pressed="true"] { background: #ffd27a1f; box-shadow: inset 0 0 0 1.5px #ffd27a; color: #ffd27a; }
 .prf-marcos .mar { z-index: 0; width: 72px; }
 .prf-muestra { display: block; aspect-ratio: 5 / 7; border-radius: 5px; background: linear-gradient(160deg, #3a2a5e, #1b1030); }
+.prf-marcos a { text-decoration: underline; text-underline-offset: 3px; }
+/* Cada pieza de la tienda, en una caja de la misma altura. */
+.prf-pieza { position: relative; display: grid; place-items: center; width: 100%; height: 108px; }
+.prf-pieza > canvas { width: 72px; border-radius: 5px; }
+.prf-pieza[data-tipo=tablero] { border-radius: 8px; overflow: hidden; box-shadow: 0 0 0 1.5px #c9bdf566; }
+.prf-pieza[data-tipo=tablero] > canvas { width: 100%; border-radius: 0; }

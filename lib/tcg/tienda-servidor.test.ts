@@ -10,6 +10,7 @@ vi.mock("@/lib/diario.mjs", () => ({ dbConDiario: async () => ({}) }));
 vi.mock("@/lib/solicitudes.mjs", () => ({ ejecutorDeSolicitudes: async () => h.e }));
 vi.mock("@/lib/mi-ficha.mjs", () => ({ fichaActivaPorId: (_db: unknown, id: number) => ({ id, slug: `v-${id}`, name: `V${id}` }), fichasDelCorreo: async () => [] }));
 
+import { POST as ponerse } from "@/app/api/game/perfil/route";
 import { GET as ver, POST as usar } from "@/app/api/game/tienda/route";
 import { POST as avisar } from "@/app/api/game/tienda/paypal/route";
 import type { EstadoDeTienda } from "@/app/game/_servidor/tienda";
@@ -125,6 +126,10 @@ async function jugador(id = 1) {
       const r = await usar(pedir(cookie, cuerpo));
       return { status: r.status, datos: await r.json() };
     },
+    llevar: async (cuerpo: unknown) => {
+      const r = await ponerse(pedir(cookie, cuerpo));
+      return { status: r.status, datos: await r.json() };
+    },
   };
 }
 const comprar = (centavos: number) => ({ comprar: centavos, terminos: TERMINOS_VERSION });
@@ -135,7 +140,79 @@ async function pagada(ana: Awaited<ReturnType<typeof jugador>>, centavos: number
   return datos.orden as string;
 }
 const cobros = () => pedidos.filter((p) => p.ruta.endsWith("/capture")).length;
-const clases = (t: EstadoDeTienda) => t.sobres.map((s) => s.clase);
+
+/** Le da solares como si los hubiera comprado. */
+async function conSolares(ana: Awaited<ReturnType<typeof jugador>>, centavos: number) {
+  await ana.usar({ cobrar: await pagada(ana, centavos) });
+}
+
+describe("cosméticos", () => {
+  const LUNA = { cosmetico: "reverso:luna", precio: 500 };
+
+  test("comprar uno lo cobra una vez y lo deja puesto; se puede quitar y volver a poner sin pagar", async () => {
+    const ana = await jugador();
+    expect(await ana.usar(LUNA)).toMatchObject({ status: 409, datos: { error: "no_alcanza" } });
+    await conSolares(ana, 1000);
+    const nada = { titulo: null, marco: null, reverso: null, tablero: null };
+    expect(await ana.ver()).toMatchObject({ cosmeticos: [], puesto: nada });
+    const esperado = { saldo: { solar: 500 }, cosmeticos: ["reverso:luna"], puesto: { ...nada, reverso: "reverso:luna" }, sobres: [] };
+    expect((await ana.usar(LUNA)).datos).toMatchObject(esperado);
+    expect((await ana.usar(LUNA)).datos).toMatchObject(esperado);
+    expect((await ana.llevar({ reverso: null })).status).toBe(200);
+    expect((await ana.ver()).puesto).toEqual(nada);
+    // Repetir la compra de uno que ya es suyo no cobra ni cambia lo que lleva.
+    expect((await ana.usar(LUNA)).datos).toMatchObject({ saldo: { solar: 500 }, puesto: nada });
+    expect(await ana.llevar({ reverso: "reverso:luna" })).toMatchObject({ status: 200, datos: { reverso: "reverso:luna" } });
+    expect((await ana.ver()).puesto.reverso).toBe("reverso:luna");
+  });
+
+  test("solo por el precio que se vio, y solo los que existen", async () => {
+    const ana = await jugador();
+    await conSolares(ana, 500);
+    for (const cuerpo of [{ ...LUNA, precio: 1 }, { cosmetico: "reverso:luna" }, { cosmetico: "reverso:nada", precio: 500 }, { cosmetico: null, precio: 500 }, { cosmetico: ["reverso:luna"], precio: 500 }]) {
+      expect(await ana.usar(cuerpo)).toMatchObject({ status: 409, datos: { error: "otro_precio" } });
+    }
+    expect((await ana.ver()).saldo.solar).toBe(500);
+  });
+
+  test("nadie lleva lo que no compró ni una pieza en el sitio de otra", async () => {
+    const [ana, beto] = [await jugador(1), await jugador(2)];
+    await conSolares(ana, 500);
+    await ana.usar(LUNA);
+    for (const cuerpo of [{ reverso: "reverso:luna" }, { marco: "marco:luna" }, { titulo: "titulo:luna" }, { tablero: "clip" }]) {
+      expect(await beto.llevar(cuerpo)).toMatchObject({ status: 403, datos: { error: "ajeno" } });
+    }
+    expect((await ana.llevar({ tablero: "reverso:luna" })).status).toBe(403);
+    expect((await ana.llevar({ marco: "reverso:luna" })).status).toBe(403);
+  });
+
+  test("una devolución que llega justo entre comprarlo y ponérselo no lo deja puesto", async () => {
+    const ana = await jugador();
+    await conSolares(ana, 500);
+    await ana.usar(LUNA);
+    await ana.llevar({ reverso: null });
+    // La deuda se escribe en el último momento: justo antes de guardar lo que lleva.
+    const real = h.e as { execute: (sql: string, args?: unknown[]) => Promise<unknown> };
+    const cruzar = (origen: string, cantidad: number) => {
+      h.e = {
+        ...real,
+        execute: async (sql: string, args?: unknown[]) => {
+          if (sql.startsWith("INSERT INTO tcg_adorno")) {
+            await real.execute("INSERT OR IGNORE INTO tcg_fragmento (cuenta, tipo, cantidad, origen, fecha) VALUES (?, 'solar', ?, ?, 0)", [ana.cuenta, cantidad, origen]);
+          }
+          return real.execute(sql, args);
+        },
+      };
+    };
+    cruzar("prueba:devuelta", -500);
+    expect(await ana.llevar({ reverso: "reverso:luna" })).toMatchObject({ status: 403, datos: { detail: "No puedes usarlo hasta cubrir los fragmentos solares que debes." } });
+    expect(await ana.ver()).toMatchObject({ saldo: { solar: -500 }, cosmeticos: ["reverso:luna"], puesto: { reverso: null } });
+    h.e = real;
+    await conSolares(ana, 1000);
+    cruzar("prueba:devuelta-2", -500);
+    expect(await ana.usar({ cosmetico: "marco:luna", precio: 500 })).toMatchObject({ status: 200, datos: { saldo: { solar: -500 }, puesto: { marco: null } } });
+  });
+});
 
 describe("canjear", () => {
   test("cien lunares dan un sobre; repetir el toque, no", async () => {
@@ -147,8 +224,14 @@ describe("canjear", () => {
     const r = await ana.usar({ canjear: "lunar", tenia: 120 });
     expect(r.datos).toMatchObject({ saldo: { lunar: 20 }, sobres: [{ clase: "estandar" }] });
     expect((await ana.usar({ canjear: "lunar", tenia: 120 })).status).toBe(409);
-    expect((await ana.usar({ canjear: "solar", tenia: 500 })).status).toBe(409);
     expect((await ana.ver()).sobres).toHaveLength(1);
+  });
+
+  test("los solares ya no se cambian por sobres, ni desde una pestaña vieja", async () => {
+    const ana = await jugador();
+    await conSolares(ana, 500);
+    expect((await ana.usar({ canjear: "solar", tenia: 500 })).status).toBe(409);
+    expect(await ana.ver()).toMatchObject({ saldo: { solar: 500 }, sobres: [] });
   });
 
   test("sin sesión no hay tienda", async () => {
@@ -171,18 +254,15 @@ describe("comprar", () => {
     const id = empezada.datos.orden;
     ordenes.get(id)!.aprobada = true;
     const r = await ana.usar({ cobrar: id });
-    expect(r.datos.compra).toEqual({ orden: id, centavos: 1000, fragmentos: 1000, carta: "epica", sobres: 2, estado: "pagada" });
+    expect(r.datos.compra).toEqual({ orden: id, centavos: 1000, fragmentos: 1000, estado: "pagada" });
     expect(r.datos.tienda.saldo.solar).toBe(1000);
-    expect(clases(r.datos.tienda)).toEqual(["epica", "estandar", "estandar"]);
+    // Nada al azar por dinero.
+    expect(r.datos.tienda.sobres).toEqual([]);
     expect(pedidos.at(-1)).toMatchObject({ ruta: `/v2/checkout/orders/${id}/capture`, repetible: id });
 
     // Recargar la página de vuelta.
     expect((await ana.usar({ cobrar: id })).datos).toMatchObject({ compra: { estado: "pagada" }, tienda: { saldo: { solar: 1000 } } });
     expect(cobros()).toBe(1);
-
-    const canje = await ana.usar({ canjear: "solar", tenia: 1000 });
-    expect(canje.datos.saldo.solar).toBe(500);
-    expect(clases(canje.datos)).toEqual(["epica", "solar", "estandar", "estandar"]);
   });
 
   test("solo los importes de la tienda, con los términos de hoy y si hay con qué cobrar", async () => {
@@ -234,7 +314,6 @@ describe("comprar", () => {
     falla = {};
     const t = await ana.ver();
     expect(t).toMatchObject({ saldo: { solar: 2500 }, enElAire: [{ orden: id, estado: "pagada" }] });
-    expect(clases(t)).toEqual(["legendaria", "estandar", "estandar"]);
     expect((await ana.ver()).enElAire).toEqual([]);
     expect(cobros()).toBe(1);
   });
@@ -326,17 +405,17 @@ describe("avisos de PayPal", () => {
     expect((await ana.ver()).saldo.solar).toBe(500);
   });
 
-  test("una devolución descuenta los fragmentos y retira el regalo", async () => {
+  test("una devolución descuenta los fragmentos y, si ya los gastó, quita lo que compró con ellos", async () => {
     const ana = await jugador();
     const id = await pagada(ana, 1000);
     await ana.usar({ cobrar: id });
-    await ana.usar({ canjear: "solar", tenia: 1000 });
+    await ana.usar({ cosmetico: "tablero:directo", precio: 500 });
     const cobro = ordenes.get(id)!.captura!;
     cobro.status = "REFUNDED";
     await aviso({ event_type: "PAYMENT.CAPTURE.REFUNDED", resource: { id: "REEMBOLSO00000001", links: [{ rel: "up", href: `https://api.paypal.com/v2/payments/captures/${cobro.id}` }] } });
     const t = await ana.ver();
-    expect(t.saldo.solar).toBe(-500);
-    expect(clases(t)).toEqual(["solar"]);
+    expect(t).toMatchObject({ saldo: { solar: -500 }, cosmeticos: ["tablero:directo"], puesto: { tablero: null } });
+    expect((await ana.llevar({ tablero: "tablero:directo" })).status).toBe(403);
     expect(((await leerCompra(h.e, id)) as { estado: string }).estado).toBe("revertida");
   });
 

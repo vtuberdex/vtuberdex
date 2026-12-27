@@ -16,7 +16,7 @@ import { copiasPermitidas } from "@/lib/tcg/reglas";
 import { FABRICAR, RECICLAR, sePuedeFabricar } from "@/lib/tcg/taller";
 import type { DefCarta, Rareza } from "@/lib/tcg/tipos";
 import { fechaLarga } from "@/shared/tcg-dias.mjs";
-import { FRAGMENTOS_POR_SOBRE, LUNARES_POR_COPIA } from "@/shared/tcg-fragmentos.mjs";
+import { LUNARES_POR_SOBRE, LUNARES_POR_COPIA } from "@/shared/tcg-fragmentos.mjs";
 
 import { CartaAmpliada, type AccionCarta } from "./carta-ampliada";
 import { type ErrorDeCuenta, pedirCuenta } from "./cuenta-tcg";
@@ -313,7 +313,7 @@ export function AlbumTcg() {
         {cambio?.clave === clave ? (
           <span role="status" className="alb-cambio">
             Te llevas {cambio.dados} fragmentos lunares y ya tienes {cambio.lunares.toLocaleString("es-CL")}.{" "}
-            {cambio.lunares >= FRAGMENTOS_POR_SOBRE.lunar ? <Link href="/game/tienda">Canjéalos por un sobre</Link> : `Con ${FRAGMENTOS_POR_SOBRE.lunar} abres un sobre.`}
+            {cambio.lunares >= LUNARES_POR_SOBRE ? <Link href="/game/tienda">Canjéalos por un sobre</Link> : `Con ${LUNARES_POR_SOBRE} abres un sobre.`}
           </span>
         ) : null}
       </>

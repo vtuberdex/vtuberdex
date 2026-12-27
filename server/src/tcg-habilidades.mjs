@@ -116,32 +116,7 @@ const COLUMNAS_NUEVAS = [
   "ALTER TABLE tcg_arma ADD COLUMN evento TEXT",
 ];
 
-const propias = preparadorDeTablas(DDL);
-const columnasAnadidas = new WeakMap();
-/** Una tabla anterior al texto propio o a los stats recibe aquí sus columnas (una vez por ejecutor). */
-async function conTablas(ejecutor) {
-  const e = await propias(ejecutor);
-  if (!columnasAnadidas.has(ejecutor)) {
-    const anadir = async () => {
-      for (const sql of COLUMNAS_NUEVAS) {
-        await Promise.resolve(e.execute(sql)).catch((error) => {
-          if (!/duplicate column name/i.test(String(error?.message ?? error))) {
-            throw error;
-          }
-        });
-      }
-    };
-    columnasAnadidas.set(
-      ejecutor,
-      anadir().catch((error) => {
-        columnasAnadidas.delete(ejecutor);
-        throw error;
-      }),
-    );
-  }
-  await columnasAnadidas.get(ejecutor);
-  return e;
-}
+const conTablas = preparadorDeTablas(DDL, COLUMNAS_NUEVAS);
 
 /** Error con status HTTP y código, como `SolicitudError`. */
 export class TcgError extends Error {

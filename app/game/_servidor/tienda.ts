@@ -1,7 +1,7 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
 /**
- * La tienda del juego: canjear fragmentos por sobres y comprar solares con PayPal. Los números están en
- * `shared/tcg-fragmentos.mjs`; el libro de movimientos y las entregas, en `server/src/tcg-fragmentos.mjs`.
+ * La tienda del juego: canjear lunares por sobres, comprar solares con PayPal y gastarlos en cosméticos. Los números están en
+ * `shared/tcg-fragmentos.mjs` y `shared/tcg-cosmeticos.mjs`; el libro de movimientos, en `server/src/tcg-fragmentos.mjs`.
  *
  * Una compra: se crea la orden y se guarda a nombre de la cuenta; el comprador paga en PayPal y vuelve; entonces se pide
  * el dinero y se entrega. Siempre se entrega a la cuenta que la creó. SOLO se pide el dinero cuando el comprador vuelve:
@@ -14,7 +14,7 @@
 import { urlDelSitio } from "@/lib/correo.mjs";
 import { ejecutorDeSolicitudes } from "@/lib/solicitudes.mjs";
 import {
-  canjearFragmentos,
+  canjearLunares,
   completarCanjes,
   comprasCon,
   comprasEnElAire,
@@ -27,8 +27,9 @@ import {
   saldoDe,
 } from "@/server/src/tcg-fragmentos.mjs";
 import { sobresDeCuenta } from "@/server/src/tcg-sobres.mjs";
-import { solaresPor, type ClaseDeSobre, type TipoDeFragmento } from "@/shared/tcg-fragmentos.mjs";
+import { solaresPor, type ClaseDeSobre } from "@/shared/tcg-fragmentos.mjs";
 
+import { adornoDeCuenta, cosmeticosDeCuenta, type Adorno } from "./cosmeticos";
 import { cobrarOrden, crearOrden, ErrorDePaypal, pasarela, venta, verCobro, verOrden, type Cobro, type Pasarela } from "./paypal";
 
 export type Saldo = { lunar: number; solar: number };
@@ -38,8 +39,6 @@ export type Compra = {
   cuenta: string;
   centavos: number;
   fragmentos: number;
-  carta: "epica" | "legendaria" | null;
-  sobres: number;
   estado: "creada" | "cobrando" | "sin_cobrar" | "descartada" | "pendiente" | "pagada" | "revertida";
   captura: string | null;
   creada: number;
@@ -47,13 +46,16 @@ export type Compra = {
   autor: string | null;
 };
 /** Lo que el comprador ve de una compra. */
-export type CompraVisible = Pick<Compra, "orden" | "centavos" | "fragmentos" | "carta" | "sobres" | "estado">;
+export type CompraVisible = Pick<Compra, "orden" | "centavos" | "fragmentos" | "estado">;
 
 export type EstadoDeTienda = {
   saldo: Saldo;
   /** Lunares ganados en las últimas 24 horas. */
   lunaresDeHoy: number;
   sobres: SobreCerrado[];
+  /** Los ids de los cosméticos que compró, que no puede usar mientras deba solares, y lo que lleva puesto (también lo que ganó jugando). */
+  cosmeticos: string[];
+  puesto: Adorno;
   venta: Pasarela;
   /** Las que el comprador tiene que saber cómo van: sin confirmar, sin cobrar, en revisión, recién llegadas o que no se completaron. */
   enElAire: CompraVisible[];
@@ -65,7 +67,7 @@ const REVISAR_DIAS = 30;
 /** Quien pagó en PayPal y no pudo volver (otro navegador, sin red) lo encuentra en la tienda durante este tiempo. */
 const RECIENTES_DIAS = 1;
 
-const visible = ({ orden, centavos, fragmentos, carta, sobres, estado }: Compra): CompraVisible => ({ orden, centavos, fragmentos, carta, sobres, estado });
+const visible = ({ orden, centavos, fragmentos, estado }: Compra): CompraVisible => ({ orden, centavos, fragmentos, estado });
 
 /** `revisar`: preguntar antes a PayPal por las compras que quedaron en el aire. */
 export async function estadoDeTienda(cuenta: string, { revisar = false } = {}): Promise<EstadoDeTienda> {
@@ -87,13 +89,14 @@ export async function estadoDeTienda(cuenta: string, { revisar = false } = {}): 
     saldo: await saldoDe(e, cuenta),
     lunaresDeHoy: await lunaresDeHoy(e, cuenta),
     sobres: (await sobresDeCuenta(e, cuenta)) as SobreCerrado[],
+    cosmeticos: await cosmeticosDeCuenta(cuenta, { aunqueDeba: true }),
+    puesto: await adornoDeCuenta(cuenta),
     venta: venta(),
     enElAire: enElAire.filter((c) => c.estado !== "creada" && c.estado !== "descartada").map(visible),
   };
 }
 
-export const canjear = async (cuenta: string, tipo: TipoDeFragmento, tenia: number): Promise<boolean> =>
-  canjearFragmentos(await ejecutorDeSolicitudes(), { cuenta, tipo, tenia });
+export const canjear = async (cuenta: string, tenia: number): Promise<boolean> => canjearLunares(await ejecutorDeSolicitudes(), { cuenta, tenia });
 
 /** Crea la orden en PayPal y la guarda. Devuelve la página a la que hay que ir a pagar. */
 export async function empezarCompra(cuenta: string, centavos: number, terminos: string): Promise<{ orden: string; ir: string }> {

@@ -2,21 +2,25 @@
 /**
  * FRAGMENTOS y COMPRAS de las cuentas del juego. Los números están en `shared/tcg-fragmentos.mjs`.
  *
- * El saldo es la SUMA de los movimientos: ganar o comprar suma, canjear o devolver el dinero resta, y nada se borra ni
+ * El saldo es la SUMA de los movimientos: ganar o comprar suma, gastar o devolver el dinero resta, y nada se borra ni
  * se pisa. Cada movimiento tiene un `origen` único por cuenta y tipo, así que repetirlo no cuenta dos veces. Los lunares de
- * cambiar copias extra están en `tcg_extra`, con la copia que costaron: así se gasta y se cobra en una sola escritura.
+ * cambiar copias extra están en `tcg_extra`, con la copia que costaron: así se gasta y se cobra en una sola escritura. Por lo
+ * mismo, tener un cosmético ES haberlo pagado: el movimiento `cosmetico:<id>`.
  *
  * El ejecutor no tiene transacciones, por eso lo que lleva varios pasos (canjear, entregar una compra, deshacerla) se
  * puede cortar a la mitad y repetir: cada paso se hace una sola vez y lo que faltaba se completa. Una compra se marca
  * `pagada` al FINAL, cuando ya se entregó todo.
  *
- * El saldo solar puede quedar en negativo: es quien gastó los fragmentos y después recuperó su dinero.
+ * El saldo solar puede quedar en negativo: es quien gastó los fragmentos y después recuperó su dinero. Mientras deba, no tiene
+ * sus cosméticos.
  */
 import crypto from "node:crypto";
 
-import { CENTAVOS_MAXIMOS_A_MANO, enDolares, FRAGMENTOS_POR_SOBRE, LUNARES_POR_DIA, regaloPor, solaresPor } from "../../shared/tcg-fragmentos.mjs";
+import { cosmeticoPorId } from "../../shared/tcg-cosmeticos.mjs";
+import { CENTAVOS_MAXIMOS_A_MANO, enDolares, LUNARES_POR_DIA, LUNARES_POR_SOBRE, solaresPor } from "../../shared/tcg-fragmentos.mjs";
 
 import { preparadorDeTablas } from "./db/tablas.mjs";
+import { quitarCosmeticos } from "./tcg-adornos.mjs";
 import { cuentaDeFicha, fichasPorCuenta } from "./tcg-cuentas.mjs";
 import { TcgError } from "./tcg-habilidades.mjs";
 import { darSobre, lunaresPorExtras, origenesPorDar, retirarSobres } from "./tcg-sobres.mjs";
@@ -107,23 +111,47 @@ export async function completarCanjes(ejecutor, cuenta, ahora = Date.now()) {
 }
 
 /**
- * Cambia fragmentos por un sobre. `tenia` es el saldo que veía quien lo pidió: si ya no es ese, es un doble toque o un
+ * Cambia lunares por un sobre. `tenia` es el saldo que veía quien lo pidió: si ya no es ese, es un doble toque o un
  * reintento y no se cobra otra vez. `false` si no se pudo.
  */
-export async function canjearFragmentos(ejecutor, { cuenta, tipo, tenia, ahora = Date.now() }) {
-  const precio = FRAGMENTOS_POR_SOBRE[tipo];
-  if (!precio || !Number.isInteger(tenia) || tenia < precio) {
+export async function canjearLunares(ejecutor, { cuenta, tenia, ahora = Date.now() }) {
+  if (!Number.isInteger(tenia) || tenia < LUNARES_POR_SOBRE) {
     return false;
   }
   const e = await conTablas(ejecutor);
-  const deExtras = tipo === "lunar" ? await lunaresPorExtras(e, cuenta) : 0;
   const r = await e.execute(
-    `INSERT INTO tcg_fragmento (cuenta, tipo, cantidad, origen, fecha) SELECT ?, ?, ?, ?, ?
-     WHERE (SELECT COALESCE(SUM(cantidad), 0) FROM tcg_fragmento WHERE cuenta = ? AND tipo = ?) = ?`,
-    [cuenta, tipo, -precio, `sobre:${crypto.randomUUID()}`, ahora, cuenta, tipo, tenia - deExtras],
+    `INSERT INTO tcg_fragmento (cuenta, tipo, cantidad, origen, fecha) SELECT ?, 'lunar', ?, ?, ?
+     WHERE (SELECT COALESCE(SUM(cantidad), 0) FROM tcg_fragmento WHERE cuenta = ? AND tipo = 'lunar') = ?`,
+    [cuenta, -LUNARES_POR_SOBRE, `sobre:${crypto.randomUUID()}`, ahora, cuenta, tenia - (await lunaresPorExtras(e, cuenta))],
   );
   await completarCanjes(e, cuenta, ahora);
   return Number(r.rowsAffected) > 0;
+}
+
+const SOLARES_DE = "(SELECT COALESCE(SUM(cantidad), 0) FROM tcg_fragmento WHERE cuenta = ? AND tipo = 'solar')";
+
+/** Los ids de los cosméticos que puede usar: los que compró, y ninguno mientras deba solares. `aunqueDeba`: todos los que compró. */
+export async function cosmeticosDe(ejecutor, cuenta, { aunqueDeba = false } = {}) {
+  const e = await conTablas(ejecutor);
+  const { rows } = await e.execute(
+    `SELECT origen FROM tcg_fragmento WHERE cuenta = ? AND tipo = 'solar' AND origen LIKE 'cosmetico:%' AND (? OR ${SOLARES_DE} >= 0) ORDER BY id`,
+    [cuenta, aunqueDeba ? 1 : 0, cuenta],
+  );
+  return rows.map((r) => String(r.origen).slice("cosmetico:".length)).filter(cosmeticoPorId);
+}
+
+/**
+ * Compra un cosmético: `nuevo`, `suyo` si ya lo tenía (no se cobra otra vez) o `no_alcanza`. Pagar y tenerlo son la misma
+ * escritura, así que no se puede quedar a medias.
+ */
+export async function comprarCosmetico(ejecutor, { cuenta, id, ahora = Date.now() }) {
+  const { precio } = cosmeticoPorId(id);
+  const e = await conTablas(ejecutor);
+  const r = await e.execute(
+    `INSERT OR IGNORE INTO tcg_fragmento (cuenta, tipo, cantidad, origen, fecha) SELECT ?, 'solar', ?, ?, ? WHERE ${SOLARES_DE} >= ?`,
+    [cuenta, -precio, `cosmetico:${id}`, ahora, cuenta, precio],
+  );
+  return Number(r.rowsAffected) > 0 ? "nuevo" : (await cosmeticosDe(e, cuenta)).includes(id) ? "suyo" : "no_alcanza";
 }
 
 /**
@@ -161,11 +189,10 @@ export async function leerCompra(ejecutor, orden) {
 export async function crearCompra(ejecutor, { orden, cuenta, centavos, terminos = null, autor = null, ahora = Date.now() }) {
   const e = await conTablas(ejecutor);
   await e.execute(`DELETE FROM tcg_compra WHERE ${ABANDONADAS} AND creada < ?`, [ahora - 30 * DIA_MS]);
-  const regalo = regaloPor(centavos);
   await e.execute(
-    `INSERT INTO tcg_compra (orden, cuenta, centavos, fragmentos, carta, sobres, estado, creada, terminos, autor)
-     VALUES (?, ?, ?, ?, ?, ?, 'creada', ?, ?, ?)`,
-    [orden, cuenta, centavos, solaresPor(centavos), regalo?.carta ?? null, regalo?.sobres ?? 0, ahora, terminos, autor],
+    `INSERT INTO tcg_compra (orden, cuenta, centavos, fragmentos, sobres, estado, creada, terminos, autor)
+     VALUES (?, ?, ?, ?, 0, 'creada', ?, ?, ?)`,
+    [orden, cuenta, centavos, solaresPor(centavos), ahora, terminos, autor],
   );
 }
 
@@ -184,6 +211,7 @@ export async function marcarCompra(ejecutor, orden, { estado, captura = null }) 
   ]);
 }
 
+/** El regalo que llevaban las compras de antes del 2026-12-27 (`carta` y `sobres`); las de ahora no llevan nada. */
 const sobresDe = ({ orden, carta, sobres }) => [
   ...(carta ? [`${carta}:${orden}`] : []),
   ...Array.from({ length: sobres }, (_, i) => `compra:${orden}:${i + 1}`),
@@ -223,7 +251,7 @@ export async function entregarCompra(ejecutor, orden, { captura = null, ahora = 
   return final;
 }
 
-/** Descuenta los fragmentos de una compra y retira los sobres de su regalo que sigan sin abrir. Se puede repetir. */
+/** Descuenta los fragmentos de una compra, le quita los cosméticos que lleve si ya los gastó y retira su regalo sin abrir. Se puede repetir. */
 async function quitarLoEntregado(e, compra, ahora) {
   const { cuenta, orden } = compra;
   await e.execute(
@@ -232,9 +260,12 @@ async function quitarLoEntregado(e, compra, ahora) {
     [cuenta, -compra.fragmentos, `reembolso:${orden}`, ahora, cuenta, `compra:${orden}`],
   );
   await retirarSobres(e, { cuenta, origenes: sobresDe(compra), ahora });
+  if ((await saldoDe(e, cuenta)).solar < 0) {
+    await quitarCosmeticos(e, cuenta);
+  }
 }
 
-/** El dinero volvió al comprador (o nunca llegó): descuenta los fragmentos, retira los sobres del regalo sin abrir y la cierra. */
+/** El dinero volvió al comprador (o nunca llegó): quita lo entregado y la cierra. */
 export async function revertirCompra(ejecutor, orden, { ahora = Date.now() } = {}) {
   const e = await conTablas(ejecutor);
   const compra = await leerCompra(e, orden);
@@ -244,6 +275,8 @@ export async function revertirCompra(ejecutor, orden, { ahora = Date.now() } = {
   // También si ya lo estaba: repetirlo arregla una reversión que se hubiera cortado a la mitad.
   await quitarLoEntregado(e, compra, ahora);
   await e.execute("UPDATE tcg_compra SET estado = 'revertida' WHERE orden = ?", [orden]);
+  // Otra vez: una entrega que se cruzó pudo escribir los fragmentos entre las dos líneas de arriba.
+  await quitarLoEntregado(e, compra, ahora);
   return leerCompra(e, orden);
 }
 

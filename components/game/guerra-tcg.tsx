@@ -37,7 +37,7 @@ export function GuerraTcg({ inicial }: { inicial: GuerraDeLaSemana }) {
       <div className="gue-campo">
         {bandos.map((f, i) => (
           <div key={f.slug} className="gue-bando" data-lado={i ? "b" : "a"}>
-            <Emblema faccion={f} />
+            <Emblema marco={f} />
             <strong>{f.nombre}</strong>
             <span>
               {f.puntos.toLocaleString("es-CL")} fans, {f.jugadores} {f.jugadores === 1 ? "jugador" : "jugadores"}
@@ -69,14 +69,14 @@ export function AvisoDeGuerra({ fin: { faccion, gano, marco } }: { fin: FinDeGue
     <div role="status" className="gue-fin" data-gano={gano || undefined}>
       {marco ? (
         <span className="gue-premio" aria-hidden="true">
-          <ConMarco faccion={faccion}>
+          <ConMarco marco={faccion}>
             <span className="gue-hueco" />
           </ConMarco>
         </span>
       ) : null}
       <p>
         <strong>{gano ? `${faccion.nombre} ganó la guerra` : `${faccion.nombre} perdió la guerra`}</strong>{" "}
-        {marco ? "Su marco es tuyo. Se ve en tu perfil y en la clasificación." : gano ? "No llegaste a los fans que pedía su marco." : "Esta semana hay otra."}
+        {marco ? "Su marco es tuyo. En tu perfil eliges cuál llevas." : gano ? "No llegaste a los fans que pedía su marco." : "Esta semana hay otra."}
       </p>
     </div>
   );
