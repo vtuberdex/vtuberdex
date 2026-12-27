@@ -89,7 +89,8 @@ test("un cosmético se compra confirmando lo que se gasta, queda puesto y se pue
   expect(await reverso.findByText("Lo llevas puesto")).toBeTruthy();
   expect(screen.getByText("Compraste Reverso Luna llena y ya lo llevas puesto.")).toBeTruthy();
   const quitar = reverso.getByRole("button", { name: "Quitármelo" });
-  expect(document.activeElement).toBe(quitar);
+  // El foco llega un instante después del texto: mirarlo sin esperar fallaba a veces en el CI.
+  await waitFor(() => expect(document.activeElement).toBe(quitar));
   fireEvent.click(quitar);
   expect(await reverso.findByRole("button", { name: "Ponérmelo" })).toBe(document.activeElement);
   expect(screen.getByText("Te quitaste Reverso Luna llena.")).toBeTruthy();
@@ -130,7 +131,8 @@ test("una pregunta abierta se cierra si otra compra deja el saldo corto, y no se
   fireEvent.click(marco.getByRole("button", { name: /^Comprar/ }));
   fireEvent.click(tablero.getByRole("button", { name: /^Comprar/ }));
   contestar(tablero.getByRole("button", { name: /^Gastar/ }));
-  expect(await tablero.findByRole("button", { name: "Quitármelo" })).toBe(document.activeElement);
+  const quitar = await tablero.findByRole("button", { name: "Quitármelo" });
+  await waitFor(() => expect(document.activeElement).toBe(quitar));
   expect(marco.getByText("Faltan 500")).toBeTruthy();
   expect(marco.queryByText(/Te quedarán/)).toBeNull();
 });
