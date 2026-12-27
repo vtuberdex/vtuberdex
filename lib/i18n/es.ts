@@ -98,6 +98,7 @@ export const es = {
   "detalle.fichaBasica": "Ficha básica",
   "detalle.premiumDesde": "Premium desde {fecha}",
   "detalle.graduado": "Graduada",
+  "detalle.ilustracion": "Ilustración",
   "detalle.juego": "Jugar al juego de cartas",
   "detalle.sinCorreoTitulo": "Falta E-Mail",
   "detalle.sinCorreoAyuda": "Contacta a {correo}",

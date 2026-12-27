@@ -758,3 +758,104 @@ test("el encuadre del dibujo se guarda, se devuelve en la ficha y el neutro lo b
   const borrado = await admin("PATCH", "/vtubers/1", { artFrame: null });
   assert.equal((await borrado.json()).artFrame, null);
 });
+
+test("el ilustrador es otra ficha de la dex o un nombre suelto, nunca los dos", async () => {
+  const idDe = async (slug) => (await get(`/api/vtubers/${slug}`)).body.id;
+  const gkuro = await idDe("gkuro-monochrome");
+  const drawchii = await idDe("drawchii");
+  const ilustrador = async () =>
+    (await get("/api/vtubers/gkuro-monochrome")).body.illustrator;
+  assert.equal(await ilustrador(), null);
+
+  // Enlazado: el público recibe nombre y dirección; el id y la visibilidad son solo del mantenedor.
+  const enlazado = await admin("PATCH", `/vtubers/${gkuro}`, {
+    illustrator: { vtuberId: drawchii },
+  });
+  assert.equal(enlazado.status, 200);
+  assert.deepEqual((await enlazado.json()).illustrator, {
+    name: "Drawchii",
+    slug: "drawchii",
+    vtuberId: drawchii,
+    dexNumber: 30,
+    visible: true,
+  });
+  assert.deepEqual(await ilustrador(), { name: "Drawchii", slug: "drawchii" });
+
+  // Es una referencia, no una copia: si la ficha cambia de nombre o de dirección, el crédito la sigue.
+  await admin("PATCH", `/vtubers/${drawchii}`, { name: "Drawchii 2", slug: "drawchii-2" });
+  assert.deepEqual(await ilustrador(), { name: "Drawchii 2", slug: "drawchii-2" });
+  await admin("PATCH", `/vtubers/${drawchii}`, { name: "Drawchii", slug: "drawchii" });
+
+  // Texto libre: reemplaza al enlace.
+  const suelto = await admin("PATCH", `/vtubers/${gkuro}`, {
+    illustrator: { name: "  Alguien de fuera  " },
+  });
+  assert.deepEqual((await suelto.json()).illustrator, {
+    name: "Alguien de fuera",
+    slug: null,
+    vtuberId: null,
+    dexNumber: null,
+    visible: true,
+  });
+  assert.deepEqual(await ilustrador(), { name: "Alguien de fuera", slug: null });
+
+  // Los dos a la vez, un nombre vacío o una ficha que no existe se rechazan sin tocar lo guardado.
+  for (const illustrator of [
+    { vtuberId: drawchii, name: "x" },
+    { name: "   " },
+    {},
+  ]) {
+    const malo = await admin("PATCH", `/vtubers/${gkuro}`, { illustrator });
+    assert.equal(malo.status, 400);
+  }
+  const nadie = await admin("PATCH", `/vtubers/${gkuro}`, {
+    illustrator: { vtuberId: 999_999 },
+  });
+  assert.equal(nadie.status, 422);
+  assert.equal((await nadie.json()).error, "ilustrador_desconocido");
+  assert.deepEqual(await ilustrador(), { name: "Alguien de fuera", slug: null });
+
+  // Editar otra cosa no lo borra; `null` sí.
+  await admin("PATCH", `/vtubers/${gkuro}`, { hashtag: "#Mono" });
+  assert.deepEqual(await ilustrador(), { name: "Alguien de fuera", slug: null });
+  const vacio = await admin("PATCH", `/vtubers/${gkuro}`, { illustrator: null });
+  assert.equal((await vacio.json()).illustrator, null);
+  assert.equal(await ilustrador(), null);
+});
+
+test("el crédito no delata a un ilustrador cuya ficha no es pública", async () => {
+  const idDe = async (slug) => (await get(`/api/vtubers/${slug}`)).body.id;
+  const gkuro = await idDe("gkuro-monochrome");
+  const drawchii = await idDe("drawchii");
+  const publico = async () =>
+    (await get("/api/vtubers/gkuro-monochrome")).body.illustrator;
+  const enMantenedor = async () => {
+    const r = await admin("GET", `/vtubers/${gkuro}`);
+    return (await r.json()).illustrator;
+  };
+  await admin("PATCH", `/vtubers/${gkuro}`, { illustrator: { vtuberId: drawchii } });
+
+  for (const [cambio, vuelta] of [
+    [{ status: "draft" }, { status: "published" }],
+    [{ status: "hidden" }, { status: "published" }],
+    // Grado 1 = dada de baja: su nombre deja de salir en todo el sitio, también aquí.
+    [{ premium: { grade: "1" } }, { premium: null }],
+  ]) {
+    await admin("PATCH", `/vtubers/${drawchii}`, cambio);
+    assert.equal(await publico(), null);
+    // El mantenedor lo sigue viendo, con el aviso de que no se muestra.
+    const guardado = await enMantenedor();
+    assert.equal(guardado.name, "Drawchii");
+    assert.equal(guardado.visible, false);
+    await admin("PATCH", `/vtubers/${drawchii}`, vuelta);
+    assert.deepEqual(await publico(), { name: "Drawchii", slug: "drawchii" });
+  }
+  await admin("PATCH", `/vtubers/${gkuro}`, { illustrator: null });
+});
+
+test("un VTuber puede ser su propio ilustrador", async () => {
+  const { id, name, slug } = (await get("/api/vtubers/gkuro-monochrome")).body;
+  await admin("PATCH", `/vtubers/${id}`, { illustrator: { vtuberId: id } });
+  assert.deepEqual((await get("/api/vtubers/gkuro-monochrome")).body.illustrator, { name, slug });
+  await admin("PATCH", `/vtubers/${id}`, { illustrator: null });
+});

@@ -91,6 +91,7 @@ export const ja: Mensajes = {
   "detalle.fichaCompleta": "詳細プロフィール",
   "detalle.fichaBasica": "基本プロフィール",
   "detalle.graduado": "卒業",
+  "detalle.ilustracion": "イラスト",
   "detalle.juego": "カードゲームで遊ぶ",
   "detalle.sinCorreoTitulo": "メールアドレス未登録",
   "detalle.sinCorreoAyuda": "{correo} までご連絡ください",

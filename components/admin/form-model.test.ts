@@ -7,12 +7,15 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  buildPatch,
   createBody,
   emptyForm,
+  formFromDetail,
   slugifyUrl,
   toPayload,
   type EditorForm,
 } from "@/components/admin/form-model";
+import { makeDetail } from "@/test/fixtures";
 
 const base = (parche: Partial<EditorForm> = {}): EditorForm => ({
   ...emptyForm(),
@@ -198,6 +201,40 @@ describe("encuadre del dibujo", () => {
       y: -0.2,
       zoom: 1.5,
     });
+  });
+});
+
+describe("ilustrador", () => {
+  const ficha = { vtuberId: 30, name: "Drawchii", dexNumber: 30, visible: true };
+
+  it("viaja la ficha o el texto, nunca los dos; vacío es null", () => {
+    const viaja = (illustrator: EditorForm["illustrator"]) =>
+      toPayload(base({ illustrator })).payload.illustrator;
+    expect(viaja({ ficha: null, texto: "  " })).toBeNull();
+    expect(viaja({ ficha: null, texto: " Alguien " })).toEqual({ name: "Alguien" });
+    expect(viaja({ ficha, texto: "resto" })).toEqual({ vtuberId: 30 });
+  });
+
+  it("solo entra en el PATCH si cambió, venga de una ficha o de texto libre", () => {
+    const enlazada = makeDetail({
+      illustrator: { name: "Drawchii", slug: "drawchii", vtuberId: 30, dexNumber: 30, visible: true },
+    });
+    const form = formFromDetail(enlazada);
+    expect(form.illustrator).toEqual({ ficha, texto: "" });
+    expect(buildPatch(enlazada, form).patch).toEqual({});
+    expect(
+      buildPatch(enlazada, { ...form, illustrator: { ficha: null, texto: "" } }).patch,
+    ).toEqual({ illustrator: null });
+
+    const suelta = makeDetail({
+      illustrator: { name: "Alguien", slug: null, vtuberId: null, dexNumber: null, visible: true },
+    });
+    const formSuelto = formFromDetail(suelta);
+    expect(formSuelto.illustrator).toEqual({ ficha: null, texto: "Alguien" });
+    expect(buildPatch(suelta, formSuelto).patch).toEqual({});
+    expect(
+      buildPatch(suelta, { ...formSuelto, illustrator: { ficha, texto: "" } }).patch,
+    ).toEqual({ illustrator: { vtuberId: 30 } });
   });
 });
 

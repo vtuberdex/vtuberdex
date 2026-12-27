@@ -234,6 +234,13 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   (`capa-personaje.ts`, entra en `claveDe` de la caché) y la carta del juego (`dibujar-carta.ts`, `DefCarta.encuadre`). Se edita
   con deslizadores y vista previa (catálogo + juego) en el paso «Imágenes» del asistente y en el formulario de cartas creadas
   (`components/admin/encuadre-dibujo.tsx`); se guarda con «Guardar» como cualquier campo.
+- **Ilustrador de la ficha** (mad, 2026-12-27): quién hizo la ilustración, como OTRA FICHA de la dex (`vtuber.illustrator_id`) o, si no
+  tiene ficha, en texto libre (`vtuber.illustrator_name`); nunca los dos (`columnasDeIlustrador` en `mutations.mjs` escribe siempre ambas).
+  PATCH `illustrator`: `{ vtuberId }`, `{ name }` o `null`. Se guarda el id, no el nombre: el crédito sigue a la ficha si cambia de nombre o
+  de URL. La API pública da `{ name, slug }` en el detalle (no en el listado) y `null` si la ficha enlazada no es pública (borrador, oculta o
+  grado 1: nombrarla delataría una baja); el mantenedor la recibe siempre, con `visible`. Se edita en el paso «Imágenes»
+  (`components/admin/ilustrador-campo.tsx`) y sale al pie de la carta en `/v/:slug`. `artists` (etiquetas, ahí va el modelador de la
+  inscripción) es otro dato y no cambia. Una base empaquetada sin las columnas se lee igual, sin crédito.
 - **Arte propio de la carta del TCG** (mad, 2026-12-18): en la carta del juego el texto tapa la parte de abajo, así que cada
   ficha puede llevar un PNG diseñado para ella, aparte de la imagen del catálogo. Tabla `tcg_arte` (slug, WebP 720×1008 que
   convierte el navegador con `normalizarImagenDeSolicitud(…, "character")`, conserva la transparencia), en el executor de

@@ -279,6 +279,26 @@ describe("el diario se reproduce en una instancia fría", () => {
     ).toBe("kuro-oficial");
   });
 
+  test("el ilustrador enlazado sobrevive al arranque en frío aunque su ficha cambie de URL después", async () => {
+    const gkuro = await idDe("gkuro");
+    const drawchii = await idDe("drawchii");
+    await diario.aplicarYAnotar({
+      tipo: "vtuber.editar",
+      id: gkuro,
+      patch: { illustrator: { vtuberId: drawchii } },
+    });
+    await diario.aplicarYAnotar({
+      tipo: "vtuber.editar",
+      id: drawchii,
+      patch: { slug: "drawchii-oficial" },
+    });
+    await instanciaFria();
+    const db = await diario.dbConDiario();
+    expect(buscar.getVtuberBySlug(db, "gkuro")).toMatchObject({
+      illustrator: { name: "Drawchii", slug: "drawchii-oficial" },
+    });
+  });
+
   test("las facciones ya salen limpias del seed (sin variantes y máximo dos)", async () => {
     const db = await diario.dbConDiario();
     const faccionesDe = (slug: string) =>

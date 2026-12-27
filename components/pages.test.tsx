@@ -578,6 +578,36 @@ describe("DetailPage", () => {
     );
   });
 
+  it("acredita a quien ilustró: con enlace si tiene ficha, solo el nombre si no, y nada sin dato", () => {
+    const pintar = (illustrator: Parameters<typeof makeDetail>[0]) => {
+      const { unmount } = render(
+        <DetailPage
+          slug="gkuro-monochrome"
+          inicial={{
+            ...makeDetail(illustrator),
+            neighbors: { prev: null, next: null },
+          }}
+        />,
+      );
+      const credito = screen.queryByTestId("credito-ilustracion");
+      const visto = credito && {
+        texto: credito.textContent,
+        href: credito.querySelector("a")?.getAttribute("href") ?? null,
+      };
+      unmount();
+      return visto;
+    };
+    expect(
+      pintar({ illustrator: { name: "Drawchii", slug: "drawchii" } }),
+    ).toEqual({ texto: "Ilustración: Drawchii", href: "/v/drawchii" });
+    expect(pintar({ illustrator: { name: "Alguien", slug: null } })).toEqual({
+      texto: "Ilustración: Alguien",
+      href: null,
+    });
+    expect(pintar({ illustrator: null })).toBeNull();
+    expect(pintar({})).toBeNull();
+  });
+
   it("la ficha enlaza al juego de cartas solo si tiene carta en él", () => {
     const pintar = (extra: Parameters<typeof makeDetail>[0]) => {
       const { unmount } = render(

@@ -232,6 +232,8 @@ export function DetailPage({
                 />
               </div>
 
+              <CreditoDeIlustracion data={data} />
+
               <DonatePayPal
                 premium={data.premium}
                 card={{ dexNumber: data.dexNumber, name: data.name }}
@@ -392,6 +394,33 @@ function PaisDeLaFicha({ data }: Readonly<{ data: Ficha }>) {
       )}
       {!primary && <span>{t("detalle.sinPais")}</span>}
     </>
+  );
+}
+
+/** Quién hizo la ilustración, al pie de la carta: enlazado a su ficha si está en la dex, o solo su nombre. */
+function CreditoDeIlustracion({ data }: Readonly<{ data: Ficha }>) {
+  const { t } = useI18n();
+  if (!data.illustrator) {
+    return null;
+  }
+  const { name, slug } = data.illustrator;
+  return (
+    <p
+      className="mt-3 break-words text-center text-sm text-dex-muted"
+      data-testid="credito-ilustracion"
+    >
+      {t("detalle.ilustracion")}:{" "}
+      {slug ? (
+        <Link
+          href={`/v/${slug}`}
+          className="font-semibold text-dex-accent underline-offset-4 hover:underline"
+        >
+          {name}
+        </Link>
+      ) : (
+        <span className="font-semibold text-dex-ink">{name}</span>
+      )}
+    </p>
   );
 }
 

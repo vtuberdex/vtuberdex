@@ -92,6 +92,7 @@ export const en: Mensajes = {
   "detalle.fichaCompleta": "Full profile",
   "detalle.fichaBasica": "Basic profile",
   "detalle.graduado": "Graduated",
+  "detalle.ilustracion": "Illustration",
   "detalle.juego": "Play the card game",
   "detalle.sinCorreoTitulo": "E-Mail missing",
   "detalle.sinCorreoAyuda": "Contact {correo}",
