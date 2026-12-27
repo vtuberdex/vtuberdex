@@ -85,6 +85,10 @@ CREATE TABLE IF NOT EXISTS vtuber (
   secondary_color  TEXT,
   palette          TEXT,          -- JSON: paleta extraída de la imagen
   art_frame        TEXT,          -- JSON {x,y,zoom}: encuadre del dibujo en la carta (shared/encuadre.mjs)
+  -- Quién hizo la ilustración: otra ficha de la dex (`illustrator_id`) o, si no tiene ficha, su nombre en
+  -- texto libre (`illustrator_name`). Nunca los dos a la vez: lo asegura `aplicarParche` (mutations.mjs).
+  illustrator_id   INTEGER REFERENCES vtuber (id) ON DELETE SET NULL,
+  illustrator_name TEXT,
   birthday         TEXT,
   height           TEXT,
   hashtag          TEXT,

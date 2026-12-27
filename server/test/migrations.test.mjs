@@ -30,6 +30,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import { openDatabase } from "../src/db/index.mjs";
+import { getVtuberBySlug } from "../src/search.mjs";
 
 const MIGRATION_ID = "migration:2026-09-asset-background-kind";
 
@@ -329,4 +330,34 @@ test("la base empaquetada (faction sin parent_id) se abre y la migración crea c
   const indices = db.prepare("PRAGMA index_list(faction)").all();
   assert.ok(indices.some((i) => i.name === "idx_faction_parent"));
   db.close();
+});
+
+test("una base sin las columnas del ilustrador se lee igual y la migración las añade", () => {
+  // La base empaquetada se abre en SOLO LECTURA y no recibe migraciones: sin la columna, la ficha
+  // tiene que salir sin crédito en vez de fallar con «no such column».
+  const archivo = tmpDb();
+  fs.copyFileSync(new URL("../../deploy/data/vtuberdex.db", import.meta.url), archivo);
+  const previo = new DatabaseSync(archivo);
+  previo.exec("DROP VIEW IF EXISTS v_vtuber_card");
+  for (const { name } of previo.prepare("PRAGMA table_info(vtuber)").all()) {
+    if (name.startsWith("illustrator_")) {
+      previo.exec(`ALTER TABLE vtuber DROP COLUMN ${name}`);
+    }
+  }
+  previo.prepare("DELETE FROM meta WHERE key = ?").run("migration:2026-12-ilustrador");
+  const { slug } = previo
+    .prepare("SELECT slug FROM vtuber WHERE status = 'published' ORDER BY dex_number LIMIT 1")
+    .get();
+  previo.close();
+
+  const lectura = openDatabase(archivo, { readonly: true });
+  assert.equal(getVtuberBySlug(lectura, slug).illustrator, null);
+  lectura.close();
+
+  const migrada = openDatabase(archivo);
+  const columnas = migrada.prepare("PRAGMA table_info(vtuber)").all().map((c) => c.name);
+  assert.ok(columnas.includes("illustrator_id"));
+  assert.ok(columnas.includes("illustrator_name"));
+  assert.equal(getVtuberBySlug(migrada, slug).illustrator, null);
+  migrada.close();
 });

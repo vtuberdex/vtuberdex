@@ -70,27 +70,32 @@ export function fichasConGrado(db, grados) {
 }
 
 /**
- * ¿Tiene esta base la columna `vtuber.art_frame` (encuadre del dibujo, `shared/encuadre.mjs`)? Una base
- * empaquetada anterior se abre en SOLO LECTURA y no recibe la migración: sin esta pregunta, el `SELECT`
- * fallaría con `no such column` y se caería el catálogo entero. Como `tienePremium`, solo se recuerda el SÍ.
+ * ¿Tiene esta base esa columna de `vtuber`? Una base empaquetada anterior se abre en SOLO LECTURA y no recibe
+ * la migración: sin esta pregunta, el `SELECT` fallaría con `no such column` y se caería el catálogo entero.
+ * Como `tienePremium`, solo se recuerda el SÍ.
  */
-const conEncuadre = new WeakSet();
-export function tieneEncuadre(db) {
-  if (conEncuadre.has(db)) {
-    return true;
-  }
-  const hay = Boolean(
-    db
-      .prepare(
-        `SELECT 1 FROM pragma_table_info('vtuber') WHERE name = 'art_frame'`,
-      )
-      .get(),
-  );
-  if (hay) {
-    conEncuadre.add(db);
-  }
-  return hay;
+function detectorDeColumna(columna) {
+  const conColumna = new WeakSet();
+  return (db) => {
+    if (conColumna.has(db)) {
+      return true;
+    }
+    const hay = Boolean(
+      db
+        .prepare("SELECT 1 FROM pragma_table_info('vtuber') WHERE name = ?")
+        .get(columna),
+    );
+    if (hay) {
+      conColumna.add(db);
+    }
+    return hay;
+  };
 }
+
+/** Encuadre del dibujo (`shared/encuadre.mjs`). */
+export const tieneEncuadre = detectorDeColumna("art_frame");
+/** Quién hizo la ilustración (`leerIlustrador`). */
+const tieneIlustrador = detectorDeColumna("illustrator_id");
 
 /** Expresión SQL que arma el objeto VTuber de la vista de carta. */
 const armarSelect = (premium, encuadre) => `
@@ -672,6 +677,39 @@ function buscarAlias(db, slug) {
   }
 }
 
+/**
+ * Quién hizo la ilustración de una ficha: `{ name, slug }` (`slug: null` = texto libre, sin enlace) o `null`.
+ *
+ * El nombre y la dirección de una ficha enlazada se leen de ELLA, no se copian: si cambia de nombre o de URL,
+ * el crédito la sigue. Por lo mismo, si no es pública (borrador, oculta o dada de baja) el público no recibe
+ * nada: nombrarla aquí delataría justo lo que el resto del sitio oculta. El mantenedor sí la recibe, con su id
+ * y `visible: false` para poder avisarlo.
+ */
+function leerIlustrador(db, vtuberId, includeHidden) {
+  if (!tieneIlustrador(db)) {
+    return null;
+  }
+  const fila = db
+    .prepare(
+      `SELECT v.illustrator_name AS texto, i.id, i.name, i.slug, i.dex_number AS dexNumber, i.status,
+              ${tienePremium(db) ? "(SELECT grade FROM premium WHERE vtuber_id = i.id)" : "NULL"} AS grado
+         FROM vtuber v LEFT JOIN vtuber i ON i.id = v.illustrator_id
+        WHERE v.id = ?`,
+    )
+    .get(vtuberId);
+  const enlazado = fila.id !== null;
+  if (!enlazado && !fila.texto) {
+    return null;
+  }
+  const visible =
+    !enlazado || (fila.status === "published" && fila.grado !== GRADO_DE_BAJA);
+  const publico = { name: fila.name ?? fila.texto, slug: fila.slug };
+  if (includeHidden) {
+    return { ...publico, vtuberId: fila.id, dexNumber: fila.dexNumber, visible };
+  }
+  return visible ? publico : null;
+}
+
 /** Detalle completo de una carta (perfil, stats, skills, socials, assets). */
 export function getVtuberBySlug(db, slug, { includeHidden = false } = {}) {
   const where = includeHidden ? "" : `AND v.status = 'published'`;
@@ -719,6 +757,7 @@ export function getVtuberBySlug(db, slug, { includeHidden = false } = {}) {
       "SELECT platform, label, url, icon FROM social WHERE vtuber_id = ? ORDER BY position",
     )
     .all(row.id);
+  card.illustrator = leerIlustrador(db, row.id, includeHidden);
   card.assets = db
     .prepare(
       "SELECT kind, path, source_url AS sourceUrl, width, height, bytes FROM asset WHERE vtuber_id = ?",
