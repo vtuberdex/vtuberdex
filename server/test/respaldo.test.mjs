@@ -167,6 +167,15 @@ test("retención: con pocas copias no sobra ninguna", () => {
 const correr = (script, args, env = {}) =>
   spawnSync(process.execPath, [path.join(raiz, "scripts", script), ...args], { encoding: "utf8", env: { ...process.env, ...env } });
 
+/** `systemctl` simulado. El autodeploy corre estas pruebas EN la VPS, con la web encendida: sin esto preguntarían por el
+    servicio real, fallarían solo allí y ninguna versión se publicaría (pasó de la v1.2.149 a la v1.2.169). */
+const conServicios = (encendidos) => {
+  const bin = path.join(dir, "bin-systemctl");
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(path.join(bin, "systemctl"), `#!/bin/sh\nexit ${encendidos ? 0 : 3}\n`, { mode: 0o755 });
+  return { PATH: `${bin}:${process.env.PATH}` };
+};
+
 test("los comandos: respaldar, probar la última copia y restaurarla", async () => {
   const r = correr("respaldo-db.mjs", [origen, carpeta]);
   assert.equal(r.status, 0, r.stderr);
@@ -177,9 +186,18 @@ test("los comandos: respaldar, probar la última copia y restaurarla", async () 
   assert.match(p.stdout, /tcg_sobre/);
   db.close();
   writeFileSync(origen, "basura");
-  const s = correr("restaurar-db.mjs", ["--restaurar", "--destino", origen, "--carpeta", carpeta]);
+  const s = correr("restaurar-db.mjs", ["--restaurar", "--destino", origen, "--carpeta", carpeta], conServicios(false));
   assert.equal(s.status, 0, s.stderr);
   assert.equal((await loQueTiene(origen)).sobres, 1);
+});
+
+test("con la web encendida, el comando de restaurar se niega y no toca la base", () => {
+  crearRespaldo({ origen, carpeta });
+  const antes = statSync(origen).mtimeMs;
+  const r = correr("restaurar-db.mjs", ["--restaurar", "--destino", origen, "--carpeta", carpeta], conServicios(true));
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /systemctl stop vtuberdex/);
+  assert.equal(statSync(origen).mtimeMs, antes);
 });
 
 test("sin decir qué hacer, el comando de restaurar no toca nada", () => {
