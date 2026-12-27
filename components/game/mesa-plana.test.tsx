@@ -7,9 +7,10 @@ import { accionesLegales, aplicarAccion, crearPartida, defDe } from "@/lib/tcg/m
 import type { Accion, Estado, VtuberEnMesa } from "@/lib/tcg/tipos";
 
 import { Partida } from "./juego-tcg";
+import type { Vestido } from "./mesa-3d";
 import { MesaPlana } from "./mesa-plana";
 
-vi.mock("./mini-carta", () => ({ MiniCarta: () => null, Dorso: () => null }));
+vi.mock("./mini-carta", () => ({ MiniCarta: () => null, Dorso: ({ reverso }: { reverso?: string }) => reverso ?? "dorso", FondoDeTablero: ({ tablero }: { tablero: string }) => tablero }));
 // Lo que hace three.js cuando el navegador no da un contexto WebGL.
 vi.mock("./mesa-3d", () => ({
   MesaTres: class {
@@ -54,13 +55,19 @@ function partida(): Estado {
 afterEach(cleanup);
 
 describe("Mesa 2D", () => {
-  const monta = (e = partida()) => {
+  const monta = (e = partida(), vestido: Vestido = { tablero: null, reversos: [null, null] }) => {
     const aplicar = vi.fn();
     const inspeccionar = vi.fn();
-    render(<MesaPlana estado={e} aplicar={aplicar} inspeccionar={inspeccionar} />);
+    render(<MesaPlana estado={e} aplicar={aplicar} inspeccionar={inspeccionar} vestido={vestido} />);
     const zona = (n: string) => within(screen.getByRole("region", { name: n }));
     return { e, aplicar, inspeccionar, zona };
   };
+
+  test("se juega en el tablero propio, y la mano del rival lleva el reverso del rival", () => {
+    monta(partida(), { tablero: "tablero:luna", reversos: ["reverso:luna", "reverso:eclipse"] });
+    expect(screen.getByText("tablero:luna")).toBeTruthy();
+    expect(screen.getByRole("img", { name: /El rival tiene/ }).textContent).toMatch(/^(reverso:eclipse)+$/);
+  });
 
   test("una carta de la mano se toca y se juega con su botón", () => {
     const { e, aplicar, zona } = monta();

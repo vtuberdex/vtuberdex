@@ -6,6 +6,8 @@
  *
  * Los títulos no llevan género: los usa cualquiera.
  */
+import { cosmeticoPorId } from "@/shared/tcg-cosmeticos.mjs";
+
 export type Totales = {
   duelos: number;
   victorias: number;
@@ -60,6 +62,8 @@ export const LOGROS: readonly Logro[] = [
 
 const porId = new Map(LOGROS.map((l) => [l.id, l]));
 export const logroPorId = (id: string) => porId.get(id);
+/** El título que lleva alguien: el de un logro o uno de la tienda. */
+export const tituloDe = (id: string | null | undefined) => porId.get(id ?? "")?.titulo ?? cosmeticoPorId(id)?.nombre;
 
 export const cumplidos = (t: Totales): Logro[] => LOGROS.filter((l) => t[l.mide] >= l.meta);
 

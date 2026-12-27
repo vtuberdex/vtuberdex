@@ -3,15 +3,19 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 
-import { claseDeSobre, enDolares, esCompraValida, regaloPor, solaresPor } from "../../shared/tcg-fragmentos.mjs";
+import { cosmeticoPorId } from "../../shared/tcg-cosmeticos.mjs";
+import { claseDeSobre, enDolares, esCompraValida, solaresPor } from "../../shared/tcg-fragmentos.mjs";
 import { ejecutorSqlite } from "../src/solicitudes.mjs";
+import { adornoDe, ponerAdorno } from "../src/tcg-adornos.mjs";
 import { abrirSesionDeJuego } from "../src/tcg-cuentas.mjs";
 import {
-  canjearFragmentos,
+  canjearLunares,
   completarCanjes,
+  comprarCosmetico,
   comprasCon,
   comprasEnElAire,
   comprasParaAdmin,
+  cosmeticosDe,
   crearCompra,
   deshacerCompra,
   entregarCompra,
@@ -33,6 +37,16 @@ const comprar = async (e, orden, centavos, ahora = 1000) => {
   await crearCompra(e, { orden, cuenta: "ana", centavos, ahora });
   return entregarCompra(e, orden, { captura: `C-${orden}`, ahora });
 };
+/** Una de antes del 2026-12-27, que prometía un regalo. */
+const comprarConRegalo = async (e, orden, centavos, carta) => {
+  await crearCompra(e, { orden, cuenta: "ana", centavos, ahora: 1000 });
+  await e.execute("UPDATE tcg_compra SET carta = ?, sobres = 2 WHERE orden = ?", [carta, orden]);
+};
+const ganarCien = async (e) => {
+  for (let i = 0; i < 5; i++) {
+    await ganarLunares(e, { cuenta: "ana", duelo: `d${i}`, cantidad: 20, ahora: 1000 });
+  }
+};
 /** El mismo ejecutor, que se cae al llegar a la escritura `n` que coincide. */
 const seCorta = (e, coincide, n = 1) => {
   let van = 0;
@@ -47,9 +61,9 @@ const seCorta = (e, coincide, n = 1) => {
   };
 };
 
-test("los números: 5 USD son 500 solares, y solo se da el regalo más alto", () => {
+test("los números: 5 USD son 500 solares, lo que cuesta un marco", () => {
   assert.equal(solaresPor(500), 500);
-  assert.deepEqual([500, 1000, 2400, 2500, 5000].map((c) => regaloPor(c)?.carta ?? null), [null, "epica", "epica", "legendaria", "legendaria"]);
+  assert.equal(cosmeticoPorId("marco:eclipse").precio, 500);
   assert.deepEqual([0, 499, 500, 750, 5000, 5500, "500", null, 1e9].map(esCompraValida), [false, false, true, false, true, false, false, false, false]);
   assert.deepEqual([500, 750, 1205].map(enDolares), ["5 USD", "7,50 USD", "12,05 USD"]);
   assert.deepEqual(["duelo:x", "lunar:1", "solar:1", "epica:O", "legendaria:O", "compra:O:1", "inicial"].map(claseDeSobre), [
@@ -86,7 +100,7 @@ test("cien lunares son un sobre estándar; gastarlos no abre hueco en el tope de
   for (let i = 0; i < 10; i++) {
     await ganarLunares(e, { cuenta: "ana", duelo: `d${i}`, cantidad: 20, ahora: 1000 });
   }
-  const canjear = (tenia) => canjearFragmentos(e, { cuenta: "ana", tipo: "lunar", tenia, ahora: 1000 });
+  const canjear = (tenia) => canjearLunares(e, { cuenta: "ana", tenia, ahora: 1000 });
   assert.equal(await canjear(99), false);
   assert.equal(await canjear(100), false, "el saldo que ve no es el que tiene");
   assert.equal(await canjear(200), true);
@@ -94,7 +108,6 @@ test("cien lunares son un sobre estándar; gastarlos no abre hueco en el tope de
   assert.deepEqual(await saldoDe(e, "ana"), { lunar: 100, solar: 0 });
   assert.deepEqual(await clases(e), ["estandar"]);
   assert.equal(await ganarLunares(e, { cuenta: "ana", duelo: "otro", cantidad: 20, ahora: 1000 }), 0);
-  assert.equal(await canjearFragmentos(e, { cuenta: "ana", tipo: "nada", tenia: 200 }), false);
 });
 
 test("los lunares de las copias extra se suman y se gastan con los demás, y no cuentan en el tope del día", async () => {
@@ -104,39 +117,103 @@ test("los lunares de las copias extra se suman y se gastan con los demás, y no 
   assert.equal(await cambiar(6), true);
   await ganarLunares(e, { cuenta: "ana", duelo: "d1", cantidad: 20, ahora: 1000 });
   assert.deepEqual([await saldoDe(e, "ana"), await lunaresDeHoy(e, "ana", 1000)], [{ lunar: 100, solar: 0 }, 20]);
-  const pedido = { cuenta: "ana", tipo: "lunar", tenia: 100, ahora: 1000 };
-  assert.deepEqual((await Promise.all([canjearFragmentos(e, pedido), canjearFragmentos(e, pedido)])).toSorted(), [false, true]);
+  const pedido = { cuenta: "ana", tenia: 100, ahora: 1000 };
+  assert.deepEqual((await Promise.all([canjearLunares(e, pedido), canjearLunares(e, pedido)])).toSorted(), [false, true]);
   assert.deepEqual([await saldoDe(e, "ana"), await clases(e)], [{ lunar: 0, solar: 0 }, ["estandar"]]);
   // Con el saldo de duelos en rojo, los de una copia nueva siguen valiendo.
   await cambiar(5);
   assert.equal((await saldoDe(e, "ana")).lunar, 80);
-  assert.equal(await canjearFragmentos(e, { ...pedido, tenia: 80 }), false);
+  assert.equal(await canjearLunares(e, { ...pedido, tenia: 80 }), false);
 });
 
 test("dos canjes a la vez del mismo saldo dan un solo sobre", async () => {
   const e = base();
-  await comprar(e, "O1", 500);
-  const pedido = { cuenta: "ana", tipo: "solar", tenia: 500, ahora: 2000 };
-  const r = await Promise.all([canjearFragmentos(e, pedido), canjearFragmentos(e, pedido)]);
+  await ganarCien(e);
+  const pedido = { cuenta: "ana", tenia: 100, ahora: 2000 };
+  const r = await Promise.all([canjearLunares(e, pedido), canjearLunares(e, pedido)]);
   assert.deepEqual(r.toSorted(), [false, true]);
-  assert.deepEqual(await clases(e), ["solar"]);
+  assert.deepEqual(await clases(e), ["estandar"]);
+  assert.equal((await saldoDe(e, "ana")).lunar, 0);
+});
+
+test("un cosmético se paga una vez, con lo que hay, y queda para siempre", async () => {
+  const e = base();
+  const pide = (id) => comprarCosmetico(e, { cuenta: "ana", id, ahora: 2000 });
+  assert.equal(await pide("marco:luna"), "no_alcanza");
+  await comprar(e, "O1", 1000);
+  assert.deepEqual((await Promise.all([pide("marco:luna"), pide("marco:luna")])).toSorted(), ["nuevo", "suyo"]);
+  assert.equal(await pide("titulo:luna"), "nuevo");
+  assert.equal(await pide("tablero:luna"), "no_alcanza");
+  assert.equal(await pide("marco:luna"), "suyo", "aunque ya no le alcance para otro");
+  assert.deepEqual([await cosmeticosDe(e, "ana"), await saldoDe(e, "ana")], [["marco:luna", "titulo:luna"], { lunar: 0, solar: 250 }]);
+  assert.deepEqual(await cosmeticosDe(e, "beto"), []);
+  assert.deepEqual(await clases(e), [], "nada de lo que se paga da sobres");
+});
+
+test("dos compras distintas a la vez no gastan más de lo que hay", async () => {
+  const e = base();
+  await comprar(e, "O1", 500);
+  const r = await Promise.all(["marco:luna", "reverso:luna"].map((id) => comprarCosmetico(e, { cuenta: "ana", id })));
+  assert.deepEqual(r.toSorted(), ["no_alcanza", "nuevo"]);
   assert.equal((await saldoDe(e, "ana")).solar, 0);
+});
+
+test("quien recupera el dinero ya gastado se queda sin sus cosméticos hasta cubrir la deuda", async () => {
+  const e = base();
+  await comprar(e, "O1", 1000);
+  await comprarCosmetico(e, { cuenta: "ana", id: "tablero:cerezo" });
+  await ponerAdorno(e, { cuenta: "ana", tablero: "tablero:cerezo", titulo: "clip" });
+  await revertirCompra(e, "O1");
+  assert.equal((await saldoDe(e, "ana")).solar, -500);
+  assert.deepEqual(await cosmeticosDe(e, "ana"), []);
+  assert.deepEqual(await cosmeticosDe(e, "ana", { aunqueDeba: true }), ["tablero:cerezo"]);
+  // Lo que ganó jugando no se le quita.
+  assert.deepEqual(await adornoDe(e, "ana"), { marco: null, reverso: null, tablero: null, titulo: "clip" });
+  assert.equal(await comprarCosmetico(e, { cuenta: "ana", id: "tablero:cerezo" }), "no_alcanza");
+  await comprar(e, "O2", 500);
+  assert.deepEqual([await cosmeticosDe(e, "ana"), (await saldoDe(e, "ana")).solar], [["tablero:cerezo"], 0]);
+});
+
+test("devolver una compra que aún no se gastó no quita los cosméticos pagados con otra", async () => {
+  const e = base();
+  await comprar(e, "O1", 500);
+  await comprarCosmetico(e, { cuenta: "ana", id: "marco:luna" });
+  await ponerAdorno(e, { cuenta: "ana", marco: "marco:luna" });
+  await comprar(e, "O2", 500);
+  await revertirCompra(e, "O2");
+  assert.deepEqual([await cosmeticosDe(e, "ana"), (await adornoDe(e, "ana")).marco], [["marco:luna"], "marco:luna"]);
 });
 
 test("un canje cortado después de cobrar entrega su sobre al volver, una sola vez", async () => {
   const e = base();
-  await comprar(e, "O1", 500);
-  await assert.rejects(canjearFragmentos(seCorta(e, /INSERT OR IGNORE INTO tcg_sobre/), { cuenta: "ana", tipo: "solar", tenia: 500, ahora: 2000 }), /corte/);
-  assert.equal((await saldoDe(e, "ana")).solar, 0);
+  await ganarCien(e);
+  await assert.rejects(canjearLunares(seCorta(e, /INSERT OR IGNORE INTO tcg_sobre/), { cuenta: "ana", tenia: 100, ahora: 2000 }), /corte/);
+  assert.equal((await saldoDe(e, "ana")).lunar, 0);
   assert.deepEqual(await clases(e), []);
   await completarCanjes(e, "ana");
+  await completarCanjes(e, "ana");
+  assert.deepEqual(await clases(e), ["estandar"]);
+});
+
+test("un sobre solar canjeado antes del 2026-12-27 se entrega si se había cortado", async () => {
+  const e = base();
+  await comprar(e, "O1", 500);
+  await e.execute("INSERT INTO tcg_fragmento (cuenta, tipo, cantidad, origen, fecha) VALUES ('ana', 'solar', -500, 'sobre:x', 1)");
   await completarCanjes(e, "ana");
   assert.deepEqual(await clases(e), ["solar"]);
 });
 
-test("una compra entrega sus fragmentos y su regalo, aunque se repita o se corte a la mitad", async () => {
+test("una compra entrega sus fragmentos y nada más", async () => {
   const e = base();
   await crearCompra(e, { orden: "O1", cuenta: "ana", centavos: 2500, terminos: "v1", ahora: 1000 });
+  await entregarCompra(e, "O1", { captura: "C1", ahora: 3000 });
+  await entregarCompra(e, "O1");
+  assert.deepEqual([await saldoDe(e, "ana"), await clases(e)], [{ lunar: 0, solar: 2500 }, []]);
+});
+
+test("una compra de antes entrega el regalo que prometía, aunque se repita o se corte a la mitad", async () => {
+  const e = base();
+  await comprarConRegalo(e, "O1", 2500, "legendaria");
   for (const [sql, n] of [
     [/INSERT OR IGNORE INTO tcg_sobre/, 2],
     [/UPDATE tcg_compra SET estado = 'pagada'/, 1],
@@ -153,12 +230,11 @@ test("una compra entrega sus fragmentos y su regalo, aunque se repita o se corte
   assert.equal(await entregarCompra(e, "no-existe"), null);
 });
 
-test("devolver el dinero descuenta los fragmentos y retira lo que no se abrió; no se vuelve a entregar", async () => {
+test("devolver el dinero descuenta los fragmentos y retira el regalo que no se abrió; no se vuelve a entregar", async () => {
   const e = base();
-  await comprar(e, "O1", 1000);
-  await canjearFragmentos(e, { cuenta: "ana", tipo: "solar", tenia: 1000, ahora: 2000 });
-  const [, regalo] = await sobresDeCuenta(e, "ana");
-  assert.equal(regalo.clase, "solar");
+  await comprarConRegalo(e, "O1", 1000, "epica");
+  await entregarCompra(e, "O1");
+  await comprarCosmetico(e, { cuenta: "ana", id: "marco:luna" });
   const estandar = (await sobresDeCuenta(e, "ana")).filter((s) => s.clase === "estandar");
   await abrirSobre(e, { cuenta: "ana", id: estandar[0].id, sortear: async () => ["a:x"], ahora: 2500 });
 
@@ -167,11 +243,10 @@ test("devolver el dinero descuenta los fragmentos y retira lo que no se abrió; 
   assert.equal(r.estado, "revertida");
   await revertirCompra(e, "O1");
   assert.equal((await entregarCompra(e, "O1")).estado, "revertida");
-  // Gastó 500 y devolvió 1000: debe 500, y con eso no puede canjear.
+  // Gastó 500 y devolvió 1000: debe 500.
   assert.equal((await saldoDe(e, "ana")).solar, -500);
-  assert.equal(await canjearFragmentos(e, { cuenta: "ana", tipo: "solar", tenia: -500 }), false);
-  // El sobre que ya había canjeado y el que abrió se quedan; la Épica y el otro de regalo se van.
-  assert.deepEqual(await clases(e), ["solar"]);
+  // El que abrió se queda; la Épica y el otro de regalo se van.
+  assert.deepEqual(await clases(e), []);
   assert.equal(await abrirSobre(e, { cuenta: "ana", id: estandar[1].id, sortear: async () => ["a:y"] }), null);
 });
 
@@ -206,6 +281,22 @@ test("una devolución que llega mientras se entrega no deja nada en la cuenta", 
   assert.equal((await entregarCompra(cruzada, "O1", { captura: "C1" })).estado, "revertida");
   assert.deepEqual(await saldoDe(e, "ana"), { lunar: 0, solar: 0 });
   assert.deepEqual(await clases(e), []);
+});
+
+test("una entrega que termina mientras se devuelve tampoco deja nada", async () => {
+  const e = base();
+  await crearCompra(e, { orden: "O1", cuenta: "ana", centavos: 1000, ahora: 1000 });
+  const cruzada = {
+    exec: (ddl) => e.exec(ddl),
+    async execute(sql, args) {
+      if (sql.startsWith("UPDATE tcg_compra SET estado = 'revertida'")) {
+        await entregarCompra(e, "O1", { captura: "C1" });
+      }
+      return e.execute(sql, args);
+    },
+  };
+  assert.equal((await revertirCompra(cruzada, "O1")).estado, "revertida");
+  assert.deepEqual(await saldoDe(e, "ana"), { lunar: 0, solar: 0 });
 });
 
 test("de una compra a medias se acuerda un día; de una aprobada sin cobrar, hasta que se resuelva", async () => {
@@ -248,7 +339,7 @@ test("un pago a mano se entrega una vez aunque se repita o se corte, y se puede 
   const { cuenta } = await abrirSesionDeJuego(e, { fichas: [7], email: "nio@example.com" });
   const pago = { slug: "nio", centavos: 2500, id: "0f8fad5b-d9cb-469f-a165-70867728950e" };
 
-  await assert.rejects(registrarPago(seCorta(e, /INSERT .* tcg_sobre/s, 2), db, pago, "mad"), /corte/);
+  await assert.rejects(registrarPago(seCorta(e, /INSERT OR IGNORE INTO tcg_fragmento/), db, pago, "mad"), /corte/);
   const aMedias = await comprasParaAdmin(e, db);
   assert.deepEqual([aMedias.compras[0].estado, aMedias.pagadas], ["creada", 0]);
   // La limpieza de las abandonadas no se lleva un pago que ya se recibió.
@@ -259,12 +350,10 @@ test("un pago a mano se entrega una vez aunque se repita o se corte, y se puede 
   assert.deepEqual([r.compras.length, r.compras[0].nombre, r.compras[0].autor, r.compras[0].estado, r.centavosDelMes], [1, "Nio", "mad", "pagada", 2500]);
   assert.equal("cuenta" in r.compras[0], false);
   assert.deepEqual(await saldoDe(e, cuenta), { lunar: 0, solar: 2500 });
-  assert.deepEqual(await clases(e, cuenta), ["legendaria", "estandar", "estandar"]);
 
   const tras = await deshacerCompra(e, db, r.compras[0].orden);
   assert.deepEqual([tras.compras[0].estado, tras.centavos], ["revertida", 0]);
   assert.deepEqual(await saldoDe(e, cuenta), { lunar: 0, solar: 0 });
-  assert.deepEqual(await clases(e, cuenta), []);
 
   await assert.rejects(registrarPago(e, db, { ...pago, slug: "sol" }, "mad"), { code: "sin_cuenta" });
   await assert.rejects(registrarPago(e, db, { ...pago, slug: "nadie" }, "mad"), { code: "ficha_no_encontrada" });

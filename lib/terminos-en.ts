@@ -289,12 +289,12 @@ export const CLAUSULAS_EN: Clausula[] = [
     id: "tienda",
     titulo: "Twenty-fourth. Card game store",
     parrafos: [
-      "24.1. The card game is free and requires no purchase: all of its cards can also come out of the packs earned by playing. The store is optional. Unlike the donations in the Ninth clause, buying in it is a sale of digital content. The proceeds go to the same costs and purposes stated in 9.1 and 9.7.",
-      "24.2. The store sells “solar fragments”, which are exchanged for packs of game cards. The price in US dollars, the fragments received and any accompanying gift are shown before paying. The contents of the packs are random and their odds are published in the store itself.",
-      "24.3. Only persons aged eighteen (18) or over may buy, even where the Holder of the Card is a minor. No one may buy from a place whose law prohibits selling this kind of random content.",
-      "24.4. Fragments, packs and game cards are only of use within the game. They are not money, cannot be exchanged for money, cannot be sold or moved to another account, and grant no right over the characters, names or images shown on the cards. They are used with the game account of the Card: its removal ends access to them.",
-      "24.5. Fragments are delivered when the payment is confirmed, and the buyer requests that immediate delivery. To the extent the law allows, there is no right of withdrawal once they are delivered. Money is refunded if there was an error in the charge, if what was bought was not delivered, or where the law requires it. On a refund, the fragments are deducted and any unopened gift packs are withdrawn; if the fragments were already used, the balance becomes negative.",
-      "24.6. The Maintainer may change prices, gifts and odds for future purchases and packs; a purchase already paid delivers what was offered when it was made. If the game were to be discontinued, notice will be given on the site at least thirty (30) days in advance so that remaining fragments can be used.",
+      "24.1. The card game is free and requires no purchase: its cards are earned by playing and are not sold. The store is optional. Unlike the donations in the Ninth clause, buying in it is a sale of digital content. The proceeds go to the same costs and purposes stated in 9.1 and 9.7.",
+      "24.2. The store sells “solar fragments”, which are exchanged for cosmetic items of the game: frames, card backs, boards and titles. Each one is chosen and has a fixed price in fragments, none comes out at random and none gives an advantage in matches. The price in US dollars and the fragments received are shown before paying.",
+      "24.3. Only persons aged eighteen (18) or over may buy, even where the Holder of the Card is a minor. No one may buy from a place whose law prohibits selling this kind of content.",
+      "24.4. Fragments, cosmetic items, packs and game cards are only of use within the game. They are not money, cannot be exchanged for money, cannot be sold or moved to another account, and grant no right over the characters, names or images shown on the cards. They are used with the game account of the Card: its removal ends access to them.",
+      "24.5. Fragments are delivered when the payment is confirmed, and the buyer requests that immediate delivery. To the extent the law allows, there is no right of withdrawal once they are delivered. Money is refunded if there was an error in the charge, if what was bought was not delivered, or where the law requires it. On a refund, the fragments are deducted; if they were already used, the balance becomes negative and the cosmetic items bought with solar fragments cannot be used until it is covered.",
+      "24.6. The Maintainer may change the prices and the cosmetic items on sale for future purchases; a purchase already paid delivers the fragments offered when it was made, and items already obtained are kept. If the game were to be discontinued, notice will be given on the site at least thirty (30) days in advance so that remaining fragments can be used.",
       "24.7. Payment is processed by PayPal, under the terms of 9.8. For each purchase the Project keeps the game account, the amount, what was delivered, the dates, the payment identifier and the version of these Terms that was accepted, in order to deliver it, handle claims and comply with the law. Claims are made through the means in the Fourteenth clause.",
     ],
   },
@@ -302,7 +302,7 @@ export const CLAUSULAS_EN: Clausula[] = [
 
 /** Lo que muestra `/terminos` en este idioma (se carga bajo demanda: ver `terminos-i18n.ts`). */
 export const TERMINOS_EN: TerminosTraducidos = {
-  fechaVigencia: "December 26, 2026",
+  fechaVigencia: "December 27, 2026",
   preambulo: PREAMBULO_EN,
   clausulas: CLAUSULAS_EN,
   textosPagina: {

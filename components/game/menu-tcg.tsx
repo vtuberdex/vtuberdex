@@ -198,11 +198,11 @@ export function JuegoTcg({
             void buscarDuelo();
           },
         };
-    return <Partida fichas={fichas} apoyos={apoyos} mazoPropio={null} online={null} alSalir={salir} jugador={cuenta?.nombre} nivel="facil" subir={duelo} aprender={cobrarTutorial} />;
+    return <Partida fichas={fichas} apoyos={apoyos} mazoPropio={null} online={null} alSalir={salir} jugador={cuenta?.nombre} mesaPropia={cuentaTcg.mesa} nivel="facil" subir={duelo} aprender={cobrarTutorial} />;
   }
   if (modo.tipo === "ia") {
     const subir = subirDesde(modo.nivel, (n) => setModo({ ...modo, nivel: n, clave: claveNueva() }));
-    return <Partida key={modo.clave} fichas={fichas} apoyos={apoyos} mazoPropio={modo.mazo} online={null} alSalir={salir} jugador={cuenta?.nombre} nivel={modo.nivel} subir={subir} rapida={modo.rapida} />;
+    return <Partida key={modo.clave} fichas={fichas} apoyos={apoyos} mazoPropio={modo.mazo} online={null} alSalir={salir} jugador={cuenta?.nombre} mesaPropia={cuentaTcg.mesa} nivel={modo.nivel} subir={subir} rapida={modo.rapida} />;
   }
   if (modo.tipo === "online") {
     const contraIa = modo.online.ia;
@@ -235,6 +235,7 @@ export function JuegoTcg({
         online={modo.online}
         alSalir={salir}
         jugador={cuenta?.nombre}
+        mesaPropia={cuentaTcg.mesa}
         {...(modo.online.copa ? { subir: volverA("Ver el cuadro", "/game/copa") } : contraIa?.draft ? { subir: volverA("Volver al draft", "/game/draft") } : contraIa ? { otra: () => otra(contraIa.nivel), subir: contraIa.jefe ? undefined : subirDesde(contraIa.nivel, otra) } : {})}
       />
     );

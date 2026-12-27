@@ -16,6 +16,8 @@ export const FANS_PARA_EL_MARCO = 60;
 const VTUBERS_MINIMOS = 10;
 
 export type Faccion = { slug: string; nombre: string; icono: string | null };
+/** El marco que lleva alguien: el de una facción, ganado en la guerra, o el id de uno de la tienda (`shared/tcg-cosmeticos.mjs`). */
+export type MarcoPuesto = Faccion | string;
 export type Eleccion = { cuenta: string; faccion: string; /** Desde qué día cuenta. */ dia: string };
 
 /** Las dos de la semana: las mismas para todos, sin guardarlas. */

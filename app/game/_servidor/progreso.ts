@@ -10,7 +10,7 @@ import { ganarLunares, saldoDe } from "@/server/src/tcg-fragmentos.mjs";
 import { metasDelDia } from "@/server/src/tcg-metas.mjs";
 import { anotarPartida, cartasJugadas, diasJugados, partidasDesde } from "@/server/src/tcg-partidas.mjs";
 import { darSobre, origenesPorDar } from "@/server/src/tcg-sobres.mjs";
-import { FRAGMENTOS_POR_SOBRE, LUNARES_POR_VICTORIA } from "@/shared/tcg-fragmentos.mjs";
+import { LUNARES_POR_SOBRE, LUNARES_POR_VICTORIA } from "@/shared/tcg-fragmentos.mjs";
 
 import { catalogo, clavesDe } from "./coleccion";
 import { cerrarDuelo } from "./draft";
@@ -70,7 +70,7 @@ async function lunaresGanados(cuenta: string, duelo: string, cantidad: number): 
   if (!n) {
     return [];
   }
-  const alcanza = (await saldoDe(e, cuenta)).lunar >= FRAGMENTOS_POR_SOBRE.lunar;
+  const alcanza = (await saldoDe(e, cuenta)).lunar >= LUNARES_POR_SOBRE;
   return [{ tipo: "lunar", texto: `+${n} fragmentos lunares${alcanza ? ". Ya puedes cambiarlos por un sobre" : ""}` }];
 }
 

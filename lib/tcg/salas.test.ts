@@ -7,6 +7,7 @@ import {
   accionValida,
   actuarEnSala,
   buscarDuelo,
+  crearDueloDeCopa,
   crearDueloIa,
   crearSala,
   DESCONECTADO_MS,
@@ -27,6 +28,7 @@ import {
   salirDeSala,
   sentarIa,
   TIEMPOS,
+  tokenDeCuenta,
   TURNOS_PARA_PREMIO,
   unirseASala,
   type MazoDeSala,
@@ -263,11 +265,49 @@ describe("guardar y recuperar una sala (reinicio del servidor)", () => {
   });
 });
 
+describe("el reverso que lleva cada uno", () => {
+  const con = (desde: number, reverso?: string) => ({ ...mazo(desde), reverso });
+
+  it("lo ve su rival, no él mismo, también tras un reinicio del servidor", () => {
+    const a = crearSala(con(1, "reverso:luna"), 0);
+    expect(retoDe(a.codigo, 10)?.reverso).toBe("reverso:luna");
+    const b = unirseASala(a.codigo, con(50, "reverso:eclipse"), 20, 3);
+    const comprobar = () => {
+      expect(leerSala(a.codigo, a.token, 0, 30).reversoRival).toBe("reverso:eclipse");
+      expect(leerSala(a.codigo, b.token, 0, 30).reversoRival).toBe("reverso:luna");
+    };
+    comprobar();
+    const { datos } = exportarSala(a.codigo)!;
+    __vaciarSalas();
+    importarSala(datos, 25);
+    comprobar();
+  });
+
+  it("también en el Duelo Aleatorio y la Copa; quien no lleva ninguno no manda nada", () => {
+    const a = buscarDuelo(mazo(1), "ana", 0);
+    const b = buscarDuelo(con(50, "reverso:luna"), "beto", 20);
+    expect(leerSala(a.codigo, a.token, 0, 30).reversoRival).toBe("reverso:luna");
+    expect(leerSala(a.codigo, b.token, 0, 30)).not.toHaveProperty("reversoRival");
+    const codigo = crearDueloDeCopa([con(1, "reverso:luna"), mazo(50)], ["ana", "beto"], ["Ana", "Beto"], 0);
+    expect(leerSala(codigo, tokenDeCuenta(codigo, "beto")!, 0, 30).reversoRival).toBe("reverso:luna");
+  });
+
+  it("una sala guardada antes de los cosméticos se abre con los de siempre", () => {
+    const a = crearSala(mazo(1), 0);
+    const { reversos, ...vieja } = JSON.parse(exportarSala(a.codigo)!.datos);
+    expect(reversos).toEqual([null, null]);
+    __vaciarSalas();
+    expect(importarSala(JSON.stringify(vieja), 10)).toBe(true);
+    unirseASala(a.codigo, con(50, "reverso:luna"), 20, 3);
+    expect(leerSala(a.codigo, a.token, 0, 30).reversoRival).toBe("reverso:luna");
+  });
+});
+
 describe("reto por enlace", () => {
   it("dice quién reta y si está; se conserva tras un reinicio y desaparece al aceptarse", () => {
     const retador = { nombre: "Ana", slug: "ana" };
     const a = crearSala(mazo(1), 1000, { rapida: true, retador });
-    expect(retoDe(a.codigo.toLowerCase(), 1500)).toEqual({ codigo: a.codigo, retador, rapida: true, presente: true });
+    expect(retoDe(a.codigo.toLowerCase(), 1500)).toEqual({ codigo: a.codigo, retador, reverso: null, rapida: true, presente: true });
     expect(retoDe(a.codigo, 1000 + DESCONECTADO_MS + 1)?.presente).toBe(false);
     const copia = exportarSala(a.codigo)!;
     __vaciarSalas();

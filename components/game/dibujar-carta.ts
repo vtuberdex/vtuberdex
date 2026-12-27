@@ -20,6 +20,7 @@ import { etiquetaClave, lineaDeClaves } from "@/lib/tcg/palabras-clave";
 import { NOMBRE_TIPO, type DefCarta, type Rareza } from "@/lib/tcg/tipos";
 import { rectanguloConEncuadre } from "@/shared/encuadre.mjs";
 
+import { reversoPorId } from "./cosmeticos";
 import { tonoDeArte, tonoDeSlug } from "./tono-de-arte";
 
 export const ANCHO = 360;
@@ -1059,11 +1060,17 @@ function marcoReforzado(ctx: CanvasRenderingContext2D, activo: boolean) {
   }
 }
 
-/** Dorso propio del TCG: monograma VTD sobre anillos de señal. */
-export function dibujarDorso(ctx: CanvasRenderingContext2D, escala = 1) {
+/** Dorso propio del TCG: monograma VTD sobre anillos de señal. `reverso`: el cosmético de la tienda que lleva puesto. */
+export function dibujarDorso(ctx: CanvasRenderingContext2D, escala = 1, reverso?: string | null) {
   ctx.save();
   ctx.setTransform(escala, 0, 0, escala, 0, 0);
   ctx.clearRect(0, 0, ANCHO, ALTO);
+  const pintar = reversoPorId(reverso);
+  if (pintar) {
+    pintar(ctx);
+    ctx.restore();
+    return;
+  }
   rectRedondo(ctx, 0, 0, ANCHO, ALTO, 22);
   const oro = gradienteBorde(ctx, ["#ad6341", "#ffeaae", "#cb8859", "#fff1ba", "#b46043"]);
   ctx.fillStyle = oro;

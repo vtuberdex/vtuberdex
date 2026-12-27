@@ -13,7 +13,8 @@ import { accionesLegales, habilidadesDe } from "@/lib/tcg/motor";
 import type { Accion, Estado } from "@/lib/tcg/tipos";
 import { defParaDibujar } from "@/lib/tcg/vista";
 
-import { Dorso, MiniCarta } from "./mini-carta";
+import type { Vestido } from "./mesa-3d";
+import { Dorso, FondoDeTablero, MiniCarta } from "./mini-carta";
 import { sonarInteraccion } from "./sonidos";
 import { vivoEnMesa } from "./vivo";
 
@@ -21,10 +22,12 @@ type DeCarta = Extract<Accion, { tipo: "jugar" | "atacar" | "habilidad" }>;
 const esDeCarta = (a: Accion): a is DeCarta => a.tipo === "jugar" || a.tipo === "atacar" || a.tipo === "habilidad";
 const objetivoDe = (a: DeCarta) => (a.tipo === "habilidad" ? undefined : a.objetivo);
 
-const FILA = "pointer-events-auto flex min-h-0 max-w-full overflow-x-auto px-2 py-1.5 [scrollbar-width:none]";
+const FILA = "relative pointer-events-auto flex min-h-0 max-w-full overflow-x-auto px-2 py-1.5 [scrollbar-width:none]";
 const BOTON = "min-h-11 rounded-full px-5 text-sm font-bold";
 
-export function MesaPlana({ estado, aplicar, inspeccionar }: { estado: Estado; aplicar: (a: Accion) => void; inspeccionar: (uid: string) => void }) {
+type Props = { estado: Estado; aplicar: (a: Accion) => void; inspeccionar: (uid: string) => void; vestido: Vestido };
+
+export function MesaPlana({ estado, aplicar, inspeccionar, vestido }: Props) {
   const [elegida, setElegida] = useState<string | null>(null);
   const legales = useMemo(() => accionesLegales(estado, 0).filter(esDeCarta), [estado]);
   const acciones = legales.filter((a) => a.uid === elegida);
@@ -130,10 +133,11 @@ export function MesaPlana({ estado, aplicar, inspeccionar }: { estado: Estado; a
       className="absolute inset-0 flex flex-col items-center justify-between bg-[radial-gradient(ellipse_at_50%_45%,#3b1a63,#1a0b30_55%,#0a0412)] pb-[92px] pt-[96px] [--c:min(23vw,13.5dvh)] sm:pb-3 sm:pl-[17vw] sm:pr-[130px] sm:pt-3 sm:[--c:min(9.5vw,19dvh)] [@media(max-height:500px)]:pb-1 [@media(max-height:500px)]:pl-[190px] [@media(max-height:500px)]:pr-[90px] [@media(max-height:500px)]:pt-1 [@media(max-height:500px)]:[--c:16dvh]"
       onClick={() => setElegida(null)}
     >
-      <div className="flex gap-1 opacity-90 max-sm:hidden [@media(max-height:500px)]:hidden" role="img" aria-label={`El rival tiene ${otro.mano.length} cartas en la mano`}>
+      {vestido.tablero ? <FondoDeTablero tablero={vestido.tablero} /> : null}
+      <div className="relative flex gap-1 opacity-90 max-sm:hidden [@media(max-height:500px)]:hidden" role="img" aria-label={`El rival tiene ${otro.mano.length} cartas en la mano`}>
         {otro.mano.map((c) => (
           <div key={c.uid} className="w-[calc(var(--c)*.28)]">
-            <Dorso />
+            <Dorso reverso={vestido.reversos[1]} />
           </div>
         ))}
       </div>

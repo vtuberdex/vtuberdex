@@ -37,7 +37,8 @@ import { ManoGuia } from "./mano-guia";
 import { useMusica } from "./musica";
 import { SelectorEleccion } from "./selector-eleccion";
 import { imagenesDeCarta } from "./imagenes";
-import type { MesaTres } from "./mesa-3d";
+import type { MesaPropia } from "./cuenta-tcg";
+import type { MesaTres, Vestido } from "./mesa-3d";
 import { conectarSonido, detenerCierre, fijarSilencio, silenciado, sonarEventos, sonarInteraccion } from "./sonidos";
 
 /** La mesa sin WebGL: solo se baja donde la 3D no pudo abrirse. */
@@ -66,6 +67,7 @@ type VistaSala = {
   rivalUnido: boolean;
   rivalIa: boolean;
   rival?: string;
+  reversoRival?: string;
   premio?: Premio;
   logros?: Logro[] | null;
   error?: string;
@@ -328,9 +330,11 @@ type PropsPartida = {
   aprender?: () => Promise<Logro[]>;
   /** Nombre de quien juega, para la imagen de la victoria; un invitado no tiene. */
   jugador?: string;
+  /** Los cosméticos que lleva puestos quien juega. */
+  mesaPropia?: MesaPropia | null;
 };
 
-export function Partida({ fichas, apoyos, mazoPropio, online, alSalir, nivel = "normal", subir, rapida = false, otra, aprender, jugador }: PropsPartida) {
+export function Partida({ fichas, apoyos, mazoPropio, online, alSalir, nivel = "normal", subir, rapida = false, otra, aprender, jugador, mesaPropia }: PropsPartida) {
   const [estado, setEstado] = useState<Estado | null>(null);
   const [aviso, setAvisoCrudo] = useState<string | null>(null);
   const [avisoClave, setAvisoClave] = useState(0);
@@ -378,6 +382,13 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir, nivel = "
   const [respaldo, setRespaldo] = useState<"plana" | "error" | null>(null);
   const contenedor = useRef<HTMLDivElement>(null);
   const mesa = useRef<MesaTres | null>(null);
+  const [reversoRival, setReversoRival] = useState<string | null>(null);
+  const vestido = useMemo<Vestido>(() => ({ tablero: mesaPropia?.tablero ?? null, reversos: [mesaPropia?.reverso ?? null, reversoRival] }), [mesaPropia, reversoRival]);
+  const vestidoRef = useRef(vestido);
+  useEffect(() => {
+    vestidoRef.current = vestido;
+    mesa.current?.vestir(vestido);
+  }, [vestido]);
   const estadoRef = useRef<Estado | null>(null);
   const eventosPendientes = useRef<Evento[]>([]);
   const version = useRef(0);
@@ -451,6 +462,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir, nivel = "
     setRivalConectado(v.rivalConectado);
     setRivalIa(v.rivalIa);
     setNombreRival(v.rival ?? null);
+    setReversoRival(v.reversoRival ?? null);
     // Una respuesta vieja que llega tarde (de antes del final) no borra el premio.
     if (v.version >= version.current) {
       setPremio(v.premio);
@@ -617,6 +629,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir, nivel = "
             tomar: () => sonarInteraccion("tomar"),
             inspeccionar: setInspeccion,
           });
+          mesa.current.vestir(vestidoRef.current);
           if (estadoRef.current) {
             mesa.current.actualizar(estadoRef.current, []);
           }
@@ -758,7 +771,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir, nivel = "
 
       {gesto ? <ManoGuia key={`${gesto.carta}>${gesto.hasta}`} mesa={mesa} {...gesto} /> : null}
 
-      {respaldo === "plana" && estado ? <MesaPlana estado={estado} aplicar={aplicar} inspeccionar={setInspeccion} /> : null}
+      {respaldo === "plana" && estado ? <MesaPlana estado={estado} aplicar={aplicar} inspeccionar={setInspeccion} vestido={vestido} /> : null}
       {respaldo === "error" ? (
         <Pantalla>
           <h1 className="text-2xl font-black">No se pudo cargar la mesa</h1>

@@ -2,7 +2,7 @@
 /** Colección del jugador: qué sale en un sobre, el mazo inicial y qué cartas de un mazo no tiene. */
 import { describe, expect, test } from "vitest";
 
-import { FRAGMENTOS_POR_SOBRE, LUNARES_POR_COPIA } from "@/shared/tcg-fragmentos.mjs";
+import { LUNARES_POR_COPIA, LUNARES_POR_SOBRE } from "@/shared/tcg-fragmentos.mjs";
 
 import { cartaDeFicha, CARTAS_DE_APOYO, type FichaTcg } from "./cartas";
 import {
@@ -152,7 +152,7 @@ describe("sobre", () => {
       // Ninguno sale vacío: sería un sobre que no se gasta y se puede volver a tirar.
       expect(abiertos.every((s) => s.length > 0)).toBe(true);
       const lunares = salen.reduce((n, c) => n + LUNARES_POR_COPIA[rarezaDe.get(c) as Rareza], 0) / abiertos.length;
-      expect(lunares).toBeLessThan(FRAGMENTOS_POR_SOBRE.lunar * tope);
+      expect(lunares).toBeLessThan(LUNARES_POR_SOBRE * tope);
     }
   });
 

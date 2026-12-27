@@ -18,7 +18,7 @@ import type { SobreCerrado } from "@/app/game/_servidor/tienda";
 import { PARTE_DE_EVENTO, PARTE_DESTACADA, SOBRES, SOBRES_SIN_LEGENDARIA } from "@/lib/tcg/coleccion";
 import { copiasPermitidas } from "@/lib/tcg/reglas";
 import type { DefCarta, Rareza } from "@/lib/tcg/tipos";
-import { FRAGMENTOS_POR_SOBRE, type ClaseDeSobre } from "@/shared/tcg-fragmentos.mjs";
+import { LUNARES_POR_SOBRE, type ClaseDeSobre } from "@/shared/tcg-fragmentos.mjs";
 
 import { animar, espera, sinMovimiento } from "./animar";
 import { CanjeTcg } from "./canje-tcg";
@@ -744,7 +744,7 @@ export function SobresTcg() {
           <div className="sbr-vacio">
             <h1>No te quedan sobres</h1>
             <p>
-              Cada victoria en el Duelo Aleatorio te da uno, y también contra la IA en Normal y Difícil. Además suma fragmentos lunares: con {FRAGMENTOS_POR_SOBRE.lunar} te llevas
+              Cada victoria en el Duelo Aleatorio te da uno, y también contra la IA en Normal y Difícil. Además suma fragmentos lunares: con {LUNARES_POR_SOBRE} te llevas
               otro.
             </p>
             <div className="sbr-acciones">

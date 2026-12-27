@@ -24,10 +24,12 @@ import { CLAVE_VINCULO, leerVinculo, reconciliar, type MazoRemoto } from "@/lib/
 export type CuentaTcg = { nombre: string; slug: string };
 /** `venta`: si la tienda vende solares ahora. */
 export type FragmentosEnMenu = Saldo & { venta: boolean };
-/** Lo que responde `/api/game/cuenta`; un invitado solo trae `cuenta: null`. */
 /** Un título que acaba de conseguir fuera de un duelo. */
 export type TituloNuevo = { titulo: string; sobre: boolean };
-export type RespuestaDeCuenta = { cuenta: CuentaTcg | null; mazos: MazoRemoto[]; coleccion?: Coleccion; sobres?: SobreCerrado[]; fragmentos?: FragmentosEnMenu; progreso?: Progreso; temporada?: EnTemporada; cierre?: Cierre; logros?: TituloNuevo[]; jefe?: JefeDeLaSemana | null; guerra?: GuerraDeLaSemana | null; finDeGuerra?: FinDeGuerra; draft?: DraftEnMenu; copa?: CopaEnMenu | null; destacada?: DefCarta | null; eventos?: DefCarta[]; tutorial?: boolean };
+/** Lo que responde `/api/game/cuenta`; un invitado solo trae `cuenta: null`. */
+export type RespuestaDeCuenta = { cuenta: CuentaTcg | null; mazos: MazoRemoto[]; coleccion?: Coleccion; sobres?: SobreCerrado[]; fragmentos?: FragmentosEnMenu; mesa?: MesaPropia; progreso?: Progreso; temporada?: EnTemporada; cierre?: Cierre; logros?: TituloNuevo[]; jefe?: JefeDeLaSemana | null; guerra?: GuerraDeLaSemana | null; finDeGuerra?: FinDeGuerra; draft?: DraftEnMenu; copa?: CopaEnMenu | null; destacada?: DefCarta | null; eventos?: DefCarta[]; tutorial?: boolean };
+/** Con qué juega: los cosméticos del reverso de sus cartas y del tablero (`null` = los de siempre). */
+export type MesaPropia = { reverso: string | null; tablero: string | null };
 type Guardado = "si" | "guardando" | "error";
 
 /** Dónde guarda la pestaña la partida online en curso, para volver a ella al recargar. */
@@ -86,6 +88,7 @@ export function useCuentaTcg() {
   /** Los sobres sin abrir. */
   const [sobres, setSobres] = useState<SobreCerrado[]>([]);
   const [fragmentos, setFragmentos] = useState<FragmentosEnMenu | null>(null);
+  const [mesa, setMesa] = useState<MesaPropia | null>(null);
   /** Misiones, racha y evento (`null` = invitado). */
   const [progreso, setProgreso] = useState<Progreso | null>(null);
   const [temporada, setTemporada] = useState<EnTemporada | null>(null);
@@ -195,6 +198,7 @@ export function useCuentaTcg() {
         setColeccion(r.coleccion ?? null);
         setSobres(r.sobres ?? []);
         setFragmentos(r.fragmentos ?? null);
+        setMesa(r.mesa ?? null);
         setProgreso(r.progreso ?? null);
         setTemporada(r.temporada ?? null);
         setTutorial(r.tutorial ?? false);
@@ -286,6 +290,7 @@ export function useCuentaTcg() {
     setColeccion(null);
     setSobres([]);
     setFragmentos(null);
+    setMesa(null);
     setProgreso(null);
     setTemporada(null);
     setCierre(null);
@@ -308,6 +313,7 @@ export function useCuentaTcg() {
       setColeccion(r.coleccion ?? null);
       setSobres(r.sobres ?? []);
       setFragmentos(r.fragmentos ?? null);
+      setMesa(r.mesa ?? null);
       setProgreso(r.progreso ?? null);
       setTemporada(r.temporada ?? null);
       setTutorial(r.tutorial ?? false);
@@ -323,5 +329,5 @@ export function useCuentaTcg() {
     }
   }, []);
 
-  return { cuenta, mazos, coleccion, sobres, fragmentos, progreso, temporada, cierre, titulos, jefe, guerra, finDeGuerra, draft, copa, destacada, eventos, tutorial, refrescar, abierto, activo, guardado, error, guardar, elegir, nuevo, borrar, salir };
+  return { cuenta, mazos, coleccion, sobres, fragmentos, mesa, progreso, temporada, cierre, titulos, jefe, guerra, finDeGuerra, draft, copa, destacada, eventos, tutorial, refrescar, abierto, activo, guardado, error, guardar, elegir, nuevo, borrar, salir };
 }

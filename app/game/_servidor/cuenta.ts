@@ -32,6 +32,7 @@ import { ORIGEN_TUTORIAL } from "@/lib/tcg/tutorial";
 import { saldoDe } from "@/server/src/tcg-fragmentos.mjs";
 import { darSobre, origenesPorDar, sobresDeCuenta } from "@/server/src/tcg-sobres.mjs";
 import { anularToken, consumirToken, crearToken, envioPermitido } from "@/server/src/verificacion.mjs";
+import { cosmeticoPorId, TIPOS_DE_COSMETICO, type TipoDeCosmetico } from "@/shared/tcg-cosmeticos.mjs";
 import { esCompraValida } from "@/shared/tcg-fragmentos.mjs";
 import { TERMINOS_VERSION } from "@/shared/terminos-version.mjs";
 
@@ -39,18 +40,19 @@ import { albumDe, fabricar, reciclar, usarExtra } from "./album";
 import { abrirSobreDe, cartasDeLaColeccion, catalogo, coleccionDe, eventosDeHoy } from "./coleccion";
 import { regaloDe } from "./codigos";
 import { apuntarse, borrarse, copaDeLaSemana, copaParaMenu, entrarEnDuelo } from "./copa";
+import { adornoDeCuenta, comprar as comprarCosmetico, cosmeticosDeCuenta, llevar } from "./cosmeticos";
 import { destacadaDeHoy } from "./destacada";
 import { draftDeHoy, draftParaMenu, elegirCarta, empezarDuelo } from "./draft";
-import { cerrarGuerras, guerraParaMenu, llevarMarco, unirse } from "./guerra";
+import { cerrarGuerras, guerraParaMenu, unirse } from "./guerra";
 import { jefeParaMenu } from "./jefe";
-import { cobrarLogros, llevarTitulo } from "./logros";
+import { cobrarLogros } from "./logros";
 import { puedeCrearSala, respuestaDeError } from "./mazos";
 import { venta } from "./paypal";
 import { perfilDe } from "./perfil";
 import { progresoDeCuenta } from "./progreso";
 import { guardarSala, podarSalas } from "./salas-guardadas";
 import { cerrarTemporadas, clasificacionPara, enTemporada, historiaDe } from "./temporadas";
-import { atenderAviso, canjear as canjearFragmentos, empezarCompra, estadoDeTienda, terminarCompra, type NoCobrada } from "./tienda";
+import { atenderAviso, canjear as canjearLunares, empezarCompra, estadoDeTienda, terminarCompra, type NoCobrada } from "./tienda";
 
 const COOKIE = "vtd_tcg";
 
@@ -190,6 +192,7 @@ export function verCuenta(request: Request): Promise<Response> {
     // Los que no dependen de un duelo (cartas reunidas, el podio de un mes) se cobran al volver al menú.
     const logros = (await cobrarLogros(yo.cuenta)).map(({ titulo, sobre }) => ({ titulo, sobre: Boolean(sobre) }));
     const finDeGuerra = await cerrarGuerras(yo.cuenta);
+    const { reverso, tablero } = await adornoDeCuenta(yo.cuenta);
     const mazos: MazoRemoto[] = [];
     for (const { id, datos } of await mazosDeCuenta(await ejecutorDeSolicitudes(), yo.cuenta)) {
       const mazo = leerMazo(datos);
@@ -203,6 +206,8 @@ export function verCuenta(request: Request): Promise<Response> {
       coleccion,
       sobres: await sobresDeCuenta(await ejecutorDeSolicitudes(), yo.cuenta),
       fragmentos: { ...(await saldoDe(await ejecutorDeSolicitudes(), yo.cuenta)), venta: venta() !== "apagada" },
+      // Con lo que juega. El reverso del rival llega con la partida.
+      mesa: { reverso, tablero },
       progreso: await progresoDeCuenta(yo.cuenta),
       temporada: await enTemporada(yo.cuenta, historia),
       tutorial: await tutorialPendiente(yo.cuenta),
@@ -334,7 +339,7 @@ export function verPerfil(request: Request): Promise<Response> {
     }
     const slug = new URL(request.url).searchParams.get("de") ?? yo.ficha.slug;
     if (slug === yo.ficha.slug) {
-      return responder({ nombre: yo.ficha.name, slug, propio: true, perfil: await perfilDe(yo.cuenta) });
+      return responder({ nombre: yo.ficha.name, slug, propio: true, perfil: await perfilDe(yo.cuenta, { propio: true }) });
     }
     const { cartas, claveDe } = await catalogo();
     const clave = claveDe.get(slug);
@@ -342,7 +347,8 @@ export function verPerfil(request: Request): Promise<Response> {
     if (!clave || !cuenta) {
       return fallo(404, "sin_perfil", "Ese VTuber todavía no juega.");
     }
-    return responder({ nombre: cartas.get(clave)?.def.nombre, slug, propio: cuenta === yo.cuenta, perfil: await perfilDe(cuenta) });
+    const propio = cuenta === yo.cuenta;
+    return responder({ nombre: cartas.get(clave)?.def.nombre, slug, propio, perfil: await perfilDe(cuenta, { propio }) });
   });
 }
 
@@ -403,19 +409,26 @@ export function elegirFaccion(request: Request): Promise<Response> {
   });
 }
 
-/** `{ titulo }`, el id del logro cuyo título quiere llevar, o `{ marco }`, la facción del suyo. `null` = ninguno. */
+const ESE: Record<TipoDeCosmetico, string> = { titulo: "ese título", marco: "ese marco", reverso: "ese reverso", tablero: "ese tablero" };
+
+/**
+ * Lo que quiere llevar puesto: `{ titulo }` (el id de un logro), `{ marco }` (una facción), o el id de un cosmético suyo en
+ * `titulo`, `marco`, `reverso` o `tablero`. `null` = ninguno.
+ */
 export function cambiarPerfil(request: Request): Promise<Response> {
   return atender(request, async (cuerpo) => {
     const yo = await quienEs(request);
     if (!yo) {
       return SIN_SESION();
     }
-    if ("marco" in cuerpo) {
-      const marco = typeof cuerpo.marco === "string" ? cuerpo.marco : null;
-      return (await llevarMarco(yo.cuenta, marco)) ? responder({ marco }) : fallo(403, "marco_ajeno", "Todavía no has ganado ese marco.");
+    const tipo = TIPOS_DE_COSMETICO.find((t) => t in cuerpo) ?? "titulo";
+    const elegido = cuerpo[tipo];
+    const id = typeof elegido === "string" ? elegido : null;
+    if (await llevar(yo.cuenta, tipo, id)) {
+      return responder({ [tipo]: id });
     }
-    const titulo = typeof cuerpo.titulo === "string" ? cuerpo.titulo : null;
-    return (await llevarTitulo(yo.cuenta, titulo)) ? responder({ titulo }) : fallo(403, "titulo_ajeno", "Todavía no has conseguido ese título.");
+    const retenido = id !== null && (await cosmeticosDeCuenta(yo.cuenta, { aunqueDeba: true })).includes(id);
+    return fallo(403, "ajeno", retenido ? "No puedes usarlo hasta cubrir los fragmentos solares que debes." : `Todavía no tienes ${ESE[tipo]}.`);
   });
 }
 
@@ -467,9 +480,10 @@ const NO_SE_COBRO: Record<NoCobrada, string> = {
 };
 
 /**
- * La tienda. `GET` da los saldos y los sobres. `{ canjear, tenia }` cambia fragmentos por un sobre (`tenia` es el saldo que
- * ve quien lo pide). `{ comprar, terminos }` abre una compra por esos centavos y responde a qué página de PayPal ir;
- * `{ cobrar }` la termina al volver. Las dos primeras formas y el `GET` responden la tienda como queda.
+ * La tienda. `GET` da los saldos, los sobres y los cosméticos. `{ canjear: "lunar", tenia }` cambia lunares por un sobre
+ * (`tenia` es el saldo que ve quien lo pide) y `{ cosmetico, precio }` compra uno con solares, por el precio que ve.
+ * `{ comprar, terminos }` abre una compra de solares por esos centavos y responde a qué página de PayPal ir; `{ cobrar }` la
+ * termina al volver. Canjear, comprar un cosmético y el `GET` responden la tienda como queda.
  */
 export function usarTienda(request: Request): Promise<Response> {
   return atender(request, async (cuerpo) => {
@@ -477,11 +491,21 @@ export function usarTienda(request: Request): Promise<Response> {
     if (!yo) {
       return SIN_SESION();
     }
-    if (cuerpo.canjear === "lunar" || cuerpo.canjear === "solar") {
-      const hecho = await canjearFragmentos(yo.cuenta, cuerpo.canjear, Number(cuerpo.tenia));
+    if ("canjear" in cuerpo) {
+      // Una pestaña abierta antes del 2026-12-27 todavía ofrece cambiar solares.
+      const hecho = cuerpo.canjear === "lunar" && (await canjearLunares(yo.cuenta, Number(cuerpo.tenia)));
       return hecho
         ? responder(await estadoDeTienda(yo.cuenta))
         : fallo(409, "no_se_puede", "Tus fragmentos cambiaron. Mira tu saldo y prueba otra vez.");
+    }
+    if ("cosmetico" in cuerpo) {
+      const cosmetico = cosmeticoPorId(cuerpo.cosmetico);
+      if (!cosmetico || cuerpo.precio !== cosmetico.precio) {
+        return fallo(409, "otro_precio", "La tienda cambió. Recarga la página y prueba otra vez.");
+      }
+      return (await comprarCosmetico(yo.cuenta, cosmetico))
+        ? responder(await estadoDeTienda(yo.cuenta))
+        : fallo(409, "no_alcanza", "No te alcanzan los fragmentos solares. Mira tu saldo y prueba otra vez.");
     }
     if ("cobrar" in cuerpo) {
       if (consultasAgotadas(yo.cuenta)) {

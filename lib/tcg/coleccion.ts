@@ -26,8 +26,8 @@ export const PROBABILIDADES: Readonly<Record<Rareza, number>> = { normal: 0.6, r
 /** Tras este número de sobres seguidos sin Legendaria, el siguiente trae una. */
 export const SOBRES_SIN_LEGENDARIA = 19;
 /**
- * Qué trae cada clase de sobre. El solar se compra con fragmentos solares; los de una sola carta son el regalo de las
- * compras grandes y no pasan por la Legendaria segura: ni la gastan ni la acercan.
+ * Qué trae cada clase de sobre. Solo se consigue el estándar: los demás los daba la tienda hasta el 2026-12-27 y se siguen
+ * abriendo si alguien guarda alguno. Los de una sola carta no pasan por la Legendaria segura: ni la gastan ni la acercan.
  */
 export const SOBRES: Readonly<Record<ClaseDeSobre, { nombre: string; cartas: number; probabilidades: Readonly<Record<Rareza, number>> }>> = {
   estandar: { nombre: "Sobre estándar", cartas: CARTAS_POR_SOBRE, probabilidades: PROBABILIDADES },
@@ -49,7 +49,7 @@ export type CartaSorteable = { clave: string; rareza: Rareza; vtuber: boolean; p
  * copias: las que caben en un mazo y una extra, que sirve para mejorar la carta o para cambiarla por lunares. Por eso, a
  * quien le falta muy poco por conseguir, le salen menos de las que promete. Una Legendaria no sale repetida mientras falte
  * alguna, y un hueco que sube de rareza porque la suya se agotó nunca trae una extra: con la colección casi completa, un
- * sobre daría más lunares de los que cuesta. Solo si por eso el sobre quedaría vacío trae una, de lo menos raro. Los de una sola carta (los regalos de la tienda) prometen una rareza: dan una que quepa en el mazo de esa o
+ * sobre daría más lunares de los que cuesta. Solo si por eso el sobre quedaría vacío trae una, de lo menos raro. Los de una sola carta prometen una rareza: dan una que quepa en el mazo de esa o
  * mejor y, si no queda, una extra; si tampoco, no traen nada y el sobre se guarda.
  */
 export function sortearSobre({

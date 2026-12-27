@@ -43,7 +43,7 @@ function Podio({ filas }: { filas: FilaDeTabla[] }) {
         <li key={f.slug} data-lugar={i + 1}>
           <Link href={`/game/perfil/${encodeURIComponent(f.slug)}`}>
             <span className="cla-carta" aria-hidden="true">
-              <ConMarco faccion={f.marco}>{f.carta ? <MiniCarta def={f.carta} /> : <Dorso />}</ConMarco>
+              <ConMarco marco={f.marco}>{f.carta ? <MiniCarta def={f.carta} /> : <Dorso />}</ConMarco>
             </span>
             <span className="cla-peana">
               <b>{f.puesto}</b>
@@ -64,7 +64,7 @@ function Fila({ f, tope }: { f: FilaDeTabla; tope: number }) {
     <tr data-yo={f.yo} style={{ "--color": d.color, "--p": tope ? f.fans / tope : 0 } as CSSProperties}>
       <td>{f.puesto}</td>
       <th scope="row">
-        {f.marco ? <Emblema faccion={f.marco} /> : null}
+        {f.marco ? <Emblema marco={f.marco} /> : null}
         <Link href={`/game/perfil/${encodeURIComponent(f.slug)}`}>{f.nombre}</Link>
         {f.titulo ? <i>{f.titulo}</i> : null}
       </th>

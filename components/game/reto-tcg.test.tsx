@@ -17,7 +17,7 @@ import type { Reto } from "@/lib/tcg/salas";
 import { RetoTcg } from "./reto-tcg";
 
 const aceptado = vi.fn();
-const reto: Reto = { codigo: "ABC234", retador: { nombre: "Ana", slug: "ana" }, rapida: false, presente: true };
+const reto: Reto = { codigo: "ABC234", retador: { nombre: "Ana", slug: "ana" }, reverso: null, rapida: false, presente: true };
 let actual: Reto | null;
 
 beforeEach(() => {

@@ -2,6 +2,7 @@
 /** Observatorio nocturno. La capa transparente sigue las mismas zonas que las cartas. */
 import * as THREE from "three";
 
+import type { Tablero } from "./cosmeticos";
 import { ZONAS_ANCHAS, type Zonas } from "./disposicion";
 
 export const PALETA = {
@@ -26,7 +27,10 @@ function rectRedondo(ctx: CanvasRenderingContext2D, x: number, y: number, w: num
   ctx.closePath();
 }
 
-function lienzoMesa(Z: Zonas): HTMLCanvasElement {
+/** El metal de la línea del medio y de las casillas con nombre. */
+const ORO = ["#ac6546", "#ffdd95", "#fff2d6", "#ba6e47", "#f8dca6"];
+
+function lienzoMesa(Z: Zonas, tablero: Tablero | null): HTMLCanvasElement {
   const w = 2304;
   const h = 1574;
   const c = document.createElement("canvas");
@@ -38,9 +42,8 @@ function lienzoMesa(Z: Zonas): HTMLCanvasElement {
   const esc = w / ANCHO_MESA;
 
   const oro = ctx.createLinearGradient(0, h / 2 - 64, 0, h / 2 + 64);
-  for (const [i, tono] of ["#ac6546", "#ffdd95", "#fff2d6", "#ba6e47", "#f8dca6"].entries()) {
-    oro.addColorStop(i / 4, tono);
-  }
+  const metal = tablero ? [0, 1, 2, 0, 1].map((i) => tablero.metal[i]) : ORO;
+  metal.forEach((tono, i) => oro.addColorStop(i / 4, tono));
   ctx.translate(w / 2, h / 2);
   ctx.fillStyle = oro;
   for (const lado of [-1, 1]) {
@@ -79,7 +82,7 @@ function lienzoMesa(Z: Zonas): HTMLCanvasElement {
     ctx.fill();
     ctx.shadowColor = color;
     ctx.shadowBlur = 10;
-    ctx.strokeStyle = nombre ? "#e7b380" : color + "bd";
+    ctx.strokeStyle = nombre ? (tablero?.metal[1] ?? "#e7b380") : color + "bd";
     ctx.lineWidth = 2.5;
     ctx.stroke();
     ctx.shadowBlur = 0;
@@ -120,10 +123,10 @@ export type Escenario = {
   destruir(): void;
 };
 
-export function crearEscenario(Z: Zonas = ZONAS_ANCHAS): Escenario {
+export function crearEscenario(Z: Zonas = ZONAS_ANCHAS, tablero: Tablero | null = null): Escenario {
   const grupo = new THREE.Group();
 
-  const tex = new THREE.CanvasTexture(lienzoMesa(Z));
+  const tex = new THREE.CanvasTexture(lienzoMesa(Z, tablero));
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
   const matMesa = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false });
@@ -143,11 +146,12 @@ export function crearEscenario(Z: Zonas = ZONAS_ANCHAS): Escenario {
   gema.scale.z = 1.25;
   grupo.add(gema, luz, new THREE.HemisphereLight(0xf2deff, 0x61469f, 1.3));
 
-  // Público: motas de luz que suben.
+  // Público: motas de luz que suben. Un tablero de la tienda pone las suyas, que pueden tener forma y caer.
+  const { colores, tamano, sube, forma } = tablero?.motas ?? { colores: [PALETA.menta, PALETA.coral, PALETA.foco, PALETA.bruma], tamano: 0.035, sube: 1, forma: undefined };
   const n = 64;
   const pos = new Float32Array(n * 3);
   const col = new Float32Array(n * 3);
-  const tonos = [PALETA.menta, PALETA.coral, PALETA.foco, PALETA.bruma].map((c) => new THREE.Color(c));
+  const tonos = colores.map((c) => new THREE.Color(c));
   for (let i = 0; i < n; i++) {
     pos.set([(Math.random() - 0.5) * 22, Math.random() * 6, (Math.random() - 0.5) * 14], i * 3);
     const c = tonos[i % tonos.length];
@@ -156,14 +160,22 @@ export function crearEscenario(Z: Zonas = ZONAS_ANCHAS): Escenario {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
   geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  let texMota: THREE.CanvasTexture | null = null;
+  if (forma) {
+    const c = document.createElement("canvas");
+    c.width = c.height = 64;
+    forma(c.getContext("2d") as CanvasRenderingContext2D, 64);
+    texMota = new THREE.CanvasTexture(c);
+  }
   const motas = new THREE.Points(
     geo,
     new THREE.PointsMaterial({
-      size: 0.035,
+      size: tamano,
+      map: texMota,
       vertexColors: true,
       transparent: true,
-      opacity: 0.45,
-      blending: THREE.AdditiveBlending,
+      opacity: forma ? 0.8 : 0.45,
+      blending: forma ? THREE.NormalBlending : THREE.AdditiveBlending,
       depthWrite: false,
     }),
   );
@@ -185,11 +197,8 @@ export function crearEscenario(Z: Zonas = ZONAS_ANCHAS): Escenario {
       }
       const p = geo.getAttribute("position") as THREE.BufferAttribute;
       for (let i = 0; i < n; i++) {
-        let y = p.getY(i) + dt * (0.18 + (i % 7) * 0.03);
-        if (y > 6) {
-          y = 0;
-        }
-        p.setY(i, y);
+        const y = p.getY(i) + dt * sube * (0.18 + (i % 7) * 0.03);
+        p.setY(i, y > 6 ? 0 : y < 0 ? 6 : y);
         p.setX(i, p.getX(i) + Math.sin(t * 0.5 + i) * dt * 0.05);
       }
       p.needsUpdate = true;
@@ -201,6 +210,7 @@ export function crearEscenario(Z: Zonas = ZONAS_ANCHAS): Escenario {
       gema.geometry.dispose();
       gema.material.dispose();
       motas.material.dispose();
+      texMota?.dispose();
       geo.dispose();
     },
   };

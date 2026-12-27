@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-vi.mock("./mini-carta", () => ({ MiniCarta: () => null }));
+vi.mock("./mini-carta", () => ({ MiniCarta: () => null, Dorso: () => null, FondoDeTablero: () => null }));
 
 import { PerfilTcg } from "./perfil-tcg";
 
@@ -10,8 +10,8 @@ let respuesta: Response;
 const pedido = vi.fn();
 beforeEach(() => {
   pedido.mockReset();
-  vi.stubGlobal("fetch", async (url: string) => {
-    pedido(url);
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    pedido(url, ...(init?.body ? [JSON.parse(String(init.body))] : []));
     return respuesta;
   });
 });
@@ -62,8 +62,34 @@ test("tocar un logro conseguido pone su título; los que faltan solo enseñan cu
   respuesta = Response.json({ titulo: "clip" });
   fireEvent.click(insignia);
   expect(insignia.getAttribute("aria-pressed")).toBe("true");
-  expect(pedido).toHaveBeenLastCalledWith("/api/game/perfil");
+  expect(pedido).toHaveBeenLastCalledWith("/api/game/perfil", { titulo: "clip" });
   expect(screen.getAllByText("Primer clip")).toHaveLength(2);
+});
+
+test("lo comprado en la tienda se pone y se quita desde el perfil", async () => {
+  const tienda = { cosmeticos: ["marco:luna", "tablero:luna", "titulo:luna"], reverso: null, tablero: null };
+  respuesta = Response.json({ nombre: "Luna", slug: "luna", propio: true, perfil: { ...perfil, marco: "marco:luna", tienda } });
+  render(<PerfilTcg />);
+  const boton = await screen.findByRole("button", { name: "Tablero Luna llena" });
+  expect(screen.getByRole("button", { name: "Marco Luna llena" }).getAttribute("aria-pressed")).toBe("true");
+  respuesta = Response.json({});
+  fireEvent.click(boton);
+  expect(pedido).toHaveBeenLastCalledWith("/api/game/perfil", { tablero: "tablero:luna" });
+  expect(boton.getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(boton);
+  expect(pedido).toHaveBeenLastCalledWith("/api/game/perfil", { tablero: null });
+  fireEvent.click(screen.getByRole("button", { name: /Luz de medianoche/ }));
+  expect(screen.getAllByText("Luz de medianoche")).toHaveLength(2);
+  // El marco sigue puesto: cada cosa va por su lado.
+  expect(document.querySelector(".prf-foco [data-marco=luna]")).toBeTruthy();
+});
+
+test("en el de otro se ve lo que lleva puesto, no lo que compró", async () => {
+  respuesta = Response.json({ nombre: "Mar", slug: "mar", propio: false, perfil: { ...perfil, titulo: "titulo:cerezo", marco: "marco:cerezo" } });
+  render(<PerfilTcg slug="mar" />);
+  expect(await screen.findByText("Flor de madrugada")).toBeTruthy();
+  expect(document.querySelector(".prf-foco [data-marco=cerezo]")).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: "De la tienda" })).toBeNull();
 });
 
 test("el de otro se pide por su slug; sin sesión invita a entrar", async () => {

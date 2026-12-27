@@ -132,7 +132,7 @@ original» tiene que decir PASS en SPF, DKIM y DMARC.
 Mientras falten las credenciales, `/game/tienda` funciona solo con fragmentos lunares y dice que la venta no está abierta.
 
 1. **Pedir permiso a PayPal.** Su [política de uso aceptable](https://www.paypal.com/cl/legalhub/acceptableuse-full) exige aprobación previa para las monedas
-   virtuales de juegos y para lo que se paga con un premio al azar. Sin ella pueden limitar la cuenta y retener el dinero.
+   virtuales de juegos. Conviene contarles que solo compran cosméticos a precio fijo, sin nada al azar. Sin ella pueden limitar la cuenta y retener el dinero.
 2. **Crear la aplicación** en developer.paypal.com > Apps & Credentials, en **Live**, con una cuenta de empresa. Da un cliente y un secreto.
 3. **Ponerlas en la VPS** y reiniciar el servicio:
 
@@ -150,7 +150,7 @@ Mientras falten las credenciales, `/game/tienda` funciona solo con fragmentos lu
 Para probar sin dinero, en tu computador y nunca en la VPS: credenciales de **Sandbox** y `VTUBERDEX_PAYPAL_PRUEBAS=1`.
 
 - **Alguien pagó y no recibió nada:** mantenedor > Juego TCG > Tienda > «Revisar en PayPal». Si PayPal dice que está cobrado, lo entrega.
-- **Devolver una compra:** se devuelve en PayPal. Los fragmentos se descuentan solos con el aviso, o al pulsar «Revisar en PayPal». Una devolución de solo una parte no
-  descuenta nada.
-- **Cerrar la venta:** pon `VTUBERDEX_TIENDA_CERRADA=1` y reinicia. Los fragmentos se siguen canjeando y PayPal sigue avisando de pagos retenidos y
+- **Devolver una compra:** se devuelve en PayPal. Los fragmentos se descuentan solos con el aviso, o al pulsar «Revisar en PayPal». Si ya los
+  había gastado, queda debiéndolos y no puede usar sus cosméticos hasta cubrirlos. Una devolución de solo una parte no descuenta nada.
+- **Cerrar la venta:** pon `VTUBERDEX_TIENDA_CERRADA=1` y reinicia. Los fragmentos se siguen gastando y PayPal sigue avisando de pagos retenidos y
   devoluciones. No quites las dos credenciales mientras quede alguna compra sin resolver: sin ellas no hay a quién preguntarle.

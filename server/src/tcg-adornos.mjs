@@ -1,10 +1,15 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
 /**
- * ADORNOS de una cuenta del juego: los logros que consiguió y lo que lleva puesto (título y marco).
+ * ADORNOS de una cuenta del juego: los logros que consiguió y lo que lleva puesto (título, marco, reverso y tablero).
  *
  * Los logros se calculan (`lib/tcg/logros.ts`), pero se anota cuándo se consiguió cada uno: así se celebra una vez y no
  * se pierde si la cuenta baja, por ejemplo al reciclar cartas. JS puro sobre un EJECUTOR `{ execute, exec }`.
+ *
+ * El título es un logro y el marco una facción, o los dos un cosmético de la tienda (`shared/tcg-cosmeticos.mjs`); el
+ * reverso y el tablero siempre son de la tienda.
  */
+import { TIPOS_DE_COSMETICO } from "../../shared/tcg-cosmeticos.mjs";
+
 import { preparadorDeTablas } from "./db/tablas.mjs";
 
 const DDL = `
@@ -21,7 +26,7 @@ const DDL = `
   );
 `;
 
-const conTablas = preparadorDeTablas(DDL);
+const conTablas = preparadorDeTablas(DDL, ["ALTER TABLE tcg_adorno ADD COLUMN reverso TEXT", "ALTER TABLE tcg_adorno ADD COLUMN tablero TEXT"]);
 
 /** Anota un logro. `false` si ya lo tenía. */
 export async function anotarLogro(ejecutor, { cuenta, logro, ahora = Date.now() }) {
@@ -37,24 +42,32 @@ export async function logrosDe(ejecutor, cuenta) {
   return Object.fromEntries(rows.map((r) => [String(r.logro), Number(r.fecha)]));
 }
 
-const fila = (r) => ({ titulo: r?.titulo == null ? null : String(r.titulo), marco: r?.marco == null ? null : String(r.marco) });
+const texto = (valor) => (valor == null ? null : String(valor));
 
-/** Lo que lleva puesto: ids de título y de marco. */
+/** Los ids de lo que lleva puesto, `{ titulo, marco, reverso, tablero }`; `null` = nada. */
 export async function adornoDe(ejecutor, cuenta) {
   const e = await conTablas(ejecutor);
-  return fila((await e.execute("SELECT titulo, marco FROM tcg_adorno WHERE cuenta = ?", [cuenta])).rows[0]);
+  const r = (await e.execute("SELECT * FROM tcg_adorno WHERE cuenta = ?", [cuenta])).rows[0];
+  return Object.fromEntries(TIPOS_DE_COSMETICO.map((t) => [t, texto(r?.[t])]));
 }
 
-/** Lo de todas las cuentas que llevan algo, para la clasificación. */
+/** El título y el marco de todas las cuentas que llevan alguno, para la clasificación. */
 export async function adornos(ejecutor) {
   const e = await conTablas(ejecutor);
   const { rows } = await e.execute("SELECT cuenta, titulo, marco FROM tcg_adorno WHERE titulo IS NOT NULL OR marco IS NOT NULL");
-  return new Map(rows.map((r) => [String(r.cuenta), fila(r)]));
+  return new Map(rows.map((r) => [String(r.cuenta), { titulo: texto(r.titulo), marco: texto(r.marco) }]));
 }
 
-/** Se pone o se quita (`null`) el título o el marco; el que no se nombra queda como estaba. Que sea suyo lo comprueba quien llama. */
+/** Se pone o se quita (`null`) cada adorno que se nombra; los demás quedan como estaban. Que sea suyo lo comprueba quien llama. */
 export async function ponerAdorno(ejecutor, { cuenta, ...cambio }) {
   const e = await conTablas(ejecutor);
-  const { titulo, marco } = { ...(await adornoDe(e, cuenta)), ...cambio };
-  await e.execute("INSERT OR REPLACE INTO tcg_adorno (cuenta, titulo, marco) VALUES (?, ?, ?)", [cuenta, titulo, marco]);
+  for (const tipo of TIPOS_DE_COSMETICO.filter((t) => t in cambio)) {
+    await e.execute(`INSERT INTO tcg_adorno (cuenta, ${tipo}) VALUES (?, ?) ON CONFLICT (cuenta) DO UPDATE SET ${tipo} = excluded.${tipo}`, [cuenta, cambio[tipo]]);
+  }
+}
+
+/** Le quita lo que lleva puesto de la tienda; lo que ganó jugando se queda, también si se lo está poniendo ahora mismo. */
+export async function quitarCosmeticos(ejecutor, cuenta) {
+  const e = await conTablas(ejecutor);
+  await e.execute(`UPDATE tcg_adorno SET ${TIPOS_DE_COSMETICO.map((t) => `${t} = CASE WHEN ${t} LIKE '${t}:%' THEN NULL ELSE ${t} END`).join(", ")} WHERE cuenta = ?`, [cuenta]);
 }

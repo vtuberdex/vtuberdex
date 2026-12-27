@@ -87,6 +87,7 @@ describe("entrar", () => {
       coleccion: { vtubers: {}, apoyo: {} },
       sobres: [],
       fragmentos: { lunar: 0, solar: 0, venta: false },
+      mesa: { reverso: null, tablero: null },
       progreso: expect.objectContaining({ primeraVictoria: false, racha: { dias: 0, hoy: false } }),
       temporada: { temporada: expect.stringMatching(/^\d{4}-\d\d$/), fans: 0, puesto: null },
       tutorial: true,
