@@ -1,9 +1,8 @@
 # Publicación automática (VPS)
 
-`scripts/auto-deploy.sh` vigila los cuatro repos y publica lo nuevo. La web (`vtuberdex`) sigue la etiqueta `vX.Y.Z` más
-alta que crea CI en `main` (y solo si ese commit está en `main`); los plugins (`vtuberdex-minecraft`, `vtuberdex-mochilas`,
-`vtuberdex-entregas`) siguen la punta de `master` (`RAMA`). Los tres plugins se instalan juntos, con un solo reinicio, cuando el servidor está vacío;
-entregas se recompila también cuando cambian los otros dos.
+`scripts/auto-deploy.sh` publica **solo la web** (`vtuberdex`): sigue la etiqueta `vX.Y.Z` más alta que crea CI en `main`
+(y solo si ese commit está en `main`). Los plugins de Minecraft (`vtuberdex-minecraft`, `-mochilas`, `-entregas`) ya no se
+compilan ni se instalan desde aquí.
 Explicación y trampas: cabecera del script.
 
 ```bash
@@ -18,11 +17,8 @@ VTD_AUTO_DRY=1 /usr/local/sbin/vtuberdex-autodeploy   # solo informa
 Tras actualizar el script, haz primero una vuelta con `VTD_AUTO_DRY=1`: debe decir qué etiqueta publicaría. Si el
 `web.desplegado` guardado es de la rama antigua, la primera vuelta real publica la etiqueta más alta.
 
-Estado en `~/.local/share/vtuberdex-auto/` (`*.desplegado`, `*.fallido`, `<repo>.pendiente`; repos: web, java, mochilas, entregas). Borrar `web.fallido` y
+Estado en `~/.local/share/vtuberdex-auto/` (`web.desplegado`, `web.fallido`). Borrar `web.fallido` y
 `web.desplegado` reinicia el punto de partida / reintenta. Tras actualizar el script hay que volver a copiarlo.
-
-Al instalar esta versión por primera vez, `mochilas` y `entregas` solo anotan su punto de partida (no publican nada); desde la
-vuelta siguiente se despliega lo NUEVO.
 
 # Respaldo y vigía (VPS)
 
