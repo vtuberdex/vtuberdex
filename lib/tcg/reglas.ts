@@ -11,6 +11,8 @@ import type { Rareza } from "./tipos";
 export type Reglas = {
   /** PV del jugador. Base del reglamento: 100. Propuesta (hueco 13): 20–30. Sin confirmar. */
   pvInicial: number;
+  /** PV del jugador 1 cuando no son los mismos: el jefe de la semana. */
+  pvJefe?: number;
   /** Cartas de la mano inicial (propuesta: 6). Cada mulligan roba 1 menos, mínimo 1. */
   manoInicial: number;
   /**
@@ -40,6 +42,9 @@ export type Reglas = {
   primeroNoRoba: boolean;
 };
 
+/** Con cuántos PV empieza cada uno; curarse tampoco pasa de ahí. */
+export const pvMaximo = (r: Pick<Reglas, "pvInicial" | "pvJefe">, j: 0 | 1) => (j === 1 ? (r.pvJefe ?? r.pvInicial) : r.pvInicial);
+
 export const REGLAS_POR_DEFECTO: Readonly<Reglas> = Object.freeze({
   pvInicial: 30,
   manoInicial: 6,
@@ -54,6 +59,13 @@ export const REGLAS_POR_DEFECTO: Readonly<Reglas> = Object.freeze({
   sobrantePasaASalud: true,
   primeroNoRoba: true,
 });
+
+/**
+ * Partida rápida: menos PV y más Viewers de salida, para que las cartas grandes no tarden. Medido con la IA: la mitad de
+ * las partidas acaba en 23 turnos o menos, contra 32 de la normal. El Duelo Aleatorio es siempre normal, para que las
+ * victorias de todos valgan lo mismo.
+ */
+export const REGLAS_RAPIDAS: Readonly<Partial<Reglas>> = Object.freeze({ pvInicial: 20, viewersIniciales: 3 });
 
 export function reglasCon(parcial: Partial<Reglas> = {}): Reglas {
   return { ...REGLAS_POR_DEFECTO, ...parcial };

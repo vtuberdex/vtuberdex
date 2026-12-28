@@ -3,20 +3,22 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
+import type { SobreCerrado } from "@/app/game/_servidor/tienda";
 import { CARTAS_DE_APOYO } from "@/lib/tcg/cartas";
 
 vi.mock("./mini-carta", () => ({ MiniCarta: () => null, Dorso: () => null }));
 
 import { SobresTcg } from "./sobres-tcg";
 
-let sobres: string[];
+let sobres: SobreCerrado[];
+const sobre = (id: string, clase: SobreCerrado["clase"] = "estandar"): SobreCerrado => ({ id, clase });
 let conCuenta: boolean;
 let falla: boolean;
 const pedidos: string[] = [];
 const salen = CARTAS_DE_APOYO.slice(0, 5).map((carta, i) => ({ carta, copias: i === 0 ? 1 : 2, nueva: i === 0 }));
 
 beforeEach(() => {
-  sobres = ["uno", "dos"];
+  sobres = [sobre("uno"), sobre("dos")];
   conCuenta = true;
   falla = false;
   pedidos.length = 0;
@@ -26,17 +28,26 @@ beforeEach(() => {
     if (init.method === "GET") {
       return Response.json(conCuenta ? { cuenta: { nombre: "Luna", slug: "luna" }, mazos: [], coleccion: { vtubers: {}, apoyo: {} }, sobres } : { cuenta: null, mazos: [] });
     }
-    const { id } = JSON.parse(String(init.body));
+    const { id, codigo } = JSON.parse(String(init.body));
+    if (codigo) {
+      pedidos.push(codigo);
+      if (codigo === "MALO") {
+        return Response.json({ detail: "Ese código ya cerró." }, { status: 409 });
+      }
+      sobres = [...sobres, sobre("regalo")];
+      return Response.json({ regalo: { nombre: "Nio Nilak", sobres: 1, carta: null }, sobres });
+    }
     pedidos.push(id);
     if (falla) {
       return Response.json({ detail: "No se pudo abrir." }, { status: 503 });
     }
-    sobres = sobres.filter((s) => s !== id);
+    sobres = sobres.filter((s) => s.id !== id);
     return Response.json({ cartas: salen, sobres });
   });
 });
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.unstubAllGlobals();
 });
 
@@ -105,4 +116,34 @@ test("sin sobres dice cómo ganarlos, y a un invitado le ofrece entrar", async (
   conCuenta = false;
   render(<SobresTcg />);
   expect(await screen.findByRole("link", { name: "Entrar con mi ficha" })).toBeTruthy();
+});
+
+test("un código del enlace llega escrito, avisa si no vale y, si vale, deja el sobre listo para abrir", async () => {
+  sobres = [];
+  window.history.replaceState(null, "", "/game/sobres?codigo=MALO");
+  render(<SobresTcg />);
+  const campo = await screen.findByLabelText("Escribe tu código");
+  expect(campo).toHaveProperty("value", "MALO");
+  fireEvent.click(screen.getByRole("button", { name: "Canjear" }));
+  expect(await screen.findByText("Ese código ya cerró.")).toBeTruthy();
+  fireEvent.change(campo, { target: { value: "nio-7kq4x" } });
+  fireEvent.click(screen.getByRole("button", { name: "Canjear" }));
+  expect(await screen.findByRole("heading", { name: "Nio Nilak te regala un sobre" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Abrir el sobre" }));
+  expect(await screen.findByRole("button", { name: "Abrir sobre" })).toBeTruthy();
+  expect(window.location.search).toBe("");
+  expect(localStorage.getItem("vtd-tcg-codigo")).toBeNull();
+  expect(pedidos).toEqual(["MALO", "nio-7kq4x"]);
+});
+
+test("sin haber entrado, el código se recuerda para después de entrar", async () => {
+  conCuenta = false;
+  window.history.replaceState(null, "", "/game/sobres?codigo=NIO-7KQ4X");
+  render(<SobresTcg />);
+  expect(await screen.findByRole("heading", { name: "Entra para canjear tu código" })).toBeTruthy();
+  cleanup();
+  conCuenta = true;
+  window.history.replaceState(null, "", "/game/sobres");
+  render(<SobresTcg />);
+  expect(await screen.findByLabelText("Escribe tu código")).toHaveProperty("value", "NIO-7KQ4X");
 });

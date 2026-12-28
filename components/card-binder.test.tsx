@@ -2,7 +2,7 @@
  * Tests del libro de cartas por su CONTRATO de DOM.
  *
  * jsdom no tiene WebGL: `test/setup.ts` sustituye el `<Canvas>` de R3F por una caja inerte
- * (NO hay vista 2D de respaldo: el producto asume GPU). Lo que se fija aquí es lo que el
+ * (sin WebGL se ve en 2D: `sin-webgl.test.tsx`). Lo que se fija aquí es lo que el
  * usuario puede hacer sin ver la escena: pasar de página con flechas, botones y gesto; y que
  * las cartas sigan siendo enlaces accesibles. La geometría del giro 3D la fija
  * `card-binder-layout.test.ts`.
@@ -47,13 +47,11 @@ const renderBinder = (
 };
 
 describe("CardBinder", () => {
-  it("monta el canvas 3D tras hidratar y NO dibuja ninguna vista 2D de respaldo", async () => {
+  it("con WebGL monta el canvas 3D tras hidratar y no la vista 2D", async () => {
     renderBinder();
     // El canvas llega por import diferido: con la VPS cargada tarda más del segundo que espera `findBy` por defecto.
     expect(await screen.findByTestId("r3f-canvas", {}, { timeout: 4000 })).toBeInTheDocument();
-    expect(screen.queryByTestId("binder-page")).toBeNull();
-    expect(screen.queryByTestId("binder-fallback")).toBeNull();
-    expect(screen.queryByTestId("card-tile")).toBeNull();
+    expect(screen.queryByTestId("libro-plano")).toBeNull();
   });
 
   it("las cartas siguen siendo enlaces accesibles, en orden de lectura", () => {

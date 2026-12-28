@@ -56,6 +56,18 @@ export interface SocialForm {
   icon: string;
 }
 
+/** El ilustrador tal como se edita: la ficha elegida manda; sin ella, vale el texto. */
+export interface IlustradorForm {
+  ficha: {
+    vtuberId: number;
+    name: string;
+    dexNumber: number | null;
+    /** `false` = su ficha no es pública: el crédito se guarda, pero no se muestra. */
+    visible: boolean;
+  } | null;
+  texto: string;
+}
+
 export interface EditorForm {
   name: string;
   slug: string;
@@ -85,6 +97,8 @@ export interface EditorForm {
   socials: SocialForm[];
   /** Posición y zoom del dibujo en la carta (paso «Imágenes»); `null` = el encuadre de siempre. */
   artFrame: Encuadre | null;
+  /** Quién hizo la ilustración (paso «Imágenes»). */
+  illustrator: IlustradorForm;
 }
 
 export const MAX_FACTIONS = 2;
@@ -138,6 +152,20 @@ const socialDeDetalle = (
   icon: social.icon ?? "",
 });
 
+const SIN_ILUSTRADOR: IlustradorForm = { ficha: null, texto: "" };
+
+function ilustradorDeDetalle(
+  ilustrador: VtuberDetail["illustrator"],
+): IlustradorForm {
+  if (!ilustrador) {
+    return SIN_ILUSTRADOR;
+  }
+  const { vtuberId, name, dexNumber = null, visible = true } = ilustrador;
+  return vtuberId
+    ? { ficha: { vtuberId, name, dexNumber, visible }, texto: "" }
+    : { ficha: null, texto: name };
+}
+
 export function formFromDetail(detail: VtuberDetail): EditorForm {
   return {
     name: detail.name,
@@ -170,6 +198,7 @@ export function formFromDetail(detail: VtuberDetail): EditorForm {
     skills: detail.skills.map(skillDeDetalle),
     socials: detail.socials.map(socialDeDetalle),
     artFrame: detail.artFrame ?? null,
+    illustrator: ilustradorDeDetalle(detail.illustrator),
   };
 }
 
@@ -344,6 +373,17 @@ function leerSocials(form: EditorForm, errors: PayloadErrors): SocialInput[] {
   return socials;
 }
 
+function leerIlustrador({
+  ficha,
+  texto,
+}: IlustradorForm): VtuberPatch["illustrator"] {
+  if (ficha) {
+    return { vtuberId: ficha.vtuberId };
+  }
+  const name = texto.trim();
+  return name ? { name } : null;
+}
+
 /** Todo el formulario como payload completo, más los errores de validación POR CAMPO. */
 export function toPayload(form: EditorForm): {
   payload: VtuberPatch;
@@ -398,6 +438,7 @@ export function toPayload(form: EditorForm): {
     socials,
     // El neutro viaja como `null` (el servidor lo guarda así): volver a «Restablecer» no es un cambio.
     artFrame: esEncuadreNeutro(form.artFrame) ? null : form.artFrame,
+    illustrator: leerIlustrador(form.illustrator),
   };
   if (dexNumber !== undefined) {
     payload.dexNumber = dexNumber;
@@ -469,6 +510,7 @@ export function emptyForm(): EditorForm {
     skills: [],
     socials: [],
     artFrame: null,
+    illustrator: SIN_ILUSTRADOR,
   };
 }
 

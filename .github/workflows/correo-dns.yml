@@ -1,0 +1,29 @@
+# Revisa cada semana que el DNS del correo (SPF, DKIM, DMARC, MX y nombre inverso) siga bien: un registro tocado sin
+# querer manda a spam los códigos de inscripción y nadie se entera. Si falla, GitHub avisa por correo de la ejecución.
+name: correo-dns
+
+on:
+  schedule:
+    - cron: "17 12 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "scripts/correo-dns.mjs"
+      - "scripts/lib/correo-dns.mjs"
+      - ".github/workflows/correo-dns.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  correo-dns:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - run: node scripts/correo-dns.mjs

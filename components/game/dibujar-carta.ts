@@ -11,12 +11,16 @@
  * Marco por rareza (decidido por mad, propuestas del design system): Común (id `normal`) = 05 Grimorio Arcano,
  * Rara = 07 Aurora Glass, Épica = 04 Neón Stream, Legendaria = 01 Prisma Holo. Los colores salen
  * de esas propuestas; el fondo del arte se tiñe con el color de la ficha (regla 8 del repo).
+ *
+ * Una carta de evento lleva marco negro y rojo sea cual sea su rareza (Ritcher Code, 2026-12-26), que se lee en el pie.
+ * Una mejorada conserva el suyo, con un laminado iridiscente y una gema arriba.
  */
 import { cardPalette, mixHex } from "@/lib/color";
 import { etiquetaClave, lineaDeClaves } from "@/lib/tcg/palabras-clave";
 import { NOMBRE_TIPO, type DefCarta, type Rareza } from "@/lib/tcg/tipos";
 import { rectanguloConEncuadre } from "@/shared/encuadre.mjs";
 
+import { reversoPorId } from "./cosmeticos";
 import { tonoDeArte, tonoDeSlug } from "./tono-de-arte";
 
 export const ANCHO = 360;
@@ -90,6 +94,28 @@ export const MARCOS: Record<Rareza, Marco> = {
     brillo: "rgba(167,139,250,0.7)",
   },
 };
+
+const MARCO_EVENTO: Marco = {
+  nombre: "Evento",
+  fondo: ["#24070b", "#080203"],
+  borde: ["#3a0c11", "#0a0304", "#1c0609", "#050102", "#33090e"],
+  tinta: "#fff0ec",
+  tintaSuave: "#d3a5a0",
+  acento: "#ff4d4d",
+  caja: "rgba(14,4,6,0.93)",
+  fuenteTitulo: "800 {px}px 'Trebuchet MS', system-ui, sans-serif",
+  fuenteTexto: "600 {px}px 'Trebuchet MS', system-ui, sans-serif",
+  grosor: 14,
+  brillo: "rgba(255,38,56,0.95)",
+};
+
+const marcoDe = (def: DefCarta): Marco => (def.evento ? MARCO_EVENTO : MARCOS[def.rareza]);
+
+const PLACA_ORO = { tonos: ["#9e5939", "#ffdfa2", "#fff0cd", "#edba78", "#754233"], filo: "#ffeabf", tinta: "#28172a" };
+const PLACA_EVENTO = { tonos: ["#5c0a12", "#d3182b", "#f03a45", "#b01020", "#3a060b"], filo: "#ff8a80", tinta: "#fff6f2" };
+
+/** Arcoíris suave de las mejoradas. */
+const IRIS = ["#ff7ab8", "#ffd86b", "#7dffb0", "#6bd8ff", "#c18bff", "#ff7ab8"];
 
 const fuente = (plantilla: string, px: number) => plantilla.replace("{px}", String(px));
 
@@ -355,8 +381,8 @@ export function dibujarCarta(
   escala = 1,
   modo: "completa" | "mesa" = "completa",
 ) {
-  const m = MARCOS[def.rareza];
-  const tema = colorValido(def.color, m.acento);
+  const m = marcoDe(def);
+  const tema = colorValido(def.color, def.evento ? "#8c0a17" : m.acento);
   ctx.save();
   ctx.setTransform(escala, 0, 0, escala, 0, 0);
   ctx.clearRect(0, 0, ANCHO, ALTO);
@@ -365,6 +391,15 @@ export function dibujarCarta(
   rectRedondo(ctx, 0, 0, ANCHO, ALTO, 22);
   ctx.fillStyle = gradienteBorde(ctx, m.borde);
   ctx.fill();
+  if (def.mejorada) {
+    ctx.save();
+    // Sobre el negro del marco de evento, `overlay` no se vería.
+    ctx.globalCompositeOperation = def.evento ? "screen" : "overlay";
+    ctx.globalAlpha = def.evento ? 0.45 : 0.9;
+    ctx.fillStyle = gradienteBorde(ctx, [...IRIS, ...IRIS]);
+    ctx.fill();
+    ctx.restore();
+  }
   ctx.save();
   rectRedondo(ctx, m.grosor, m.grosor, ANCHO - 2 * m.grosor, ALTO - 2 * m.grosor, 15);
   ctx.clip();
@@ -373,7 +408,7 @@ export function dibujarCarta(
   fondo.addColorStop(1, m.fondo[1]);
   ctx.fillStyle = fondo;
   ctx.fillRect(0, 0, ANCHO, ALTO);
-  if (def.rareza === "rara") {
+  if (m === MARCOS.rara) {
     for (const [x, y, c] of [[60, 80, "rgba(124,245,200,0.35)"], [300, 380, "rgba(245,154,211,0.32)"]] as const) {
       const g = ctx.createRadialGradient(x, y, 0, x, y, 260);
       g.addColorStop(0, c);
@@ -382,7 +417,7 @@ export function dibujarCarta(
       ctx.fillRect(0, 0, ANCHO, ALTO);
     }
   }
-  if (def.rareza === "epica") {
+  if (m === MARCOS.epica) {
     ctx.fillStyle = "rgba(34,228,255,0.07)";
     for (let y = 0; y < ALTO; y += 9) {
       ctx.fillRect(0, y, ANCHO, 1);
@@ -458,10 +493,13 @@ export function dibujarCarta(
     ctx.restore();
     iconoDeTipo(ctx, def.tipo, ANCHO / 2, centroY, "#fff2cb");
   }
+  if (def.mejorada) {
+    laminado(ctx, ax, ay, aw, ah);
+  }
   if (modo === "mesa" && def.tipo === "vtuber") {
     capaDeMesa(ctx, def, m, vivo, ax, ay, aw, ah);
     ctx.restore(); // clip interior
-    brilloDeMarco(ctx, m);
+    rematarMarco(ctx, def, m);
     ctx.restore();
     return;
   }
@@ -527,17 +565,18 @@ export function dibujarCarta(
   // La placa ocupa la base del retrato para no reducir el espacio de las habilidades.
   ctx.save();
   const placa = ctx.createLinearGradient(0, cajaY - 50, 0, cajaY);
-  ["#9e5939", "#ffdfa2", "#fff0cd", "#edba78", "#754233"].forEach((tono, i) => placa.addColorStop(i / 4, tono));
+  const metal = def.evento ? PLACA_EVENTO : PLACA_ORO;
+  metal.tonos.forEach((tono, i) => placa.addColorStop(i / 4, tono));
   ctx.fillStyle = placa;
   ctx.shadowColor = "#09051f";
   ctx.shadowBlur = 8;
   rectRedondo(ctx, caja.x, cajaY - 50, caja.w, 47, 16);
   ctx.fill();
   ctx.shadowBlur = 0;
-  ctx.strokeStyle = "#ffeabf";
+  ctx.strokeStyle = metal.filo;
   ctx.lineWidth = 2;
   ctx.stroke();
-  ctx.fillStyle = "#28172a";
+  ctx.fillStyle = metal.tinta;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   const largo = caja.w - 24;
@@ -598,7 +637,8 @@ export function dibujarCarta(
   // Todas sus facciones (también las que no tienen emblema), con las subfacciones como «Madre › Hija».
   const etiquetaFaccion = (def.nombresFaccion ?? def.emblemas?.map((e) => e.faccion))?.join(" · ");
   const tipo = `${TIPO_TEXTO[def.tipo]}${etiquetaFaccion ? ` · ${etiquetaFaccion}` : def.tipo === "vtuber" ? " · Indie" : ""}`;
-  const derecha = `${def.codigo}  ✦ ${m.nombre.toUpperCase()}`;
+  const rareza = def.evento ? `${m.nombre} · ${MARCOS[def.rareza].nombre}` : m.nombre;
+  const derecha = `${def.codigo}  ✦ ${rareza.toUpperCase()}`;
   ctx.font = "700 12px system-ui, sans-serif";
   // Se recorta por ANCHO medido, no por letras: «Glovecaller › Elfs · Abyssal» cabe o no según la fuente.
   const libre = caja.w - 4 - ctx.measureText(derecha).width - 10;
@@ -609,7 +649,111 @@ export function dibujarCarta(
   ctx.fillStyle = m.acento;
   ctx.fillText(derecha, caja.x + caja.w - 2, piey);
   ctx.restore(); // clip interior
+  rematarMarco(ctx, def, m);
+  ctx.restore();
+}
+
+/** Lo que va encima del borde, ya fuera del recorte del dibujo. */
+function rematarMarco(ctx: CanvasRenderingContext2D, def: DefCarta, m: Marco) {
+  if (def.evento) {
+    esquinasDeEvento(ctx, m);
+  }
   brilloDeMarco(ctx, m);
+  if (def.mejorada) {
+    gemaDeMejorada(ctx);
+  }
+}
+
+/** Filo rojo por dentro del marco negro y una cantonera en cada esquina, gruesas para que se vean también en la mesa. */
+function esquinasDeEvento(ctx: CanvasRenderingContext2D, m: Marco) {
+  ctx.save();
+  const rojo = gradienteBorde(ctx, ["#ff5a5f", "#c60f22", "#ff3340", "#8c0a17", "#ff5a5f"]);
+  ctx.strokeStyle = rojo;
+  ctx.lineWidth = 3.5;
+  rectRedondo(ctx, m.grosor, m.grosor, ANCHO - 2 * m.grosor, ALTO - 2 * m.grosor, 15);
+  ctx.stroke();
+  ctx.fillStyle = rojo;
+  ctx.shadowColor = "rgba(0,0,0,0.7)";
+  ctx.shadowBlur = 6;
+  for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]] as const) {
+    ctx.save();
+    ctx.translate(sx > 0 ? 0 : ANCHO, sy > 0 ? 0 : ALTO);
+    ctx.scale(sx, sy);
+    ctx.beginPath();
+    ctx.moveTo(6, 74);
+    ctx.lineTo(6, 24);
+    ctx.quadraticCurveTo(6, 6, 24, 6);
+    ctx.lineTo(74, 6);
+    ctx.lineTo(56, 15);
+    ctx.lineTo(28, 17);
+    ctx.quadraticCurveTo(17, 17, 17, 28);
+    ctx.lineTo(15, 56);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+/** Laminado de las mejoradas: franjas iridiscentes en diagonal sobre el dibujo, debajo de los textos. */
+function laminado(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
+  ctx.save();
+  const iris = ctx.createLinearGradient(x, y, x + w, y + h);
+  const vueltas = [...IRIS.slice(0, -1), ...IRIS];
+  vueltas.forEach((c, i) => iris.addColorStop(i / (vueltas.length - 1), c));
+  ctx.globalCompositeOperation = "soft-light";
+  ctx.globalAlpha = 0.75;
+  ctx.fillStyle = iris;
+  ctx.fillRect(x, y, w, h);
+  // Reflejos: bandas estrechas y anchas alternas, como el papel de una carta laminada.
+  ctx.globalCompositeOperation = "screen";
+  ctx.transform(1, 0, -0.55, 1, 0, 0);
+  ([[40, 26, 0.2], [92, 8, 0.3], [196, 54, 0.15], [270, 12, 0.3], [352, 34, 0.2], [430, 10, 0.26], [500, 40, 0.16]] as const).forEach(([bx, ancho, fuerza], i) => {
+    const b = ctx.createLinearGradient(x + bx, 0, x + bx + ancho, 0);
+    b.addColorStop(0, "rgba(255,255,255,0)");
+    b.addColorStop(0.5, IRIS[i % IRIS.length]);
+    b.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.globalAlpha = fuerza;
+    ctx.fillStyle = b;
+    ctx.fillRect(x + bx, y, ancho, h);
+  });
+  ctx.restore();
+}
+
+/** La marca de una mejorada: una gema tallada en el centro del borde de arriba. */
+function gemaDeMejorada(ctx: CanvasRenderingContext2D) {
+  const cx = ANCHO / 2;
+  const cy = 17;
+  const punta = (dx: number, dy: number) => [cx + dx, cy + dy] as const;
+  const [izq, arriba, der, abajo] = [punta(-23, 0), punta(0, -14), punta(23, 0), punta(0, 14)];
+  ctx.save();
+  ctx.shadowColor = "rgba(8,4,20,0.85)";
+  ctx.shadowBlur = 8;
+  ctx.beginPath();
+  for (const [px, py] of [izq, arriba, der, abajo]) {
+    ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fillStyle = "#1a0f33";
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ([[izq, arriba, "#ffd0ea"], [arriba, der, "#bff3ff"], [der, abajo, "#a98bff"], [abajo, izq, "#7dffcf"]] as const).forEach(([a, b, c]) => {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(...a);
+    ctx.lineTo(...b);
+    ctx.closePath();
+    ctx.fillStyle = c;
+    ctx.fill();
+  });
+  ctx.beginPath();
+  for (const [px, py] of [izq, arriba, der, abajo]) {
+    ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 2;
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -916,11 +1060,17 @@ function marcoReforzado(ctx: CanvasRenderingContext2D, activo: boolean) {
   }
 }
 
-/** Dorso propio del TCG: monograma VTD sobre anillos de señal. */
-export function dibujarDorso(ctx: CanvasRenderingContext2D, escala = 1) {
+/** Dorso propio del TCG: monograma VTD sobre anillos de señal. `reverso`: el cosmético de la tienda que lleva puesto. */
+export function dibujarDorso(ctx: CanvasRenderingContext2D, escala = 1, reverso?: string | null) {
   ctx.save();
   ctx.setTransform(escala, 0, 0, escala, 0, 0);
   ctx.clearRect(0, 0, ANCHO, ALTO);
+  const pintar = reversoPorId(reverso);
+  if (pintar) {
+    pintar(ctx);
+    ctx.restore();
+    return;
+  }
   rectRedondo(ctx, 0, 0, ANCHO, ALTO, 22);
   const oro = gradienteBorde(ctx, ["#ad6341", "#ffeaae", "#cb8859", "#fff1ba", "#b46043"]);
   ctx.fillStyle = oro;

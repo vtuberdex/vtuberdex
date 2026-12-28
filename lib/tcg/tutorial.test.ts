@@ -1,8 +1,10 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
 import { describe, expect, it } from "vitest";
 
-import { aplicarAccion, crearPartida } from "./motor";
-import { asegurarManoJugable, avanzarTutorial, PASOS_TUTORIAL, pasoTutorial } from "./tutorial";
+import { decidirAccion } from "./ia";
+import { aplicarAccion, crearPartida, defDe } from "./motor";
+import { decidirConNivel } from "./niveles-ia";
+import { arrastreDe, asegurarManoJugable, avanzarTutorial, partidaDeTutorial, PASOS_TUTORIAL, pasoTutorial } from "./tutorial";
 import type { Accion, DefCarta, Estado } from "./tipos";
 
 const B: DefCarta = {
@@ -55,6 +57,14 @@ describe("tutorial", () => {
     expect(hechos.has("terminar")).toBe(true);
   });
 
+  it("no se despide hasta que atacaste", () => {
+    const e = crearPartida({ defs: [B], mazos: [Array(40).fill("B"), Array(40).fill("B")], semilla: 1, primero: 0, reglas: { copiasMaximas: 99 } }).estado;
+    const jugando: Estado = { ...e, fase: "juego", pendiente: null, activo: 1 };
+    const hechos = new Set(PASOS_TUTORIAL.map((p) => p.id).filter((id) => id !== "atacar" && id !== "fin"));
+    expect(pasoTutorial(jugando, hechos)).toBeNull();
+    expect(pasoTutorial(jugando, new Set([...hechos, "atacar"]))?.id).toBe("fin");
+  });
+
   it("un paso que solo explica no se completa solo", () => {
     const viewers = PASOS_TUTORIAL.find((p) => p.id === "viewers");
     expect(viewers?.hecho).toBeUndefined();
@@ -95,5 +105,40 @@ describe("tutorial", () => {
     expect(pasoTutorial(e, hechos)?.id).toBe("sin_jugada");
     e = hacer(e, { tipo: "terminar_turno", jugador: 0 });
     expect(avanzarTutorial(e, hechos, "sin_jugada").has("sin_jugada")).toBe(true);
+  });
+
+  // 24 VTubers de fuerza parecida a la de verdad, más una Legendaria que no debe salir.
+  const FICHAS: DefCarta[] = Array.from({ length: 24 }, (_, i) => ({ ...B, codigo: `V${i}`, nombre: `V${i}`, coste: 1 + (i % 5), ataque: 1 + (i % 4), salud: 2 + (i % 4), defensa: i % 3 }));
+  const LEGENDARIA: DefCarta = { ...B, codigo: "L", nombre: "L", rareza: "legendaria", ataque: 9 };
+
+  it("la primera partida empieza con algo que jugar y sin Legendarias", () => {
+    for (let semilla = 1; semilla < 30; semilla++) {
+      const e = partidaDeTutorial([...FICHAS, LEGENDARIA], semilla);
+      const { mano, mazo } = e.jugadores[0];
+      expect(e.activo).toBe(0);
+      expect(mano.some((c) => defDe(e, c.def).coste <= e.reglas.viewersIniciales)).toBe(true);
+      expect([...mano, ...mazo].some((c) => c.def === "L")).toBe(false);
+    }
+  });
+
+  it("la mano enseña un arrastre que se puede hacer: primero a la mesa, luego contra el rival", () => {
+    let e = partidaDeTutorial(FICHAS, 7);
+    expect(arrastreDe(e, "jugar")).toBeNull();
+    const vistos = { jugar: 0, atacar: 0 };
+    for (let i = 0; i < 400 && e.fase !== "fin"; i++) {
+      for (const paso of ["jugar", "atacar"] as const) {
+        const a = arrastreDe(e, paso);
+        if (a) {
+          vistos[paso] += 1;
+          const accion: Accion = paso === "jugar" ? { tipo: "jugar", jugador: 0, uid: a.carta } : { tipo: "atacar", jugador: 0, uid: a.carta, ...(a.hasta ? { objetivo: a.hasta } : {}) };
+          expect(aplicarAccion(e, accion).error).toBeUndefined();
+        }
+      }
+      expect(arrastreDe(e, "viewers")).toBeNull();
+      e = hacer(e, (decidirAccion(e, 0) ?? decidirConNivel(e, 1, "facil", () => 0.9)) as Accion);
+    }
+    expect(e.fase).toBe("fin");
+    expect(vistos.jugar).toBeGreaterThan(0);
+    expect(vistos.atacar).toBeGreaterThan(0);
   });
 });

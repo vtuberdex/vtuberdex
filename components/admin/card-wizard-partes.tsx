@@ -376,6 +376,8 @@ const PINTOR_DE_PASO: Record<StepId, (p: PropsDePaso) => ReactNode> = {
         onUpdated={p.setDetail}
         encuadre={p.form.artFrame}
         onEncuadre={(e) => p.set("artFrame", e)}
+        ilustrador={p.form.illustrator}
+        onIlustrador={(i) => p.set("illustrator", i)}
       />
     ) : null,
   colores: (p) => (

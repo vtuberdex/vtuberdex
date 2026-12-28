@@ -50,6 +50,7 @@ import {
   sheetMatrix,
   staticCardMatrix,
 } from "@/components/card-binder-matrices";
+import { anotarEspera, seAbrioEnElCatalogo } from "@/lib/anotar-espera";
 import { ShaderWarmup } from "@/components/shader-warmup";
 import type { Flip, Focus } from "@/components/card-binder";
 
@@ -86,6 +87,17 @@ interface BinderFrame {
  * (`frame.sheet`), sin papel que las acompañe. Las fundas (un contorno redondeado exterior
  * pintado en la hoja) se retiraron por ser un segundo marco detrás de la carta.
  */
+
+let anotado = false;
+/** La primera carta que se dibuja: lo que de verdad esperó quien abrió el catálogo. Corre en cada cuadro: solo la primera vez hace algo. */
+function anotarCartasVisibles(): void {
+  if (!anotado) {
+    anotado = true;
+    if (seAbrioEnElCatalogo()) {
+      anotarEspera("cartas", 0);
+    }
+  }
+}
 
 interface BinderCardProps {
   placement: Placement<VtuberCard>;
@@ -159,6 +171,7 @@ function BinderCard({
     // Una carta oculta no se dibuja: actualizar sus uniforms en cada frame es trabajo perdido.
     // Al volver a ser visible se actualiza ese mismo frame, antes de pintarse.
     if (visible) {
+      anotarCartasVisibles();
       mats.tick(frame.time, frame.pointer, { x: frame.book.x, y: tiltY });
     }
   });

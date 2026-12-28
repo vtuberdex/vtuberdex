@@ -120,6 +120,14 @@ const encuadreSchema = z
   })
   .nullable();
 
+/** Quién hizo la ilustración: otra ficha (por id) o un nombre suelto. `strictObject`: los dos a la vez es un 400. */
+const illustratorSchema = z
+  .union([
+    z.strictObject({ vtuberId: z.number().int().positive() }),
+    z.strictObject({ name: z.string().trim().min(1).max(80) }),
+  ])
+  .nullable();
+
 export const vtuberUpdateSchema = z.object({
   name: z.string().trim().min(1).max(160).optional(),
   /** La URL de la ficha (`/v/<slug>`). Se normaliza a ASCII minúscula con guiones al guardar. */
@@ -169,6 +177,8 @@ export const vtuberUpdateSchema = z.object({
   premium: premiumSchema.optional(),
   /** Encuadre del dibujo en la carta (`shared/encuadre.mjs`); `null` = como siempre. */
   artFrame: encuadreSchema.optional(),
+  /** Ilustrador: `{ vtuberId }` (ficha de la dex) o `{ name }` (texto libre); `null` = sin crédito. */
+  illustrator: illustratorSchema.optional(),
 });
 
 /** Crear una ficha: lo mismo que editarla, pero el nombre es obligatorio. */

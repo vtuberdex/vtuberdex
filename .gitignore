@@ -84,3 +84,6 @@ tsconfig.tsbuildinfo
 
 # Config local de Claude Code
 .claude/
+
+# Registro de errores que lee `scripts/vigilar.mjs`; aparece al correr `next start` en local.
+data/errores-web.jsonl*

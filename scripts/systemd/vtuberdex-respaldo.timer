@@ -1,0 +1,10 @@
+[Unit]
+Description=VTuberDex: respaldo de la base cada 6 horas
+
+[Timer]
+OnCalendar=*-*-* 03,09,15,21:30:00
+# Si la VPS estaba apagada a la hora, se hace al encender.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

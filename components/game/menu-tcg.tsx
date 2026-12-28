@@ -8,34 +8,59 @@
  * validarlo todo). `?sala=CÓDIGO` en la URL abre el menú con el código puesto.
  */
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import { cartasDeApoyo, type ApoyoTcg, type FichaTcg } from "@/lib/tcg/cartas";
-import { problemaDeColeccion } from "@/lib/tcg/coleccion";
+import { problemaDeColeccion, type Coleccion } from "@/lib/tcg/coleccion";
 import { mazoDesdeGuardado, problemasDelMazo, totalDe, type MazoGuardado } from "@/lib/tcg/mazo-guardado";
 import { fetchConSesion } from "@/lib/sesion-cliente";
+import { NIVELES_IA, type NivelIa } from "@/lib/tcg/niveles-ia";
 import { REGLAS_POR_DEFECTO } from "@/lib/tcg/reglas";
+import type { Logro } from "@/lib/tcg/misiones";
+import { DIVISIONES, FANS, mesDe, nivelDeDivision } from "@/lib/tcg/temporadas";
+import { CLAVE_TUTORIAL } from "@/lib/tcg/tutorial";
 import type { DefCarta } from "@/lib/tcg/tipos";
 
-import { pedirCuenta, useCuentaTcg } from "./cuenta-tcg";
+import { adelantarMesa } from "./adelantar-mesa";
+import { CLAVE_SALA, pedirCuenta, useCuentaTcg } from "./cuenta-tcg";
+import { AccesoCopa } from "./copa-tcg";
+import { DestacadaTcg } from "./destacada-tcg";
+import { EventosTcg } from "./eventos-tcg";
+import { AccesoDraft } from "./draft-tcg";
 import { Partida, type MazoPropio, type Online } from "./juego-tcg";
+import { AvisoDeGuerra, GuerraTcg } from "./guerra-tcg";
+import { CartelJefe } from "./jefe-tcg";
 import { MetasTcg } from "./metas-tcg";
+import { AccesoTienda } from "./tienda-tcg";
 
-type Modo = { tipo: "menu" } | { tipo: "ia"; mazo: MazoPropio | null; clave: number } | { tipo: "online"; online: Online };
+type Modo = { tipo: "menu" } | { tipo: "aprender" } | { tipo: "ia"; mazo: MazoPropio | null; clave: number; nivel: NivelIa; rapida: boolean } | { tipo: "online"; online: Online };
 
-const CLAVE_SALA = "vtd-tcg-sala";
+const CLAVE_NIVEL = "tcg-nivel";
+const CLAVE_RAPIDA = "tcg-rapida";
+
+/** Los VTubers que hacen falta para los mazos de la primera partida (`partidaDeTutorial`). */
+const FICHAS_PARA_APRENDER = 14;
+
+/** Avisa que terminó la primera partida; a un invitado, o si falla la red, no le llega ningún sobre. */
+async function cobrarTutorial(): Promise<Logro[]> {
+  const r = await pedirCuenta<{ nuevo: boolean }>("POST", "/api/game/tutorial").catch(() => null);
+  return r?.nuevo ? [{ tipo: "sobre", texto: "Tu primera partida" }] : [];
+}
 
 async function cargarMazoPropio(m: MazoGuardado, apoyos: DefCarta[]): Promise<MazoPropio> {
-  const { fichas } = await pedirCuenta<{ fichas: FichaTcg[] }>("GET", "/api/game/coleccion");
+  const { fichas, coleccion } = await pedirCuenta<{ fichas: FichaTcg[]; coleccion: Coleccion }>("GET", "/api/game/coleccion");
   const problemas = problemasDelMazo(m, REGLAS_POR_DEFECTO, apoyos, fichas);
   if (problemas.length) {
     throw new Error(`${problemas[0]} Corrígelo en el constructor.`);
   }
-  const { defs, codigos, insignia } = mazoDesdeGuardado(m, fichas, apoyos);
-  return insignia ? { defs, codigos, insignia } : { defs, codigos };
+  return mazoDesdeGuardado(m, fichas, apoyos, coleccion.mejoradas);
 }
 
-async function postJson(url: string, cuerpo: unknown): Promise<{ codigo: string; token: string }> {
+/** Cambiarla monta la partida de nuevo. */
+const claveNueva = () => Date.now();
+
+export async function postJson(url: string, cuerpo: unknown): Promise<{ codigo: string; token: string }> {
   const r = await fetchConSesion(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(cuerpo) });
   const datos = (await r.json().catch(() => ({}))) as { codigo?: string; token?: string; detail?: string };
   if (!r.ok || !datos.codigo || !datos.token) {
@@ -55,14 +80,36 @@ export function JuegoTcg({
   apoyo?: ApoyoTcg;
 }) {
   const apoyos = useMemo(() => cartasDeApoyo(apoyo), [apoyo]);
+  const router = useRouter();
   const [modo, setModo] = useState<Modo>({ tipo: "menu" });
   const cuentaTcg = useCuentaTcg();
-  const { cuenta, coleccion, sobres, progreso, refrescar } = cuentaTcg;
+  const { cuenta, coleccion, sobres, fragmentos, progreso, temporada, cierre, titulos, jefe, guerra, finDeGuerra, draft, copa, destacada, eventos, refrescar } = cuentaTcg;
   // Lo que un invitado tenga guardado en el navegador no se juega: solo cuentan las cartas de una colección.
   const mazo = cuenta ? (cuentaTcg.abierto?.mazo ?? null) : null;
   const [codigo, setCodigo] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => adelantarMesa(), []);
+
+  const [nivel, setNivel] = useState<NivelIa>("normal");
+  const [rapida, setRapida] = useState(false);
+  const [yaAprendio, setYaAprendio] = useState(true);
+  useEffect(() => {
+    // Quien no ha jugado nunca empieza en Fácil; después manda lo último que eligió.
+    const guardado = NIVELES_IA.find((n) => n.id === localStorage.getItem(CLAVE_NIVEL))?.id;
+    setNivel(guardado ?? (localStorage.getItem(CLAVE_TUTORIAL) ? "normal" : "facil"));
+    setRapida(localStorage.getItem(CLAVE_RAPIDA) === "si");
+  }, []);
+  useEffect(() => {
+    if (modo.tipo === "menu") {
+      setYaAprendio(localStorage.getItem(CLAVE_TUTORIAL) !== null);
+    }
+  }, [modo]);
+  const elegirNivel = (n: NivelIa) => {
+    localStorage.setItem(CLAVE_NIVEL, n);
+    setNivel(n);
+  };
 
   useEffect(() => {
     const sala = new URLSearchParams(window.location.search).get("sala");
@@ -114,11 +161,84 @@ export function JuegoTcg({
     }
   };
 
+  const jugarContraIa = async (n: NivelIa, conRapida: boolean) => {
+    // Un invitado juega en su navegador: no tiene dónde guardar premios.
+    if (cuenta) {
+      entrarOnline({ ...(await postJson("/api/game/ia", { mazo: mazoListo, nivel: n, rapida: conRapida })), azar: true, ia: { nivel: n, rapida: conRapida } });
+      return;
+    }
+    const propio = mazoListo ? await cargarMazoPropio(mazoListo, apoyos) : null;
+    setModo({ tipo: "ia", mazo: propio, clave: claveNueva(), nivel: n, rapida: conRapida });
+  };
+  const retarAlJefe = async (carta: DefCarta) =>
+    entrarOnline({ ...(await postJson("/api/game/ia", { mazo: mazoListo, jefe: true })), azar: true, ia: { nivel: "dificil", rapida: false, jefe: carta } });
+  /** El botón de subir de nivel tras ganarle, si queda uno más difícil. */
+  const subirDesde = (n: NivelIa, empezar: (nivel: NivelIa) => void) => {
+    const siguiente = NIVELES_IA[NIVELES_IA.findIndex((x) => x.id === n) + 1];
+    return (
+      siguiente && {
+        texto: `Probar en ${siguiente.nombre}`,
+        hacer: () => {
+          elegirNivel(siguiente.id);
+          empezar(siguiente.id);
+        },
+      }
+    );
+  };
+
+  const buscarDuelo = () => accion(async () => entrarOnline({ ...(await postJson("/api/game/duelo", { mazo: mazoListo })), azar: true }));
+
+  if (modo.tipo === "aprender") {
+    const duelo = bloqueado
+      ? undefined
+      : {
+          texto: "Duelo Aleatorio",
+          hacer: () => {
+            salir();
+            void buscarDuelo();
+          },
+        };
+    return <Partida fichas={fichas} apoyos={apoyos} mazoPropio={null} online={null} alSalir={salir} jugador={cuenta?.nombre} mesaPropia={cuentaTcg.mesa} nivel="facil" subir={duelo} aprender={cobrarTutorial} />;
+  }
   if (modo.tipo === "ia") {
-    return <Partida key={modo.clave} fichas={fichas} apoyos={apoyos} mazoPropio={modo.mazo} online={null} alSalir={salir} />;
+    const subir = subirDesde(modo.nivel, (n) => setModo({ ...modo, nivel: n, clave: claveNueva() }));
+    return <Partida key={modo.clave} fichas={fichas} apoyos={apoyos} mazoPropio={modo.mazo} online={null} alSalir={salir} jugador={cuenta?.nombre} mesaPropia={cuentaTcg.mesa} nivel={modo.nivel} subir={subir} rapida={modo.rapida} />;
   }
   if (modo.tipo === "online") {
-    return <Partida key={modo.online.codigo} fichas={[]} mazoPropio={null} online={modo.online} alSalir={salir} />;
+    const contraIa = modo.online.ia;
+    const volverA = (texto: string, ruta: string) => ({
+      texto,
+      hacer: () => {
+        sessionStorage.removeItem(CLAVE_SALA);
+        router.push(ruta);
+      },
+    });
+    const otra = (n: NivelIa) => {
+      if (ocupado) {
+        return;
+      }
+      void accion(async () => {
+        try {
+          await (contraIa?.jefe ? retarAlJefe(contraIa.jefe) : jugarContraIa(n, contraIa?.rapida ?? false));
+        } catch (e) {
+          // El mazo cambió, la sesión terminó…: el motivo se lee en el menú.
+          salir();
+          throw e;
+        }
+      });
+    };
+    return (
+      <Partida
+        key={modo.online.codigo}
+        fichas={[]}
+        mazoPropio={null}
+        online={modo.online}
+        alSalir={salir}
+        jugador={cuenta?.nombre}
+        mesaPropia={cuentaTcg.mesa}
+        {...(modo.online.copa ? { subir: volverA("Ver el cuadro", "/game/copa") } : contraIa?.draft ? { subir: volverA("Volver al draft", "/game/draft") } : contraIa ? { otra: () => otra(contraIa.nivel), subir: contraIa.jefe ? undefined : subirDesde(contraIa.nivel, otra) } : {})}
+      />
+    );
   }
 
   return (
@@ -166,16 +286,29 @@ export function JuegoTcg({
             </p>
           ) : null}
 
-          {esperaS ? (
+          {esperaS && !cuenta ? (
             <p className="rounded-xl border border-[#ffd27a]/30 bg-[#ffd27a]/10 p-3 text-sm text-[#ffe2a6]">
               Tu red ya vio muchas fichas en poco tiempo. Vuelve en unos {Math.ceil(esperaS / 60)} minutos para jugar contra la IA.
             </p>
           ) : null}
 
+          {!cargando && fichas.length >= FICHAS_PARA_APRENDER && (cuenta ? cuentaTcg.tutorial : !yaAprendio) ? (
+            <button
+              type="button"
+              onClick={() => setModo({ tipo: "aprender" })}
+              className="flex min-h-16 items-center justify-between gap-4 rounded-2xl px-5 py-3 text-left shadow-[inset_0_0_0_1.5px_#ffd27a,0_0_30px_rgba(255,210,122,0.18)] transition hover:bg-[#ffd27a]/10 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+            >
+              <span>
+                <span className="block text-lg font-bold text-[#ffe2a6]">Tu primera partida</span>
+                <span className="block text-sm text-[#c9bdf5]">{cuenta ? "Un duelo corto para aprender, y un sobre" : "Un duelo corto para aprender"}</span>
+              </span>
+              <span className="shrink-0 rounded-full bg-[#ffd27a] px-4 py-1.5 text-sm font-bold text-[#120b24]">Empezar</span>
+            </button>
+          ) : null}
           <button
             type="button"
             disabled={bloqueado}
-            onClick={() => void accion(async () => entrarOnline({ ...(await postJson("/api/game/duelo", { mazo: mazoListo })), azar: true }))}
+            onClick={() => void buscarDuelo()}
             className="group relative flex min-h-20 flex-col items-center justify-center overflow-hidden rounded-2xl bg-[radial-gradient(circle_at_30%_20%,#b8ffeb,#4ff0c8_45%,#1a9e82)] text-[#120b24] shadow-[0_0_40px_rgba(79,240,200,0.35)] transition hover:-translate-y-0.5 hover:shadow-[0_0_56px_rgba(79,240,200,0.55)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white disabled:opacity-50"
           >
             <span className="text-xl font-bold">{ocupado ? "Preparando la mesa…" : "Duelo Aleatorio"}</span>
@@ -184,16 +317,67 @@ export function JuegoTcg({
           <button
             type="button"
             disabled={bloqueado || (!mazoListo && fichas.length < 4)}
-            onClick={() =>
-              void accion(async () => {
-                const propio = mazoListo ? await cargarMazoPropio(mazoListo, apoyos) : null;
-                setModo({ tipo: "ia", mazo: propio, clave: Date.now() });
-              })
-            }
-            className="min-h-12 rounded-full font-semibold text-[#4ff0c8] shadow-[inset_0_0_0_1.5px_rgba(79,240,200,0.6)] hover:bg-[#4ff0c8]/10 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white disabled:opacity-50"
+            onClick={() => void accion(() => jugarContraIa(nivel, rapida))}
+            className="min-h-14 rounded-full font-semibold text-[#4ff0c8] shadow-[inset_0_0_0_1.5px_rgba(79,240,200,0.6)] hover:bg-[#4ff0c8]/10 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white disabled:opacity-50"
           >
             Jugar contra la IA
+            {cuenta ? (
+              <span className="block text-sm font-normal text-[#c9bdf5]">
+                {nivel === "facil" ? `Si ganas, ${FANS.facil} fans` : `Si ganas, un sobre y ${nivel === "normal" ? FANS.ia : FANS.dificil} fans`}
+              </span>
+            ) : null}
           </button>
+          <div className="-mt-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-1 text-sm">
+            <div role="group" aria-label="Nivel de la IA" className="flex rounded-full shadow-[inset_0_0_0_1px_rgba(201,189,245,0.25)]">
+              {NIVELES_IA.map((n) => (
+                <button
+                  key={n.id}
+                  type="button"
+                  aria-pressed={nivel === n.id}
+                  onClick={() => elegirNivel(n.id)}
+                  className="min-h-10 rounded-full px-4 text-[#c9bdf5] transition hover:text-white focus-visible:outline-2 focus-visible:outline-white aria-pressed:bg-[#4ff0c8] aria-pressed:font-bold aria-pressed:text-[#120b24]"
+                >
+                  {n.nombre}
+                </button>
+              ))}
+            </div>
+            <label className="flex min-h-10 cursor-pointer items-center gap-2" title="20 PV y 3 Viewers de inicio">
+              <input
+                type="checkbox"
+                checked={rapida}
+                onChange={(e) => {
+                  localStorage.setItem(CLAVE_RAPIDA, e.target.checked ? "si" : "no");
+                  setRapida(e.target.checked);
+                }}
+                className="h-5 w-5 accent-[#4ff0c8]"
+              />
+              Partida rápida
+            </label>
+          </div>
+          {jefe ? <CartelJefe jefe={jefe} bloqueado={bloqueado} retar={() => void accion(() => retarAlJefe(jefe.carta))} /> : null}
+          {copa ? <AccesoCopa copa={copa} /> : null}
+          {draft ? <AccesoDraft draft={draft} /> : null}
+          {guerra ? <GuerraTcg inicial={guerra} /> : null}
+
+          {destacada ? <DestacadaTcg carta={destacada} copias={coleccion?.vtubers[destacada.slug ?? ""] ?? 0} /> : null}
+          {eventos.length ? <EventosTcg cartas={eventos} tengo={coleccion?.apoyo ?? {}} /> : null}
+
+          {finDeGuerra ? <AvisoDeGuerra fin={finDeGuerra} /> : null}
+          {cierre ? (
+            <p role="status" className="rounded-2xl p-4 text-center font-semibold text-[#fff1c4] shadow-[inset_0_0_0_1.5px_#ffd27a]">
+              Cerraste {mesDe(cierre.temporada)} en {cierre.division}: te llevas {cierre.sobres === 1 ? "1 sobre" : `${cierre.sobres} sobres`}.
+            </p>
+          ) : null}
+
+          {titulos.length ? (
+            <Link
+              href="/game/perfil"
+              className="rounded-2xl bg-[linear-gradient(100deg,#ff5c8a,#8d5be0)] p-4 text-center font-semibold text-white shadow-[0_0_30px_rgba(255,92,138,0.35)] transition hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+            >
+              {titulos.length === 1 ? `Conseguiste el título «${titulos[0].titulo}»` : `Conseguiste ${titulos.length} títulos nuevos`}
+              {titulos.some((t) => t.sobre) ? ", con sobre" : ""}. Elige cuál llevar.
+            </Link>
+          ) : null}
 
           {cuenta && sobres.length ? (
             <Link
@@ -202,6 +386,12 @@ export function JuegoTcg({
             >
               <span>{sobres.length === 1 ? "Tienes 1 sobre por abrir" : `Tienes ${sobres.length} sobres por abrir`}</span>
               <span className="rounded-full bg-[#120b24] px-4 py-1.5 text-sm text-[#ffd27a]">Abrir</span>
+            </Link>
+          ) : null}
+          {fragmentos ? <AccesoTienda fragmentos={fragmentos} /> : null}
+          {cuenta ? (
+            <Link href="/game/sobres?codigo=" className="text-center text-sm text-[#c9bdf5] underline underline-offset-4 hover:text-white">
+              ¿Te dieron un código en un directo? Canjéalo
             </Link>
           ) : null}
 
@@ -245,6 +435,15 @@ export function JuegoTcg({
                 <span className="font-normal text-[#c9bdf5]">{Object.keys(coleccion.vtubers).length + Object.keys(coleccion.apoyo).length} cartas distintas</span>
               </Link>
             ) : null}
+            <Link
+              href="/game/clasificacion"
+              className={`flex min-h-11 items-center justify-between text-sm font-semibold hover:text-[#4ff0c8] ${coleccion ? "" : "mt-3 border-t border-[#c9bdf5]/15 pt-3"}`}
+            >
+              Clasificación
+              <span className="font-normal text-[#c9bdf5]">
+                {temporada?.puesto ? `${DIVISIONES[nivelDeDivision(temporada.fans)].nombre}, vas ${temporada.puesto}.º` : "Temporada de este mes"}
+              </span>
+            </Link>
           </section>
 
           <section className="flex flex-col gap-3 rounded-2xl bg-[#24163f]/80 p-4 shadow-[inset_0_0_0_1px_rgba(201,189,245,0.14)] backdrop-blur">
@@ -255,10 +454,10 @@ export function JuegoTcg({
             <button
               type="button"
               disabled={bloqueado}
-              onClick={() => void accion(async () => entrarOnline(await postJson("/api/game/salas", { mazo: mazoListo })))}
+              onClick={() => void accion(async () => entrarOnline(await postJson("/api/game/salas", { mazo: mazoListo, rapida })))}
               className="min-h-11 rounded-full font-semibold text-[#ff8fb0] shadow-[inset_0_0_0_1.5px_rgba(255,92,138,0.6)] hover:bg-[#ff5c8a]/10 disabled:opacity-50"
             >
-              Crear sala
+              {rapida ? "Retar con un enlace (partida rápida)" : "Retar con un enlace"}
             </button>
             <form
               className="flex gap-2"

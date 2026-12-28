@@ -6,12 +6,17 @@ import { useEffect, useState, type CSSProperties, type PointerEvent } from "reac
 
 import type { PerfilTcg as Perfil } from "@/app/game/_servidor/perfil";
 import type { Resultado } from "@/lib/tcg/maestria";
+import { tituloDe } from "@/lib/tcg/logros";
+import { DIVISIONES, mesDe, nivelDeDivision, nombreDeTemporada } from "@/lib/tcg/temporadas";
 import type { DefCarta } from "@/lib/tcg/tipos";
+import { cosmeticoPorId, type Cosmetico, type TipoDeCosmetico } from "@/shared/tcg-cosmeticos.mjs";
 
 import { CartaAmpliada } from "./carta-ampliada";
 import { type ErrorDeCuenta, pedirCuenta } from "./cuenta-tcg";
 import { Estrellas } from "./estrellas";
-import { MiniCarta } from "./mini-carta";
+import { LogrosTcg } from "./logros-tcg";
+import { ConMarco } from "./marco-tcg";
+import { Dorso, FondoDeTablero, MiniCarta } from "./mini-carta";
 import { SinCuenta } from "./sin-cuenta";
 import "./perfil-tcg.css";
 
@@ -65,6 +70,24 @@ function Marca({ perfil: { victorias, derrotas, empates, rachas, ultimas } }: { 
   );
 }
 
+function Temporada({ perfil: { temporada, medallas } }: { perfil: Perfil }) {
+  const d = DIVISIONES[nivelDeDivision(temporada.fans)];
+  return (
+    <p className="prf-temporada">
+      {temporada.puesto ? (
+        <Link href="/game/clasificacion">
+          <strong style={{ color: d.color }}>{d.nombre}</strong> {temporada.puesto}.º en {mesDe(temporada.temporada)}, {n(temporada.fans, "fan", "fans")}
+        </Link>
+      ) : null}
+      {medallas.map((m) => (
+        <span key={m.temporada} data-puesto={m.puesto}>
+          {m.puesto}.º de {nombreDeTemporada(m.temporada)}
+        </span>
+      ))}
+    </p>
+  );
+}
+
 function CartaPropia({ c }: { c: Perfil["propias"][number] }) {
   if (!c.jugadores) {
     return <p className="prf-vacio">Todavía no la tiene nadie más. Sale en los sobres, como las demás.</p>;
@@ -87,12 +110,68 @@ function CartaPropia({ c }: { c: Perfil["propias"][number] }) {
   );
 }
 
+/** Los cosméticos que compró, para ponérselos y quitárselos. Solo los ve su dueño. */
+function DeLaTienda({ perfil: { titulo, marco, tienda }, ponerse }: { perfil: Perfil; ponerse: Ponerse }) {
+  const suyos = (tienda?.cosmeticos ?? []).map(cosmeticoPorId).filter((c) => c !== null);
+  if (!tienda || !suyos.length) {
+    return null;
+  }
+  const puesto = { titulo, marco, reverso: tienda.reverso, tablero: tienda.tablero };
+  const cambio = ({ tipo, id }: Cosmetico, valor: string | null): Partial<Perfil> => (tipo === "titulo" || tipo === "marco" ? { [tipo]: valor } : { tienda: { ...tienda, [tipo]: valor && id } });
+  return (
+    <section className="prf-marcos">
+      <h2>De la tienda</h2>
+      <p>
+        Toca uno para ponértelo o quitártelo. Hay más en la <Link href="/game/tienda">tienda</Link>.
+      </p>
+      <ul>
+        {suyos.map((c) => {
+          const lleva = puesto[c.tipo] === c.id;
+          const valor = lleva ? null : c.id;
+          return (
+            <li key={c.id}>
+              <button type="button" aria-pressed={lleva} onClick={() => ponerse(cambio(c, valor), { [c.tipo]: valor })}>
+                <span className="prf-pieza" data-tipo={c.tipo}>
+                  {c.tipo === "marco" ? (
+                    <ConMarco marco={c.id}>
+                      <span className="prf-muestra" />
+                    </ConMarco>
+                  ) : c.tipo === "reverso" ? (
+                    <Dorso reverso={c.id} />
+                  ) : c.tipo === "tablero" ? (
+                    <FondoDeTablero tablero={c.id} />
+                  ) : (
+                    <span className="prf-titulo">{c.nombre}</span>
+                  )}
+                </span>
+                {c.tipo === "titulo" ? "Título" : c.nombre}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/** `cambio`: cómo se ve ya; `cuerpo`: lo que se pide al servidor. */
+type Ponerse = (cambio: Partial<Perfil>, cuerpo: Partial<Record<TipoDeCosmetico, string | null>>) => void;
+
 export function PerfilTcg({ slug }: { slug?: string }) {
   /** `undefined` = cargando, `null` = invitado. */
   const [datos, setDatos] = useState<Respuesta | null>();
   const [error, setError] = useState<string | null>(null);
   const [ampliada, setAmpliada] = useState<DefCarta | null>(null);
   const [copiado, setCopiado] = useState(false);
+  /** Se ve puesto al momento; si el servidor dice que no, vuelve a lo de antes. */
+  const ponerse: Ponerse = (cambio, cuerpo) => {
+    const antes = datos;
+    setDatos((d) => d && { ...d, perfil: { ...d.perfil, ...cambio } });
+    pedirCuenta("POST", "/api/game/perfil", cuerpo).catch((e: ErrorDeCuenta) => {
+      setDatos(antes);
+      setError(e.message);
+    });
+  };
 
   useEffect(() => {
     let vivo = true;
@@ -113,6 +192,7 @@ export function PerfilTcg({ slug }: { slug?: string }) {
     return <SinCuenta titulo="Perfil de jugador" />;
   }
   const perfil = datos?.perfil;
+  const titulo = tituloDe(perfil?.titulo);
   const copiar = async () => {
     await navigator.clipboard.writeText(`${window.location.origin}/game/perfil/${datos?.slug}`).then(
       () => setCopiado(true),
@@ -129,17 +209,24 @@ export function PerfilTcg({ slug }: { slug?: string }) {
           </button>
         ) : null}
       </header>
-      {error ? <p role="alert">{error}</p> : !perfil ? <p role="status">Buscando el perfil…</p> : null}
+      {error ? <p role="alert">{error}</p> : null}
+      {!error && !perfil ? <p role="status">Buscando el perfil…</p> : null}
       {datos && perfil ? (
         <>
           <section className="prf-portada">
             {perfil.propias[0] ? (
               <div className="prf-foco">
-                <Carta def={perfil.propias[0].carta} ver={setAmpliada} />
+                <ConMarco marco={perfil.marco}>
+                  <Carta def={perfil.propias[0].carta} ver={setAmpliada} />
+                </ConMarco>
               </div>
             ) : null}
             <div className="prf-resumen">
-              <h1>{datos.nombre}</h1>
+              <div>
+                <h1>{datos.nombre}</h1>
+                {titulo ? <p className="prf-titulo">{titulo}</p> : null}
+              </div>
+              <Temporada perfil={perfil} />
               <Marca perfil={perfil} />
               {perfil.propias[0] ? (
                 <>
@@ -159,6 +246,42 @@ export function PerfilTcg({ slug }: { slug?: string }) {
               </div>
             </section>
           ))}
+
+          <LogrosTcg logros={perfil.logros} puesto={perfil.titulo} llevar={datos.propio ? (titulo) => ponerse({ titulo }, { titulo }) : undefined} />
+
+          <DeLaTienda perfil={perfil} ponerse={ponerse} />
+
+          {perfil.marcos.length ? (
+            <section className="prf-marcos">
+              <h2>Marcos ganados</h2>
+              <p>{datos.propio ? "De las guerras de facciones que ganaste. Toca uno para ponérselo a tu carta." : "De las guerras de facciones que ganó."}</p>
+              <ul>
+                {perfil.marcos.map((f) => {
+                  const puesto = typeof perfil.marco === "object" && f.slug === perfil.marco?.slug;
+                  const muestra = (
+                    <ConMarco marco={f}>
+                      <span className="prf-muestra" />
+                    </ConMarco>
+                  );
+                  return (
+                    <li key={f.slug}>
+                      {datos.propio ? (
+                        <button type="button" aria-pressed={puesto} onClick={() => ponerse({ marco: puesto ? null : f }, { marco: puesto ? null : f.slug })}>
+                          {muestra}
+                          {f.nombre}
+                        </button>
+                      ) : (
+                        <div>
+                          {muestra}
+                          {f.nombre}
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ) : null}
 
           {perfil.cartas.length ? (
             <section className="prf-maestria">

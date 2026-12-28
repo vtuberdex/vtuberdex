@@ -1,0 +1,15 @@
+[Unit]
+Description=VTuberDex: respaldo de la base, restaurado y comprobado
+
+[Service]
+Type=oneshot
+User=madkoding
+Environment=HOME=/home/madkoding
+# VTD_RESPALDO_REMOTO (opcional): remoto cifrado de rclone para la copia de fuera. Ver docs/operacion.md.
+EnvironmentFile=-/etc/vtuberdex-vigia.env
+ExecStart=/opt/node-v22.23.3/bin/node --no-warnings /home/madkoding/.local/share/vtuberdex-auto/web/scripts/respaldo-db.mjs
+# Las copias llevan correos y nombres civiles.
+UMask=0077
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=1h

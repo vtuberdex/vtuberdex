@@ -635,6 +635,27 @@ function fechasAlCambiar(actual, premium, ahora) {
   };
 }
 
+/**
+ * Las dos columnas del ilustrador a partir del parche: una ficha existente O un nombre suelto, nunca ambos.
+ * Escribir siempre las dos es lo que impide que quede el nombre viejo debajo de un enlace nuevo.
+ */
+function columnasDeIlustrador(db, ilustrador) {
+  if (ilustrador === null) {
+    return [null, null];
+  }
+  if (ilustrador.vtuberId === undefined) {
+    return [null, ilustrador.name];
+  }
+  if (!db.prepare("SELECT 1 FROM vtuber WHERE id = ?").get(ilustrador.vtuberId)) {
+    throw new MutationError(
+      422,
+      "ilustrador_desconocido",
+      `no existe la ficha del ilustrador (${ilustrador.vtuberId})`,
+    );
+  }
+  return [ilustrador.vtuberId, null];
+}
+
 const COLUMNAS = {
   name: "name",
   phrase: "phrase",
@@ -684,6 +705,10 @@ export function aplicarParche(db, id, patch) {
     }
     sets.push("art_frame = ?");
     args.push(textoDeEncuadre(r.encuadre));
+  }
+  if (patch.illustrator !== undefined) {
+    sets.push("illustrator_id = ?", "illustrator_name = ?");
+    args.push(...columnasDeIlustrador(db, patch.illustrator));
   }
   if (patch.name !== undefined) {
     // El slug NO sigue al nombre: la URL es una decisión propia (campo `slug`). Antes cada cambio

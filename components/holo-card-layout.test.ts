@@ -107,7 +107,7 @@ describe("layout del canvas del libro", () => {
     // La escena se monta DENTRO de la superficie de gestos del libro, que es la raíz posicionada.
     expect(fuenteLibro).toContain("<BinderLienzo");
     // La raíz que lo contiene es la superficie de gestos, posicionada.
-    expect(fuenteLibro).toMatch(/className="relative mx-auto select-none"/);
+    expect(fuenteLibro).toMatch(/className="caja-libro relative mx-auto select-none"/);
   });
 
   it("el canvas del libro no se declara con tamaño propio", () => {

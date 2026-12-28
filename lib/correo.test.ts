@@ -45,6 +45,15 @@ describe("correos de solicitud", () => {
     }
   });
 
+  test("el aviso «sin ficha» solo invita a responder si alguien va a leer la respuesta", () => {
+    const sin = correoSinFicha({ tipo: "baja" }, env);
+    expect(sin.texto + sin.html).not.toMatch(/responde a este correo/i);
+    const con = correoSinFicha({ tipo: "baja" }, { VTUBERDEX_MAIL_REPLY_TO: "ayuda@example.com" } as never);
+    expect(sin.html).not.toContain("undefined");
+    expect(con.texto).toMatch(/responde a este correo/i);
+    expect(con.texto + con.html).not.toMatch(/no respondas/i);
+  });
+
   test("la inscripción y los cambios llevan el código en claro para pegarlo en el formulario; la baja también", () => {
     for (const tipo of ["inscripcion", "modificacion", "baja"] as const) {
       expect(correoDeSolicitud({ tipo, token }, env).texto).toMatch(

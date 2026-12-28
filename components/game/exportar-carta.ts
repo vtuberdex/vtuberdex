@@ -48,7 +48,7 @@ export async function lienzoDeCarta(def: DefCarta, escala = ESCALA_PNG): Promise
   return lienzo;
 }
 
-function aBlob(lienzo: HTMLCanvasElement): Promise<Blob> {
+export function aBlob(lienzo: HTMLCanvasElement): Promise<Blob> {
   return new Promise((resolver, rechazar) => {
     try {
       lienzo.toBlob((b) => (b ? resolver(b) : rechazar(new Error("No se pudo generar el PNG."))), "image/png");
@@ -59,16 +59,19 @@ function aBlob(lienzo: HTMLCanvasElement): Promise<Blob> {
   });
 }
 
-/** Pinta la carta en alta resolución y la baja como PNG. */
-export async function descargarCartaPng(def: DefCarta): Promise<void> {
-  const blob = await aBlob(await lienzoDeCarta(def));
+export function descargar(blob: Blob, nombre: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = nombreDeArchivo(def);
+  a.download = nombre;
   document.body.appendChild(a);
   a.click();
   a.remove();
   // Safari necesita que el enlace siga vivo un instante después del clic.
   setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+/** Pinta la carta en alta resolución y la baja como PNG. */
+export async function descargarCartaPng(def: DefCarta): Promise<void> {
+  descargar(await aBlob(await lienzoDeCarta(def)), nombreDeArchivo(def));
 }

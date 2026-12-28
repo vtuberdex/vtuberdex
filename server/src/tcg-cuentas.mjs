@@ -160,3 +160,25 @@ export async function mazosAjenosCon(ejecutor, { slug, cuenta }) {
   );
   return Number(rows[0].n);
 }
+
+/** Ids de las fichas de todas las cuentas, la primera de cada una delante. */
+export async function fichasPorCuenta(ejecutor) {
+  const e = await conTablas(ejecutor);
+  const { rows } = await e.execute("SELECT cuenta, vtuber_id FROM tcg_cuenta_ficha ORDER BY creado, vtuber_id");
+  const mapa = new Map();
+  for (const r of rows) {
+    const cuenta = String(r.cuenta);
+    mapa.set(cuenta, [...(mapa.get(cuenta) ?? []), Number(r.vtuber_id)]);
+  }
+  return mapa;
+}
+
+/** En cuántos mazos guardados va cada carta: `{ vtuber, carta, mazos }`, con el slug del VTuber o el código de la de apoyo. */
+export async function cartasDeMazos(ejecutor) {
+  const e = await conTablas(ejecutor);
+  const { rows } = await e.execute(
+    `SELECT 1 AS vtuber, j.key AS carta, COUNT(*) AS mazos FROM tcg_mazo, json_each(datos, '$.vtubers') j GROUP BY j.key
+     UNION ALL SELECT 0, j.key, COUNT(*) FROM tcg_mazo, json_each(datos, '$.apoyo') j GROUP BY j.key`,
+  );
+  return rows.map((r) => ({ vtuber: Number(r.vtuber) === 1, carta: String(r.carta), mazos: Number(r.mazos) }));
+}

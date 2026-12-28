@@ -4,6 +4,8 @@
  * `/game/entrar`: el correo de la ficha y el código que llega a él. El enlace del correo abre esta misma página
  * con el código en el fragmento (`#t=…`): se rellena, pero se canjea con el botón, porque muchos clientes de
  * correo abren los enlaces solos para revisarlos y gastarían el código.
+ *
+ * Las fichas sin correo entran con su canal de Twitch: el botón sale solo si el servidor tiene las credenciales.
  */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -16,13 +18,13 @@ const CAMPO =
 const BOTON =
   "min-h-12 rounded-full bg-[#4ff0c8] px-6 font-bold text-[#120b24] transition hover:bg-[#8ff6dc] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white disabled:opacity-50";
 
-export function EntrarTcg() {
+export function EntrarTcg({ conTwitch = false, aviso = null }: Readonly<{ conTwitch?: boolean; aviso?: string | null }>) {
   const router = useRouter();
   const [paso, setPaso] = useState<"correo" | "codigo">("correo");
   const [email, setEmail] = useState("");
   const [codigo, setCodigo] = useState("");
   const [ocupado, setOcupado] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(aviso);
 
   useEffect(() => {
     const t = /(?:^#|&)t=([\w-]+)/.exec(window.location.hash)?.[1];
@@ -72,6 +74,17 @@ export function EntrarTcg() {
             <button type="button" onClick={() => setPaso("codigo")} className="text-sm text-[#c9bdf5] underline hover:text-white">
               Ya tengo un código
             </button>
+            {conTwitch ? (
+              <div className="flex flex-col gap-3 border-t border-white/10 pt-4">
+                <p className="text-sm text-[#c9bdf5]">¿Tu ficha no tiene correo? Entra con el canal de Twitch que sale en ella.</p>
+                <a
+                  href="/api/game/cuenta/twitch"
+                  className="grid min-h-12 place-items-center rounded-full bg-[#9146ff] px-6 font-bold text-white transition hover:bg-[#a66bff] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+                >
+                  Entrar con Twitch
+                </a>
+              </div>
+            ) : null}
           </>
         ) : (
           <>

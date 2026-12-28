@@ -14,12 +14,16 @@ export type Conteo = {
 };
 export type Metrica = keyof Conteo;
 
-/** `slugs`: los VTubers del catálogo que bajó a la mesa, para la maestría de cada carta. */
-export type Actuacion = { conteo: Conteo; slugs: string[] };
+/**
+ * `slugs`: los VTubers del catálogo que bajó a la mesa, para la maestría de cada carta. `apoyos`: los códigos de lo
+ * demás que jugó, para el balance.
+ */
+export type Actuacion = { conteo: Conteo; slugs: string[]; apoyos: string[] };
 
 export const actuacionVacia = (): Actuacion => ({
   conteo: { cartas: 0, vtubers: 0, apoyo: 0, ataques: 0, dano: 0, hiatus: 0 },
   slugs: [],
+  apoyos: [],
 });
 
 /** La carta con ese uid, esté donde esté: al contar, el evento ya pasó y pudo cambiar de zona. */
@@ -39,12 +43,14 @@ export function contar(actuaciones: [Actuacion, Actuacion], estado: Estado, even
   const rival = (j: JugadorId) => actuaciones[j === 0 ? 1 : 0].conteo;
   for (const ev of eventos) {
     if (ev.tipo === "jugar") {
-      const { conteo, slugs } = actuaciones[ev.jugador];
+      const { conteo, slugs, apoyos } = actuaciones[ev.jugador];
       const def = definicion(estado, ev.uid);
       conteo.cartas += 1;
       conteo[def?.tipo === "vtuber" ? "vtubers" : "apoyo"] += 1;
       if (def?.tipo === "vtuber" && def.slug && !slugs.includes(def.slug)) {
         slugs.push(def.slug);
+      } else if (def && !def.slug && !apoyos.includes(def.codigo)) {
+        apoyos.push(def.codigo);
       }
     } else if (ev.tipo === "ataque") {
       actuaciones[ev.jugador].conteo.ataques += 1;

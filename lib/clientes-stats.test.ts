@@ -416,3 +416,24 @@ describe("navegador, sistema operativo y ficha", () => {
     expect(r.por_so).toEqual({ linux: 1, windows: 1 });
   });
 });
+
+describe("esperas reales (cartas del catálogo y mesa del juego)", () => {
+  it("cada espera cuenta una vez por visita, separada por dispositivo", async () => {
+    registrar(latido(1, { disp: "movil", esperas: { cartas: 6300 } }), T0);
+    registrar(latido(1, { disp: "movil", esperas: { cartas: 6300, mesa: 900 } }), T0 + MIN_ENTRE_LATIDOS_MS);
+    registrar(latido(2, { esperas: { cartas: 1200 } }), T0);
+    const [mes] = await historial({ ahora: T0, almacen: null });
+    expect(mes.esperas).toEqual({
+      "cartas-movil": { visitas: 1, mediana_s: 6.5, p75_s: 6.5 },
+      "mesa-movil": { visitas: 1, mediana_s: 1, p75_s: 1 },
+      "cartas-escritorio": { visitas: 1, mediana_s: 1.5, p75_s: 1.5 },
+    });
+  });
+
+  it("valores inventados por el cliente no crean contadores", async () => {
+    registrar(latido(3, { esperas: { cartas: "x", mesa: -5, "a|b": 1 } }), T0);
+    registrar(latido(4, { esperas: "hola" }), T0);
+    const [mes] = await historial({ ahora: T0, almacen: null });
+    expect(mes.esperas).toEqual({});
+  });
+});

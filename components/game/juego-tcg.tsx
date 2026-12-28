@@ -9,38 +9,52 @@
  * se vea cada jugada. La partida se crea en un efecto (semilla del navegador): el HTML del
  * servidor no puede depender del azar o la hidratación no coincidiría.
  */
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { armarMazo, armasLegendarias, CARTAS_DE_APOYO, cartaDeFicha, type FichaTcg } from "@/lib/tcg/cartas";
-import { decidirAccion } from "@/lib/tcg/ia";
+import { decidirConNivel, type NivelIa } from "@/lib/tcg/niveles-ia";
+import { REGLAS_RAPIDAS } from "@/lib/tcg/reglas";
 import { accionesLegales, aplicarAccion, buscarEnMesa, cartasConVod, costeEfectivo, crearPartida, defDe, eleccionActual, habilidadesDe, motivoParaNoJugar } from "@/lib/tcg/motor";
 import { explicacionesEnMesa, PALABRAS_CLAVE } from "@/lib/tcg/palabras-clave";
 import { NOMBRE_TIPO, type Accion, type DefCarta, type Estado, type Evento, type JugadorId } from "@/lib/tcg/tipos";
+import { anotarEspera } from "@/lib/anotar-espera";
 import type { Logro } from "@/lib/tcg/misiones";
 import type { Premio } from "@/lib/tcg/salas";
-import { textoPara } from "@/lib/tcg/vista";
+import { defParaDibujar, textoPara } from "@/lib/tcg/vista";
 
+import { importarMesa } from "./adelantar-mesa";
+import { EntradaJefe } from "./jefe-tcg";
 import { ALTO, ANCHO, dibujarCarta } from "./dibujar-carta";
 import { siguientePaso, ultimaJugadaRival } from "@/lib/tcg/guia";
-import { asegurarManoJugable, avanzarTutorial, CLAVE_TUTORIAL, pasoTutorial } from "@/lib/tcg/tutorial";
+import { arrastreDe, asegurarManoJugable, avanzarTutorial, CLAVE_TUTORIAL, partidaDeTutorial, pasoTutorial } from "@/lib/tcg/tutorial";
 
 import { AlertaAtaque, Aviso, BannerTurno, BotonIcono, BotonTurno, ESTILOS_HUD, GuiaJugada, ICONOS, IndicadorTurno, PanelJugador, PanelMusica, RelojTurno, TarjetaTutorial, VinetaAlarma, VinetaDano } from "./hud-tcg";
 import { FinalTcg } from "./final-tcg";
+import { protagonistas } from "./cartel";
+import { ManoGuia } from "./mano-guia";
 import { useMusica } from "./musica";
 import { SelectorEleccion } from "./selector-eleccion";
 import { imagenesDeCarta } from "./imagenes";
-import type { MesaTres } from "./mesa-3d";
+import type { MesaPropia } from "./cuenta-tcg";
+import type { MesaTres, Vestido } from "./mesa-3d";
 import { conectarSonido, detenerCierre, fijarSilencio, silenciado, sonarEventos, sonarInteraccion } from "./sonidos";
+
+/** La mesa sin WebGL: solo se baja donde la 3D no pudo abrirse. */
+const MesaPlana = dynamic(() => import("./mesa-plana").then((m) => m.MesaPlana), { ssr: false });
 
 /** localStorage: "no" si el jugador ocultó los tips (guía de jugada y tutorial). */
 const CLAVE_TIPS = "tcg-tips";
 
 /** Mazo propio ya resuelto (del constructor). */
-/** `insignia`: código de la carta insignia del mazo de Facción (requisito «Insignia»). */
-export type MazoPropio = { defs: DefCarta[]; codigos: string[]; insignia?: string };
-/** Partida online: la sala y el token de quien juega. `azar` = Duelo Aleatorio (sin código que compartir). */
-export type Online = { codigo: string; token: string; azar?: boolean };
+/** `insignia`: código de la carta insignia del mazo de Facción (requisito «Insignia»). `mejoradas`: códigos de las que mejoraste. */
+export type MazoPropio = { defs: DefCarta[]; codigos: string[]; insignia?: string; mejoradas?: string[] };
+/**
+ * Partida online: la sala y el token de quien juega. `azar` = Duelo Aleatorio (sin código que compartir); `ia` = la
+ * eligió contra la IA, que con cuenta también se juega en el servidor para que pueda dar premios (`jefe`: la carta del de esta semana; `draft`: un duelo de la serie). `copa`: uno de la Copa.
+ */
+export type Online = { codigo: string; token: string; azar?: boolean; ia?: { nivel: NivelIa; rapida: boolean; jefe?: DefCarta; draft?: true }; copa?: true };
 
 /** Respuesta de la sala (ver `lib/tcg/salas.ts`). */
 type VistaSala = {
@@ -52,6 +66,8 @@ type VistaSala = {
   rivalConectado: boolean;
   rivalUnido: boolean;
   rivalIa: boolean;
+  rival?: string;
+  reversoRival?: string;
   premio?: Premio;
   logros?: Logro[] | null;
   error?: string;
@@ -62,6 +78,20 @@ type VistaSala = {
 export class SalaPerdida extends Error {}
 
 const urlDeSala = (online: Online) => `/api/game/salas/${encodeURIComponent(online.codigo)}`;
+
+/** El menú de compartir del teléfono; donde no hay, al portapapeles. */
+async function compartirReto(codigo: string, avisar: (texto: string) => void) {
+  const url = `${window.location.origin}/game/reto/${codigo}`;
+  if (navigator.share && window.matchMedia("(pointer: coarse)").matches) {
+    // Cerrarlo sin elegir a nadie también lanza un error: no hay nada que decir.
+    await navigator.share({ title: "Te reto a un duelo", text: "Te reto a un duelo en el juego de cartas del VTuberDex.", url }).catch(() => undefined);
+    return;
+  }
+  await navigator.clipboard?.writeText(url).then(
+    () => avisar("Enlace copiado"),
+    () => avisar(url),
+  );
+}
 
 /** Avisa al servidor de que te vas. `keepalive`: la petición sobrevive aunque se cierre la página. */
 function dejarSala(online: Online) {
@@ -109,6 +139,7 @@ function partidaNueva(
   semilla: number,
   mazoPropio: MazoPropio | null,
   apoyos: DefCarta[] = CARTAS_DE_APOYO,
+  rapida = false,
 ): Estado {
   const azar = generador(semilla);
   const cartas = fichas.map(cartaDeFicha);
@@ -125,7 +156,9 @@ function partidaNueva(
     defs: [...defs.values()],
     mazos: [mazoPropio ? [...mazoPropio.codigos] : armarMazo(mias, apoyos, azar, 40, true), armarMazo(suyas, apoyos, azar, 40, true)],
     insignias: [mazoPropio?.insignia, undefined],
+    mejoradas: [mazoPropio?.mejoradas, undefined],
     semilla,
+    ...(rapida ? { reglas: REGLAS_RAPIDAS } : {}),
   }).estado;
 }
 
@@ -277,7 +310,7 @@ function cartaVisible(estado: Estado | null, uid: string | null) {
     ),
   ];
   const c = todas.find((x) => x.uid === uid);
-  return c ? { def: defDe(estado, c.def), uid: c.uid } : null;
+  return c ? { def: defParaDibujar(estado, c.def, c.uid), uid: c.uid } : null;
 }
 
 type PropsPartida = {
@@ -287,9 +320,21 @@ type PropsPartida = {
   mazoPropio: MazoPropio | null;
   online: Online | null;
   alSalir: () => void;
+  /** Contra la IA: cómo juega, y la oferta de subir de nivel tras ganarle. */
+  nivel?: NivelIa;
+  subir?: { texto: string; hacer: () => void };
+  rapida?: boolean;
+  /** En el servidor contra la IA: empezar otra igual. */
+  otra?: () => void;
+  /** La primera partida: mazos preparados, corta y explicada paso a paso. Al terminarla se avisa; devuelve qué ganó. */
+  aprender?: () => Promise<Logro[]>;
+  /** Nombre de quien juega, para la imagen de la victoria; un invitado no tiene. */
+  jugador?: string;
+  /** Los cosméticos que lleva puestos quien juega. */
+  mesaPropia?: MesaPropia | null;
 };
 
-export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPartida) {
+export function Partida({ fichas, apoyos, mazoPropio, online, alSalir, nivel = "normal", subir, rapida = false, otra, aprender, jugador, mesaPropia }: PropsPartida) {
   const [estado, setEstado] = useState<Estado | null>(null);
   const [aviso, setAvisoCrudo] = useState<string | null>(null);
   const [avisoClave, setAvisoClave] = useState(0);
@@ -307,10 +352,10 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
   const [tutorial, setTutorial] = useState<ReadonlySet<string> | null>(null);
   const tutorialMostrado = useRef<string | null>(null);
   useEffect(() => {
-    if (!online && !localStorage.getItem(CLAVE_TUTORIAL)) {
+    if (!online && (aprender || !localStorage.getItem(CLAVE_TUTORIAL))) {
       setTutorial(new Set());
     }
-  }, [online]);
+  }, [online, aprender]);
   useEffect(() => {
     if (estado) {
       setTutorial((h) => (h ? avanzarTutorial(estado, h, tutorialMostrado.current) : h));
@@ -333,14 +378,23 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
   const [golpes, setGolpes] = useState<[{ n: number; clave: number } | null, { n: number; clave: number } | null]>([null, null]);
   const [ayuda, setAyuda] = useState(false);
   const [registro, setRegistro] = useState(false);
-  const [errorWebgl, setErrorWebgl] = useState(false);
+  /** `plana`: sin WebGL se juega en 2D. `error`: no se pudo bajar la mesa. */
+  const [respaldo, setRespaldo] = useState<"plana" | "error" | null>(null);
   const contenedor = useRef<HTMLDivElement>(null);
   const mesa = useRef<MesaTres | null>(null);
+  const [reversoRival, setReversoRival] = useState<string | null>(null);
+  const vestido = useMemo<Vestido>(() => ({ tablero: mesaPropia?.tablero ?? null, reversos: [mesaPropia?.reverso ?? null, reversoRival] }), [mesaPropia, reversoRival]);
+  const vestidoRef = useRef(vestido);
+  useEffect(() => {
+    vestidoRef.current = vestido;
+    mesa.current?.vestir(vestido);
+  }, [vestido]);
   const estadoRef = useRef<Estado | null>(null);
   const eventosPendientes = useRef<Evento[]>([]);
   const version = useRef(0);
   const [rivalConectado, setRivalConectado] = useState(true);
   const [rivalIa, setRivalIa] = useState(false);
+  const [nombreRival, setNombreRival] = useState<string | null>(null);
   const [premio, setPremio] = useState<Premio>();
   const [logros, setLogros] = useState<Logro[]>([]);
   const [reloj, setReloj] = useState<{ mio: boolean; vence: number } | null>(null);
@@ -375,11 +429,12 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
     }
     detenerCierre();
     const semilla = Math.floor(Math.random() * 2 ** 31);
-    const e = partidaNueva(fichas, semilla, mazoPropio, apoyos);
+    const e = aprender ? partidaDeTutorial(fichas.map(cartaDeFicha), semilla) : partidaNueva(fichas, semilla, mazoPropio, apoyos, rapida);
     eventosPendientes.current = [];
     setGolpes([null, null]);
+    setLogros([]);
     setEstado(e);
-  }, [fichas, mazoPropio, online, apoyos]);
+  }, [fichas, mazoPropio, online, apoyos, rapida, aprender]);
 
   useEffect(() => {
     if (suficientes && !online) {
@@ -387,11 +442,27 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
     }
   }, [nueva, suficientes, online]);
 
+  // Terminar la primera partida cuenta, se gane o se pierda: quien aprende no tiene por qué ganarla.
+  const aprendio = Boolean(aprender) && estado?.fase === "fin";
+  useEffect(() => {
+    if (!aprendio || !aprender) {
+      return;
+    }
+    cerrarTutorial();
+    let vivo = true;
+    void aprender().then((l) => vivo && setLogros(l));
+    return () => {
+      vivo = false;
+    };
+  }, [aprendio, aprender, cerrarTutorial]);
+
   const premioPendiente = useRef(false);
   /** Aplica lo que respondió la sala si es más nuevo que lo que ya se ve. */
   const recibir = useCallback((v: VistaSala) => {
     setRivalConectado(v.rivalConectado);
     setRivalIa(v.rivalIa);
+    setNombreRival(v.rival ?? null);
+    setReversoRival(v.reversoRival ?? null);
     // Una respuesta vieja que llega tarde (de antes del final) no borra el premio.
     if (v.version >= version.current) {
       setPremio(v.premio);
@@ -528,7 +599,8 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
       return;
     }
     let cancelado = false;
-    import("./mesa-3d")
+    const inicio = performance.now();
+    importarMesa()
       .then(({ MesaTres }) => {
         if (cancelado || !contenedor.current) {
           return;
@@ -557,9 +629,11 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
             tomar: () => sonarInteraccion("tomar"),
             inspeccionar: setInspeccion,
           });
+          mesa.current.vestir(vestidoRef.current);
           if (estadoRef.current) {
             mesa.current.actualizar(estadoRef.current, []);
           }
+          anotarEspera("mesa", inicio);
           if (process.env.NODE_ENV !== "production") {
             // Gancho para las pruebas de navegador (Playwright): estado y posiciones en pantalla.
             (window as unknown as { __tcg?: unknown }).__tcg = {
@@ -590,11 +664,11 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
             };
           }
         } catch (error) {
-          console.error("[game] sin WebGL", error);
-          setErrorWebgl(true);
+          console.warn("[game] sin WebGL: mesa en 2D", error);
+          setRespaldo("plana");
         }
       })
-      .catch(() => setErrorWebgl(true));
+      .catch(() => !cancelado && setRespaldo("error"));
     return () => {
       cancelado = true;
       mesa.current?.destruir();
@@ -633,13 +707,13 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
       if (!actual) {
         return;
       }
-      const accion = decidirAccion(actual, 1);
+      const accion = decidirConNivel(actual, 1, nivel);
       if (accion) {
         aplicar(accion);
       }
     }, estado.fase === "mulligan" ? 300 : PAUSA_IA_MS);
     return () => clearTimeout(t);
-  }, [estado, aplicar, online]);
+  }, [estado, aplicar, online, nivel]);
 
   useEffect(() => {
     if (!aviso) {
@@ -683,6 +757,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
   if (pasoTuto) {
     tutorialMostrado.current = pasoTuto.id;
   }
+  const gesto = estado && pasoTuto && !inspeccion ? arrastreDe(estado, pasoTuto.id) : null;
   const conClipped = Boolean(bloqueo && estado?.jugadores[0].mano.some((c) => !motivoParaNoJugar(estado, 0, c.uid)));
   const vods = miTurno && estado ? cartasConVod(estado, 0).filter((c) => defDe(estado, c.def).objetivo === "ninguno") : [];
   const yo = estado?.jugadores[0];
@@ -694,10 +769,13 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
       <style>{ESTILOS_HUD}</style>
       <div ref={contenedor} className="absolute inset-0" aria-label="Mesa de juego" />
 
-      {errorWebgl ? (
+      {gesto ? <ManoGuia key={`${gesto.carta}>${gesto.hasta}`} mesa={mesa} {...gesto} /> : null}
+
+      {respaldo === "plana" && estado ? <MesaPlana estado={estado} aplicar={aplicar} inspeccionar={setInspeccion} vestido={vestido} /> : null}
+      {respaldo === "error" ? (
         <Pantalla>
-          <h1 className="text-2xl font-black">No se pudo abrir la mesa 3D</h1>
-          <p className="max-w-md text-slate-300">El juego necesita WebGL. Prueba con otro navegador o activa la aceleración por hardware.</p>
+          <h1 className="text-2xl font-black">No se pudo cargar la mesa</h1>
+          <p className="max-w-md text-slate-300">Revisa tu conexión y recarga la página.</p>
         </Pantalla>
       ) : null}
 
@@ -715,8 +793,8 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
             {online && reloj && estado.fase !== "fin" ? <RelojTurno mio={reloj.mio} vence={reloj.vence} /> : null}
             {!pasoTuto && tips && paso && paso.tipo !== "responder" && !inspeccion ? <GuiaJugada paso={paso} /> : null}
           </div>
-          {/* Arriba al centro solo lo urgente: te atacan, el tutorial y los errores. */}
-          <div className="pointer-events-none absolute left-1/2 top-[66px] z-10 flex w-max max-w-[96vw] -translate-x-1/2 flex-col items-center gap-1.5 sm:top-[76px] sm:max-w-[min(560px,56vw)] [@media(max-height:500px)]:left-auto [@media(max-height:500px)]:right-20 [@media(max-height:500px)]:top-[64px] [@media(max-height:500px)]:max-w-[56vw] [@media(max-height:500px)]:translate-x-0 [@media(max-height:500px)]:items-end">
+          {/* Arriba al centro solo lo urgente: te atacan, el tutorial (sobre la mano rival, para no tapar su mesa) y los errores. */}
+          <div className={`${pasoTuto && !bloqueo ? "xl:top-2 " : ""}pointer-events-none absolute left-1/2 top-[66px] z-10 flex w-max max-w-[96vw] -translate-x-1/2 flex-col items-center gap-1.5 sm:top-[76px] sm:max-w-[min(560px,56vw)] [@media(max-height:500px)]:left-auto [@media(max-height:500px)]:right-20 [@media(max-height:500px)]:top-[64px] [@media(max-height:500px)]:max-w-[56vw] [@media(max-height:500px)]:translate-x-0 [@media(max-height:500px)]:items-end`}>
             {bloqueo && atacante && paso?.tipo === "responder" ? (
               <AlertaAtaque
                 paso={paso}
@@ -735,7 +813,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
             {aviso ? <Aviso texto={aviso} clave={avisoClave} tono={aviso === "Enlace copiado" ? "ok" : "error"} /> : null}
           </div>
           <div className="pointer-events-none absolute left-2 top-2 origin-top-left scale-[0.7] sm:left-4 sm:top-4 sm:scale-[0.76] xl:left-[17%] xl:scale-[0.82] 2xl:scale-[0.93] [@media(max-height:500px)]:scale-[0.72]">
-            <PanelJugador estado={estado} j={1} golpe={golpes[1]} nombre={online && !rivalIa ? "Rival" : "Rival (IA)"} />
+            <PanelJugador estado={estado} j={1} golpe={golpes[1]} nombre={nombreRival ?? (online && !rivalIa ? "Rival" : "Rival (IA)")} />
           </div>
           <div className={`${pasoTuto?.foco === "viewers" ? "tcg-foco rounded-[18px] " : ""}pointer-events-none absolute bottom-2 left-2 origin-bottom-left scale-[0.8] sm:bottom-4 sm:left-4 sm:scale-[0.76] xl:scale-[0.82] 2xl:scale-[0.93] [@media(max-height:500px)]:scale-[0.72]`}>
             <PanelJugador estado={estado} j={0} golpe={golpes[0]} nombre="Tú" />
@@ -844,7 +922,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
             </div>
           ) : null}
 
-
+          {estado.fase === "mulligan" && online?.ia?.jefe ? <EntradaJefe carta={online.ia.jefe} /> : null}
           {estado.fase === "mulligan" && yo && !yo.manoAceptada ? (
             <div className="tcg-anim pointer-events-auto absolute bottom-[34%] left-1/2 flex w-[min(440px,92vw)] -translate-x-1/2 flex-col items-center gap-3 rounded-3xl border-2 border-[#eac28f] bg-linear-to-br from-[#33233ef7] to-[#0c1025fa] px-5 py-4 text-center shadow-[inset_0_0_0_1.5px_rgba(79,240,200,0.6),0_20px_50px_rgba(0,0,0,0.55)] backdrop-blur-md [animation:caer_.45s_cubic-bezier(.2,1.3,.4,1)] [@media(max-height:500px)]:bottom-[38%] [@media(max-height:500px)]:gap-2 [@media(max-height:500px)]:py-2.5">
               <p className="font-[family-name:var(--font-knewave)] text-2xl leading-none text-[#4ff0c8] sm:text-3xl [@media(max-height:500px)]:text-xl">Tu mano inicial</p>
@@ -872,10 +950,22 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
               ganador={estado.ganador}
               motivo={estado.motivoFin ? textoPara(estado.motivoFin) : null}
               turno={estado.turno}
-              revancha={online ? undefined : nueva}
+              revancha={online ? otra : nueva}
               salir={alSalir}
               premio={premio}
               logros={logros}
+              cartel={
+                estado.ganador === 0
+                  ? {
+                      titulo: "¡Victoria!",
+                      jugador,
+                      detalle: `${nombreRival ? `Duelo contra ${nombreRival}` : online?.azar && !online.ia ? "Duelo Aleatorio" : "Duelo"} ganado en ${estado.turno === 1 ? "1 turno" : `${estado.turno} turnos`}`,
+                      cartas: protagonistas(estado),
+                      colores: ["#ffd27a", "#ff5c8a", "#4ff0c8"],
+                    }
+                  : undefined
+              }
+              subir={estado.ganador === 0 || aprender || online?.ia?.draft || online?.copa ? subir : undefined}
             />
           ) : null}
 
@@ -921,7 +1011,11 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
 
       {online && !estado ? (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-black/70 p-6 text-center backdrop-blur-sm">
-          {online.azar ? (
+          {online.ia ? (
+            <p role="status" className="animate-pulse text-slate-300">
+              Preparando la mesa…
+            </p>
+          ) : online.azar ? (
             <>
               <h1 className="font-[family-name:var(--font-knewave)] text-4xl text-[#4ff0c8] [text-shadow:0_0_30px_rgba(79,240,200,.45)] sm:text-5xl">Buscando rival</h1>
               <div className="h-1.5 w-56 overflow-hidden rounded-full bg-white/10" aria-hidden="true">
@@ -933,22 +1027,21 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
             </>
           ) : (
             <>
-              <p className="text-sm text-[#c9bdf5]">Sala online</p>
-              <p className="font-[family-name:var(--font-saira)] text-6xl font-extrabold tracking-[0.18em] text-[#4ff0c8] [text-shadow:0_0_30px_rgba(79,240,200,.45)]">{online.codigo}</p>
-              <p className="max-w-sm text-slate-300">Pásale este código a tu rival (o el enlace). La partida empieza cuando entre.</p>
+              <h1 className="font-[family-name:var(--font-knewave)] text-4xl text-[#ff8fb0] [text-shadow:0_0_30px_rgba(255,92,138,.45)] sm:text-5xl">Reto listo</h1>
+              <p className="max-w-sm text-slate-300">Manda el enlace a tu rival y deja esta página abierta: el duelo empieza en cuanto lo acepte.</p>
+              <p className="text-[#c9bdf5]">
+                Código <strong className="ml-1 font-[family-name:var(--font-saira)] text-3xl tracking-[0.14em] text-white">{online.codigo}</strong>
+              </p>
             </>
           )}
           <div className="flex flex-wrap justify-center gap-2">
             {online.azar ? null : (
               <button
                 type="button"
-                onClick={() => {
-                  const enlace = `${window.location.origin}/game?sala=${online.codigo}`;
-                  void navigator.clipboard?.writeText(enlace).then(() => setAviso("Enlace copiado"));
-                }}
+                onClick={() => void compartirReto(online.codigo, setAviso)}
                 className="min-h-11 rounded-full bg-[#4ff0c8] px-5 font-bold text-[#120b24] hover:bg-[#8ff6dc]"
               >
-                Copiar enlace
+                Compartir enlace
               </button>
             )}
             <button
@@ -968,7 +1061,7 @@ export function Partida({ fichas, apoyos, mazoPropio, online, alSalir }: PropsPa
       ) : null}
 
       {online && saliendo && estado?.fase !== "fin" && !salaPerdida ? (
-        <Dialogo id="titulo-salir" titulo="¿Salir de la partida?" texto="Tu rival gana el duelo.">
+        <Dialogo id="titulo-salir" titulo="¿Salir de la partida?" texto={rivalIa ? "La partida cuenta como perdida." : "Tu rival gana el duelo."}>
           <button
             type="button"
             onClick={() => {

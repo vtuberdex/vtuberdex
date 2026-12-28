@@ -435,6 +435,26 @@ test('el encuadre del dibujo de una carta creada se valida, se guarda y llega al
   assert.equal(editada.encuadre, null);
 });
 
+test('una carta de evento guarda sus fechas, llega con ellas al juego y se le pueden quitar', async () => {
+  const e = nuevo();
+  const evento = { desde: '2026-12-28', hasta: '2027-01-10' };
+  const creada = await crearArma(e, { ...microfono, evento });
+  assert.deepEqual(creada.evento, evento);
+  assert.deepEqual((await armasParaJuego(e))[0].evento, evento);
+  const editar = async (cambio, dia) => (await editarArma(e, creada.id, { ...microfono, ...cambio }, null, new Date(`${dia}T15:00:00Z`))).evento;
+  const despues = { ...evento, hasta: '2027-01-20' };
+  assert.deepEqual(await editar({ evento: despues }, '2026-12-27'), despues, 'antes de empezar sigue sin estrenar');
+  // Repetir el evento, o marcar una carta de siempre, no se la quita a quien ya la tiene.
+  const otroAno = { desde: '2027-12-28', hasta: '2028-01-10' };
+  assert.deepEqual(await editar({ evento: otroAno }, '2027-02-01'), { ...otroAno, yaSalio: true });
+  assert.deepEqual((await armasParaJuego(e))[0].evento, { ...otroAno, yaSalio: true }, 'y el juego se entera');
+  assert.deepEqual(await editar({ evento: { ...otroAno, yaSalio: false } }, '2027-02-02'), { ...otroAno, yaSalio: true });
+  assert.equal(await editar({}, '2027-02-03'), null);
+  assert.equal((await armasParaJuego(e))[0].evento, null);
+  assert.deepEqual(await editar({ evento: otroAno }, '2027-02-04'), { ...otroAno, yaSalio: true });
+  await assert.rejects(crearArma(e, { ...microfono, evento: { desde: '2027-01-10', hasta: '2026-12-28' } }), (err) => err.status === 400);
+});
+
 // --- Cartas de diseño editadas y arte propio de las fichas -------------------------------------
 
 test('editar una carta de diseño la guarda con su código SUP: una por código y del tipo de su letra', async () => {

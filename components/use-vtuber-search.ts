@@ -13,6 +13,7 @@ import {
   leerPagina,
   precargarVecinas,
 } from "@/lib/cache-paginas";
+import { conexionQueAhorra } from "@/lib/conexion";
 import { guardarCatalogo } from "@/lib/volver-al-catalogo";
 import {
   DEFAULT_PER_PAGE,
@@ -76,21 +77,6 @@ const cargarImagenes = (items: VtuberCard[]): Promise<unknown> => {
     imagenesDeCartas(items, { libro: true }).map((src) => loadImage(src)),
   );
 };
-
-/**
- * ¿La conexión pide no gastar? Con «ahorro de datos» o en 2G no se precargan las imágenes de las
- * páginas vecinas (los datos de la página, unos KB, sí): son la mayor parte de lo que baja el libro.
- */
-function conexionQueAhorra(): boolean {
-  const c = (
-    globalThis.navigator as
-      | (Navigator & {
-          connection?: { saveData?: boolean; effectiveType?: string };
-        })
-      | undefined
-  )?.connection;
-  return c?.saveData === true || /(^|-)2g$/.test(c?.effectiveType ?? "");
-}
 
 /**
  * Deja las imágenes de unas cartas en la memoria de `loadImage` y, en tiempo ocioso, sus
@@ -215,10 +201,18 @@ export function useVtuberSearch({
     if (enCache) {
       setData(enCache);
       setLoading(false);
-      calentarImagenes(enCache.items);
-      programarPrecarga(enCache);
+      /**
+       * Un turno después, y cancelable: al hidratar en celular este efecto corre dos veces (primero con las
+       * 8 cartas que manda el servidor y enseguida con las 4 de su hoja). Sin la espera bajaba las 8 y las
+       * cartas de la hoja llegaban más tarde (medido 2026-12-24, ver `docs/rendimiento-movil.md`).
+       */
+      const arranque = setTimeout(() => {
+        calentarImagenes(enCache.items);
+        programarPrecarga(enCache);
+      }, 0);
       return () => {
         vigente = false;
+        clearTimeout(arranque);
         clearTimeout(precarga);
       };
     }

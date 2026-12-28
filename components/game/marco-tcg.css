@@ -1,0 +1,114 @@
+/* Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE. */
+@property --giro { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+.mar {
+  --claro: hsl(var(--tono) 95% 78%);
+  --vivo: hsl(var(--tono) 85% 56%);
+  --hondo: hsl(var(--tono) 70% 24%);
+  --luz: hsl(var(--tono) 90% 56% / .55);
+  position: relative;
+  display: block;
+  padding: 5.5%;
+  border-radius: 7% / 5%;
+  background: conic-gradient(from var(--giro), var(--hondo), var(--vivo), var(--claro), var(--vivo), var(--hondo), var(--vivo), var(--claro), var(--vivo), var(--hondo));
+  box-shadow: inset 0 0 0 1.5px var(--claro), 0 0 26px var(--luz);
+  animation: mar-gira 6s linear infinite;
+}
+/* Cuatro puntas, para que se lea como marco también en pequeño. */
+.mar::before {
+  content: "";
+  position: absolute;
+  inset: -2.5% -3.5%;
+  z-index: -1;
+  -webkit-mask: conic-gradient(#000 0 0) 0 0 / 18% 13% no-repeat, conic-gradient(#000 0 0) 100% 0 / 18% 13% no-repeat, conic-gradient(#000 0 0) 0 100% / 18% 13% no-repeat, conic-gradient(#000 0 0) 100% 100% / 18% 13% no-repeat;
+  mask: conic-gradient(#000 0 0) 0 0 / 18% 13% no-repeat, conic-gradient(#000 0 0) 100% 0 / 18% 13% no-repeat, conic-gradient(#000 0 0) 0 100% / 18% 13% no-repeat, conic-gradient(#000 0 0) 100% 100% / 18% 13% no-repeat;
+  background: linear-gradient(135deg, var(--claro), var(--vivo));
+  border-radius: 4px;
+}
+.mar > .mar-emblema { position: absolute; left: 50%; bottom: 0; width: 24%; translate: -50% 42%; border-radius: 50%; background: radial-gradient(circle, var(--hondo), #120b24 72%); box-shadow: 0 0 0 2px var(--claro), 0 4px 14px #000a; }
+.mar-emblema { position: relative; display: inline-grid; place-items: center; aspect-ratio: 1; container-type: inline-size; }
+.mar-emblema > * { grid-area: 1 / 1; }
+.mar-emblema b { color: #fff; font: 400 62cqw/1 var(--font-knewave), system-ui; }
+.mar-emblema img { width: 78%; height: 78%; object-fit: contain; }
+.mar-emblema[data-listo] b { visibility: hidden; }
+@keyframes mar-gira { to { --giro: 360deg; } }
+
+/* --- los de la tienda (`shared/tcg-cosmeticos.mjs`) --- */
+.mar[data-marco=eclipse] { --claro: #ffe9a8; --vivo: #ff9d3c; --hondo: #7c1d12; --luz: #ff6a2baa; }
+/* La corona del sol: rayos que giran por detrás. `::after` repite el marco para que queden debajo de él. */
+.mar[data-marco=eclipse]::before {
+  inset: -15% -20%;
+  border-radius: 0;
+  background: repeating-conic-gradient(from var(--giro), #ffd98a00 0 2deg, #ffb340 5deg, #ff5a1f 7deg, #ff5a1f00 9deg 12deg);
+  -webkit-mask: radial-gradient(closest-side, #000 74%, transparent);
+  mask: radial-gradient(closest-side, #000 74%, transparent);
+  animation: mar-gira 60s linear infinite;
+}
+.mar[data-marco=eclipse]::after { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: inherit; box-shadow: inherit; }
+
+.mar[data-marco=luna] { --claro: #fff; --vivo: #a9b8e6; --hondo: #1b2a66; --luz: #9fb2f5aa; }
+/* La luna da la vuelta a la carta. */
+.mar[data-marco=luna]::after {
+  content: "";
+  position: absolute;
+  top: -4%;
+  left: -6%;
+  width: 17%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 62% 66%, #8797d255 0 13%, transparent 14%), radial-gradient(circle at 34% 58%, #8797d255 0 9%, transparent 10%), radial-gradient(circle at 36% 32%, #fff, #dfe6fb 55%, #94a5dc);
+  box-shadow: 0 0 16px 3px #c9d6ffaa;
+}
+@supports (offset-path: inset(0 round 5%)) {
+  .mar[data-marco=luna]::after { top: 0; left: 0; offset-path: inset(1.5% 2.2% round 7%); animation: mar-orbita 12s linear infinite; }
+}
+
+/* Los dos lados son medidores de sonido; lo oscuro de arriba los tapa hasta donde llega la voz. Fuera, el visor. */
+.mar[data-marco=directo] {
+  --claro: #e9eef7;
+  --luz: #ff365077;
+  background:
+    repeating-linear-gradient(to top, #10131b 0 1.1%, transparent 1.1% 3.2%),
+    linear-gradient(#10131b, #1d2330) 0 0 / 50% 42% no-repeat,
+    linear-gradient(#10131b, #1d2330) 100% 0 / 50% 58% no-repeat,
+    linear-gradient(to top, #2fe0ff 52%, #ffd04d 52% 78%, #ff3650 78%);
+  animation: mar-nivel 2.6s ease-in-out infinite;
+}
+.mar[data-marco=directo]::before { background: #f4f7ff; border-radius: 0; }
+
+.mar[data-marco=cerezo] {
+  --flor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' xmlns:x='http://www.w3.org/1999/xlink' viewBox='-50 -50 100 100'%3E%3Cdefs%3E%3CradialGradient id='g' gradientUnits='userSpaceOnUse' r='48' cx='0' cy='0'%3E%3Cstop stop-color='%23ff7fa9'/%3E%3Cstop offset='.5' stop-color='%23ffc4d8'/%3E%3Cstop offset='1' stop-color='%23fff0f5'/%3E%3C/radialGradient%3E%3Cg id='p'%3E%3Cpath d='M0 0C-30 -14 -24 -45 -6 -48L0 -40L6 -48C24 -45 30 -14 0 0Z' fill='url(%23g)' stroke='%23d9527f' stroke-opacity='.5'/%3E%3Cpath d='M0 0V-17' stroke='%23c2325f' stroke-width='1.6'/%3E%3Ccircle cy='-18' r='2.6' fill='%23ffd77a'/%3E%3C/g%3E%3C/defs%3E%3Cuse x:href='%23p'/%3E%3Cuse x:href='%23p' transform='rotate(72)'/%3E%3Cuse x:href='%23p' transform='rotate(144)'/%3E%3Cuse x:href='%23p' transform='rotate(216)'/%3E%3Cuse x:href='%23p' transform='rotate(288)'/%3E%3C/svg%3E");
+  --claro: #fff1f5;
+  --vivo: #ff9fbd;
+  --hondo: #a8486a;
+  --luz: #ff9fbd88;
+}
+.mar[data-marco=cerezo]::before { content: none; }
+/* Flores en dos esquinas, que se mecen. */
+.mar[data-marco=cerezo]::after {
+  content: "";
+  position: absolute;
+  inset: -7% -10%;
+  pointer-events: none;
+  background: var(--flor) 0 0 / 34% no-repeat, var(--flor) 30% 1.5% / 20% no-repeat, var(--flor) 1% 21% / 17% no-repeat, var(--flor) 100% 100% / 30% no-repeat, var(--flor) 99% 80% / 18% no-repeat;
+  animation: mar-mece 4.5s ease-in-out infinite alternate;
+}
+
+.mar-emblema[data-emblema] { border-radius: 50%; }
+.mar-emblema[data-emblema]::before { content: ""; grid-area: 1 / 1; width: 100%; aspect-ratio: 1; border-radius: 50%; }
+.mar-emblema[data-emblema=eclipse]::before { background: radial-gradient(circle at 72% 28%, #fff 0 5%, #ffd06a88 12%, transparent 24%), radial-gradient(closest-side, #0d0409 0 56%, #ffe9a8 60% 64%, #ff8a2b 74%, #7c1d12); }
+.mar-emblema[data-emblema=luna]::before { background: radial-gradient(circle at 66% 38%, #1b2a66 0 32%, transparent 33%), radial-gradient(circle, #f4f7ff 0 44%, #1b2a66 46%); }
+.mar-emblema[data-emblema=directo]::before { background: radial-gradient(circle, #ff3650 0 34%, #10131b 37%); animation: mar-rec 1.6s steps(2, jump-none) infinite; }
+.mar-emblema[data-emblema=cerezo]::before { background: radial-gradient(circle, #ffd77a 0 12%, #c2325f 14% 18%, transparent 20%), radial-gradient(circle at 50% 22%, #ffd3e0 0 20%, transparent 21%), radial-gradient(circle at 77% 41%, #ffd3e0 0 20%, transparent 21%), radial-gradient(circle at 67% 73%, #ffd3e0 0 20%, transparent 21%), radial-gradient(circle at 33% 73%, #ffd3e0 0 20%, transparent 21%), radial-gradient(circle at 23% 41%, #ffd3e0 0 20%, transparent 21%), #a8486a; }
+
+@keyframes mar-orbita { to { offset-distance: 100%; } }
+@keyframes mar-mece { from { rotate: -1.2deg; } to { rotate: 1.6deg; } }
+@keyframes mar-rec { from { opacity: 1; } to { opacity: .35; } }
+@keyframes mar-nivel {
+  0%, 100% { background-size: auto, 50% 42%, 50% 58%, auto; }
+  18% { background-size: auto, 50% 16%, 50% 34%, auto; }
+  34% { background-size: auto, 50% 50%, 50% 22%, auto; }
+  52% { background-size: auto, 50% 28%, 50% 48%, auto; }
+  68% { background-size: auto, 50% 8%, 50% 12%, auto; }
+  84% { background-size: auto, 50% 36%, 50% 40%, auto; }
+}
+@media (prefers-reduced-motion: reduce) { .mar, .mar::before, .mar::after, .mar-emblema::before { animation: none !important; } }

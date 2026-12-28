@@ -6,11 +6,15 @@
  * marcas `textura-*` que la fábrica de texturas ya emite): casi no cuesta CPU. La única medición activa es
  * un conteo de 1 s de `requestAnimationFrame` cada ~minuto y solo con la pestaña visible (fluidez).
  *
+ * También viaja cuánto tardó esta carga en mostrar las cartas o la mesa del juego (`lib/anotar-espera.ts`).
+ *
  * LO QUE NO SE ENVÍA: IP, cookies, el user-agent (el servidor lo lee del encabezado y lo reduce a una familia), ni nada que
  * identifique a una persona. De la ruta solo viaja la categoría y, en una ficha, su slug (para contar qué fichas se
  * ven). El id de sesión es aleatorio, vive en memoria y cambia en cada carga de página.
  * Respeta «No rastrear» (DNT) y «Global Privacy Control».
  */
+
+import { esperasMedidas } from "@/lib/anotar-espera";
 
 export const INTERVALO_MS = 20_000;
 const CADA_N_LATIDOS_FPS = 3;
@@ -243,6 +247,7 @@ export function iniciarTelemetria(): Telemetria {
       fps: fps ?? undefined,
       tex: tex ?? undefined,
       lt: { n: largas.n, ms: Math.round(largas.ms) },
+      esperas: esperasMedidas(),
       ...extra,
     };
     largas = { n: 0, ms: 0 }; // cada latido informa SOLO su ventana

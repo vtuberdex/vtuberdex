@@ -33,6 +33,13 @@ describe("cierre del directo", () => {
     expect(revancha).toHaveBeenCalledOnce();
   });
 
+  it("tras ganarle a la IA ofrece el siguiente nivel", () => {
+    const hacer = vi.fn();
+    render(<FinalTcg ganador={0} turno={9} motivo={null} salir={vi.fn()} subir={{ texto: "Probar en Difícil", hacer }}/>);
+    fireEvent.click(screen.getByRole("button", { name: "Probar en Difícil" }));
+    expect(hacer).toHaveBeenCalledOnce();
+  });
+
   it("en sala solo ofrece volver al menú", () => {
     const salir = vi.fn();
     render(<FinalTcg ganador={1} turno={4} motivo={null} salir={salir}/>);

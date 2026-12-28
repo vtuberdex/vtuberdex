@@ -234,6 +234,13 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   (`capa-personaje.ts`, entra en `claveDe` de la caché) y la carta del juego (`dibujar-carta.ts`, `DefCarta.encuadre`). Se edita
   con deslizadores y vista previa (catálogo + juego) en el paso «Imágenes» del asistente y en el formulario de cartas creadas
   (`components/admin/encuadre-dibujo.tsx`); se guarda con «Guardar» como cualquier campo.
+- **Ilustrador de la ficha** (mad, 2026-12-27): quién hizo la ilustración, como OTRA FICHA de la dex (`vtuber.illustrator_id`) o, si no
+  tiene ficha, en texto libre (`vtuber.illustrator_name`); nunca los dos (`columnasDeIlustrador` en `mutations.mjs` escribe siempre ambas).
+  PATCH `illustrator`: `{ vtuberId }`, `{ name }` o `null`. Se guarda el id, no el nombre: el crédito sigue a la ficha si cambia de nombre o
+  de URL. La API pública da `{ name, slug }` en el detalle (no en el listado) y `null` si la ficha enlazada no es pública (borrador, oculta o
+  grado 1: nombrarla delataría una baja); el mantenedor la recibe siempre, con `visible`. Se edita en el paso «Imágenes»
+  (`components/admin/ilustrador-campo.tsx`) y sale al pie de la carta en `/v/:slug`. `artists` (etiquetas, ahí va el modelador de la
+  inscripción) es otro dato y no cambia. Una base empaquetada sin las columnas se lee igual, sin crédito.
 - **Arte propio de la carta del TCG** (mad, 2026-12-18): en la carta del juego el texto tapa la parte de abajo, así que cada
   ficha puede llevar un PNG diseñado para ella, aparte de la imagen del catálogo. Tabla `tcg_arte` (slug, WebP 720×1008 que
   convierte el navegador con `normalizarImagenDeSolicitud(…, "character")`, conserva la transparencia), en el executor de
@@ -275,9 +282,10 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   (sin `continue` antes de muestrear: derivadas indefinidas = ruido en el borde). El engarce mide
   100 px del lienzo (`FACTION_SOCKET`) para que el detalle se alcance a ver.
 
-## Juego de cartas `/game` (TCG, beta)
+## Juego de cartas `/game` (TCG)
 
-- **Sin enlaces todavía** (decisión de mad, 2026-12-15): ni menú ni sitemap, y `noindex`; se prueba a mano en `/game`.
+- **Enlazado** desde el menú lateral, cada ficha con carta en el juego y el sitemap. Solo `/game` se indexa: `/game/*` son pantallas de cada cuenta
+  y siguen con `noindex`. Los enlaces llevan `prefetch={false}` porque abrir `/game` gasta cupo de fichas de la red.
 - **Motor puro** en `lib/tcg/` (`motor.ts`, determinista por semilla; reglas configurables en `reglas.ts`: PV 30, mesa 5, mazo 40-50,
   3 copias). La vista (`components/game/`, three.js en chunk diferido) solo anima estados y eventos. Las cartas salen de las fichas
   (`cartas.ts`, mismo slug = misma carta); `app/game/_servidor/fichas.ts` es la ÚNICA carga de fichas del juego y gasta el cupo anti-scraping (salvo las cartas propias).
@@ -292,7 +300,19 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   3 veces seguidas sin jugar = pierdes. Salir = `DELETE` = rendirse. Sala inactiva 2 h = se borra.
 - **Duelo Aleatorio** (`POST /api/game/duelo`, `buscarDuelo`): es una sala con `azar`; empareja con quien esté buscando y vivo (preguntó hace
   menos de 5 s), nunca a una cuenta consigo misma. A los 20 s sin nadie, el sondeo sienta a la IA (`sentarIa`), que juega EN EL SERVIDOR, una
-  jugada por consulta: lo que se gane ahí no se puede falsificar, a diferencia de «Jugar contra la IA» (todo en el navegador, sin premio).
+  jugada por consulta: lo que se gane ahí no se puede falsificar.
+- **Jugar contra la IA** (`POST /api/game/ia`, `crearDueloIa`; mad, 2026-12-24): con cuenta también va en el servidor y premia como un Duelo Aleatorio,
+  con el mismo tope de sobres al día. En Fácil solo cuenta el sobre de la primera victoria. Sin reloj: nadie espera. Un invitado juega en su
+  navegador, sin premio. `tcg_partida.ia`: 0 persona, 1 normal, 2 fácil, 3 difícil.
+- **Reto por enlace** (`/game/reto/:codigo`, `retoDe`): la sala con un amigo, con el nombre de quien reta en el título para la vista previa. No se
+  puede aceptar mientras quien reta no tenga la página abierta (al pasar a WhatsApp deja de sondear): le correría el reloj sin verlo.
+- **Niveles de la IA** (`lib/tcg/niveles-ia.ts`): Fácil (la primera partida), Normal (`ia.ts`, también la del Duelo Aleatorio) y Difícil (prueba
+  cada jugada en una copia rebarajada, hasta 45 ms en el navegador y 12 en el servidor). Medido: la fácil gana 18 de cada 100 a la normal; la difícil, 75. **Partida rápida**
+  (`REGLAS_RAPIDAS`): 20 PV y 3 Viewers, contra la IA y en retos; mediana de 23 turnos contra 32. El Duelo Aleatorio es siempre normal.
+- **Tutorial** (`lib/tcg/tutorial.ts`, `mano-guia.tsx`): el botón «Tu primera partida» del menú abre un duelo corto contra la IA fácil con mazos
+  preparados (`partidaDeTutorial`, `REGLAS_TUTORIAL`; mediana de 9 turnos, medido con la IA) y los pasos salen cuando tocan. La mano enseña cada arrastre
+  con una jugada legal de ese momento (`arrastreDe`). Terminarlo da UN sobre por cuenta (`tutorial:1`), se gane o no: se juega en el navegador y no
+  se puede comprobar, así que no debe dar nada que se repita.
 - **Cuenta** (`server/src/tcg-cuentas.mjs`, HTTP en `app/game/_servidor/cuenta.ts`, pantalla `/game/entrar`): SOLO VTubers inscritos (mad,
   2026-12-24); el resto juega como invitado. Código al correo de la ficha (propósito `juego`, 1 h, un uso; el correo lleva botón y código porque
   se lee en el teléfono y se juega en el ordenador) → cookie `vtd_tcg` de 90 días. La cuenta cuelga de la FICHA (`tcg_cuenta_ficha`), no del
@@ -318,11 +338,97 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   balance del juego, hay que volver a medirlas.
 - **Perfil y maestría** (`/game/perfil[/:slug]`, `lib/tcg/maestria.ts`, `app/game/_servidor/perfil.ts`): también se calcula de `tcg_partida`. Cada
   VTuber bajado a la mesa da 1 punto por partida y otro si se gana (niveles a 5, 15, 40, 80 y 150); la maestría NO da sobres, porque una partida
-  hace avanzar unas diez cartas a la vez. «Tu carta con los demás» excluye siempre lo propio. Ver un perfil pide cuenta, y la ficha pública del
-  sitio no lo enlaza mientras el juego siga sin enlaces.
+  hace avanzar unas diez cartas a la vez. «Tu carta con los demás» excluye siempre lo propio. Ver un perfil pide cuenta; por eso la ficha
+  pública enlaza a `/game` y no al perfil.
+- **Jefe de la semana** (`lib/tcg/jefe.ts`, `app/game/_servidor/jefe.ts`, `jefe-tcg.tsx`): una Legendaria distinta cada lunes, sorteada con la fecha (sin
+  tabla ni proceso programado), con 40 PV (`Reglas.pvJefe`, siempre el jugador 1) y un mazo de su facción que juega la IA difícil. Se entra por
+  `/api/game/ia` con `jefe: true`. Vencerlo da tres sobres una vez por semana (`jefe:<lunes>:n`); repetirlo, lo de cualquier victoria.
+- **La Copa** (`/game/copa`, `lib/tcg/copa.ts`, `app/game/_servidor/copa.ts`, `server/src/tcg-copa.mjs`): eliminación directa cada sábado a las 21 de Chile, con
+  partidas rápidas. Hasta 32 apuntados; la IA completa el cuadro. No hay tarea programada: el cuadro avanza cuando alguien lo mira (`avanzar`, de uno en
+  uno) y se guarda entero en `tcg_copa`, así que sobrevive a un despliegue. Las salas las crea el servidor con los mazos de la inscripción y cada cual pide
+  su sitio (`tokenDeCuenta`). A los 25 minutos decide quién tiene más PV. Sobres `copa:<sábado>:n` (5, 3 y 1), solo para quien se presentó.
+- **Draft** (`/game/draft`, `lib/tcg/draft.ts`, `app/game/_servidor/draft.ts`, `server/src/tcg-draft.mjs`): uno al día. Doce veces, una carta de tres; con ellas y
+  apoyo se arma un mazo de 40 y se juega una serie contra la IA hasta 3 victorias o 2 derrotas. Las cartas son prestadas: es la única excepción a jugar
+  solo con lo propio. Las opciones salen de la cuenta y el día, sin guardarlas. Cada duelo se anota como derrota al empezar y pasa a victoria al ganar:
+  así cerrar la página no lo borra.
+- **Guerra de facciones** (`lib/tcg/guerra.ts`, `app/game/_servidor/guerra.ts`, `server/src/tcg-guerra.mjs`, `guerra-tcg.tsx`): cada lunes luchan dos facciones
+  madre, sorteadas con la fecha. El bando (`tcg_bando`) se elige una vez por semana y cuentan los fans desde ese día; suman los 5 mejores de cada uno, para que
+  no gane la que más gente eligió. Al volver tras el domingo se cierra: quien ganó y aportó 60 fans se lleva el marco (`marco:<facción>` en `tcg_logro`),
+  que rodea su carta en el perfil y el podio (`marco-tcg.tsx`).
+- **Taller** (`lib/tcg/taller.ts`, `reciclar`/`fabricar` en `app/game/_servidor/album.ts`, `moverEnTaller` en `server/src/tcg-sobres.mjs`,
+  `taller-tcg.tsx`): reciclar copias da brillos y con brillos se fabrica la carta que falta, desde su bolsillo del álbum. `tcg_taller` es un libro
+  de movimientos (copias y brillos con signo): la colección es sobres abiertos + movimientos. Siempre quedan una copia y las que usa algún mazo. La
+  petición lleva las copias que se ven, así que un doble toque no hace nada.
+- **Copia extra** (idea de Ritcher Code, mad, 2026-12-26; `lib/tcg/taller.ts`, `usarExtra` en `app/game/_servidor/album.ts`, `gastarExtra` en
+  `server/src/tcg-sobres.mjs`): de cada carta se juntan las que caben en un mazo y **una más** (la cuarta; la segunda de una Legendaria). Esa sirve para
+  mejorar la carta, una vez y para siempre, o se cambia por lunares (`LUNARES_POR_COPIA`). Mejorarla **solo cambia su aspecto** (mad, 2026-12-26):
+  `DefCarta.mejorada` es para dibujar y ninguna regla la mira. Cada fila de `tcg_extra` gasta una copia y lleva los lunares que dio (`NULL` = mejora), así que
+  cobrar y pagar son una sola escritura; `saldoDe` los suma. «Reciclar repetidas» no toca las de una carta que se puede mejorar. En una partida,
+  `Estado.mejoradas` lleva el `uid` de cada una, así que el acabado va con la carta aunque cambie de manos; a cada quien solo le llegan las que ve (`vistaDe`).
+- **Cartas de evento** (mad, 2026-12-26; `tcg_arma.evento`, `validarEvento` en `shared/tcg-habilidades.mjs`, `eventos-tcg.tsx`): una carta creada en el
+  mantenedor puede llevar primer y último día (de Chile). Lleva el marco negro y rojo (`MARCO_EVENTO`) y solo se consigue esos días, en sobres o
+  fabricándola: 1 de cada 4 veces dentro de su rareza (`PARTE_DE_EVENTO`), repartida entre las activas. Antes de estrenarse no sale del servidor
+  (`sinEstrenar` en `cargarApoyoTcg` y en la ruta de su dibujo); al terminar, quien la tiene la sigue jugando y a los demás no les queda un hueco imposible en
+  el álbum. Se puede repetir con otras fechas: `editarArma` apunta `yaSalio` para no quitársela a sus dueños mientras tanto. No entra en los mazos
+  al azar ni prestados (`armarMazo`). Una carta de diseño editada (`reemplaza`) no puede ser de evento.
+- **Logros y títulos** (`lib/tcg/logros.ts`, `app/game/_servidor/logros.ts`, `server/src/tcg-adornos.mjs`, sección del perfil): 21 metas para siempre,
+  calculadas de lo ya anotado; `tcg_logro` guarda solo cuándo se consiguió cada una, para celebrarla una vez y que no se pierda. Todas dan un título
+  (sin género: lo lleva cualquiera) y las que llevan `sobre`, además, un sobre `logro:<id>`. El título puesto va en `tcg_adorno`, junto al nombre en el
+  perfil y la clasificación. Ahí va todo lo que alguien lleva puesto: también el marco de su facción y los cosméticos de la tienda.
 - **Álbum** (`/game/album`, `lib/tcg/album.ts`, `album-tcg.tsx`): un hueco por carta del juego, 9 por página. De las que faltan el servidor solo
   manda número y rareza, nunca qué carta es (no reparte el catálogo). Cada hoja es un nodo con dos caras que gira por el lomo y solo se montan
   las vecinas: así las cartas no se repintan a mitad del giro.
+- **Temporadas** (`/game/clasificacion`, `lib/tcg/temporadas.ts`, `app/game/_servidor/temporadas.ts`): una por mes (día de Chile), también calculada de
+  `tcg_partida`. Los fans solo suman (`FANS`: 30 a una persona, 20, 15 o 10 a la IA según el nivel, 10 empate, 5 derrota) con tope de 200 al día, para que no gane quien más horas
+  tiene. La división con la que se cierra el mes da de 0 a 5 sobres (`temporada:<mes>:n`), que se cobran al volver a entrar, no con un proceso
+  programado. La tabla del mes se guarda 30 s en memoria; quien ya no tiene ficha activa no sale.
+- **Cartel para compartir** (`components/game/cartel.ts`, `ver-cartel.tsx`): 1080×1350 dibujado en el navegador al sacar una Legendaria o ganar un
+  duelo. No se sube a ningún sitio. Se enseña antes de compartir porque Safari
+  solo abre el menú del teléfono si la imagen ya está hecha al tocar el botón.
+- **Eventos y misiones a mano** (mantenedor, pestaña Juego TCG; `shared/tcg-metas.mjs`, `server/src/tcg-metas.mjs`, `tcg-eventos.tsx`): el evento de cada semana
+  y la lista de donde salen las tres misiones del día. Sin nada guardado valen los del código. El texto de una meta sale de su métrica y su número, no se
+  escribe. Lo que ya empezó no cambia: el evento se edita hasta el domingo anterior y las misiones nuevas valen desde mañana (`tcg_misiones` guarda una
+  lista por fecha de inicio). El calendario del juego (día de Chile, lunes) está en `shared/tcg-dias.mjs`.
+- **Fragmentos y tienda** (idea de Ritcher Code aprobada por mad, 2026-12-26; números en `shared/tcg-fragmentos.mjs`, `server/src/tcg-fragmentos.mjs`,
+  `app/game/_servidor/tienda.ts` y `paypal.ts`, pantalla `/game/tienda`): los **lunares** se ganan con cada victoria que cuenta (20 en el Duelo Aleatorio; 15, 10 o
+  5 contra la IA según nivel; los retos a un amigo no; tope de 200 en 24 h) y 100 son un sobre estándar. Los **solares** se compran (5 USD = 500) y **solo compran cosméticos**
+  (decidido por mad, 2026-12-27): nada que se pague puede salir al azar, dar cartas o ventaja, ni llevar la imagen de un VTuber. `tcg_fragmento` es un libro de movimientos: el saldo es la SUMA y cada
+  movimiento lleva un `origen` único, así todo se puede repetir o retomar sin dar ni cobrar dos veces. Las probabilidades de un sobre están en `SOBRES`
+  (`lib/tcg/coleccion.ts`), que es también lo que publica la tienda: **no escribir probabilidades a mano en ningún texto**. Las clases `solar`, `epica` y
+  `legendaria` (el prefijo del `origen` del sobre) ya no se consiguen: se conservan para abrir los que alguien guarde.
+- **Cosméticos** (`shared/tcg-cosmeticos.mjs`, `app/game/_servidor/cosmeticos.ts`): 4 colecciones con marco, reverso, tablero y título. Tener uno ES su movimiento
+  `cosmetico:<id>` en `tcg_fragmento`, y llevarlo, su columna en `tcg_adorno` (los ids llevan `:`, los logros y facciones no). Quien debe solares por una
+  devolución se queda sin usarlos hasta cubrirlos. Todo se dibuja en código: reversos y tableros en `components/game/cosmeticos.ts` (el mismo dibujo en la
+  mesa 3D, la plana y la tienda) y marcos en `marco-tcg.css`. El reverso lo ve el rival (viaja en la sala: `reversoRival`); el tablero, solo su dueño. Lo que
+  alguien compró no sale en el perfil que ven los demás, solo lo que lleva puesto. Una colección ya vendida no se borra.
+- **Cobro con PayPal** (Orders v2): se crea la orden, se guarda en `tcg_compra` y SOLO se pide el dinero cuando el comprador vuelve a `/game/tienda?pago=vuelta`
+  o con un botón que dice cuánto se paga; mirar cómo va una compra nunca cobra (si no, quien creyó que falló y compró otra vez pagaría dos veces).
+  Se entrega antes de marcarse `pagada`; si algo se corta queda `cobrando` y se resuelve preguntándole a PayPal (al volver a la tienda, con el aviso
+  `POST /api/game/tienda/paypal`, al que no se le cree nada salvo qué orden mirar, o con «Revisar en PayPal» en el mantenedor). Una devolución hecha en PayPal
+  descuenta los fragmentos. `VTUBERDEX_PAYPAL_CLIENTE/SECRETO`; sin ellas la tienda funciona solo con lunares. Para cerrar la venta,
+  `VTUBERDEX_TIENDA_CERRADA=1` y no quitar las credenciales: hacen falta para pagos retenidos y devoluciones. `VTUBERDEX_PAYPAL_PRUEBAS=1`
+  usa el sandbox: **nunca en producción**, porque cualquiera puede crear un comprador de prueba. En el mantenedor (pestaña Juego TCG) se entregan a mano pagos
+  que llegan por otro lado. Las reglas de la venta están en la cláusula 24 de los términos (`#tienda`). **Probado solo con respuestas simuladas.** Cómo abrirla: `docs/operacion.md`.
+- **Códigos de regalo** (`shared/tcg-codigos.mjs`, `server/src/tcg-codigos.mjs`, `app/game/_servidor/codigos.ts`, `canje-tcg.tsx`, `POST /api/game/codigo`):
+  se crean en el mantenedor (pestaña Juego TCG) a nombre de un VTuber, con 1 a 3 sobres por persona, cupo y hora de cierre, y se dictan en directo. Una vez
+  por cuenta y 3 códigos al día; todo se comprueba en la misma escritura que apunta el canje. Los sobres llevan `origen` `codigo:<código>:n`. El enlace
+  `/game/sobres?codigo=` deja el boleto escrito y se recuerda en el navegador hasta que se entra con la ficha.
+- **Carta destacada de la semana** (`lib/tcg/destacada.ts`, `server/src/tcg-destacada.mjs`, `destacada-tcg.tsx`): se elige en el mantenedor (pestaña Juego
+  TCG) y, si no, sale al azar con la semana, nunca el jefe. Cuando una carta del sobre es de su rareza, 1 de cada 4 veces es ella (`PARTE_DESTACADA`); la
+  probabilidad de cada rareza no cambia. Va en la portada del sobre y en el menú.
+- **Actividad del juego** (mantenedor, pestaña Juego TCG; `server/src/tcg-actividad.mjs`, `tcg-actividad.tsx`): jugadores por día (nuevos y de antes), sobres
+  abiertos y quién vuelve, por la semana del primer duelo. Se calcula de `tcg_partida` y `tcg_sobre`: no se registra nada nuevo, y los invitados no salen.
+- **Balance de las cartas** (mantenedor, pestaña Habilidades TCG; `server/src/tcg-balance.mjs`, `lib/tcg/balance.ts`): victorias, dueños y mazos por
+  carta, solo con Duelos Aleatorios de gente con cuenta (`tcg_partida`). Se señala una carta cuando su intervalo de Wilson al 99 % no contiene lo
+  normal, y lo normal es la media de TODAS las cartas jugadas, no 50 %: quien gana baja más cartas. Con menos de 20 partidas no se juzga.
+- **Entrar con Twitch** (`app/game/_servidor/twitch.ts`, `/api/game/cuenta/twitch` y `/vuelta`): solo para fichas SIN correo; el canal que devuelve
+  Twitch tiene que ser el que sale en la ficha (`fichasDelCanalDeTwitch`). Usa la misma aplicación que los directos
+  (`VTUBERDEX_TWITCH_ID_CLIENT/SECRET`), que además necesita registrada la dirección `<SITE_URL>/api/game/cuenta/twitch/vuelta` en
+  dev.twitch.tv; sin credenciales el botón no sale. No pide permisos ni guarda el pase. **Probado solo con respuestas simuladas.**
+- **Antitrampas de sobres** (`server/src/tcg-cruces.mjs`, `app/game/_servidor/emparejar.ts`): como ganar un Duelo Aleatorio da sobres, no se
+  encuentran dos de la misma red ni quienes ya se cruzaron 3 veces en 24 h (por cuenta o por red, con hash y borrado al día siguiente). No
+  se quitan premios ni se acusa a nadie: les toca otro rival o la IA. **Para probar el duelo con dos aparatos, uno por datos móviles**; en la
+  misma red, usar una sala con amigos. A una sala del Duelo Aleatorio no se puede entrar con su código.
 - **Subfacciones** (`lib/tcg/facciones.ts`, mad 2026-12-16): misma regla que el catálogo (`tieneFaccion`): una subfacción CUENTA
   COMO SU MADRE. `cargarFichasTcg` manda en cada facción sus `madres` (`subfaccionesDe`, `faction.parent_id`) y `cartaDeFicha` guarda en
   `DefCarta.facciones` el LINAJE (facciones + madres), así que motor, IA y efectos comparan cruzando linajes sin saber de jerarquías:
@@ -1336,13 +1442,16 @@ estructurados que genera el servidor (`lib/seo.ts` puro y probado; `lib/seo-dato
   página. Las etapas emiten `performance.measure` (`textura-rapida:*`,
   `textura-completa:*`, `textura-completa-cpu:*`, `textura-cache`) para leerlas en la
   pestaña Performance sin tocar el código.
-- **NO hay vista 2D de respaldo: el producto asume que quien lo ve tiene GPU.** Se retiraron
-  `BinderFallback`/`FallbackPage`, `CardTile`, `CardFallback`, `supportsWebGL` y la prop `active` de
-  `HoloCard`: eran DOM y un probe de contexto cargados para un caso que no existe. El libro y la ficha
-  montan SIEMPRE un `<Canvas>` (tras hidratar: antes es solo la caja con la proporción del libro). Si el
-  contexto se pierde, `webgl-recovery.ts` remonta; si agota los intentos, el libro muestra
-  `BinderUnavailable` («No se pudo mostrar el libro 3D», botón Recargar). La lista `sr-only` de enlaces
-  (`data-testid="binder-link"`) queda SIEMPRE en el DOM: es la accesibilidad y lo que ve un rastreador.
+- **Sin WebGL, el libro y la ficha se ven en 2D** (`libro-plano.tsx`, `carta-plana.tsx`). Hasta 2026-12-24 no había respaldo porque se asumía GPU, y a quien
+  Chrome le apagó la aceleración (error «A WebGL context could not be created») le salía el catálogo vacío. La carta plana apila las MISMAS capas
+  de `card-texture/fabrica.ts`, que se dibujan sin GPU, más el logo y los emblemas que en 3D pone el shader: si se añade algo a la carta en el shader,
+  hay que añadirlo también ahí. No se detecta de antemano (abrir un contexto de prueba gasta uno): se monta el `<Canvas>` tras hidratar y, si lanza,
+  `WebGLBoundary` avisa y se baja el respaldo en su chunk. Si el contexto se PIERDE, `webgl-recovery.ts` remonta y solo al agotar los intentos pasa al 2D.
+  En 3D, la lista `sr-only` de enlaces (`data-testid="binder-link"`) queda en el DOM: es la accesibilidad y lo que ve un rastreador; en 2D las
+  cartas ya son enlaces. Para probarlo: Chromium con `--disable-gpu --disable-software-rasterizer --disable-3d-apis`.
+- **Sin WebGL, el duelo se juega en la mesa 2D** (`components/game/mesa-plana.tsx`): si `MesaTres` lanza al construirse, `juego-tcg.tsx` monta la
+  plana, que solo ofrece lo que devuelve `accionesLegales` (una regla nueva del motor no la toca). El HUD es el mismo. Lo que una carta enseña en
+  la mesa (stats, reposo, bloqueo) sale de `vivo.ts` para las dos mesas.
   `prefers-reduced-motion` ya no cambia nada de la carta (no hay niveles de calidad). jsdom no tiene WebGL, así que `test/setup.ts` sustituye el `<Canvas>` de R3F por una caja
   inerte (`data-testid="r3f-canvas"`); lo que se prueba es el contrato de DOM, no la escena.
 - **El canvas NO corre a 60 fps continuos, y un `contextlost` ya no es permanente.** Antes el
@@ -1843,11 +1952,16 @@ se retiró: ya no hay nada con ese nombre en nginx, systemd ni `/var/www`.)
   de 5 filas en `asset_remoto`, porque Turso cortaba la conexión con lotes grandes de BLOB). `lib/ediciones.mjs`
   aplica pragmas (WAL, `busy_timeout`, `mmap`) solo para URLs `file:`. **Es la única copia de las ediciones** desde que se
   dejó Turso: producción en Vercel ya no recibe visitas, pero sus cambios previos al corte solo están en la copia de ese día.
-- **Respaldo**: `scripts/respaldo-db.mjs` (`VACUUM INTO`, consistente con WAL) vía `/etc/cron.d/vtuberdex-respaldo`,
-  03:30, 7 copias en `~/backups/vtuberdex/`. No copies solo el `.db`: pierdes lo que está en el `-wal`.
+- **Respaldo, avisos y correo**: todo en `docs/operacion.md` (instalar, restaurar, qué hacer si algo cae). Respaldo:
+  `scripts/respaldo-db.mjs` (`VACUUM INTO`, consistente con WAL) cada 6 h, copias en `~/backups/vtuberdex/`; cada copia se restaura
+  y se compara antes de contar como buena. No copies solo el `.db`: pierdes lo que está en el `-wal`. Restaurar:
+  `scripts/restaurar-db.mjs` (`--probar` no toca producción). Vigía: `scripts/vigilar.mjs` (dentro) y `.github/workflows/vigia.yml`
+  (fuera). **Los tres scripts y sus `scripts/lib/` no importan nada de `node_modules`**: tienen que correr cuando lo demás está roto.
+- **`console.error` avisa a mad**: 5 en 15 min, o uno solo que diga «no se pudo enviar», disparan el vigía (`lib/errores-app.mjs`).
+  Lo esperable (un dato mal escrito por una persona) va con `console.warn` o sin registro.
 - **Trampa de imports de imagen**: en Next, `import x from './a.webp'` da un OBJETO `{ src }`, no una cadena.
   El mapa del metal se pedía como `/[object Object]` (404) y NUNCA cargaba, sin error visible; vitest sí da
-  cadena, por eso ningún test lo vio (`card-material.ts`, `metalEnvUrl`).
+  cadena, por eso ningún test lo vio (`metal-env-url.ts`).
 - **Código de donación y certificado**: `VTD-` + **número de dex** (`#016` ⇒ `VTD-016`), no el id interno (que no coincide con
   lo visible: madKoding es dex 16, id 17; las fichas nuevas tienen ids desde 100001). Los códigos viejos de 6 dígitos se
   rechazan a propósito (`dexDeCodigo`): leídos como dex apuntarían a OTRA ficha. Si el mantenedor mueve el dex, el código cambia.
@@ -1910,6 +2024,8 @@ dispositivo. El panel pone los nombres al servir y una ficha retirada sale como 
 - **En vivo** (`lib/clientes-stats.mjs`, en memoria, estado en `globalThis` porque Next compila cada ruta como entrada distinta):
   conectados, medianas de rendimiento y repartos. Valida y acota todo campo; claves de listas cerradas. Topes: 5.000 sesiones, un
   latido cada 5 s y un aviso de navegación cada 2 s por sesión (sin IP no hay otro límite).
+- **Esperas reales** (`lib/esperas.mjs`, `lib/anotar-espera.ts`): cuánto tarda cada carga en mostrar la primera carta y la mesa del juego. LCP no lo ve
+  porque es un canvas. Se lee con `npm run informe:velocidad`; condiciones y cifras en `docs/rendimiento-movil.md`.
 - **Histórico mensual** (`lib/clientes-historial.mjs`, tabla `estadistica_mes(mes, clave, n)` en la base local, así entra en el
   respaldo): por mes UTC cuenta `visitas` (cargas de página), `dispositivo:*`, `conexion:*` (por visita), `pagina:*` (vistas, contando
   cada cambio de página), `cruce:dispositivo:pagina` y `pico` de conectados. Se acumula en memoria y se vuelca cada 15 s con un UPSERT
@@ -1971,7 +2087,7 @@ Copias versionadas en `infra/` (la fuente viva está en `/etc/nginx` y `/etc/fai
 2. `npm test` en el paquete que tocaste; si cambiaste el esquema o la búsqueda,
    corre también `server` y, si aplica, `scraper`.
 3. Si tocaste la carta 3D o el shader, **no basta con que compile**: mira la
-   carta renderizada (no existe vista 2D de respaldo: se ve el canvas o no se ve nada) — los
+   carta renderizada, también sin WebGL (`carta-plana.tsx`) — los
    fallos de WebGL no aparecen en los tests, que corren sin WebGL a propósito
    (`test/setup.ts` anula `getContext`).
 4. Si cambiaste el seed o el scraper, re-ejecuta `verifySeed()` y confirma

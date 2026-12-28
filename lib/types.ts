@@ -190,6 +190,17 @@ export interface AssetRow {
   bytes: number | null;
 }
 
+/** Quién hizo la ilustración: otra ficha de la dex (`slug` la enlaza) o un nombre suelto (`slug: null`). */
+export interface Ilustrador {
+  name: string;
+  slug: string | null;
+  /** Solo en el detalle del mantenedor: la ficha enlazada, o `null` si es texto libre. */
+  vtuberId?: number | null;
+  dexNumber?: number | null;
+  /** Solo en el mantenedor: `false` = su ficha no es pública y el crédito no se muestra. */
+  visible?: boolean;
+}
+
 export interface VtuberDetail extends VtuberCard {
   /** Solo en el listado del mantenedor: si la ficha tiene un correo asociado (el correo mismo nunca sale ahí). */
   hasEmail?: boolean;
@@ -206,6 +217,8 @@ export interface VtuberDetail extends VtuberCard {
     max: number | null;
     total?: number;
   } | null;
+  /** Quién hizo la ilustración; `null` o ausente = sin crédito. */
+  illustrator?: Ilustrador | null;
   /** Likes recibidos. La experiencia y el nivel ya vienen calculados con ellos (`shared/experiencia.mjs`). */
   likes?: number;
 }
@@ -389,6 +402,8 @@ export interface VtuberPatch {
   } | null;
   /** Encuadre del dibujo; `null` lo devuelve al de siempre. */
   artFrame?: Encuadre | null;
+  /** Ilustrador: una ficha de la dex o un nombre suelto, nunca los dos; `null` lo quita. */
+  illustrator?: { vtuberId: number } | { name: string } | null;
 }
 
 /** Alta de una ficha: igual que el parche pero con `name` obligatorio. */

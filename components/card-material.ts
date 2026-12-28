@@ -52,23 +52,12 @@ import {
 } from "three";
 
 import type { VtuberCard } from "@/lib/types";
-import metalEnvImport from "./metal-env.webp";
+import { METAL_ENV_URL } from "@/components/metal-env-url";
 import { cardPalette } from "@/lib/color";
 import * as CFG from "@/components/card3d-config";
 import { LAYER_UNIFORM_NAMES } from "@/components/card3d-config";
 import { live, tocada } from "@/components/card3d-live";
 
-/**
- * URL del mapa de entorno del metal. En Next, importar una imagen da un OBJETO
- * (`{ src, width, height }`), no una cadena; el `as unknown as string` anterior lo pasaba
- * a `new Image().src` tal cual, que lo convierte en `"[object Object]"`: pedía
- * `/[object Object]` (404), el entorno nunca cargaba y el metal salía sin reflejo, sin
- * ningún error visible. Vitest sí entrega la cadena, por eso ningún test lo vio.
- */
-const metalEnvUrl: string =
-  typeof metalEnvImport === "string"
-    ? metalEnvImport
-    : (metalEnvImport as { src: string }).src;
 import { CARD_TEXTURE_FULL_WIDTH, loadImage } from "@/components/card-texture";
 import {
   cardFragmentShader,
@@ -113,7 +102,7 @@ export function useSharedCardEnv(): SharedCardEnv {
 
   useEffect(() => {
     let cancelled = false;
-    loadImage(metalEnvUrl)
+    loadImage(METAL_ENV_URL)
       .then((img) => {
         if (cancelled || !img) {
           return;
@@ -256,6 +245,11 @@ export function useCardMaterials(
     textureWidth,
   } = options;
   const shared = useContext(CardEnvContext);
+  /**
+   * Solo importa SI la escena trae entorno, no cuál: el objeto cambia cuando llega el reflejo, y si el efecto
+   * de las texturas dependiera de él, cancelaría y volvería a dibujar todas las cartas a medio hacer.
+   */
+  const conEntorno = shared !== null;
   /** Una carta gradeada refuerza su holografía (`PREMIUM.boost`); una normal queda en 1 en todo. */
   const boost = useMemo(
     () => refuerzoDeGrado(card.premium?.grade),
@@ -277,9 +271,9 @@ export function useCardMaterials(
      * reflejo describe dónde está el metal, no qué hay impreso detrás (ver METAL_REFLECT).
      * Si la escena ya trae un entorno compartido, no se vuelve a descargar ni a decodificar.
      */
-    const entorno: Promise<HTMLImageElement | null> = shared
+    const entorno: Promise<HTMLImageElement | null> = conEntorno
       ? Promise.resolve(null)
-      : loadImage(metalEnvUrl).catch(() => null);
+      : loadImage(METAL_ENV_URL).catch(() => null);
 
     /**
      * Dos etapas: la rápida muestra la carta en cuanto existe (superficie, personaje y
@@ -315,7 +309,7 @@ export function useCardMaterials(
       cancelled = true;
       soltar();
     };
-  }, [card, textureWidth, shared]);
+  }, [card, textureWidth, conEntorno]);
 
   /**
    * Quién libera qué: al cambiar de juego solo se sueltan las texturas que el siguiente NO
