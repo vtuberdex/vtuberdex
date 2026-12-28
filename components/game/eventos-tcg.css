@@ -1,0 +1,33 @@
+/* Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE. */
+/* Los mismos colores del marco de las cartas de evento: negro con filo rojo. */
+.evt {
+  position: relative;
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  gap: 18px;
+  align-items: center;
+  padding: 14px 18px;
+  border-radius: 18px;
+  overflow: clip;
+  overflow-clip-margin: 26px;
+  background: linear-gradient(75deg, #4d0716, #17040a 46%, #0a0205);
+  box-shadow: inset 0 0 0 1.5px #e5173f, inset 0 0 0 5px #0a0205, inset 0 0 0 6px #e5173f66, 0 0 30px #e5173f38;
+}
+.evt-abanico { display: grid; place-items: center; height: 124px; margin: 0; padding: 0; list-style: none; }
+.evt-abanico li {
+  grid-area: 1 / 1;
+  width: 88px;
+  aspect-ratio: 360 / 504;
+  transform-origin: 50% 130%;
+  rotate: calc(var(--i) * 15deg - 3deg);
+  filter: drop-shadow(0 8px 14px #000c);
+  transition: rotate .35s cubic-bezier(.2, 1.4, .4, 1);
+}
+.evt:hover .evt-abanico li { rotate: calc(var(--i) * 20deg - 3deg); }
+.evt-texto { display: grid; justify-items: start; gap: 4px; min-width: 0; font-size: 14px; color: #f3c9cf; }
+.evt-texto p { margin: 0; }
+.evt-texto h2 { margin: 0; font-size: 22px; line-height: 1.1; overflow-wrap: anywhere; color: #fff; }
+.evt-texto a { padding-block: 8px; font-weight: 650; color: #ff9aab; text-decoration: underline; text-underline-offset: 3px; }
+.evt-texto a:hover { color: #fff; }
+.evt-texto a:focus-visible { outline: 2px solid #fff; outline-offset: 3px; border-radius: 4px; }
+@media (prefers-reduced-motion: reduce) { .evt-abanico li { transition: none; } }

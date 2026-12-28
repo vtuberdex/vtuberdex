@@ -97,6 +97,7 @@ import {
   subirEmblema,
 } from "./facciones-rutas.js";
 import {
+  actividadTcgRuta,
   asignarRuta,
   crearArmaRuta,
   crearHabilidadRuta,
@@ -112,6 +113,20 @@ import {
   subirArteDeFichaRuta,
   subirFondoDeFichaRuta,
   subirImagenArmaRuta,
+  balanceTcgRuta,
+  cerrarCodigoRuta,
+  codigosTcgRuta,
+  crearCodigoRuta,
+  destacadasTcgRuta,
+  metasTcgRuta,
+  ponerDestacadaRuta,
+  ponerEventoRuta,
+  ponerMisionesRuta,
+  quitarEventoRuta,
+  deshacerCompraRuta,
+  registrarPagoRuta,
+  revisarCompraRuta,
+  tiendaTcgRuta,
 } from "./tcg-rutas.js";
 
 export const dynamic = "force-dynamic";
@@ -714,6 +729,12 @@ const GET_FIJAS = new Map([
   ["solicitudes/rechazos", (request) => rechazosRuta(request)],
   ["misiones/reclamos", () => reclamosDeMisionesRuta()],
   ["tcg", () => listarTcgRuta()],
+  ["tcg/balance", (request) => balanceTcgRuta(request)],
+  ["tcg/metas", () => metasTcgRuta()],
+  ["tcg/actividad", (request) => actividadTcgRuta(request)],
+  ["tcg/codigos", () => codigosTcgRuta()],
+  ["tcg/tienda", () => tiendaTcgRuta()],
+  ["tcg/destacadas", () => destacadasTcgRuta()],
 ]);
 
 /** Rutas GET con parámetros, después de las fijas. */
@@ -813,6 +834,15 @@ export async function PUT(request, context) {
   if (coincide(partes, ["tcg", "fondo", "*"])) {
     return subirFondoDeFichaRuta(request, partes[2], usuario);
   }
+  if (coincide(partes, ["tcg", "metas", "evento", "*"])) {
+    return ponerEventoRuta(request, partes[3], usuario);
+  }
+  if (coincide(partes, ["tcg", "metas", "misiones"])) {
+    return ponerMisionesRuta(request, usuario);
+  }
+  if (coincide(partes, ["tcg", "destacadas", "*"])) {
+    return ponerDestacadaRuta(request, partes[2], usuario);
+  }
   return noSoportada(partes);
 }
 
@@ -855,6 +885,15 @@ function postConSesion(request, partes, usuario) {
   }
   if (coincide(partes, ["tcg", "armas"])) {
     return crearArmaRuta(request, usuario);
+  }
+  if (coincide(partes, ["tcg", "codigos"])) {
+    return crearCodigoRuta(request, usuario);
+  }
+  if (coincide(partes, ["tcg", "tienda"])) {
+    return registrarPagoRuta(request, usuario);
+  }
+  if (coincide(partes, ["tcg", "tienda", "*", "revisar"])) {
+    return revisarCompraRuta(partes[2]);
   }
   return noSoportada(partes);
 }
@@ -910,6 +949,15 @@ export async function DELETE(request, context) {
   }
   if (coincide(partes, ["tcg", "fondo", "*"])) {
     return quitarFondoDeFichaRuta(partes[2]);
+  }
+  if (coincide(partes, ["tcg", "metas", "evento", "*"])) {
+    return quitarEventoRuta(partes[3]);
+  }
+  if (coincide(partes, ["tcg", "codigos", "*"])) {
+    return cerrarCodigoRuta(partes[2]);
+  }
+  if (coincide(partes, ["tcg", "tienda", "*"])) {
+    return deshacerCompraRuta(partes[2]);
   }
   return noSoportada(partes);
 }

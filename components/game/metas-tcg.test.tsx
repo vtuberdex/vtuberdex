@@ -16,7 +16,7 @@ const progreso = (p: Partial<Progreso> = {}): Progreso => ({
     { id: "dano", texto: "Quita 25 PV a tus rivales", meta: 25, hecho: 0 },
   ],
   racha: { dias: 3, hoy: true },
-  evento: { id: "raid", nombre: "Semana de raid", texto: "Quita 180 PV a tus rivales", meta: 180, hecho: 90, diasRestantes: 4 },
+  evento: { id: "raid", nombre: "Semana de raid", texto: "Quita 180 PV a tus rivales", meta: 180, hecho: 90, sobres: 2, diasRestantes: 4 },
   ...p,
 });
 

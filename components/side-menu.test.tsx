@@ -30,6 +30,7 @@ describe("menú lateral", () => {
       "/modificacion",
       "/mi-ficha",
       "/baja",
+      "/game",
       "/niveles",
       "/minecraft",
       "/terminos",
@@ -66,7 +67,7 @@ describe("menú lateral", () => {
         titulo: "Mi ficha",
         hrefs: ["/inscripcion", "/modificacion", "/mi-ficha", "/baja"],
       },
-      { titulo: "Juego y comunidad", hrefs: ["/niveles", "/minecraft"] },
+      { titulo: "Juego y comunidad", hrefs: ["/game", "/niveles", "/minecraft"] },
       { titulo: "Legal", hrefs: ["/terminos"] },
     ]);
   });

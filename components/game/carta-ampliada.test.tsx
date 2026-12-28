@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { cartaDeFicha, type FichaTcg } from "@/lib/tcg/cartas";
+import { diaDe, fechaLarga, sumarDias } from "@/shared/tcg-dias.mjs";
 
 import { CartaAmpliada } from "./carta-ampliada";
 import { descargarCartaPng, nombreDeArchivo } from "./exportar-carta";
@@ -36,6 +37,18 @@ describe("carta ampliada (selección fuera de partida)", () => {
     expect(descargarCartaPng).toHaveBeenCalledWith(def);
     await waitFor(() => expect(screen.getByRole("button", { name: "Descargar PNG" })).toBeTruthy());
     expect(cerrar).not.toHaveBeenCalled();
+  });
+
+  it("una de evento dice sus fechas, en pasado cuando terminó", () => {
+    const hoy = diaDe(Date.now());
+    const evento = (desde: number, hasta: number) => ({ desde: sumarDias(hoy, desde), hasta: sumarDias(hoy, hasta) });
+    const ver = (e: { desde: string; hasta: string }) => <CartaAmpliada def={{ ...cartaDeFicha(ficha), evento: e }} cerrar={() => undefined} />;
+    const { rerender } = render(ver(evento(-3, 0)));
+    expect(screen.getByText(/Carta de evento/).textContent).toBe(`Carta de evento: se consigue del ${fechaLarga(sumarDias(hoy, -3))} al ${fechaLarga(hoy)}`);
+    rerender(ver(evento(-3, -1)));
+    expect(screen.getByText(/Carta de evento: se consiguió del/)).toBeTruthy();
+    rerender(ver(evento(300, 310)));
+    expect(screen.getByText(/Carta de evento: se consigue del/)).toBeTruthy();
   });
 
   it("se cierra con Escape, con «Cerrar» y tocando fuera, pero no al tocar la carta", () => {

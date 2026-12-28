@@ -36,6 +36,7 @@ export const es = {
   "menu.grupo.explorar": "Explorar",
   "menu.grupo.fichas": "Mi ficha",
   "menu.grupo.juego": "Juego y comunidad",
+  "menu.cartas": "Juego de cartas",
   "menu.grupo.legal": "Legal",
 
   "abriendo.detalle": "Accediendo al detalle",
@@ -84,7 +85,7 @@ export const es = {
   "libro.anterior": "Página anterior",
   "libro.siguiente": "Página siguiente",
   "libro.pagina": "Página {page} de {total}",
-  "libro.noDisponible": "No se pudo mostrar el libro 3D.",
+  "libro.plano": "Tu navegador no puede mostrar el 3D, así que ves las cartas planas. Activa la aceleración por hardware en sus ajustes y reinícialo.",
   "libro.recargar": "Recargar",
 
   "detalle.noEncontrado": "VTuber no encontrado",
@@ -97,6 +98,8 @@ export const es = {
   "detalle.fichaBasica": "Ficha básica",
   "detalle.premiumDesde": "Premium desde {fecha}",
   "detalle.graduado": "Graduada",
+  "detalle.ilustracion": "Ilustración",
+  "detalle.juego": "Jugar al juego de cartas",
   "detalle.sinCorreoTitulo": "Falta E-Mail",
   "detalle.sinCorreoAyuda": "Contacta a {correo}",
   "detalle.historia": "Su historia",

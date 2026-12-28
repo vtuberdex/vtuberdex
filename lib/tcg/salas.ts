@@ -19,7 +19,8 @@
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 
 import { actuacionVacia, contar, type Actuacion } from "./conteo";
-import { decidirAccion } from "./ia";
+import { PV_DEL_JEFE, type Jefe } from "./jefe";
+import { decidirConNivel, PIENSA_EN_SERVIDOR_MS, type NivelIa } from "./niveles-ia";
 import type { Logro } from "./misiones";
 import { aplicarAccion, crearPartida, eleccionActual, hayElecciones, respuestaPorDefecto } from "./motor";
 import { REGLAS_RAPIDAS } from "./reglas";
@@ -52,8 +53,8 @@ export const TURNOS_PARA_PREMIO = 8;
 /** Versión de lo que se guarda en la base: si cambia la forma de `Sala`, súbela y las salas viejas se descartan. */
 const FORMATO = 1;
 
-/** `insignia`: código de la carta insignia del mazo de Facción (requisito «Insignia»). */
-export type MazoDeSala = { defs: DefCarta[]; codigos: string[]; insignia?: string };
+/** `insignia`: código de la carta insignia del mazo de Facción (requisito «Insignia»). `mejoradas`: códigos de las que mejoró quien lo juega. `reverso`: el cosmético con que lo ve su rival. */
+export type MazoDeSala = { defs: DefCarta[]; codigos: string[]; insignia?: string; mejoradas?: string[]; reverso?: string };
 
 type Reloj = { clave: string; vence: number };
 
@@ -63,6 +64,8 @@ type Sala = {
   tokens: [string, string | null];
   /** Mazo de quien creó la sala; se suelta al empezar (la partida ya lleva sus cartas). */
   mazo: MazoDeSala | null;
+  /** El reverso de las cartas de cada uno (`null` = el de siempre). */
+  reversos: [string | null, string | null];
   estado: Estado | null;
   version: number;
   eventos: { version: number; ev: Evento }[];
@@ -75,8 +78,18 @@ type Sala = {
   azar: boolean;
   /** El jugador 1 es la IA. Juega en el servidor: en el navegador, ganarle se podría falsificar. */
   ia: boolean;
+  /** Partida elegida contra la IA, y a qué nivel (`null` = la IA llegó porque no había nadie). No tiene reloj: nadie espera. */
+  practica: NivelIa | null;
+  /** Contra el jefe de la semana. */
+  jefe: Jefe | null;
+  /** Duelo de una serie de draft: el día de ese draft. */
+  draft: string | null;
+  /** Duelo de la Copa: cómo se llama cada uno, para que el otro sepa contra quién juega. */
+  nombres: [string, string] | null;
   /** Cuenta del juego de cada uno (`null` = invitado): nadie se empareja consigo mismo. */
   cuentas: [string | null, string | null];
+  /** Hash de la red de cada uno en el Duelo Aleatorio (`null` = no se sabe). */
+  redes: [string | null, string | null];
   /** Terminó por rendición, tiempo o abandono, no jugando. */
   abandono: boolean;
   /** Qué pasó con el sobre de quien ganó (`null` = aún no se le da, o no le toca). */
@@ -144,7 +157,13 @@ type Entrada = { codigo: string; token: string };
 export function crearSala(
   mazo: MazoDeSala,
   ahora = Date.now(),
-  { azar = false, cuenta = null, rapida = false, retador = null }: { azar?: boolean; cuenta?: string | null; rapida?: boolean; retador?: Retador | null } = {},
+  {
+    azar = false,
+    cuenta = null,
+    red = null,
+    rapida = false,
+    retador = null,
+  }: { azar?: boolean; cuenta?: string | null; red?: string | null; rapida?: boolean; retador?: Retador | null } = {},
 ): Entrada {
   podar(ahora);
   if (almacen.salas.size >= SALAS_MAXIMAS) {
@@ -159,6 +178,7 @@ export function crearSala(
     codigo,
     tokens: [huella(token), null],
     mazo,
+    reversos: [mazo.reverso ?? null, null],
     estado: null,
     version: 1,
     eventos: [],
@@ -166,7 +186,12 @@ export function crearSala(
     faltas: [0, 0],
     azar,
     ia: false,
+    practica: null,
+    jefe: null,
+    draft: null,
+    nombres: null,
     cuentas: [cuenta, null],
+    redes: [red, null],
     abandono: false,
     premio: null,
     rapida,
@@ -188,10 +213,12 @@ export function normalizarCodigo(codigo: string): string {
   return codigo.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
 }
 
+const NO_EXISTE = "No existe una sala con ese código (o ya cerró).";
+
 function sala(codigo: string): Sala {
   const s = almacen.salas.get(normalizarCodigo(codigo));
   if (!s) {
-    throw new ErrorDeSala("sala_no_encontrada", 404, "No existe una sala con ese código (o ya cerró).");
+    throw new ErrorDeSala("sala_no_encontrada", 404, NO_EXISTE);
   }
   return s;
 }
@@ -248,7 +275,7 @@ function ajustarReloj(s: Sala, ahora: number) {
   const e = s.estado;
   const [quien] = deciden(e);
   // La IA no tiene reloj: juega cuando el rival pregunta, y si él se fue un rato no es culpa de ella.
-  if (!e || quien === undefined || (s.ia && quien === 1)) {
+  if (!e || quien === undefined || s.practica || (s.ia && quien === 1)) {
     s.reloj = null;
     return;
   }
@@ -333,13 +360,19 @@ export function unirseASala(
   // Semilla del barajado: no es un secreto criptográfico (nunca sale del servidor: `vistaDe` la borra)
   // y el motor la mezcla con sumas (mulberry32), que CodeQL marca como «sesgo» si viene de crypto.
   semilla = Math.floor(Math.random() * 2 ** 31),
-  cuenta: string | null = null,
 ): Entrada {
   const s = sala(codigo);
+  // Con el código de la suya, quien busca podría sentar a un amigo que se deje ganar y cobrar el sobre.
+  if (s.azar) {
+    throw new ErrorDeSala("sala_no_encontrada", 404, NO_EXISTE);
+  }
+  return sentar(s, mazo, ahora, semilla);
+}
+
+function sentar(s: Sala, mazo: MazoDeSala, ahora: number, semilla: number): Entrada {
   if (s.tokens[1] || !s.mazo) {
     throw new ErrorDeSala("sala_llena", 409, "Esa sala ya tiene dos jugadores.");
   }
-  s.cuentas[1] = cuenta;
   return { codigo: s.codigo, token: empezar(s, s.mazo, mazo, semilla, ahora) };
 }
 
@@ -356,15 +389,17 @@ function empezar(s: Sala, suyo: MazoDeSala, mazo: MazoDeSala, semilla: number, a
       defs: [...defs.values()],
       mazos: [suyo.codigos, mazo.codigos],
       insignias: [suyo.insignia, mazo.insignia],
+      mejoradas: [suyo.mejoradas, mazo.mejoradas],
       semilla,
       primero: (semilla & 1) as JugadorId,
-      ...(s.rapida ? { reglas: REGLAS_RAPIDAS } : {}),
+      ...(s.rapida ? { reglas: REGLAS_RAPIDAS } : s.jefe ? { reglas: { pvJefe: PV_DEL_JEFE } } : {}),
     });
   } catch (error) {
     throw new ErrorDeSala("mazo_invalido", 400, (error as Error).message);
   }
   s.tokens[1] = huella(token);
   s.mazo = null;
+  s.reversos[1] = mazo.reverso ?? null;
   s.estado = r.estado;
   s.visto[1] = ahora;
   anotar(s, r.eventos, ahora);
@@ -374,28 +409,53 @@ function empezar(s: Sala, suyo: MazoDeSala, mazo: MazoDeSala, semilla: number, a
 // --- reto por enlace -------------------------------------------------------------------------
 
 /** `presente`: tiene la partida abierta. Con el reto aceptado y él fuera, perdería por tiempo sin enterarse. */
-export type Reto = { codigo: string; retador: Retador | null; rapida: boolean; presente: boolean };
+export type Reto = { codigo: string; retador: Retador | null; reverso: string | null; rapida: boolean; presente: boolean };
 
 /** Lo que ve quien abre el enlace de un reto, o `null` si ya se jugó, se canceló o nunca existió. */
 export function retoDe(codigo: string, ahora = Date.now()): Reto | null {
   const s = almacen.salas.get(normalizarCodigo(codigo));
-  return s && !s.azar && !s.tokens[1] ? { codigo: s.codigo, retador: s.retador, rapida: s.rapida, presente: conectado(s, 0, ahora) } : null;
+  return s && !s.azar && !s.tokens[1] ? { codigo: s.codigo, retador: s.retador, reverso: s.reversos[0], rapida: s.rapida, presente: conectado(s, 0, ahora) } : null;
 }
 
 // --- Duelo Aleatorio ------------------------------------------------------------------------
 
+/** Con qué se reconoce a alguien para no emparejarlo de más: su cuenta y su red, las que haya. */
+export const identidadesDe = (cuenta: string | null, red: string | null) => [...(cuenta ? [`cuenta:${cuenta}`] : []), ...(red ? [`red:${red}`] : [])];
+
 /**
  * Empareja con quien lleve más tiempo buscando o abre una sala para esperar. Es síncrono a propósito: con el
  * mazo ya listo, dos personas que buscan a la vez no se pueden cruzar sin verse.
+ *
+ * Ganar da sobres, así que no se encuentran dos de la misma red (una persona con dos pantallas) ni quienes ya se
+ * cruzaron bastante hoy (`vetados`, de `tcg-cruces.mjs`). No se acusa a nadie ni se quitan premios: les toca otro
+ * rival o la IA. Para jugar entre amigos están las salas, que no dan sobres.
  */
-export function buscarDuelo(mazo: MazoDeSala, cuenta: string | null = null, ahora = Date.now()): Entrada {
+export function buscarDuelo(
+  mazo: MazoDeSala,
+  cuenta: string | null = null,
+  ahora = Date.now(),
+  { red = null, vetados = [] }: { red?: string | null; vetados?: string[] } = {},
+): Entrada {
+  const evitar = new Set([...identidadesDe(cuenta, red), ...vetados]);
   for (const s of almacen.salas.values()) {
     const libre = s.azar && !s.estado && ahora - s.visto[0] < BUSCANDO_VIVO_MS;
-    if (libre && (cuenta === null || s.cuentas[0] !== cuenta)) {
-      return unirseASala(s.codigo, mazo, ahora, undefined, cuenta);
+    if (libre && !identidadesDe(s.cuentas[0], s.redes[0]).some((i) => evitar.has(i))) {
+      const entrada = sentar(s, mazo, ahora, Math.floor(Math.random() * 2 ** 31));
+      s.cuentas[1] = cuenta;
+      s.redes[1] = red;
+      return entrada;
     }
   }
-  return crearSala(mazo, ahora, { azar: true, cuenta });
+  return crearSala(mazo, ahora, { azar: true, cuenta, red });
+}
+
+/** Los dos que se encontraron en esa sala, para anotar el cruce; `null` si todavía no hay rival. */
+export function identidadesDelCruce(codigo: string): { duelo: string; identidades: [string[], string[]] } | null {
+  const s = almacen.salas.get(normalizarCodigo(codigo));
+  if (!s?.azar || !s.tokens[1] || s.ia) {
+    return null;
+  }
+  return { duelo: s.tokens[0], identidades: [identidadesDe(s.cuentas[0], s.redes[0]), identidadesDe(s.cuentas[1], s.redes[1])] };
 }
 
 /** ¿Lleva ya demasiado buscando? Entonces la ruta prepara un mazo y llama a `sentarIa`. */
@@ -423,6 +483,82 @@ export function sentarIa(codigo: string, mazo: MazoDeSala, ahora = Date.now(), s
   }
 }
 
+/** Una partida elegida contra la IA. Cuenta y premia como un Duelo Aleatorio, así que tampoco se entra con su código. */
+export function crearDueloIa(
+  mazo: MazoDeSala,
+  mazoIa: MazoDeSala,
+  { cuenta, nivel, rapida = false, jefe = null, draft = null }: { cuenta: string; nivel: NivelIa; rapida?: boolean; jefe?: Jefe | null; draft?: string | null },
+  ahora = Date.now(),
+  semilla?: number,
+): Entrada {
+  const entrada = crearSala(mazo, ahora, { azar: true, cuenta, rapida });
+  Object.assign(sala(entrada.codigo), { practica: nivel, jefe, draft });
+  sentarIa(entrada.codigo, mazoIa, ahora, semilla);
+  return entrada;
+}
+
+// --- duelos de la Copa --------------------------------------------------------------------------
+
+/** Lo que tiene cada uno para abrir su duelo antes de que el rival pueda reclamarlo. */
+const PRESENTARSE_MS = 120_000;
+
+/**
+ * Los dos ya están decididos y sus mazos, en el servidor: nadie tiene que crear la sala ni pasar un código. Cada uno pide su
+ * sitio con `tokenDeCuenta`. `cuentas[1]` nula = la IA.
+ */
+export function crearDueloDeCopa(mazos: [MazoDeSala, MazoDeSala], cuentas: [string, string | null], nombres: [string, string], ahora = Date.now()): string {
+  const { codigo } = crearSala(mazos[0], ahora, { azar: true, cuenta: cuentas[0], rapida: true });
+  const s = sala(codigo);
+  s.nombres = nombres;
+  if (cuentas[1] === null) {
+    sentarIa(codigo, mazos[1], ahora);
+  } else {
+    sentar(s, mazos[1], ahora, Math.floor(Math.random() * 2 ** 31));
+    s.cuentas[1] = cuentas[1];
+  }
+  const margen = ahora + PRESENTARSE_MS - DESCONECTADO_MS;
+  s.visto = [margen, margen];
+  return codigo;
+}
+
+/** Un token nuevo para quien ya tiene sitio en ese duelo; el que tuviera deja de valer. `null` si no es suyo o ya terminó. */
+export function tokenDeCuenta(codigo: string, cuenta: string): string | null {
+  const s = almacen.salas.get(normalizarCodigo(codigo));
+  const j = s?.cuentas.indexOf(cuenta) ?? -1;
+  if (!s?.estado || s.estado.fase === "fin" || (j !== 0 && j !== 1)) {
+    return null;
+  }
+  const token = tokenNuevo();
+  s.tokens[j] = huella(token);
+  s.guardada = Math.min(s.guardada, s.version - 1);
+  return token;
+}
+
+export type Marcha = { terminada: boolean; ganador: JugadorId | null; pv: [number, number] };
+
+/** Hace correr el reloj de un duelo aunque ninguno de los dos esté mirando, y dice cómo va. `null` = ya no existe. */
+export function atenderSala(codigo: string, ahora = Date.now()): Marcha | null {
+  const s = almacen.salas.get(normalizarCodigo(codigo));
+  if (!s?.estado) {
+    return null;
+  }
+  vencerReloj(s, ahora);
+  if (ahora - s.movida >= PAUSA_IA_MS) {
+    jugarIa(s, ahora);
+  }
+  const { fase, ganador, jugadores } = s.estado;
+  return { terminada: fase === "fin", ganador, pv: [jugadores[0].pv, jugadores[1].pv] };
+}
+
+/** Se acabó el tiempo de la ronda: gana quien tenga más PV y, a igualdad, más VTubers en la mesa. */
+export function zanjarSala(codigo: string, ahora = Date.now()) {
+  const s = sala(codigo);
+  if (s.estado && s.estado.fase !== "fin") {
+    const vale = ([0, 1] as const).map((j) => (s.estado as Estado).jugadores[j]).map((x) => x.pv * 100 + x.mesa.length);
+    perder(s, vale[0] >= vale[1] ? 1 : 0, "Se acabó el tiempo de la ronda.", ahora);
+  }
+}
+
 /** ¿Le falta a la IA decidir si se queda su mano inicial? */
 const iaConMano = (s: Sala) => s.estado?.fase === "mulligan" && deciden(s.estado).includes(1);
 
@@ -431,7 +567,7 @@ function jugarIa(s: Sala, ahora: number) {
   if (!s.ia || !s.estado || !deciden(s.estado).includes(1)) {
     return;
   }
-  const pensada = decidirAccion(s.estado, 1);
+  const pensada = decidirConNivel(s.estado, 1, s.practica ?? "normal", undefined, PIENSA_EN_SERVIDOR_MS);
   let r = pensada && aplicarAccion(s.estado, pensada);
   if (!r || r.error) {
     // No debería pasar; si pasa, juega lo mínimo en vez de dejar la partida parada.
@@ -448,9 +584,9 @@ function jugarIa(s: Sala, ahora: number) {
 
 /**
  * Qué le toca a quien ganó: `dado` su sobre, `pendiente` de darse, `tope` diario alcanzado, `corta` si el rival
- * abandonó demasiado pronto, `invitado` si no tiene cuenta donde guardarlo.
+ * abandonó demasiado pronto, `facil` si fue contra la IA fácil, `invitado` si no tiene cuenta donde guardarlo.
  */
-export type Premio = "dado" | "pendiente" | "tope" | "corta" | "invitado";
+export type Premio = "dado" | "pendiente" | "tope" | "corta" | "facil" | "invitado";
 
 function premioDe(s: Sala): Premio | null {
   const e = s.estado;
@@ -459,6 +595,9 @@ function premioDe(s: Sala): Premio | null {
   }
   if (s.abandono && e.turno < TURNOS_PARA_PREMIO) {
     return "corta";
+  }
+  if (s.practica === "facil") {
+    return "facil";
   }
   return s.cuentas[e.ganador] ? (s.premio ?? "pendiente") : "invitado";
 }
@@ -488,13 +627,21 @@ export function fijarPremio(codigo: string, premio: "dado" | "tope") {
 
 // --- registro de la partida ---------------------------------------------------------------------
 
+/** Contra quién fue, como se guarda: 0 una persona; la IA normal, la fácil o la difícil. */
+export type Rival = 0 | 1 | 2 | 3;
+const RIVAL_IA: Record<NivelIa, Rival> = { normal: 1, facil: 2, dificil: 3 };
+
 export type PartidaDeSala = {
   jugador: JugadorId;
   cuenta: string;
   duelo: string;
   resultado: "victoria" | "derrota" | "empate";
-  ia: boolean;
+  ia: Rival;
   turnos: number;
+  /** El jefe de la semana, si era contra él. */
+  jefe?: Jefe;
+  /** El día del draft, si era de una serie. */
+  draft?: string;
 } & Actuacion;
 
 /**
@@ -502,6 +649,9 @@ export type PartidaDeSala = {
  * rendirse sería la forma rápida de cumplir misiones.
  */
 const cuentaLaPartida = (s: Sala) => s.azar && s.estado?.fase === "fin" && !(s.abandono && s.estado.turno < TURNOS_PARA_PREMIO);
+
+/** Con qué se identifica el duelo de una sala en lo que se anota: su código se puede repetir. */
+export const dueloDeSala = (codigo: string) => sala(codigo).tokens[0];
 
 /** Lo que falta anotar de un Duelo Aleatorio terminado, por cada jugador con cuenta. */
 export function partidasPorAnotar(codigo: string): PartidaDeSala[] {
@@ -513,7 +663,7 @@ export function partidasPorAnotar(codigo: string): PartidaDeSala[] {
   return ([0, 1] as const).flatMap((jugador) => {
     const cuenta = s.cuentas[jugador];
     const resultado = e.ganador === null ? "empate" : e.ganador === jugador ? "victoria" : "derrota";
-    return cuenta ? [{ jugador, cuenta, duelo: s.tokens[0], resultado, ia: s.ia, turnos: e.turno, ...s.actuaciones[jugador] }] : [];
+    return cuenta ? [{ jugador, cuenta, duelo: s.tokens[0], resultado, ia: s.ia ? RIVAL_IA[s.practica ?? "normal"] : 0, turnos: e.turno, ...(s.jefe ? { jefe: s.jefe } : {}), ...(s.draft ? { draft: s.draft } : {}), ...s.actuaciones[jugador] }] : [];
   });
 }
 
@@ -547,6 +697,10 @@ export type VistaDeSala = {
   rivalConectado: boolean;
   rivalUnido: boolean;
   rivalIa: boolean;
+  /** Su nombre, si es el jefe de la semana o un rival de la Copa. En los demás duelos no se dice. */
+  rival?: string;
+  /** El cosmético del reverso de sus cartas, si lleva uno. */
+  reversoRival?: string;
   premio?: Premio;
   /** Lo que consiguió con esta partida. `null` = aún no se anota. */
   logros?: Logro[] | null;
@@ -567,6 +721,8 @@ function vista(s: Sala, j: JugadorId, desde: number, ahora: number): VistaDeSala
     rivalUnido: Boolean(s.tokens[otro]),
     rivalConectado: conectado(s, otro, ahora),
     rivalIa: s.ia && otro === 1,
+    ...(s.jefe || s.nombres ? { rival: s.jefe?.nombre ?? s.nombres?.[otro] } : {}),
+    ...(s.reversos[otro] ? { reversoRival: s.reversos[otro] } : {}),
     ...(s.estado?.ganador === j && premio ? { premio } : {}),
     ...(logros === undefined ? {} : { logros }),
     reloj: s.reloj ? { mio: deciden(s.estado).includes(j), restanteMs: Math.max(0, s.reloj.vence - ahora) } : null,
@@ -636,7 +792,7 @@ export function exportarSala(codigo: string): { codigo: string; version: number;
   if (!s || s.guardada === s.version) {
     return null;
   }
-  const { mazo, tokens, estado, version, eventos, conocidas, faltas, azar, ia, cuentas, abandono, premio, rapida, retador, actuaciones, logros } = s;
+  const { mazo, reversos, tokens, estado, version, eventos, conocidas, faltas, azar, ia, practica, jefe, draft, nombres, cuentas, redes, abandono, premio, rapida, retador, actuaciones, logros } = s;
   return {
     codigo: s.codigo,
     version,
@@ -644,6 +800,7 @@ export function exportarSala(codigo: string): { codigo: string; version: number;
       formato: FORMATO,
       codigo: s.codigo,
       mazo,
+      reversos,
       tokens,
       estado,
       version,
@@ -652,7 +809,12 @@ export function exportarSala(codigo: string): { codigo: string; version: number;
       faltas,
       azar,
       ia,
+      practica,
+      jefe,
+      draft,
+      nombres,
       cuentas,
+      redes,
       abandono,
       premio,
       rapida,
@@ -690,13 +852,15 @@ export function importarSala(datos: string, ahora = Date.now()): boolean {
   }
   const { codigo, tokens, mazo, estado, version, eventos, conocidas, faltas } = g;
   // Las salas guardadas antes del Duelo Aleatorio y de sus premios no traen estos.
-  const { azar = false, ia = false, cuentas = [null, null], abandono = false, premio = null } = g;
-  // Una que ya venía a medias se cuenta desde aquí.
-  const { actuaciones = [actuacionVacia(), actuacionVacia()], logros = null, rapida = false, retador = null } = g;
+  const { azar = false, ia = false, practica = null, jefe = null, draft = null, nombres = null, cuentas = [null, null], abandono = false, premio = null } = g;
+  const { logros = null, rapida = false, retador = null, redes = [null, null], reversos = [null, null] } = g;
+  // A una que ya venía a medias le puede faltar lo que se cuenta desde hace poco: eso, desde aquí.
+  const actuaciones = [0, 1].map((j) => ({ ...actuacionVacia(), ...g.actuaciones?.[j] })) as [Actuacion, Actuacion];
   const s: Sala = {
     codigo,
     tokens,
     mazo,
+    reversos,
     estado,
     version,
     eventos,
@@ -704,7 +868,12 @@ export function importarSala(datos: string, ahora = Date.now()): boolean {
     faltas,
     azar,
     ia,
+    practica,
+    jefe,
+    draft,
+    nombres,
     cuentas,
+    redes,
     abandono,
     premio,
     rapida,

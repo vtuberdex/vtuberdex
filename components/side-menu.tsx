@@ -39,6 +39,7 @@ const GRUPOS = [
   {
     clave: "menu.grupo.juego",
     enlaces: [
+      { href: "/game", clave: "menu.cartas" },
       { href: "/niveles", clave: "pie.niveles" },
       { href: "/minecraft", clave: "pie.minecraft" },
     ],
@@ -208,6 +209,8 @@ export function SideMenu() {
                         <li key={href}>
                           <Link
                             href={href}
+                            // Abrir la mesa gasta cupo de fichas de la red: solo si de verdad se entra.
+                            prefetch={href === "/game" ? false : undefined}
                             onClick={cerrar}
                             aria-current={
                               href === pathname ? "page" : undefined

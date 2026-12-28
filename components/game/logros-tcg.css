@@ -1,0 +1,56 @@
+/* Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE. */
+.log { padding-block: 24px 16px; }
+.log.log > p { max-width: 44em; margin-top: 6px; color: #c9bdf5; }
+.log.log ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 8px 20px; margin-top: 20px; }
+.log li > * { display: flex; align-items: center; gap: 14px; width: 100%; padding: 8px 10px; border-radius: 14px; text-align: left; }
+.log li button { cursor: pointer; transition: background .18s; }
+.log li button:hover { background: #ffffff0d; }
+.log li button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.log li[data-lleva=true] > * { background: #ffd27a1f; box-shadow: inset 0 0 0 1.5px #ffd27a; }
+.log li[data-suyo=false] { color: #c9bdf5; }
+.log-texto { display: grid; gap: 1px; min-width: 0; font-size: 14px; color: #c9bdf5; }
+.log-texto strong { font-size: 17px; line-height: 1.2; color: #f3efff; }
+[data-suyo=false] .log-texto strong { color: #c9bdf5; }
+.log-lleva { font-weight: 700; color: #ffd27a; }
+.log-avance { margin-top: 4px; font: 600 13px/1.2 var(--font-saira), system-ui, sans-serif; color: #dcd3f8; }
+.log-avance::before {
+  content: "";
+  display: block;
+  height: 4px;
+  margin-bottom: 4px;
+  border-radius: 9px;
+  background: linear-gradient(#4ff0c8, #4ff0c8) 0 / calc(var(--p) * 100%) 100% no-repeat #ffffff1f;
+}
+
+/* La insignia: esmalte con canto metálico, como las de suscriptor. Las de un logro difícil son doradas. */
+.log-insignia {
+  --a: #4ff0c8;
+  --b: #6b3fa0;
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 16px;
+  overflow: hidden;
+  color: #fff;
+  background: linear-gradient(150deg, var(--a), var(--b) 78%);
+  box-shadow: inset 0 0 0 2px #ffffff80, inset 0 -6px 10px #0004, 0 6px 18px color-mix(in srgb, var(--b) 60%, transparent);
+  animation: log-prende .5s calc(var(--i, 0) * 45ms) cubic-bezier(.2, 1.7, .4, 1) backwards;
+}
+.log-insignia[data-dificil=true] { --a: #ffd27a; --b: #e0457b; }
+.log-insignia svg { filter: drop-shadow(0 2px 2px #0006); }
+.log-insignia::after {
+  content: "";
+  position: absolute;
+  inset: -40%;
+  background: linear-gradient(115deg, transparent 42%, #fffb 50%, transparent 58%);
+  transform: translateX(-70%);
+}
+.log li button:hover .log-insignia::after, .log li[data-lleva=true] .log-insignia::after { transform: translateX(70%); transition: transform .7s ease-out; }
+[data-suyo=false] .log-insignia { color: #9c8cd0; background: #1b1033; box-shadow: inset 0 0 0 1.5px #9c8cd066; animation: none; }
+[data-suyo=false] .log-insignia[data-dificil=true] { color: #c9a35f; box-shadow: inset 0 0 0 1.5px #c9a35f80; }
+[data-suyo=false] .log-insignia::after { display: none; }
+@keyframes log-prende { from { opacity: 0; transform: scale(.2) rotate(-40deg); } }
+@media (prefers-reduced-motion: reduce) { .log * { animation: none !important; transition: none !important; } }

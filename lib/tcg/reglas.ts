@@ -11,6 +11,8 @@ import type { Rareza } from "./tipos";
 export type Reglas = {
   /** PV del jugador. Base del reglamento: 100. Propuesta (hueco 13): 20–30. Sin confirmar. */
   pvInicial: number;
+  /** PV del jugador 1 cuando no son los mismos: el jefe de la semana. */
+  pvJefe?: number;
   /** Cartas de la mano inicial (propuesta: 6). Cada mulligan roba 1 menos, mínimo 1. */
   manoInicial: number;
   /**
@@ -39,6 +41,9 @@ export type Reglas = {
   /** Quien empieza no roba en su primer turno (propuesta). */
   primeroNoRoba: boolean;
 };
+
+/** Con cuántos PV empieza cada uno; curarse tampoco pasa de ahí. */
+export const pvMaximo = (r: Pick<Reglas, "pvInicial" | "pvJefe">, j: 0 | 1) => (j === 1 ? (r.pvJefe ?? r.pvInicial) : r.pvInicial);
 
 export const REGLAS_POR_DEFECTO: Readonly<Reglas> = Object.freeze({
   pvInicial: 30,

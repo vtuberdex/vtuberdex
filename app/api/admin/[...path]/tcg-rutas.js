@@ -26,7 +26,17 @@ import {
   quitarImagenDeArma,
 } from "../../../../server/src/tcg-habilidades.mjs";
 
+import { balanceTcg } from "../../../../server/src/tcg-balance.mjs";
+
+import { actividadTcg } from "../../../../server/src/tcg-actividad.mjs";
+import { cerrarCodigo, crearCodigo, listarCodigos } from "../../../../server/src/tcg-codigos.mjs";
+import { destacadasParaAdmin, ponerDestacada } from "../../../../server/src/tcg-destacada.mjs";
+import { comprasParaAdmin, deshacerCompra, leerCompra, registrarPago } from "../../../../server/src/tcg-fragmentos.mjs";
+import { metasParaAdmin, ponerEvento, ponerMisiones, quitarEvento } from "../../../../server/src/tcg-metas.mjs";
+
 import { cargarFichasTcg } from "../../../game/_servidor/fichas";
+import { pasarela, venta } from "../../../game/_servidor/paypal";
+import { revisarCompra } from "../../../game/_servidor/tienda";
 
 import { respuestaInterna } from "./respuestas.js";
 
@@ -69,6 +79,83 @@ async function conNombres(datos) {
 /** `GET /api/admin/tcg` — habilidades y asignaciones. */
 export const listarTcgRuta = () =>
   responder(async (e) => conNombres(await listarTcg(e)), "listar");
+
+/** `GET /api/admin/tcg/balance?dias=30` — cuánto se juega y gana cada carta; `dias=0` = desde siempre. */
+export const balanceTcgRuta = (request) =>
+  responder(async (e) => balanceTcg(e, await dbConDiario(), { dias: new URL(request.url).searchParams.get("dias") ?? undefined }), "balance");
+
+/** `GET /api/admin/tcg/metas` — eventos de la semana preparados y misiones diarias. */
+export const metasTcgRuta = () => responder((e) => metasParaAdmin(e), "metas");
+
+/** `PUT /api/admin/tcg/metas/evento/:semana` */
+export async function ponerEventoRuta(request, semana, usuario) {
+  const cuerpo = await request.json().catch(() => null);
+  return responder((e) => ponerEvento(e, semana, cuerpo, usuario.username), "poner evento");
+}
+
+/** `DELETE /api/admin/tcg/metas/evento/:semana` */
+export const quitarEventoRuta = (semana) => responder((e) => quitarEvento(e, semana), "quitar evento");
+
+/** `PUT /api/admin/tcg/metas/misiones` */
+export async function ponerMisionesRuta(request, usuario) {
+  const cuerpo = await request.json().catch(() => null);
+  return responder((e) => ponerMisiones(e, cuerpo, usuario.username), "poner misiones");
+}
+
+/** `GET /api/admin/tcg/codigos` — los códigos que regalan sobres. */
+export const codigosTcgRuta = () => responder((e) => listarCodigos(e), "codigos");
+
+/** `POST /api/admin/tcg/codigos` */
+export async function crearCodigoRuta(request, usuario) {
+  const cuerpo = await request.json().catch(() => null);
+  return responder(async (e) => crearCodigo(e, await dbConDiario(), cuerpo, usuario.username), "crear codigo");
+}
+
+/** `DELETE /api/admin/tcg/codigos/:codigo` — deja de valer; lo canjeado se queda. */
+export const cerrarCodigoRuta = (codigo) => responder((e) => cerrarCodigo(e, codigo), "cerrar codigo");
+
+const conVenta = async (datos) => ({ ...(await datos), venta: pasarela(), cerrada: venta() === "apagada" });
+
+/** `GET /api/admin/tcg/tienda` — las compras de fragmentos solares. */
+export const tiendaTcgRuta = () => responder(async (e) => conVenta(comprasParaAdmin(e, await dbConDiario())), "tienda");
+
+/** `POST /api/admin/tcg/tienda` — entrega un pago que llegó por otro lado: `{ slug, centavos, id }`. */
+export async function registrarPagoRuta(request, usuario) {
+  const cuerpo = await request.json().catch(() => null);
+  return responder(async (e) => conVenta(registrarPago(e, await dbConDiario(), cuerpo, usuario.username)), "registrar pago");
+}
+
+/** `POST /api/admin/tcg/tienda/:orden/revisar` — le pregunta a PayPal cómo va esa compra. */
+export const revisarCompraRuta = (orden) =>
+  responder(async (e) => {
+    const compra = await leerCompra(e, orden);
+    if (!compra) {
+      throw new TcgError("compra_no_encontrada", 404, "Esa compra ya no está.");
+    }
+    try {
+      await revisarCompra(compra);
+    } catch (error) {
+      console.error(`[admin] tienda: no se pudo revisar ${compra.orden}`, error);
+      throw new TcgError("paypal", 503, "PayPal no contestó. Inténtalo de nuevo en unos minutos.");
+    }
+    return conVenta(comprasParaAdmin(e, await dbConDiario()));
+  }, "revisar compra");
+
+/** `DELETE /api/admin/tcg/tienda/:orden` — quita lo entregado; el dinero se devuelve en PayPal. */
+export const deshacerCompraRuta = (orden) => responder(async (e) => conVenta(deshacerCompra(e, await dbConDiario(), orden)), "deshacer compra");
+
+/** `GET /api/admin/tcg/destacadas` — la carta destacada de cada semana. */
+export const destacadasTcgRuta = () => responder(async (e) => destacadasParaAdmin(e, await dbConDiario()), "destacadas");
+
+/** `PUT /api/admin/tcg/destacadas/:semana` — `{ slug }`, o `null` para que salga al azar. */
+export async function ponerDestacadaRuta(request, semana, usuario) {
+  const cuerpo = await request.json().catch(() => null);
+  return responder(async (e) => ponerDestacada(e, await dbConDiario(), semana, cuerpo, usuario.username), "poner destacada");
+}
+
+/** `GET /api/admin/tcg/actividad?dias=30` — jugadores por día, quién vuelve y sobres abiertos. */
+export const actividadTcgRuta = (request) =>
+  responder(async (e) => actividadTcg(e, await dbConDiario(), { dias: new URL(request.url).searchParams.get("dias") ?? undefined }), "actividad");
 
 /** `POST /api/admin/tcg/habilidades` */
 export async function crearHabilidadRuta(request, usuario) {

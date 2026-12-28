@@ -1,0 +1,41 @@
+/* Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE. */
+.cartel {
+  position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 16px; border: 0;
+  background: transparent; color: #f3efff; pointer-events: auto; perspective: 1400px;
+}
+.cartel[open] { display: grid; place-content: center; justify-items: center; gap: 18px; }
+.cartel::backdrop { background: #05020ae6; backdrop-filter: blur(10px); }
+.cartel-marco {
+  position: relative; display: grid; place-items: center; overflow: hidden; border-radius: 14px;
+  width: min(92vw, calc((100dvh - 120px) * .8)); aspect-ratio: 4 / 5; background: #24163f;
+  box-shadow: 0 0 0 2px #ffd27a, 0 30px 90px #000c;
+}
+.cartel-marco img { width: 100%; height: 100%; }
+.cartel-marco[data-lista="true"] { animation: cartel-llega .8s cubic-bezier(.2, 1.2, .3, 1) both; }
+/* Un solo barrido de luz al aparecer, como el papel metalizado del sobre. */
+.cartel-marco[data-lista="true"]::after {
+  content: ""; position: absolute; inset: -20%; pointer-events: none;
+  background: linear-gradient(105deg, transparent 42%, #fff8 49%, #fffc 50%, #fff8 51%, transparent 58%);
+  animation: cartel-barrido 1s .55s ease-in-out both;
+}
+.cartel-acciones { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.cartel-acciones button {
+  min-height: 46px; padding: 0 26px; border: 0; border-radius: 999px; font: inherit; font-weight: 700; color: #f3efff;
+  background: #24163f; box-shadow: inset 0 0 0 1px #c9bdf566; cursor: pointer; transition: transform .15s, filter .15s;
+}
+.cartel-acciones button:first-child { background: #4ff0c8; color: #120b24; box-shadow: none; }
+.cartel-acciones button:hover { filter: brightness(1.12); }
+.cartel-acciones button:active { transform: scale(.95); }
+.cartel-acciones button:disabled { opacity: .5; }
+.cartel-acciones button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+
+@keyframes cartel-llega {
+  0% { transform: scale(.4) rotateY(70deg) rotate(-10deg); }
+  60% { transform: scale(1.04) rotateY(-8deg) rotate(1deg); }
+  100% { transform: none; }
+}
+@keyframes cartel-barrido { from { transform: translateX(-70%); } to { transform: translateX(70%); } }
+@media (prefers-reduced-motion: reduce) {
+  .cartel-marco[data-lista="true"] { animation: none; }
+  .cartel-marco[data-lista="true"]::after { display: none; }
+}

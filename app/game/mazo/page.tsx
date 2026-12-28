@@ -10,7 +10,6 @@ import { ConstructorMazo } from "@/components/game/constructor-mazo";
 export const metadata: Metadata = {
   title: "Armar mazo · Juego de cartas",
   description: "Elige tus VTubers y cartas de apoyo para el juego de cartas del VTuberDex.",
-  // Beta sin enlaces: accesible a mano en /game, fuera de buscadores hasta que se publique.
   robots: { index: false, follow: false },
   alternates: { canonical: "/game/mazo" },
 };

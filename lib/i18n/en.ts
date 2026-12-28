@@ -31,6 +31,7 @@ export const en: Mensajes = {
   "menu.grupo.explorar": "Explore",
   "menu.grupo.fichas": "My card",
   "menu.grupo.juego": "Game and community",
+  "menu.cartas": "Card game",
   "menu.grupo.legal": "Legal",
 
   "abriendo.detalle": "Opening details",
@@ -79,7 +80,7 @@ export const en: Mensajes = {
   "libro.anterior": "Previous page",
   "libro.siguiente": "Next page",
   "libro.pagina": "Page {page} of {total}",
-  "libro.noDisponible": "The 3D binder could not be displayed.",
+  "libro.plano": "Your browser cannot show 3D, so the cards look flat. Turn on hardware acceleration in its settings and restart it.",
   "libro.recargar": "Reload",
 
   "detalle.noEncontrado": "VTuber not found",
@@ -91,6 +92,8 @@ export const en: Mensajes = {
   "detalle.fichaCompleta": "Full profile",
   "detalle.fichaBasica": "Basic profile",
   "detalle.graduado": "Graduated",
+  "detalle.ilustracion": "Illustration",
+  "detalle.juego": "Play the card game",
   "detalle.sinCorreoTitulo": "E-Mail missing",
   "detalle.sinCorreoAyuda": "Contact {correo}",
   "detalle.premiumDesde": "Premium since {fecha}",

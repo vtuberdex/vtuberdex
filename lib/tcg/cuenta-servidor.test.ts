@@ -15,6 +15,8 @@ vi.mock("@/app/game/_servidor/coleccion", () => ({
   coleccionDe: async () => ({ vtubers: {}, apoyo: {} }),
   cartasDeLaColeccion: async () => ({}),
   abrirSobreDe: async () => null,
+  catalogo: async () => ({ cartas: new Map() }),
+  eventosDeHoy: async () => [],
 }));
 vi.mock("@/lib/solicitudes.mjs", () => ({ ejecutorDeSolicitudes: async () => h.e }));
 
@@ -84,7 +86,18 @@ describe("entrar", () => {
       mazos: [],
       coleccion: { vtubers: {}, apoyo: {} },
       sobres: [],
+      fragmentos: { lunar: 0, solar: 0, venta: false },
+      mesa: { reverso: null, tablero: null },
       progreso: expect.objectContaining({ primeraVictoria: false, racha: { dias: 0, hoy: false } }),
+      temporada: { temporada: expect.stringMatching(/^\d{4}-\d\d$/), fans: 0, puesto: null },
+      tutorial: true,
+      // El catálogo de esta prueba está vacío: no hay a quién poner ni facciones que luchen.
+      jefe: null,
+      destacada: null,
+      eventos: [],
+      guerra: null,
+      draft: { paso: 0, total: 12, victorias: 0, derrotas: 0, terminado: false },
+      copa: expect.objectContaining({ apuntado: false, cuantos: 0, tuTurno: false }),
     });
   });
 

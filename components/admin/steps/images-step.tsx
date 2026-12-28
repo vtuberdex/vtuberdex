@@ -1,11 +1,14 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
 "use client";
 /**
- * Paso 2: imágenes — reutiliza el gestor (arrastrar y soltar, vista previa), avisa de lo que falta y,
- * con personaje, deja alinear el dibujo (encuadre) viendo la carta del catálogo y la del juego.
+ * Paso 2: imágenes — reutiliza el gestor (arrastrar y soltar, vista previa), avisa de lo que falta, pide
+ * quién hizo la ilustración y, con personaje, deja alinear el dibujo (encuadre) viendo la carta del catálogo
+ * y la del juego.
  */
 import type { Encuadre, VtuberDetail } from "@/lib/types";
 import { EncuadreDeFicha } from "@/components/admin/encuadre-dibujo";
+import type { IlustradorForm } from "@/components/admin/form-model";
+import { IlustradorCampo } from "@/components/admin/ilustrador-campo";
 import { ImageManager } from "@/components/image-manager";
 
 export function ImagesStep({
@@ -14,6 +17,8 @@ export function ImagesStep({
   onUpdated,
   encuadre,
   onEncuadre,
+  ilustrador,
+  onIlustrador,
 }: Readonly<{
   token: string;
   detail: VtuberDetail;
@@ -21,6 +26,9 @@ export function ImagesStep({
   /** Encuadre del dibujo en el formulario (se guarda con «Guardar», como el resto de la ficha). */
   encuadre: Encuadre | null;
   onEncuadre: (encuadre: Encuadre | null) => void;
+  /** Quién hizo la ilustración; también se guarda con «Guardar». */
+  ilustrador: IlustradorForm;
+  onIlustrador: (ilustrador: IlustradorForm) => void;
 }>) {
   return (
     <div className="space-y-4">
@@ -39,6 +47,7 @@ export function ImagesStep({
         </output>
       )}
       <ImageManager token={token} detail={detail} onUpdated={onUpdated} />
+      <IlustradorCampo token={token} valor={ilustrador} onCambio={onIlustrador} />
       <EncuadreDeFicha token={token} card={detail} valor={encuadre} onCambio={onEncuadre} />
     </div>
   );

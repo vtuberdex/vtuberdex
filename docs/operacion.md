@@ -126,3 +126,31 @@ Pasos, en este orden (la IP que envía es 45.66.137.102, la del SPF):
 
 Para comprobarlo de verdad, pide un código de inscripción a una cuenta de Gmail y a otra de Outlook. En Gmail, «Mostrar
 original» tiene que decir PASS en SPF, DKIM y DMARC.
+
+## Abrir la tienda del juego (PayPal)
+
+Mientras falten las credenciales, `/game/tienda` funciona solo con fragmentos lunares y dice que la venta no está abierta.
+
+1. **Pedir permiso a PayPal.** Su [política de uso aceptable](https://www.paypal.com/cl/legalhub/acceptableuse-full) exige aprobación previa para las monedas
+   virtuales de juegos. Conviene contarles que solo compran cosméticos a precio fijo, sin nada al azar. Sin ella pueden limitar la cuenta y retener el dinero.
+2. **Crear la aplicación** en developer.paypal.com > Apps & Credentials, en **Live**, con una cuenta de empresa. Da un cliente y un secreto.
+3. **Ponerlas en la VPS** y reiniciar el servicio:
+
+   ```bash
+   sudo nano /etc/vtuberdex.env
+   #   VTUBERDEX_PAYPAL_CLIENTE=...
+   #   VTUBERDEX_PAYPAL_SECRETO=...
+   sudo systemctl restart vtuberdex
+   ```
+
+4. **Poner el aviso** (webhook) en esa misma aplicación, con la dirección `https://vtuberdex.com/api/game/tienda/paypal` y los eventos `Payment capture
+   completed`, `denied`, `pending`, `refunded` y `reversed`. Sirve para enterarse de una devolución o de un pago retenido sin que nadie abra la tienda.
+5. **Probar** con una compra propia de 5 USD y devolverla desde PayPal: los fragmentos tienen que llegar y después descontarse.
+
+Para probar sin dinero, en tu computador y nunca en la VPS: credenciales de **Sandbox** y `VTUBERDEX_PAYPAL_PRUEBAS=1`.
+
+- **Alguien pagó y no recibió nada:** mantenedor > Juego TCG > Tienda > «Revisar en PayPal». Si PayPal dice que está cobrado, lo entrega.
+- **Devolver una compra:** se devuelve en PayPal. Los fragmentos se descuentan solos con el aviso, o al pulsar «Revisar en PayPal». Si ya los
+  había gastado, queda debiéndolos y no puede usar sus cosméticos hasta cubrirlos. Una devolución de solo una parte no descuenta nada.
+- **Cerrar la venta:** pon `VTUBERDEX_TIENDA_CERRADA=1` y reinicia. Los fragmentos se siguen gastando y PayPal sigue avisando de pagos retenidos y
+  devoluciones. No quites las dos credenciales mientras quede alguna compra sin resolver: sin ellas no hay a quién preguntarle.

@@ -6,7 +6,6 @@ const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("./mini-carta", () => ({ MiniCarta: () => null, Dorso: () => null }));
 vi.mock("./menu-tcg", () => ({
-  CLAVE_SALA: "sala",
   postJson: async (url: string, cuerpo: unknown) => {
     aceptado(url, cuerpo);
     return { codigo: "ABC234", token: "t" };
@@ -18,7 +17,7 @@ import type { Reto } from "@/lib/tcg/salas";
 import { RetoTcg } from "./reto-tcg";
 
 const aceptado = vi.fn();
-const reto: Reto = { codigo: "ABC234", retador: { nombre: "Ana", slug: "ana" }, rapida: false, presente: true };
+const reto: Reto = { codigo: "ABC234", retador: { nombre: "Ana", slug: "ana" }, reverso: null, rapida: false, presente: true };
 let actual: Reto | null;
 
 beforeEach(() => {
@@ -42,7 +41,7 @@ test("aceptar guarda la sala y entra a la mesa; un invitado va con mazo prestado
   fireEvent.click(boton);
   await waitFor(() => expect(push).toHaveBeenCalledWith("/game"));
   expect(aceptado).toHaveBeenCalledWith("/api/game/salas/ABC234", { mazo: null });
-  expect(JSON.parse(sessionStorage.getItem("sala")!)).toEqual({ codigo: "ABC234", token: "t" });
+  expect(JSON.parse(sessionStorage.getItem("vtd-tcg-sala")!)).toEqual({ codigo: "ABC234", token: "t" });
 });
 
 test("espera a que vuelva quien reta, y avisa si el reto ya no está", async () => {

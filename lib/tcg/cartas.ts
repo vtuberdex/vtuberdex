@@ -14,27 +14,15 @@
  *    aquí arriba para ajustarlas sin tocar la lógica.
  */
 import { BONOS_DE_FACCION } from "@/shared/atributos.mjs";
-import { GRADO_DE_BAJA, GRADO_MAXIMO } from "@/shared/premium.mjs";
 
 import { linajeDeFicha, nombreDeFaccion, raizDe } from "./facciones";
+import { fichaJugable } from "./jugable";
 import { PALABRAS_CLAVE } from "./palabras-clave";
 import { copiasPermitidas } from "./reglas";
 import type { Encuadre } from "@/lib/types";
-import type { Alcance, DefCarta, Efecto, Habilidad, PalabraClave, Rareza, Requisito } from "./tipos";
+import type { Alcance, DefCarta, Efecto, FechasDeEvento, Habilidad, PalabraClave, Rareza, Requisito } from "./tipos";
 
-/** Grados que no son cartas del juego: el 1 (bajas) y la Black Label (mad, 2026-12-15 y 2026-12-24). Los demás degradados sí juegan. */
-export const GRADOS_FUERA_DEL_JUEGO: readonly string[] = [GRADO_DE_BAJA, GRADO_MAXIMO as string];
-
-/**
- * Si una ficha del catálogo puede ser carta del juego. Quedan fuera:
- *  - las que no tienen arte de personaje;
- *  - las de baja (grado 1 o slug `deteriorada-*`);
- *  - las Black Label: es el grado de los VTubers fallecidos y mad pidió sacarlas del juego (2026-12-15).
- * Se aplica en el servidor al cargar fichas, así que no llegan a la IA, al constructor ni a las salas.
- */
-export function fichaJugable(f: { slug: string; grado: string | null; conImagen: boolean }): boolean {
-  return f.conImagen && !f.slug.startsWith("deteriorada-") && !(f.grado && GRADOS_FUERA_DEL_JUEGO.includes(f.grado));
-}
+export { fichaJugable, GRADOS_FUERA_DEL_JUEGO } from "./jugable";
 
 /** Lo que `filasJugables` necesita de una fila del catálogo (`searchVtubers`). */
 type FilaDelCatalogo = { slug: string; premium: { grade: string } | null; images: { character: string | null } };
@@ -142,6 +130,8 @@ export type ArmaCreada = {
   imagen: string | null;
   /** Encuadre del dibujo fijado en el mantenedor; `null` o ausente = el de siempre. */
   encuadre?: Encuadre | null;
+  /** Carta de evento: los días en que se consigue. `null` o ausente = siempre. */
+  evento?: FechasDeEvento | null;
   /**
    * Código de la carta de DISEÑO que esta carta reemplaza (`SUP-H1`); entonces `codigo` es ese mismo y
    * `cartasDeApoyo` la pone en lugar de la original. `null` o ausente = carta nueva.
@@ -1232,6 +1222,11 @@ const valoresDe = (claves: CartaCreada["claves"]) => {
  *    catálogo, así que no trae Insignia legendaria ni puede ser portador de un Arma.
  */
 export function cartaDeCartaCreada(c: CartaCreada): DefCarta {
+  const def = segunSuTipo(c);
+  return c.evento ? { ...def, evento: c.evento } : def;
+}
+
+function segunSuTipo(c: CartaCreada): DefCarta {
   const tipo = c.tipo ?? "arma";
   const claves = {
     palabrasClave: c.claves.map((k) => k.id),
@@ -1337,7 +1332,8 @@ export function armasLegendarias(vtubers: DefCarta[]): DefCarta[] {
  * Arma un mazo de 40: 12 VTubers × 2 copias + el Arma legendaria de cada Legendario + apoyo hasta
  * 40 (máx. 2 copias de cada una). Con `conLegendarias`, hay que sumar `armasLegendarias(vtubers)` a las defs.
  * Con menos de 12 VTubers repite hasta 3 copias y rellena con apoyo hasta llegar a 40. Las cartas
- * Legendarias van con una sola copia (`copiasPermitidas`, Ritcher Code, 2026-12-19).
+ * Legendarias van con una sola copia (`copiasPermitidas`, Ritcher Code, 2026-12-19). Las de evento no entran: hay que
+ * conseguirlas.
  */
 export function armarMazo(
   vtubers: DefCarta[],
@@ -1357,14 +1353,14 @@ export function armarMazo(
   // Una copia del Arma legendaria de cada Legendario del mazo (sus defs: `armasLegendarias`) y de las
   // Armas creadas en el mantenedor para un VTuber del mazo (ya vienen en `apoyos`).
   const enMazo = new Set(vtubers.slice(0, 12).map((v) => v.slug));
-  const deSuPortador = apoyos.filter((a) => a.portador && enMazo.has(a.portador));
+  const deSuPortador = apoyos.filter((a) => a.portador && enMazo.has(a.portador) && !a.evento);
   for (const arma of conLegendarias ? [...armasLegendarias(vtubers.slice(0, 12)), ...deSuPortador] : []) {
     if (mazo.length < total) {
       mazo.push(arma.codigo);
     }
   }
   // Un Arma con portador solo entra si su VTuber está en el mazo (si no, sería una carta muerta).
-  const sueltas = apoyos.filter((a) => !a.portador);
+  const sueltas = apoyos.filter((a) => !a.portador && !a.evento);
   const cuenta = new Map<string, number>();
   let guardia = 0;
   while (mazo.length < total && sueltas.length && guardia < 1000) {

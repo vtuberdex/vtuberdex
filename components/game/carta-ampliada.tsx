@@ -10,10 +10,11 @@
  *
  * En partida sigue el inspector de `juego-tcg.tsx`, que muestra los stats vivos de la mesa.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 
 import { explicaciones } from "@/lib/tcg/palabras-clave";
 import { NOMBRE_TIPO, type DefCarta } from "@/lib/tcg/tipos";
+import { diaDe, fechaLarga } from "@/shared/tcg-dias.mjs";
 
 import { ALTO, ANCHO, dibujarCarta } from "./dibujar-carta";
 import { descargarCartaPng } from "./exportar-carta";
@@ -28,16 +29,30 @@ export type AccionCarta = {
 };
 
 /** Resolución del lienzo: la de la pantalla (2× o 3×), para que la letra no se vea borrosa. */
+const yaPaso = (dia: string) => diaDe(Date.now()) > dia;
+
 function escalaDePantalla() {
   const dpr = typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
   return Math.min(3, Math.max(2, Math.ceil(dpr)));
+}
+
+/** El reflejo de una carta mejorada va donde está el puntero. */
+function seguir(e: PointerEvent<HTMLElement>) {
+  const r = e.currentTarget.getBoundingClientRect();
+  e.currentTarget.style.setProperty("--mx", `${((e.clientX - r.left) / r.width) * 100}%`);
+  e.currentTarget.style.setProperty("--my", `${((e.clientY - r.top) / r.height) * 100}%`);
 }
 
 const ESTILOS = `
 @keyframes amp-velo{from{opacity:0}to{opacity:1}}
 @keyframes amp-crecer{0%{opacity:0;transform:scale(.45) rotateY(28deg)}70%{opacity:1;transform:scale(1.03) rotateY(0)}100%{opacity:1;transform:none}}
 @keyframes amp-caer{0%{opacity:0;transform:translateY(-12px)}100%{opacity:1;transform:none}}
-@media (prefers-reduced-motion: reduce){.amp-anim{animation-duration:1ms!important}}
+@keyframes amp-barrer{from{background-position:160% 0,50% 50%}to{background-position:-60% 0,50% 50%}}
+/* Una mejorada: un barrido al abrirla o mejorarla y, después, un reflejo que sigue al puntero. */
+.amp-reflejo{position:absolute;inset:0;border-radius:6%;pointer-events:none;mix-blend-mode:color-dodge;
+background:linear-gradient(105deg,transparent 40%,#7ff0dcb0 46%,#fff 50%,#ff9fd8b0 54%,transparent 60%) 160% 0/250% 100% no-repeat,
+radial-gradient(circle at var(--mx,30%) var(--my,18%),#ffffff80,#9fd0ff40 16%,transparent 38%);animation:amp-barrer 1.3s ease-out .35s both}
+@media (prefers-reduced-motion: reduce){.amp-anim{animation-duration:1ms!important}.amp-reflejo{animation:none}}
 `;
 
 export function CartaAmpliada({
@@ -45,7 +60,7 @@ export function CartaAmpliada({
   cerrar,
   acciones = [],
   nota,
-}: Readonly<{ def: DefCarta; cerrar: () => void; acciones?: AccionCarta[]; nota?: string }>) {
+}: Readonly<{ def: DefCarta; cerrar: () => void; acciones?: AccionCarta[]; nota?: ReactNode }>) {
   const ref = useRef<HTMLCanvasElement>(null);
   const primero = useRef<HTMLButtonElement>(null);
   const [, setCargadas] = useState(0);
@@ -105,7 +120,7 @@ export function CartaAmpliada({
         className="flex max-h-full w-full max-w-4xl flex-col items-center gap-4 overflow-y-auto sm:flex-row sm:justify-center sm:gap-8"
         onClick={(ev) => ev.stopPropagation()}
       >
-        <div className="shrink-0 [perspective:1200px]">
+        <div className="relative shrink-0 [perspective:1200px]" onPointerMove={def.mejorada ? seguir : undefined}>
           <canvas
             ref={ref}
             width={ANCHO * 2}
@@ -114,6 +129,7 @@ export function CartaAmpliada({
             role="img"
             aria-label={`${def.nombre}: ${def.texto}`}
           />
+          {def.mejorada ? <div className="amp-reflejo" aria-hidden="true" /> : null}
         </div>
         <div className="amp-anim flex w-full max-w-sm flex-col gap-3 text-left text-slate-100 [animation:amp-caer_.4s_ease-out_.1s_both]">
           <div>
@@ -122,7 +138,13 @@ export function CartaAmpliada({
               {stats}
             </p>
             <h2 className="text-3xl font-black leading-tight">{def.nombre}</h2>
-            {nota ? <p className="mt-1 text-sm font-semibold text-teal-300">{nota}</p> : null}
+            {def.mejorada ? <p className="mt-1 text-sm font-semibold text-[#ffd9f3]">Mejorada</p> : null}
+            {def.evento ? (
+              <p className="mt-1 text-sm font-semibold text-[#ff7d92]">
+                Carta de evento: {yaPaso(def.evento.hasta) ? "se consiguió" : "se consigue"} del {fechaLarga(def.evento.desde)} al {fechaLarga(def.evento.hasta)}
+              </p>
+            ) : null}
+            {nota ? <div className="mt-1 text-sm font-semibold text-teal-300">{nota}</div> : null}
           </div>
           {lineas.length ? (
             <ul className="flex flex-col gap-1.5 text-base leading-snug">

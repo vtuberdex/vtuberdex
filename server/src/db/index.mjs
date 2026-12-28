@@ -41,6 +41,15 @@ const MIGRATIONS = [
     sql: `ALTER TABLE vtuber ADD COLUMN art_frame TEXT;`,
   },
   {
+    /**
+     * Quién hizo la ilustración (mad, 2026-12-27): el id de otra ficha de la dex o, si no tiene ficha, su
+     * nombre en texto libre. Por id y no por nombre: el crédito sigue a la ficha si cambia de nombre o de URL.
+     */
+    id: "2026-12-ilustrador",
+    sql: `ALTER TABLE vtuber ADD COLUMN illustrator_id INTEGER REFERENCES vtuber (id) ON DELETE SET NULL;
+          ALTER TABLE vtuber ADD COLUMN illustrator_name TEXT;`,
+  },
+  {
     id: "2026-09-add-card-text",
     sql: `ALTER TABLE vtuber ADD COLUMN card_text TEXT;
           ALTER TABLE vtuber ADD COLUMN card_text_confidence INTEGER;`,

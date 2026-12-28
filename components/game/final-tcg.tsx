@@ -7,6 +7,8 @@ import { SOBRES_POR_DIA } from "@/lib/tcg/coleccion";
 import type { Logro } from "@/lib/tcg/misiones";
 import type { Premio } from "@/lib/tcg/salas";
 import type { Estado } from "@/lib/tcg/tipos";
+import type { Cartel } from "./cartel";
+import { BotonCartel } from "./ver-cartel";
 import "./final-tcg.css";
 
 type Resultado = "victoria" | "derrota" | "empate";
@@ -20,6 +22,8 @@ type Props = Pick<Estado, "ganador" | "turno"> & {
   premio?: Premio;
   /** Lo que consiguió con este duelo: metas que dan sobre y niveles de maestría. */
   logros?: Logro[];
+  /** Duelo ganado: la imagen para presumirlo. */
+  cartel?: Cartel;
 };
 
 const TEXTO_PREMIO: Record<Premio, string> = {
@@ -27,6 +31,7 @@ const TEXTO_PREMIO: Record<Premio, string> = {
   pendiente: "Guardando tu sobre…",
   invitado: "Con tu ficha, esta victoria te habría dado un sobre.",
   tope: `Ya ganaste ${SOBRES_POR_DIA} sobres en las últimas 24 horas. Vuelve más tarde por otro.`,
+  facil: "En Fácil solo da sobre la primera victoria del día. En Normal y Difícil, todas.",
   corta: "Tu rival abandonó demasiado pronto: este duelo no da sobre.",
 };
 
@@ -197,9 +202,9 @@ function Particulas({ resultado }: { resultado: Resultado }) {
 }
 
 /** Cierre de partida local y en sala. El diálogo mantiene el foco fuera de la mesa. */
-export function FinalTcg({ ganador, turno, motivo, revancha, subir, salir, premio, logros = [] }: Props) {
+export function FinalTcg({ ganador, turno, motivo, revancha, subir, salir, premio, logros = [], cartel }: Props) {
   const dialogo = useRef<HTMLDialogElement>(null);
-  const masSobres = logros.some((l) => l.tipo === "sobre");
+  const masSobres = logros.some((l) => l.tipo === "sobre" || (l.tipo === "titulo" && l.texto.endsWith("un sobre")));
   const resultado = ganador === 0 ? "victoria" : ganador === 1 ? "derrota" : "empate";
   useEffect(() => {
     const nodo = dialogo.current;
@@ -220,7 +225,7 @@ export function FinalTcg({ ganador, turno, motivo, revancha, subir, salir, premi
           <ul className="vtd-logros" aria-label="Lo que conseguiste">
             {logros.map((l, i) => (
               <li key={l.texto} data-tipo={l.tipo} style={{"--i": i} as CSSProperties}>
-                {l.tipo === "sobre" ? <SobreSvg ancho={20}/> : <svg viewBox="-12 -16 24 32" width="18" aria-hidden="true"><path d={estrella} fill="currentColor"/></svg>}
+                {l.tipo === "fans" || l.tipo === "titulo" ? null : l.tipo === "sobre" ? <SobreSvg ancho={20}/> : <svg viewBox="-12 -16 24 32" width="18" aria-hidden="true"><path d={estrella} fill="currentColor"/></svg>}
                 {l.texto}
               </li>
             ))}
@@ -230,6 +235,7 @@ export function FinalTcg({ ganador, turno, motivo, revancha, subir, salir, premi
           {(premio === "dado" || masSobres) && <Link href="/game/sobres" onClick={salir}>{masSobres ? "Abrir sobres" : "Abrir sobre"}</Link>}
           {premio === "invitado" && <Link href="/game/entrar" onClick={salir}>Entrar con mi ficha</Link>}
           {subir && <button type="button" onClick={subir.hacer}>{subir.texto}</button>}
+          {cartel && <BotonCartel cartel={cartel}/>}
           {revancha && <button type="button" onClick={revancha}>Revancha</button>}
           <button type="button" onClick={salir}>Volver al menú</button>
         </div>

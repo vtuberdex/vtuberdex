@@ -11,7 +11,10 @@ import { cartaDeFicha, cartasDeApoyo, type ApoyoTcg, type FichaTcg } from "@/lib
 import { armarInicial, SOBRES_SIN_LEGENDARIA, sortearSobre, type CartaSorteable, type Coleccion } from "@/lib/tcg/coleccion";
 import type { DefCarta } from "@/lib/tcg/tipos";
 import { guardarMazoDeCuenta } from "@/server/src/tcg-cuentas.mjs";
-import { abrirSobre, coleccionDeCuenta, darInicial, darSobre } from "@/server/src/tcg-sobres.mjs";
+import { diaDe } from "@/shared/tcg-dias.mjs";
+import type { ClaseDeSobre } from "@/shared/tcg-fragmentos.mjs";
+import { enFechas } from "@/shared/tcg-habilidades.mjs";
+import { abrirSobre, coleccionDeCuenta, darInicial, darSobre, mejoradasDe } from "@/server/src/tcg-sobres.mjs";
 
 import { cargarApoyoTcg, cargarFichasTcg, fichasRetiradas } from "./fichas";
 
@@ -63,6 +66,15 @@ async function montarCatalogo(): Promise<Catalogo> {
   return { cartas, claveDe, apoyo };
 }
 
+/** Si hoy se puede conseguir. */
+export const seConsigue = (def: DefCarta): boolean => enFechas(def.evento, diaDe(Date.now()));
+
+/** Las cartas de evento que se consiguen hoy, primero las que antes se acaban. */
+export const eventosDeHoy = async (): Promise<DefCarta[]> =>
+  [...(await catalogo()).cartas.values()]
+    .flatMap(({ def }) => (def.evento && seConsigue(def) ? [def] : []))
+    .sort((a, b) => String(a.evento?.hasta).localeCompare(String(b.evento?.hasta)));
+
 const azar = () => randomInt(2 ** 32) / 2 ** 32;
 
 /** Lo que tiene la cuenta. La primera vez le da el mazo inicial (también a las cuentas anteriores a los sobres). */
@@ -76,14 +88,20 @@ export async function coleccionDe(yo: Yo): Promise<Coleccion> {
   await compensarRetiradas(yo.cuenta, guardada);
   const { cartas } = await catalogo();
   const coleccion: Coleccion = { vtubers: {}, apoyo: {} };
+  const mejoradas: string[] = [];
+  const claves = new Set(await mejoradasDe(e, yo.cuenta));
   for (const [clave, copias] of Object.entries(guardada)) {
     const carta = cartas.get(clave);
     // Una carta retirada del juego se conserva en la base, pero no se enseña ni se puede jugar.
     if (carta) {
-      coleccion[carta.ficha ? "vtubers" : "apoyo"][carta.ficha?.slug ?? carta.def.codigo] = copias;
+      const nombre = carta.ficha?.slug ?? carta.def.codigo;
+      coleccion[carta.ficha ? "vtubers" : "apoyo"][nombre] = copias;
+      if (claves.has(clave)) {
+        mejoradas.push(nombre);
+      }
     }
   }
-  return coleccion;
+  return mejoradas.length ? { ...coleccion, mejoradas } : coleccion;
 }
 
 /** Un sobre por cada carta entregada que salió del juego por su grado: quien la tenía no la pierde a cambio de nada. */
@@ -133,30 +151,33 @@ export async function cartasDeLaColeccion(yo: Yo): Promise<{ fichas: FichaTcg[];
 export type CartaDeSobre = { carta: DefCarta; copias: number; nueva: boolean };
 
 /** Abre un sobre: `null` si no es de la cuenta, vacío si ya tiene todas las cartas (el sobre no se gasta). */
-export async function abrirSobreDe(cuenta: string, id: string): Promise<CartaDeSobre[] | null> {
+export async function abrirSobreDe(cuenta: string, id: string, destacada?: string): Promise<CartaDeSobre[] | null> {
   const { cartas, claveDe } = await catalogo();
-  const sorteables: CartaSorteable[] = [...cartas].map(([clave, { def, ficha }]) => ({
+  const sorteables: CartaSorteable[] = [...cartas].filter(([, { def }]) => seConsigue(def)).map(([clave, { def, ficha }]) => ({
     clave,
     rareza: def.rareza,
     vtuber: Boolean(ficha) || def.tipo === "vtuber",
     // Un portador que ya no está en el juego deja el Arma sin quien la use: con esa clave no sale nunca.
     ...(def.portador ? { portador: claveDe.get(def.portador) ?? "retirado" } : {}),
+    ...(def.evento ? { evento: true } : {}),
   }));
   const esLegendaria = (clave: string) => cartas.get(clave)?.def.rareza === "legendaria";
-  const r = (await abrirSobre(await ejecutorDeSolicitudes(), {
+  const e = await ejecutorDeSolicitudes();
+  const r = (await abrirSobre(e, {
     cuenta,
     id,
-    sortear: async ({ tengo, ultimos }: { tengo: Record<string, number>; ultimos: string[][] }) => {
+    sortear: async ({ clase, tengo, ultimos }: { clase: ClaseDeSobre; tengo: Record<string, number>; ultimos: string[][] }) => {
       const recientes = ultimos.slice(0, SOBRES_SIN_LEGENDARIA);
       const legendariaSegura = recientes.length === SOBRES_SIN_LEGENDARIA && !recientes.flat().some(esLegendaria);
-      return sortearSobre({ catalogo: sorteables, tengo, legendariaSegura, azar });
+      return sortearSobre({ clase, catalogo: sorteables, tengo, legendariaSegura, destacada, azar });
     },
   })) as { cartas: string[]; tengo: Record<string, number> } | null;
-  return (
-    r &&
-    r.cartas.flatMap((clave) => {
-      const carta = cartas.get(clave);
-      return carta ? [{ carta: carta.def, copias: r.tengo[clave], nueva: r.tengo[clave] === 1 }] : [];
-    })
-  );
+  if (!r) {
+    return null;
+  }
+  const mejoradas = new Set(await mejoradasDe(e, cuenta));
+  return r.cartas.flatMap((clave) => {
+    const def = cartas.get(clave)?.def;
+    return def ? [{ carta: mejoradas.has(clave) ? { ...def, mejorada: true } : def, copias: r.tengo[clave], nueva: r.tengo[clave] === 1 }] : [];
+  });
 }

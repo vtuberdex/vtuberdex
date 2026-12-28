@@ -11,8 +11,8 @@ import { useEffect, useState } from "react";
 import type { Reto } from "@/lib/tcg/salas";
 import type { DefCarta } from "@/lib/tcg/tipos";
 
-import { pedirCuenta, useCuentaTcg } from "./cuenta-tcg";
-import { CLAVE_SALA, postJson } from "./menu-tcg";
+import { CLAVE_SALA, pedirCuenta, useCuentaTcg } from "./cuenta-tcg";
+import { postJson } from "./menu-tcg";
 import { Dorso, MiniCarta } from "./mini-carta";
 import "./reto-tcg.css";
 
@@ -20,7 +20,7 @@ const SONDEO_MS = 2500;
 
 export function RetoTcg({ codigo, inicial, carta }: Readonly<{ codigo: string; inicial: Reto | null; carta: DefCarta | null }>) {
   const router = useRouter();
-  const { cuenta, abierto } = useCuentaTcg();
+  const { cuenta, abierto, mesa } = useCuentaTcg();
   const [reto, setReto] = useState(inicial);
   const [aceptando, setAceptando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -66,10 +66,10 @@ export function RetoTcg({ codigo, inicial, carta }: Readonly<{ codigo: string; i
   return (
     <main className="ret">
       <div className="ret-duelo" aria-hidden="true">
-        <div className="ret-suya">{carta ? <MiniCarta def={carta} /> : <Dorso />}</div>
+        <div className="ret-suya">{carta ? <MiniCarta def={carta} /> : <Dorso reverso={reto.reverso} />}</div>
         <span>VS</span>
         <div className="ret-mia">
-          <Dorso />
+          <Dorso reverso={mesa?.reverso} />
         </div>
       </div>
       <h1>{nombre ? `${nombre} te reta` : "Te retan a un duelo"}</h1>

@@ -32,6 +32,7 @@
 import {
   codigoDeCartaCreada,
   esSlugDeFicha,
+  fechasTrasEditar,
   motivoHabilidadDeEscenario,
   validarAsignacion,
   validarCartaCreada,
@@ -39,6 +40,7 @@ import {
 } from "../../shared/tcg-habilidades.mjs";
 
 import { encuadreDeTexto, textoDeEncuadre } from "../../shared/encuadre.mjs";
+import { diaDe } from "../../shared/tcg-dias.mjs";
 import { preparadorDeTablas } from "./db/tablas.mjs";
 import { validarWebp } from "./imagenes-solicitud.mjs";
 
@@ -110,34 +112,11 @@ const COLUMNAS_NUEVAS = [
   // Carta de DISEÑO que esta fila reemplaza (`SUP-H1`, 2026-12-18); NULL = carta nueva. Una por código.
   "ALTER TABLE tcg_arma ADD COLUMN reemplaza TEXT",
   "CREATE UNIQUE INDEX IF NOT EXISTS tcg_arma_reemplaza ON tcg_arma (reemplaza) WHERE reemplaza IS NOT NULL",
+  // Carta de evento (2026-12-26): JSON {desde, hasta, yaSalio?}, los días en que se consigue; NULL = carta normal.
+  "ALTER TABLE tcg_arma ADD COLUMN evento TEXT",
 ];
 
-const propias = preparadorDeTablas(DDL);
-const columnasAnadidas = new WeakMap();
-/** Una tabla anterior al texto propio o a los stats recibe aquí sus columnas (una vez por ejecutor). */
-async function conTablas(ejecutor) {
-  const e = await propias(ejecutor);
-  if (!columnasAnadidas.has(ejecutor)) {
-    const anadir = async () => {
-      for (const sql of COLUMNAS_NUEVAS) {
-        await Promise.resolve(e.execute(sql)).catch((error) => {
-          if (!/duplicate column name/i.test(String(error?.message ?? error))) {
-            throw error;
-          }
-        });
-      }
-    };
-    columnasAnadidas.set(
-      ejecutor,
-      anadir().catch((error) => {
-        columnasAnadidas.delete(ejecutor);
-        throw error;
-      }),
-    );
-  }
-  await columnasAnadidas.get(ejecutor);
-  return e;
-}
+const conTablas = preparadorDeTablas(DDL, COLUMNAS_NUEVAS);
 
 /** Error con status HTTP y código, como `SolicitudError`. */
 export class TcgError extends Error {
@@ -206,13 +185,14 @@ const filaAArma = (f) => ({
   portadorNombre: f.portador_nombre ? String(f.portador_nombre) : null,
   facciones: json(f.facciones, []),
   encuadre: encuadreDeTexto(f.encuadre),
+  evento: json(f.evento, null),
   imagen: f.imagen_version ? urlImagenDeArma(Number(f.id), String(f.imagen_version)) : null,
   actualizado: String(f.actualizado),
 });
 
 /** Columnas de `tcg_arma` sin los bytes de la imagen (para listar sin bajar cada WebP). */
 const COLUMNAS_ARMA = `id, tipo, nombre, rareza, coste, salud, ataque, defensa, efectos, habilidades, claves, portador,
-  portador_nombre, facciones, encuadre, reemplaza, imagen_version, actualizado`;
+  portador_nombre, facciones, encuadre, evento, reemplaza, imagen_version, actualizado`;
 
 /** Todo lo que necesita el mantenedor: habilidades, asignaciones y cartas creadas (`armas`). Tres consultas. */
 export async function listarTcg(ejecutor) {
@@ -445,6 +425,7 @@ const valoresDeArma = (a) => [
   a.portadorNombre,
   a.tipo === "vtuber" || a.tipo === "escenario" ? JSON.stringify(a.facciones) : null,
   textoDeEncuadre(a.encuadre),
+  a.evento ? JSON.stringify(a.evento) : null,
 ];
 
 /**
@@ -465,8 +446,8 @@ export async function crearArma(ejecutor, cuerpo, autor = null, ahora = new Date
   const marca = ahora.toISOString();
   const res = await e.execute(
     `INSERT INTO tcg_arma (nombre, rareza, coste, salud, ataque, defensa, efectos, habilidades, claves, portador,
-       portador_nombre, facciones, encuadre, tipo, reemplaza, creado, actualizado, autor)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       portador_nombre, facciones, encuadre, evento, tipo, reemplaza, creado, actualizado, autor)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [...valoresDeArma(r.carta), r.carta.tipo, r.carta.reemplaza, marca, marca, autor],
   );
   return leerArma(e, Number(res.lastInsertRowid));
@@ -479,7 +460,7 @@ export async function crearArma(ejecutor, cuerpo, autor = null, ahora = new Date
 export async function editarArma(ejecutor, id, cuerpo, autor = null, ahora = new Date()) {
   const n = idDeArma(id);
   const e = await conTablas(ejecutor);
-  const { rows } = await e.execute("SELECT tipo, reemplaza FROM tcg_arma WHERE id = ?", [n]);
+  const { rows } = await e.execute("SELECT tipo, reemplaza, evento FROM tcg_arma WHERE id = ?", [n]);
   if (!rows[0]) {
     throw new TcgError("no_encontrado", 404, "Esa carta ya no existe.");
   }
@@ -497,12 +478,13 @@ export async function editarArma(ejecutor, id, cuerpo, autor = null, ahora = new
   });
   exigirValida(r);
   await exigirHabilidades(e, r.carta.habilidades, tipo);
+  const carta = { ...r.carta, evento: fechasTrasEditar(r.carta.evento, json(rows[0].evento, null), diaDe(ahora.getTime())) };
   const res = await e.execute(
     `UPDATE tcg_arma SET nombre = ?, rareza = ?, coste = ?, salud = ?, ataque = ?, defensa = ?, efectos = ?,
-       habilidades = ?, claves = ?, portador = ?, portador_nombre = ?, facciones = ?, encuadre = ?, actualizado = ?,
-       autor = ?
+       habilidades = ?, claves = ?, portador = ?, portador_nombre = ?, facciones = ?, encuadre = ?, evento = ?,
+       actualizado = ?, autor = ?
        WHERE id = ?`,
-    [...valoresDeArma(r.carta), ahora.toISOString(), autor, n],
+    [...valoresDeArma(carta), ahora.toISOString(), autor, n],
   );
   if (!Number(res.rowsAffected)) {
     throw new TcgError("no_encontrado", 404, "Esa carta ya no existe.");
@@ -592,14 +574,14 @@ export async function leerImagenDeArma(ejecutor, id) {
     return null;
   }
   const e = await conTablas(ejecutor);
-  const { rows } = await e.execute("SELECT imagen, imagen_version FROM tcg_arma WHERE id = ?", [n]);
+  const { rows } = await e.execute("SELECT imagen, imagen_version, evento FROM tcg_arma WHERE id = ?", [n]);
   const f = rows[0];
   if (!f?.imagen) {
     return null;
   }
   const v = f.imagen;
   const bytes = Buffer.isBuffer(v) ? v : Buffer.from(v instanceof ArrayBuffer ? new Uint8Array(v) : v);
-  return { bytes, version: String(f.imagen_version ?? "") };
+  return { bytes, version: String(f.imagen_version ?? ""), evento: json(f.evento, null) };
 }
 
 /**
@@ -623,6 +605,8 @@ export async function armasParaJuego(ejecutor) {
     }
     salida.push({
       ...v.carta,
+      // Las fechas de la base, no las validadas: llevan `yaSalio`, que no se acepta de fuera.
+      evento: a.evento,
       id: a.id,
       codigo: a.codigo,
       imagen: a.imagen,
