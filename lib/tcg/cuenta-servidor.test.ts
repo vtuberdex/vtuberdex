@@ -84,6 +84,7 @@ describe("entrar", () => {
     expect(await (await ver(peticion("GET", undefined, cookie.split(";")[0]))).json()).toEqual({
       cuenta: { nombre: "Luna", slug: "luna" },
       mazos: [],
+      cupos: [],
       coleccion: { vtubers: {}, apoyo: {} },
       sobres: [],
       fragmentos: { lunar: 0, solar: 0, venta: false },

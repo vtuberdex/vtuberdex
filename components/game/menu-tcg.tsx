@@ -25,6 +25,7 @@ import type { DefCarta } from "@/lib/tcg/tipos";
 import { adelantarMesa } from "./adelantar-mesa";
 import { CLAVE_SALA, pedirCuenta, useCuentaTcg } from "./cuenta-tcg";
 import { AccesoCopa } from "./copa-tcg";
+import { CupoSobres } from "./cupo-sobres";
 import { DestacadaTcg } from "./destacada-tcg";
 import { EventosTcg } from "./eventos-tcg";
 import { AccesoDraft } from "./draft-tcg";
@@ -83,7 +84,7 @@ export function JuegoTcg({
   const router = useRouter();
   const [modo, setModo] = useState<Modo>({ tipo: "menu" });
   const cuentaTcg = useCuentaTcg();
-  const { cuenta, coleccion, sobres, fragmentos, progreso, temporada, cierre, titulos, jefe, guerra, finDeGuerra, draft, copa, destacada, eventos, refrescar } = cuentaTcg;
+  const { cuenta, coleccion, sobres, cupos, fragmentos, progreso, temporada, cierre, titulos, jefe, guerra, finDeGuerra, draft, copa, destacada, eventos, refrescar } = cuentaTcg;
   // Lo que un invitado tenga guardado en el navegador no se juega: solo cuentan las cartas de una colección.
   const mazo = cuenta ? (cuentaTcg.abierto?.mazo ?? null) : null;
   const [codigo, setCodigo] = useState("");
@@ -354,6 +355,7 @@ export function JuegoTcg({
               Partida rápida
             </label>
           </div>
+          {cupos ? <CupoSobres {...cupos} /> : null}
           {jefe ? <CartelJefe jefe={jefe} bloqueado={bloqueado} retar={() => void accion(() => retarAlJefe(jefe.carta))} /> : null}
           {copa ? <AccesoCopa copa={copa} /> : null}
           {draft ? <AccesoDraft draft={draft} /> : null}

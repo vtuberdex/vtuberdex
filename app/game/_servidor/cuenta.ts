@@ -30,7 +30,7 @@ import {
 } from "@/server/src/tcg-cuentas.mjs";
 import { ORIGEN_TUTORIAL } from "@/lib/tcg/tutorial";
 import { saldoDe } from "@/server/src/tcg-fragmentos.mjs";
-import { darSobre, origenesPorDar, sobresDeCuenta } from "@/server/src/tcg-sobres.mjs";
+import { cuposGastados, darSobre, origenesPorDar, sobresDeCuenta } from "@/server/src/tcg-sobres.mjs";
 import { anularToken, consumirToken, crearToken, envioPermitido } from "@/server/src/verificacion.mjs";
 import { cosmeticoPorId, TIPOS_DE_COSMETICO, type TipoDeCosmetico } from "@/shared/tcg-cosmeticos.mjs";
 import { esCompraValida } from "@/shared/tcg-fragmentos.mjs";
@@ -205,6 +205,7 @@ export function verCuenta(request: Request): Promise<Response> {
       mazos,
       coleccion,
       sobres: await sobresDeCuenta(await ejecutorDeSolicitudes(), yo.cuenta),
+      cupos: await cuposDe(yo.cuenta),
       fragmentos: { ...(await saldoDe(await ejecutorDeSolicitudes(), yo.cuenta)), venta: venta() !== "apagada" },
       // Con lo que juega. El reverso del rival llega con la partida.
       mesa: { reverso, tablero },
@@ -221,6 +222,17 @@ export function verCuenta(request: Request): Promise<Response> {
       ...(finDeGuerra ? { finDeGuerra } : {}),
       ...(logros.length ? { logros } : {}),
     });
+  });
+}
+
+/** Lo que falta para que vuelva cada sobre de duelo ya ganado hoy (`SOBRES_POR_DIA` en 24 h). */
+const cuposDe = async (cuenta: string): Promise<number[]> => cuposGastados(await ejecutorDeSolicitudes(), { cuenta, clase: "duelo:" });
+
+/** Solo los cupos: el cierre de un duelo los pide sin pasar por `verCuenta`, que cobra premios y los anuncia una sola vez. */
+export function verCupos(request: Request): Promise<Response> {
+  return atender(request, async () => {
+    const yo = await quienEs(request);
+    return yo ? responder({ cupos: await cuposDe(yo.cuenta) }) : SIN_SESION();
   });
 }
 
