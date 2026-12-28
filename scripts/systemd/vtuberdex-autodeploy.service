@@ -1,5 +1,5 @@
 [Unit]
-Description=VTuberDex: publica la última etiqueta de la web y lo nuevo de los plugins
+Description=VTuberDex: publica la última etiqueta de la web (solo la web)
 After=network-online.target
 Wants=network-online.target
 
