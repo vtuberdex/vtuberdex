@@ -146,12 +146,12 @@ Si la IP del host cambia, el script la detecta solo (contenedor en `--network ho
 ## Tests y lint
 
 ```bash
-npm test                   # 1883 tests (vitest): utilidades, componentes, páginas, carta 3D y libro
+npm test                   # 2320 tests (vitest): utilidades, componentes, páginas, carta 3D y libro
 npm run lint               # eslint . — cubre también server/ y scraper/
 npm run typecheck          # tsc --noEmit
 npm run check:shaders      # guard de uniforms de GLSL (ni tsc ni los tests lo ven)
 cd scraper && npm test     # 25 tests: parsers y normalización
-cd server  && npm test     # 82 tests: búsqueda, facetas, API HTTP y mantenedor
+cd server  && npm test     # 408 tests: búsqueda, facetas, API HTTP y mantenedor
 ```
 
 Para medir en vez de suponer (ninguno modifica nada):

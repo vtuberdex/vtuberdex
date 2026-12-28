@@ -1,0 +1,10 @@
+/* Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE. */
+.cupo { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 12px; padding: 0 4px; color: #c9bdf5; font-size: 14px; line-height: 1.4; text-align: left; }
+.cupo p { margin: 0; }
+.cupo strong { color: #ffd27a; }
+.cupo-puntos { display: flex; gap: 3px; }
+.cupo-puntos i { width: 7px; height: 11px; border-radius: 2px; box-shadow: inset 0 0 0 1px #c9bdf566; }
+.cupo-puntos i[data-libre=true] { background: #ffd27a; box-shadow: none; }
+.cupo-espera { grid-column: 1 / -1; }
+/* Cifras del mismo ancho: si no, el texto baila cada segundo. */
+.cupo-espera time { color: #f3efff; font-weight: 600; font-variant-numeric: tabular-nums; }

@@ -1,5 +1,5 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FinalTcg } from "./final-tcg";
 import { partitura } from "./sonidos";
@@ -75,6 +75,21 @@ describe("cierre del directo", () => {
     // Irse por el enlace también suelta la sala: si no, al volver a /game saldría otra vez este cierre.
     enlaces.forEach((l) => fireEvent.click(l));
     expect(salir).toHaveBeenCalledTimes(enlaces.length);
+  });
+
+  it("al llegar al tope dice cuánto falta para el próximo sobre; si no se puede saber, queda la explicación", async () => {
+    const pedir = vi.fn(async () => Response.json({ cupos: Array(10).fill(3_600_000) }));
+    vi.stubGlobal("fetch", pedir);
+    const { unmount } = render(<FinalTcg ganador={0} turno={14} motivo={null} salir={vi.fn()} premio="tope"/>);
+    expect((await screen.findByRole("timer")).textContent).toMatch(/^(1:00:00|0:59:59)$/);
+    expect(pedir).toHaveBeenCalledWith("/api/game/sobres", expect.objectContaining({ method: "GET" }));
+    unmount();
+    pedir.mockRejectedValue(new Error("sin red"));
+    render(<FinalTcg ganador={0} turno={14} motivo={null} salir={vi.fn()} premio="tope"/>);
+    await waitFor(() => expect(pedir).toHaveBeenCalledTimes(2));
+    expect(screen.getByText(/10 sobres/)).toBeTruthy();
+    expect(screen.queryByRole("timer")).toBeNull();
+    vi.unstubAllGlobals();
   });
 
   it("sincroniza el cierre aunque el mismo lote traiga daños", () => {

@@ -67,7 +67,7 @@ import { GET as verPerfil, POST as cambiarPerfil } from "@/app/api/game/perfil/r
 import { POST as crear } from "@/app/api/game/salas/route";
 import { DELETE as dejar, GET as preguntar, POST as entrarEnSala } from "@/app/api/game/salas/[codigo]/route";
 import { POST as terminarTutorial } from "@/app/api/game/tutorial/route";
-import { POST as abrir } from "@/app/api/game/sobres/route";
+import { GET as verCupos, POST as abrir } from "@/app/api/game/sobres/route";
 import { hoyEnElJuego } from "@/app/game/_servidor/temporadas";
 import { ejecutorSqlite } from "@/server/src/solicitudes.mjs";
 import { abrirSesionDeJuego, borrarMazoDeCuenta, guardarMazoDeCuenta } from "@/server/src/tcg-cuentas.mjs";
@@ -143,6 +143,21 @@ describe("mazo inicial", () => {
     expect(r.sobres).toHaveLength(1);
     expect(r.tutorial).toBe(false);
     expect((await terminarTutorial(pedir("POST"))).status).toBe(401);
+  });
+
+  test("los sobres de duelo ganados hoy dicen cuándo vuelven; los demás premios no gastan cupo, y un invitado no tiene", async () => {
+    const { cookie, cuenta } = await cuentaDe(1005);
+    expect((await json(verCuenta(pedir("GET", cookie)))).cupos).toEqual([]);
+    const HORA = 3_600_000;
+    await darSobre(h.e, { cuenta, origen: "duelo:a", tope: 10, ahora: Date.now() - 20 * HORA });
+    await darSobre(h.e, { cuenta, origen: "logro:x", tope: 10 });
+    for (const { cupos } of [await json(verCuenta(pedir("GET", cookie))), await json(verCupos(pedir("GET", cookie)))]) {
+      expect(cupos).toHaveLength(1);
+      expect(cupos[0]).toBeGreaterThan(3.99 * HORA);
+      expect(cupos[0]).toBeLessThanOrEqual(4 * HORA);
+    }
+    expect((await json(verCuenta(pedir("GET")))).cupos).toBeUndefined();
+    expect((await verCupos(pedir("GET"))).status).toBe(401);
   });
 
   test("el constructor recibe solo tus cartas, y un invitado ninguna", async () => {

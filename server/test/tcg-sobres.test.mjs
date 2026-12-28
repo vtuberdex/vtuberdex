@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { beforeEach, test } from "node:test";
 
 import { ejecutorSqlite } from "../src/solicitudes.mjs";
-import { abrirSobre, aperturasPorHora, brillosDe, coleccionDeCuenta, darInicial, darSobre, difusionDeCarta, duenosDeCartas, gastarExtra, lunaresPorExtras, mejoradasDe, moverEnTaller, retirarSobres, sobresDeCuenta } from "../src/tcg-sobres.mjs";
+import { abrirSobre, aperturasPorHora, brillosDe, coleccionDeCuenta, cuposGastados, darInicial, darSobre, difusionDeCarta, duenosDeCartas, gastarExtra, lunaresPorExtras, mejoradasDe, moverEnTaller, retirarSobres, sobresDeCuenta } from "../src/tcg-sobres.mjs";
 
 const HORA = 60 * 60 * 1000;
 let e;
@@ -184,4 +184,23 @@ test('una copia extra se gasta una vez: en mejorar la carta, que es para siempre
   assert.equal(await moverEnTaller(e, { cuenta: "ana", carta: "v:1", copias: -1, brillos: 5, tenia: 4 }), false);
   assert.equal(await moverEnTaller(e, { cuenta: "ana", carta: "v:1", copias: -1, brillos: 5, tenia: 3 }), true);
   assert.deepEqual([await mejoradasDe(e, "beto"), await lunaresPorExtras(e, "beto")], [[], 0]);
+});
+
+test("cada cupo vuelve a las 24 horas de su sobre, y justo entonces se puede ganar otro", async () => {
+  // 8 por la tarde y 2 por la noche: al día siguiente a la tarde solo hay 8 libres (pasó el 2026-12-28).
+  for (let i = 0; i < 10; i++) {
+    await dar(`duelo:${i}`, { tope: 10, ahora: i < 8 ? 0 : 5 * HORA });
+  }
+  await dar("jefe:1", { ahora: 0 });
+  await dar("duelo:x", { cuenta: "beto", ahora: 0 });
+  const cupos = (ahora) => cuposGastados(e, { cuenta: "ana", clase: "duelo:", ahora });
+  assert.deepEqual(await cupos(6 * HORA), [...Array(8).fill(18 * HORA), 23 * HORA, 23 * HORA]);
+  assert.equal((await cupos(24 * HORA - 1)).length, 10);
+  assert.equal(await dar("duelo:antes", { tope: 10, ahora: 24 * HORA - 1 }), "tope");
+  assert.deepEqual(await cupos(24 * HORA), [5 * HORA, 5 * HORA]);
+  for (let i = 0; i < 8; i++) {
+    assert.equal(await dar(`duelo:hoy${i}`, { tope: 10, ahora: 24 * HORA }), "dado");
+  }
+  assert.equal(await dar("duelo:noveno", { tope: 10, ahora: 24 * HORA }), "tope");
+  assert.equal(await dar("duelo:noveno", { tope: 10, ahora: 29 * HORA }), "dado");
 });

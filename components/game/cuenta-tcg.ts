@@ -16,6 +16,7 @@ import type { FinDeGuerra, GuerraDeLaSemana } from "@/app/game/_servidor/guerra"
 import type { JefeDeLaSemana } from "@/app/game/_servidor/jefe";
 import type { Cierre, EnTemporada } from "@/app/game/_servidor/temporadas";
 import type { Saldo, SobreCerrado } from "@/app/game/_servidor/tienda";
+import { recibirCupos, type CuposRecibidos } from "@/lib/tcg/cupo-sobres";
 import type { Progreso } from "@/lib/tcg/misiones";
 import type { DefCarta } from "@/lib/tcg/tipos";
 import { CLAVE_MAZO, leerMazo, mazoVacio, type MazoGuardado } from "@/lib/tcg/mazo-guardado";
@@ -27,7 +28,7 @@ export type FragmentosEnMenu = Saldo & { venta: boolean };
 /** Un título que acaba de conseguir fuera de un duelo. */
 export type TituloNuevo = { titulo: string; sobre: boolean };
 /** Lo que responde `/api/game/cuenta`; un invitado solo trae `cuenta: null`. */
-export type RespuestaDeCuenta = { cuenta: CuentaTcg | null; mazos: MazoRemoto[]; coleccion?: Coleccion; sobres?: SobreCerrado[]; fragmentos?: FragmentosEnMenu; mesa?: MesaPropia; progreso?: Progreso; temporada?: EnTemporada; cierre?: Cierre; logros?: TituloNuevo[]; jefe?: JefeDeLaSemana | null; guerra?: GuerraDeLaSemana | null; finDeGuerra?: FinDeGuerra; draft?: DraftEnMenu; copa?: CopaEnMenu | null; destacada?: DefCarta | null; eventos?: DefCarta[]; tutorial?: boolean };
+export type RespuestaDeCuenta = { cuenta: CuentaTcg | null; mazos: MazoRemoto[]; coleccion?: Coleccion; sobres?: SobreCerrado[]; cupos?: number[]; fragmentos?: FragmentosEnMenu; mesa?: MesaPropia; progreso?: Progreso; temporada?: EnTemporada; cierre?: Cierre; logros?: TituloNuevo[]; jefe?: JefeDeLaSemana | null; guerra?: GuerraDeLaSemana | null; finDeGuerra?: FinDeGuerra; draft?: DraftEnMenu; copa?: CopaEnMenu | null; destacada?: DefCarta | null; eventos?: DefCarta[]; tutorial?: boolean };
 /** Con qué juega: los cosméticos del reverso de sus cartas y del tablero (`null` = los de siempre). */
 export type MesaPropia = { reverso: string | null; tablero: string | null };
 type Guardado = "si" | "guardando" | "error";
@@ -87,6 +88,8 @@ export function useCuentaTcg() {
   const [coleccion, setColeccion] = useState<Coleccion | null>(null);
   /** Los sobres sin abrir. */
   const [sobres, setSobres] = useState<SobreCerrado[]>([]);
+  /** Los sobres de duelo ya ganados hoy y cuándo vuelve cada uno (`null` = invitado). */
+  const [cupos, setCupos] = useState<CuposRecibidos | null>(null);
   const [fragmentos, setFragmentos] = useState<FragmentosEnMenu | null>(null);
   const [mesa, setMesa] = useState<MesaPropia | null>(null);
   /** Misiones, racha y evento (`null` = invitado). */
@@ -197,6 +200,7 @@ export function useCuentaTcg() {
         setMazos(r.mazos);
         setColeccion(r.coleccion ?? null);
         setSobres(r.sobres ?? []);
+        setCupos(r.cupos ? recibirCupos(r.cupos) : null);
         setFragmentos(r.fragmentos ?? null);
         setMesa(r.mesa ?? null);
         setProgreso(r.progreso ?? null);
@@ -289,6 +293,7 @@ export function useCuentaTcg() {
     setMazos([]);
     setColeccion(null);
     setSobres([]);
+    setCupos(null);
     setFragmentos(null);
     setMesa(null);
     setProgreso(null);
@@ -312,6 +317,7 @@ export function useCuentaTcg() {
     if (r?.cuenta) {
       setColeccion(r.coleccion ?? null);
       setSobres(r.sobres ?? []);
+      setCupos(r.cupos ? recibirCupos(r.cupos) : null);
       setFragmentos(r.fragmentos ?? null);
       setMesa(r.mesa ?? null);
       setProgreso(r.progreso ?? null);
@@ -329,5 +335,5 @@ export function useCuentaTcg() {
     }
   }, []);
 
-  return { cuenta, mazos, coleccion, sobres, fragmentos, mesa, progreso, temporada, cierre, titulos, jefe, guerra, finDeGuerra, draft, copa, destacada, eventos, tutorial, refrescar, abierto, activo, guardado, error, guardar, elegir, nuevo, borrar, salir };
+  return { cuenta, mazos, coleccion, sobres, cupos, fragmentos, mesa, progreso, temporada, cierre, titulos, jefe, guerra, finDeGuerra, draft, copa, destacada, eventos, tutorial, refrescar, abierto, activo, guardado, error, guardar, elegir, nuevo, borrar, salir };
 }

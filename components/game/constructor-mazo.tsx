@@ -18,7 +18,11 @@
  *
  * Tocar una carta (colección, apoyo, insignia o la lista del mazo) la AMPLÍA (`CartaAmpliada`) para leer
  * su efecto, con los botones para añadirla, quitarla o elegirla como insignia y la descarga en PNG.
- * Para armar rápido, cada miniatura lleva además su botón «+».
+ * Para armar rápido, cada miniatura lleva además su botón «+». La lista del mazo enseña un recorte de cada carta y la
+ * carta entera al pasar el puntero (`vista-de-carta.tsx`).
+ *
+ * Los filtros y el orden (`filtro-cartas.ts`) se aplican sobre lo que ya deja ver el modo, junto con la búsqueda y antes
+ * de repartir en páginas.
  */
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -26,6 +30,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cartaDeFicha, cartasDeApoyo, type ApoyoTcg, type FichaTcg } from "@/lib/tcg/cartas";
 import { cartasQueFaltan, problemaDeColeccion, soloPropias, type Coleccion } from "@/lib/tcg/coleccion";
 import { compartenFaccion, linajeDeFicha, nombreDeFaccion } from "@/lib/tcg/facciones";
+import { filtrarCartas, opcionesDeEfecto, opcionesDeFaccion, SIN_FILTRO, type FiltroDeCartas } from "@/lib/tcg/filtro-cartas";
 import {
   creadosFueraDeFaccion,
   encajaEnMazo,
@@ -44,11 +49,16 @@ import type { DefCarta } from "@/lib/tcg/tipos";
 
 import { CartaAmpliada, type AccionCarta } from "./carta-ampliada";
 import { pedirCuenta, useCuentaTcg } from "./cuenta-tcg";
+import { FiltrosCartas } from "./filtros-cartas";
 import { MiniCarta } from "./mini-carta";
 import { SinCuenta } from "./sin-cuenta";
+import { Miniatura, VistaDeCarta } from "./vista-de-carta";
 
 /** Lo que responde `/api/game/coleccion`. */
 type MisCartas = { fichas: FichaTcg[]; apoyo: ApoyoTcg; coleccion: Coleccion };
+
+/** Una carta que se puede poner en el mazo; `ficha`, si es una VTuber del catálogo. */
+type Ofrecida = { tipo: "vtubers" | "apoyo"; clave: string; def: DefCarta; ficha?: FichaTcg };
 
 const POR_PAGINA = 24;
 
@@ -62,17 +72,28 @@ export function ConstructorMazo() {
   const [pestana, setPestana] = useState<"vtubers" | "apoyo">("vtubers");
   const [q, setQ] = useState("");
   const [busqueda, setBusqueda] = useState("");
+  const [filtros, setFiltros] = useState<FiltroDeCartas>(SIN_FILTRO);
   const [page, setPage] = useState(1);
   const [mias, setMias] = useState<MisCartas | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** Carta abierta en grande: qué lista (vtubers/apoyo/insignia) y su clave. */
   const [ampliada, setAmpliada] = useState<null | { tipo: "vtubers" | "apoyo" | "insignia"; clave: string; def: DefCarta; ficha?: FichaTcg }>(null);
+  /** Fila del mazo bajo el puntero (o con el foco del teclado) y dónde está: enseña su carta entera. */
+  const [asomada, setAsomada] = useState<null | { fila: string; caja: DOMRect }>(null);
   const cerrarAmpliada = useCallback(() => setAmpliada(null), []);
   const conocidas = useMemo(() => new Map((mias?.fichas ?? []).map((f) => [f.slug, f])), [mias]);
   /** Todas las cartas de apoyo, con lo del mantenedor; en el catálogo solo se ofrecen las que se tienen. */
   const apoyos = useMemo(() => cartasDeApoyo(mias?.apoyo), [mias]);
   const tengo: Coleccion = mias?.coleccion ?? { vtubers: {}, apoyo: {} };
-  const comoLaTengo = (def: DefCarta): DefCarta => (tengo.mejoradas?.includes(def.slug ?? def.codigo) ? { ...def, mejorada: true } : def);
+  /** Las cartas propias, ya dibujables. Se hacen una vez: ordenar y filtrar las mira todas, y son cientos. */
+  const cartas = useMemo(() => {
+    const mejoradas = new Set(mias?.coleccion.mejoradas);
+    const comoLaTengo = (def: DefCarta): DefCarta => (mejoradas.has(def.slug ?? def.codigo) ? { ...def, mejorada: true } : def);
+    return {
+      vtubers: new Map([...conocidas].map(([clave, ficha]) => [clave, { tipo: "vtubers" as const, clave, ficha, def: comoLaTengo(cartaDeFicha(ficha)) }])),
+      apoyo: new Map(apoyos.map((def) => [def.codigo, { tipo: "apoyo" as const, clave: def.codigo, def: comoLaTengo(def) }])),
+    };
+  }, [conocidas, apoyos, mias]);
 
   // Abre el mazo que toca (al cargar o al cambiar de mazo). Sin mazo (o vacío y sin modo) se empieza eligiendo el modo.
   const { abierto, guardar, cuenta } = cuentaTcg;
@@ -86,6 +107,8 @@ export function ConstructorMazo() {
     conocido.current = JSON.stringify(guardado);
     setMazo(guardado);
     setPage(1);
+    // Otro mazo puede ser de otra facción: lo filtrado antes no estaría ni en el menú.
+    setFiltros(SIN_FILTRO);
     setEligiendo(!guardado.modo && totalDe(guardado) === 0 ? "modo" : null);
     setCargado(true);
   }, [abierto]);
@@ -118,17 +141,40 @@ export function ConstructorMazo() {
   const filtro = modo === "faccion" && insignia ? linajeDeFicha(insignia) : null;
   const texto = busqueda.toLowerCase();
   const seBusca = (nombre: string) => !texto || nombre.toLowerCase().includes(texto);
-  /** Lo que se ofrece: candidatas a insignia (con facción), las de la facción de la insignia o todas. */
-  const ofrecidas = [...conocidas.values()].filter(
-    (f) => seBusca(f.nombre) && (eligiendo === "insignia" ? f.facciones.length > 0 : modo !== "faccion" || (filtro !== null && encajaEnMazo(f, filtro))),
-  );
-  const paginas = Math.max(1, Math.ceil(ofrecidas.length / POR_PAGINA));
-  const defsPagina = ofrecidas
-    .slice((page - 1) * POR_PAGINA, page * POR_PAGINA)
-    .map((ficha) => ({ ficha, def: comoLaTengo(cartaDeFicha(ficha)) }));
+  const apoyosMios: Ofrecida[] = [...cartas.apoyo.values()].filter((c) => tengo.apoyo[c.clave]);
+  /**
+   * Las VTubers que deja ver el modo: candidatas a insignia (con facción), las de la facción de la insignia o todas. Las creadas
+   * en el mantenedor van primero, salvo al elegir insignia: no pueden serlo.
+   */
+  const vtubers: Ofrecida[] =
+    eligiendo === "insignia"
+      ? [...cartas.vtubers.values()].filter((c) => c.ficha.facciones.length > 0)
+      : [
+          ...apoyosMios.filter((c) => c.def.tipo === "vtuber" && (modo !== "faccion" || (filtro !== null && compartenFaccion(filtro, c.def.facciones)))),
+          ...[...cartas.vtubers.values()].filter((c) => modo !== "faccion" || (filtro !== null && encajaEnMazo(c.ficha, filtro))),
+        ];
+  const enApoyo = eligiendo !== "insignia" && pestana === "apoyo";
+  const delModo = enApoyo ? apoyosMios.filter((c) => c.def.tipo !== "vtuber") : vtubers;
+  const ofrecidas = filtrarCartas(enApoyo ? delModo : delModo.filter((c) => seBusca(c.def.nombre)), filtros);
+  const paginas = enApoyo ? 1 : Math.max(1, Math.ceil(ofrecidas.length / POR_PAGINA));
+  const enPagina = enApoyo ? ofrecidas : ofrecidas.slice((page - 1) * POR_PAGINA, page * POR_PAGINA);
+  const faccionesCreadas = new Map((mias?.apoyo.armas ?? []).map((c) => [c.codigo, c.facciones ?? []]));
+  const filtrando = Boolean(filtros.faccion || filtros.efecto);
+
+  const cambiarFiltros = (f: FiltroDeCartas) => {
+    setPage(1);
+    setFiltros(f);
+  };
+
+  const irAPestana = (t: "vtubers" | "apoyo") => {
+    setPestana(t);
+    // Cada pestaña tiene sus facciones y efectos: lo elegido en una puede no existir en la otra. El orden sí vale.
+    cambiarFiltros({ ...filtros, faccion: "", efecto: "" });
+  };
 
   const reiniciarCatalogo = () => {
     setPage(1);
+    setFiltros(SIN_FILTRO);
     setQ("");
     setBusqueda("");
     setPestana("vtubers");
@@ -152,9 +198,7 @@ export function ConstructorMazo() {
 
   /** Copias que se pueden poner: las que se tienen, hasta 3 (1 si es Legendaria). */
   const topeDe = (tipo: "vtubers" | "apoyo", clave: string) => {
-    const f = tipo === "vtubers" ? conocidas.get(clave) : undefined;
-    const def = f ? cartaDeFicha(f) : apoyos.find((c) => c.codigo === clave);
-    return Math.min(copiasPermitidas(def?.rareza), tengo[tipo][clave] ?? 0);
+    return Math.min(copiasPermitidas(cartas[tipo].get(clave)?.def.rareza), tengo[tipo][clave] ?? 0);
   };
 
   const cambiar = (tipo: "vtubers" | "apoyo", clave: string, delta: number) => {
@@ -195,24 +239,11 @@ export function ConstructorMazo() {
   const problemas = [...(noTengo ? [noTengo] : []), ...problemasDelMazo(mazo, REGLAS_POR_DEFECTO, apoyos, conocidas.values())];
   const fuera = new Set([...fueraDeFaccion(mazo, conocidas.values()), ...creadosFueraDeFaccion(mazo, conocidas.values(), apoyos)]);
   const legendariasSobrantes = legendariasDeMas(mazo, conocidas.values(), apoyos);
-  // VTubers creados en el mantenedor: van en la pestaña VTubers (primera página), con el filtro de
-  // Facción de la insignia y la búsqueda por nombre; el resto del apoyo, en su pestaña.
-  const apoyosMios = apoyos.filter((c) => tengo.apoyo[c.codigo]).map(comoLaTengo);
-  const vtubersCreados =
-    page === 1
-      ? apoyosMios.filter((c) => c.tipo === "vtuber" && (modo !== "faccion" || (filtro !== null && compartenFaccion(filtro, c.facciones))) && seBusca(c.nombre))
-      : [];
-  const apoyoSinVtubers = apoyosMios.filter((c) => c.tipo !== "vtuber");
-  const filas = [
-    ...Object.entries(mazo.vtubers).map(([slug, n]) => {
-      const f = conocidas.get(slug);
-      return { tipo: "vtubers" as const, clave: slug, n, def: f ? comoLaTengo(cartaDeFicha(f)) : null };
-    }),
-    ...Object.entries(mazo.apoyo).map(([codigo, n]) => {
-      const def = apoyos.find((c) => c.codigo === codigo);
-      return { tipo: "apoyo" as const, clave: codigo, n, def: def ? comoLaTengo(def) : null };
-    }),
-  ].sort((a, b) => (a.def?.coste ?? 99) - (b.def?.coste ?? 99));
+  const filas = (["vtubers", "apoyo"] as const)
+    .flatMap((tipo) => Object.entries(mazo[tipo]).map(([clave, n]) => ({ id: `${tipo}-${clave}`, tipo, clave, n, def: cartas[tipo].get(clave)?.def ?? null })))
+    .sort((a, b) => (a.def?.coste ?? 99) - (b.def?.coste ?? 99));
+  // Si se quitó su última copia, la fila ya no está y nadie avisó de que salió el puntero.
+  const filaAsomada = ampliada ? undefined : filas.find((f) => f.id === asomada?.fila);
   const curva = Array.from({ length: 8 }, (_, i) => filas.filter((f) => f.def?.coste === i + 1).reduce((a, f) => a + f.n, 0));
   const maxCurva = Math.max(1, ...curva);
   const etiquetasFaccion = (f: FichaTcg) => f.facciones.map(nombreDeFaccion).join(" · ");
@@ -310,6 +341,16 @@ export function ConstructorMazo() {
     </form>
   );
 
+  const menuDeFiltros = (
+    <FiltrosCartas
+      filtro={filtros}
+      cambiar={cambiarFiltros}
+      facciones={enApoyo ? [] : opcionesDeFaccion(delModo.flatMap((c) => c.ficha?.facciones ?? faccionesCreadas.get(c.clave) ?? []))}
+      efectos={opcionesDeEfecto(delModo.map((c) => c.def))}
+      total={ofrecidas.length}
+    />
+  );
+
   const paginador = (
     <nav className="mt-3 flex items-center justify-center gap-3 text-sm" aria-label="Páginas">
       <button type="button" disabled={page <= 1} onClick={() => setPage((p) => p - 1)} className="rounded-full border border-white/15 px-3 py-1 disabled:opacity-40">
@@ -402,16 +443,17 @@ export function ConstructorMazo() {
             <h1 className="text-2xl font-black">Elige tu carta insignia</h1>
             {buscador}
           </header>
+          {menuDeFiltros}
           <p className="text-sm text-slate-300">
             Sus facciones definen el mazo: solo podrás añadir VTubers que compartan alguna de ellas (las subfacciones cuentan como su facción madre). La insignia entra en el mazo con una copia.
           </p>
           {ofrecidas.length ? null : (
             <p className="rounded-xl bg-slate-900 p-4 text-sm text-slate-300">
-              {texto ? "Ninguna VTuber tuya con facción se llama así." : "Todavía no tienes VTubers con facción. Pueden salirte en los sobres."}
+              {filtrando ? "Ninguna VTuber tuya con facción cumple esos filtros." : texto ? "Ninguna VTuber tuya con facción se llama así." : "Todavía no tienes VTubers con facción. Pueden salirte en los sobres."}
             </p>
           )}
           <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6">
-            {defsPagina.map(({ ficha, def }) => (
+            {enPagina.map(({ ficha, def }) => ficha && (
               <li key={ficha.slug}>
                 <button
                   type="button"
@@ -479,7 +521,7 @@ export function ConstructorMazo() {
                 type="button"
                 role="tab"
                 aria-selected={pestana === t}
-                onClick={() => setPestana(t)}
+                onClick={() => irAPestana(t)}
                 className={`rounded-full px-4 py-1.5 text-sm font-semibold ${pestana === t ? "bg-teal-400 text-slate-950" : "border border-white/15 hover:bg-slate-800"}`}
               >
                 {t === "vtubers" ? "VTubers" : "Apoyo"}
@@ -487,20 +529,16 @@ export function ConstructorMazo() {
             ))}
             {pestana === "vtubers" ? buscador : null}
           </div>
+          {menuDeFiltros}
           <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6">
-            {pestana === "vtubers"
-              ? [
-                  ...vtubersCreados.map((def) => tarjeta("apoyo", def.codigo, def)),
-                  ...defsPagina.map(({ ficha, def }) => tarjeta("vtubers", ficha.slug, def)),
-                ]
-              : apoyoSinVtubers.map((def) => tarjeta("apoyo", def.codigo, def))}
+            {enPagina.map((c) => tarjeta(c.tipo, c.clave, c.def))}
           </ul>
-          {pestana === "vtubers" && !defsPagina.length && !vtubersCreados.length ? (
+          {!enPagina.length && (filtrando || !enApoyo) ? (
             <p className="rounded-xl bg-slate-900 p-4 text-sm text-slate-300">
-              {texto ? "Ninguna VTuber tuya se llama así." : "No tienes más VTubers de esta facción. Pueden salirte en los sobres."}
+              {filtrando ? "Ninguna carta tuya cumple esos filtros." : texto ? "Ninguna VTuber tuya se llama así." : "No tienes más VTubers de esta facción. Pueden salirte en los sobres."}
             </p>
           ) : null}
-          {pestana === "vtubers" && paginas > 1 ? paginador : null}
+          {paginas > 1 ? paginador : null}
         </section>
 
         <aside className="w-full shrink-0 rounded-2xl border border-white/10 bg-slate-950/80 p-4 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:w-80 lg:overflow-y-auto">
@@ -626,7 +664,11 @@ export function ConstructorMazo() {
               const noEncaja = fuera.has(f.clave);
               return (
                 <li
-                  key={`${f.tipo}-${f.clave}`}
+                  key={f.id}
+                  onPointerEnter={(e) => e.pointerType === "mouse" && setAsomada({ fila: f.id, caja: e.currentTarget.getBoundingClientRect() })}
+                  onPointerLeave={() => setAsomada(null)}
+                  onFocus={(e) => e.target.matches(":focus-visible") && setAsomada({ fila: f.id, caja: e.currentTarget.getBoundingClientRect() })}
+                  onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setAsomada((a) => (a?.fila === f.id ? null : a))}
                   className={`flex items-center gap-2 rounded-lg px-2 py-1 ${noEncaja ? "bg-rose-950/70 ring-1 ring-rose-400/50" : esInsignia ? "bg-fuchsia-950/70 ring-1 ring-fuchsia-300/50" : "bg-slate-900/80"}`}
                   title={noEncaja ? "No comparte facción con la insignia" : esInsignia ? "Carta insignia" : undefined}
                 >
@@ -635,11 +677,14 @@ export function ConstructorMazo() {
                     <button
                       type="button"
                       onClick={() => f.def && setAmpliada({ tipo: f.tipo, clave: f.clave, def: f.def })}
-                      className="min-w-0 flex-1 truncate text-left hover:text-teal-200 hover:underline"
+                      className="flex min-w-0 flex-1 items-center gap-2 text-left hover:text-teal-200 hover:underline"
                       aria-label={`Ver ${f.def.nombre} en grande`}
                     >
-                      {esInsignia ? <span aria-label="Insignia">★ </span> : null}
-                      {f.def.nombre}
+                      <Miniatura def={f.def} />
+                      <span className="min-w-0 truncate">
+                        {esInsignia ? <span aria-label="Insignia">★ </span> : null}
+                        {f.def.nombre}
+                      </span>
                     </button>
                   ) : (
                     <span className="min-w-0 flex-1 truncate">{f.clave}</span>
@@ -674,6 +719,7 @@ export function ConstructorMazo() {
           </div>
         </aside>
       </div>
+      {filaAsomada?.def && asomada ? <VistaDeCarta def={filaAsomada.def} fila={asomada.caja} /> : null}
       {ventanaAmpliada}
     </main>
   );

@@ -77,6 +77,21 @@ export async function darSobre(ejecutor, { cuenta, origen, tope, ahora = Date.no
   return rows.length ? "dado" : "tope";
 }
 
+/**
+ * Los cupos gastados de una clase de premio (`duelo:`…): cuántos ms falta para que vuelva cada uno, primero el más próximo.
+ * No hay una hora de reinicio: `darSobre` mira las últimas 24 h, así que cada cupo vuelve a las 24 h de haber ganado ESE sobre.
+ * Se responde lo que falta y no la hora: el reloj del aparato de quien juega puede ir mal.
+ */
+export async function cuposGastados(ejecutor, { cuenta, clase, ahora = Date.now() }) {
+  const e = await conTablas(ejecutor);
+  const { rows } = await e.execute("SELECT creado FROM tcg_sobre WHERE cuenta = ? AND creado > ? AND substr(origen, 1, instr(origen, ':')) = ? ORDER BY creado", [
+    cuenta,
+    ahora - DIA_MS,
+    clase,
+  ]);
+  return rows.map((r) => Number(r.creado) + DIA_MS - ahora);
+}
+
 /** De esos orígenes, los que aún no dieron su sobre a la cuenta. */
 export async function origenesPorDar(ejecutor, cuenta, origenes) {
   if (!origenes.length) {

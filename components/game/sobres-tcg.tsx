@@ -16,6 +16,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 
 import type { SobreCerrado } from "@/app/game/_servidor/tienda";
 import { PARTE_DE_EVENTO, PARTE_DESTACADA, SOBRES, SOBRES_SIN_LEGENDARIA } from "@/lib/tcg/coleccion";
+import { recibirCupos, type CuposRecibidos } from "@/lib/tcg/cupo-sobres";
 import { copiasPermitidas } from "@/lib/tcg/reglas";
 import type { DefCarta, Rareza } from "@/lib/tcg/tipos";
 import { LUNARES_POR_SOBRE, type ClaseDeSobre } from "@/shared/tcg-fragmentos.mjs";
@@ -25,6 +26,7 @@ import { CanjeTcg } from "./canje-tcg";
 import { CartaAmpliada } from "./carta-ampliada";
 import { type ErrorDeCuenta, pedirCuenta, type RespuestaDeCuenta } from "./cuenta-tcg";
 import { centroDe, crearEfectos, type Efectos, type Punto, sacudir } from "./efectos-sobres";
+import { CupoSobres } from "./cupo-sobres";
 import { Dorso, MiniCarta } from "./mini-carta";
 import { Papel } from "./papel-sobre";
 import { SinCuenta } from "./sin-cuenta";
@@ -283,6 +285,7 @@ function codigoPendiente(): string | null {
 export function SobresTcg() {
   /** `undefined` = cargando, `null` = invitado. */
   const [sobres, setSobres] = useState<SobreCerrado[] | null>();
+  const [cupos, setCupos] = useState<CuposRecibidos | null>(null);
   /** La clase del que se está abriendo: la lista ya no lo tiene. */
   const [abierto, setAbierto] = useState<ClaseDeSobre>("estandar");
   const [jugador, setJugador] = useState("");
@@ -322,6 +325,7 @@ export function SobresTcg() {
           setJugador(r.cuenta?.nombre ?? "");
           setDestacada(r.destacada ?? null);
           setSobres(r.cuenta ? (r.sobres ?? []) : null);
+          setCupos(r.cupos ? recibirCupos(r.cupos) : null);
         }
       })
       .catch((e: Error) => vivo.current && setError(e.message));
@@ -747,6 +751,7 @@ export function SobresTcg() {
               Cada victoria en el Duelo Aleatorio te da uno, y también contra la IA en Normal y Difícil. Además suma fragmentos lunares: con {LUNARES_POR_SOBRE} te llevas
               otro.
             </p>
+            {cupos ? <CupoSobres {...cupos} /> : null}
             <div className="sbr-acciones">
               <Link href="/game" className="sbr-boton sbr-principal">
                 Buscar un Duelo Aleatorio

@@ -1,13 +1,16 @@
 // Copyright (c) 2026 VTuberDex. Todos los derechos reservados. Ver LICENSE.
 "use client";
 
-import { useEffect, useId, useRef, type CSSProperties } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { SOBRES_POR_DIA } from "@/lib/tcg/coleccion";
+import { recibirCupos, type CuposRecibidos } from "@/lib/tcg/cupo-sobres";
 import type { Logro } from "@/lib/tcg/misiones";
 import type { Premio } from "@/lib/tcg/salas";
 import type { Estado } from "@/lib/tcg/tipos";
 import type { Cartel } from "./cartel";
+import { pedirCuenta } from "./cuenta-tcg";
+import { CupoSobres } from "./cupo-sobres";
 import { BotonCartel } from "./ver-cartel";
 import "./final-tcg.css";
 
@@ -30,7 +33,7 @@ const TEXTO_PREMIO: Record<Premio, string> = {
   dado: "Ganaste un sobre",
   pendiente: "Guardando tu sobre…",
   invitado: "Con tu ficha, esta victoria te habría dado un sobre.",
-  tope: `Ya ganaste ${SOBRES_POR_DIA} sobres en las últimas 24 horas. Vuelve más tarde por otro.`,
+  tope: `Ya ganaste ${SOBRES_POR_DIA} sobres en las últimas 24 horas. Cada uno vuelve a las 24 horas de haberlo ganado.`,
   facil: "En Fácil solo da sobre la primera victoria del día. En Normal y Difícil, todas.",
   corta: "Tu rival abandonó demasiado pronto: este duelo no da sobre.",
 };
@@ -53,11 +56,30 @@ function SobreSvg({ ancho }: { ancho: number }) {
 
 /** El sobre cae sobre la cinta del resultado; con los demás casos solo se explica por qué no hay. */
 function PremioDelDuelo({ premio }: { premio: Premio }) {
+  const [cupos, setCupos] = useState<CuposRecibidos | null>(null);
+  const tope = premio === "tope";
+  useEffect(() => {
+    if (!tope) {
+      return;
+    }
+    let vivo = true;
+    // Si falla se queda el texto, que ya explica el tope.
+    pedirCuenta<{ cupos: number[] }>("GET", "/api/game/sobres")
+      .then((r) => vivo && setCupos(recibirCupos(r.cupos)))
+      .catch(() => undefined);
+    return () => {
+      vivo = false;
+    };
+  }, [tope]);
   return (
-    <div className="vtd-premio" data-premio={premio} role="status">
-      {premio === "dado" && <SobreSvg ancho={44}/>}
-      <p>{TEXTO_PREMIO[premio]}</p>
-    </div>
+    <>
+      <div className="vtd-premio" data-premio={premio} role="status">
+        {premio === "dado" && <SobreSvg ancho={44}/>}
+        <p>{TEXTO_PREMIO[premio]}</p>
+      </div>
+      {/* Fuera del `status`: un lector de pantalla leería la cuenta cada segundo. */}
+      {tope && cupos && <CupoSobres {...cupos}/>}
+    </>
   );
 }
 
