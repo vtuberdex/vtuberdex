@@ -102,7 +102,7 @@ Turso. Si añades tests, actualiza **los dos** archivos.
 - **Remotos (específico de esta sesión)**: en este entorno `vtuberdex` usa HTTPS y funciona. Los remotos `vtuberdex-*` deben usar HTTPS con `GITHUB_TOKEN`; SSH falla con publickey aquí.
 - **Rama principal: `main`** en vtuberdex y en los demás repositorios. `master` no existe en origin.
 - **Pushes**: el push directo falla y los cambios entran solo por PR.
-- **Tiempos medidos**: `npm test` tarda unos 50 a 70 s (185 ficheros y 1896 tests de vitest, más los del server); `npm run lint` es rápido. En `vtuberdex-minecraft`, `./gradlew build --rerun-tasks` tarda unos 10 a 14 s y ejecuta 45 tests en 12 XML bajo `build/test-results/test`; con las tareas UP-TO-DATE tarda unos 1 a 2 s.
+- **Tiempos medidos**: `npm test` tarda unos 50 a 70 s (241 ficheros y 2320 tests de vitest, más los del server); `npm run lint` es rápido. En `vtuberdex-minecraft`, `./gradlew build --rerun-tasks` tarda unos 10 a 14 s y ejecuta 45 tests en 12 XML bajo `build/test-results/test`; con las tareas UP-TO-DATE tarda unos 1 a 2 s.
 
 ## Publicación de cambios (regla operativa)
 
@@ -320,6 +320,8 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
 - **Mazos** (`/game/mazo`): solo con cuenta, hasta 10 en `tcg_mazo`, con copia de trabajo en `localStorage` por slug/código
   (`mazo-guardado.ts`; `cuenta-tcg.ts` los sube solo y `mazos-cuenta.ts` decide qué copia manda). SOLO con cartas propias, también en salas con
   amigos (mad, 2026-12-24): lo comprueban el constructor, el menú y `mazoParaSala`. Un invitado juega con un mazo prestado al azar.
+  Los filtros y el orden (`lib/tcg/filtro-cartas.ts`: facción con sus subfacciones, efecto o palabra clave, Coste y stats) solo ofrecen lo que tienen las
+  cartas propias y se aplican antes de paginar. Cada fila de la lista del mazo lleva un recorte de su carta y la enseña entera con el ratón o el teclado (`vista-de-carta.tsx`).
 - **Colección y sobres** (`server/src/tcg-sobres.mjs`, `lib/tcg/coleccion.ts`, puente en `app/game/_servidor/coleccion.ts`, pantalla `/game/sobres`):
   una sola tabla, `tcg_sobre`; la colección es la SUMA de las cartas de los sobres abiertos y el mazo inicial es un sobre que nace abierto, así
   abrir es una escritura y no se pierde ni se duplica nada. Las cartas se guardan como `v:<id de ficha>` / `a:<código>`. Mazo inicial de 40 al
@@ -328,7 +330,8 @@ la tabla de antes y después, está en `docs/optimizacion-turso.md`.
   60/28/10/2 %, una Rara o mejor garantizada y Legendaria segura tras 19 sin ella; no salen cartas ya al tope de copias. El sorteo es SIEMPRE del servidor.
   Las fichas de grado 1 y Black Label NO son cartas (`GRADOS_FUERA_DEL_JUEGO`, mad 2026-12-24; los grados 5 a 2 sí): ni en sobres, mazos o
   partidas nuevas, ni su Arma con portador, ni un VTuber creado en /admin con su mismo nombre. Si el grado cambia con la carta ya entregada
-  (`fichasRetiradas`, leído al momento), desaparece de la colección y se da UN sobre a cambio (`retirada:<clave>`); el tope de 24 h es por clase de origen. Sonidos sintetizados con Web Audio (`sonidos.ts`), sin archivos.
+  (`fichasRetiradas`, leído al momento), desaparece de la colección y se da UN sobre a cambio (`retirada:<clave>`); el tope de 24 h es por clase de origen y es una ventana MÓVIL: cada
+  cupo vuelve a las 24 h de haber ganado ese sobre, no todos a la vez. La cuenta regresiva (`cuposGastados`, `lib/tcg/cupo-sobres.ts`, `cupo-sobres.tsx`) sale de ahí. Sonidos sintetizados con Web Audio (`sonidos.ts`), sin archivos.
 - **Misiones, racha y evento** (`lib/tcg/misiones.ts` puro, `server/src/tcg-partidas.mjs`, puente `app/game/_servidor/progreso.ts`, panel
   `metas-tcg.tsx`): `tcg_partida` guarda UNA fila por Duelo Aleatorio terminado y cuenta, con lo que hizo (`conteo.ts` lo suma de los eventos del
   motor en `anotar`) y los VTubers que bajó; todo lo demás se CALCULA de ahí, sin contadores guardados. Un abandono antes del turno 8 no se anota para
